@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/fx/waves/distortion_wave.dart';
+import 'package:kupod_musicdisk/core/fx/waves/distortion_wave.dart';
 
 /// 主机上没有 GPU：`WavePrograms.ready` 为 null，整条路由走 300ms 淡入淡出。
 /// 所以这里校的是路由接线（推入、返回、两侧子树的生命周期），不是观感。

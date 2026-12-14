@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/audio_scanner.dart';
-import 'package:md3music/core/utils/local_lyric_loader.dart';
+import 'package:kupod_musicdisk/core/utils/audio_scanner.dart';
+import 'package:kupod_musicdisk/core/utils/local_lyric_loader.dart';
 
 /// #251：本地音乐未匹配在线信息时，用本地信息（标签 → 目录结构）组织专辑。
 void main() {

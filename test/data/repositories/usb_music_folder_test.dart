@@ -1,14 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/folder_picker_service.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/local_music_repository.dart';
-import 'package:md3music/providers/library_provider.dart';
+import 'package:kupod_musicdisk/core/services/folder_picker_service.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/local_music_repository.dart';
+import 'package:kupod_musicdisk/providers/library_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('com.md3music.md3music/folder_picker');
+  const channel = MethodChannel('com.kupod.musicdisk/folder_picker');
   const tree = 'content://com.android.externalstorage.documents/tree/ABCD-1234%3AMusic';
   const document = '$tree/document/ABCD-1234%3AMusic%2Fsong.mp3';
 

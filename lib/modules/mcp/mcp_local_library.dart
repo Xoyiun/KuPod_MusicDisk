@@ -1,6 +1,6 @@
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/providers/library_provider.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/providers/library_provider.dart';
 
 /// [McpLocalLibrarySource] 的真实实现：读 LibraryProvider 已装载的本地曲库。
 ///

@@ -3,11 +3,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_layout.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/emphasize_effect.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/word_renderer.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_layout.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/emphasize_effect.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/word_renderer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 强调辉光「放大 / 上浮」在换行行上不得退回整像素台阶的回归护栏。

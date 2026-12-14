@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/core/layout/adaptive_navigator.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/widgets/resizable_splitter.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/widgets/resizable_splitter.dart';
 
 /// tv: TV 构建强制双栏（不随分辨率/DPI 自适应退化单栏）。
 ///

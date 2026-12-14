@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/listen_together_provider.dart';
-import 'package:md3music/services/kugou_api/listen_together_models.dart';
+import 'package:kupod_musicdisk/providers/listen_together_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/listen_together_models.dart';
 
 /// 房主头像回填的时序回归。
 ///

@@ -13,7 +13,7 @@
 /// 所有解析失败（非法 XML / 非 XML 文本）一律返回空列表，不抛异常。
 library;
 
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import 'package:xml/xml.dart';
 
 /// 私有中间结构：解析后的行（含翻译/罗马音，供合并阶段使用）。

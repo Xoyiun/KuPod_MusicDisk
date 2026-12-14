@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
 
 /// 构造测试用歌曲（必填项之外的字段全部走默认值）。
 Song _song({

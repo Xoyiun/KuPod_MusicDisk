@@ -4,14 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/main.dart';
-import 'package:md3music/core/services/desktop_lyric_service.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
-import 'package:md3music/services/kugou_api/lyric_lookup_result.dart';
+import 'package:kupod_musicdisk/main.dart';
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/lyric_lookup_result.dart';
 
 class _Player extends ChangeNotifier implements PlayerProvider {
   @override
@@ -69,7 +69,7 @@ void main() {
     testWidgets('桌面歌词启动回归 $scenario', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final calls = <MethodCall>[];
-      const channel = MethodChannel('com.md3music.md3music/floating_lyric');
+      const channel = MethodChannel('com.kupod.musicdisk/floating_lyric');
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
       ) async {

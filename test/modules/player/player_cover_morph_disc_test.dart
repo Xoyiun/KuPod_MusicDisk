@@ -2,11 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/spectrum_disc_spin.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/player_cover_morph.dart';
-import 'package:md3music/modules/player/player_cover_morph_layer.dart';
-import 'package:md3music/widgets/player_artwork_image.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_disc_spin.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph_layer.dart';
+import 'package:kupod_musicdisk/widgets/player_artwork_image.dart';
 
 /// 频谱圆盘（style 0/1）参与封面形变的回归测试。
 ///

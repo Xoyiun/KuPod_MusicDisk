@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/settings_preview/settings_preview_frame.dart';
+import 'package:kupod_musicdisk/widgets/settings_preview/settings_preview_frame.dart';
 
 void main() {
   testWidgets('外框渲染标题、子标题与说明行', (tester) async {

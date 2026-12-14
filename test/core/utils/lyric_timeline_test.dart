@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/lyric_timeline.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_timeline.dart';
 
 void main() {
   for (final offset in [200, -200, 0]) {

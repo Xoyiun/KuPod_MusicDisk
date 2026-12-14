@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/player_frame_driver.dart';
-import 'package:md3music/widgets/marquee_text.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/widgets/marquee_text.dart';
 
 /// [GentleScrollingText] 的帧率约定（AGENTS.md §10）：
 /// 溢出滚动必须限帧到共享 60fps 节拍（不得用 Ticker），

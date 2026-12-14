@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/player/song_ranking_sheet.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/player/song_ranking_sheet.dart';
 
 /// 歌曲成绩单视图（SongRankingView）的基础渲染测试。
 void main() {

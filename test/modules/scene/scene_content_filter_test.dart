@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/scene/scene_content_filter.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/modules/scene/scene_content_filter.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 void main() {
   KugouSceneTag tag(String id) =>

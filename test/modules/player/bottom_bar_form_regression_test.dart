@@ -25,19 +25,19 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/layout/page_title_alignment.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/core/layout/responsive_shell.dart';
-import 'package:md3music/core/services/player_frame_driver.dart';
-import 'package:md3music/core/theme/motion_constants.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/player/bottom_bar_morph_overlay.dart';
-import 'package:md3music/modules/player/secondary_mini_player.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/layout/page_title_alignment.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_shell.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/core/theme/motion_constants.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/player/bottom_bar_morph_overlay.dart';
+import 'package:kupod_musicdisk/modules/player/secondary_mini_player.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 class _FakePlayer extends PlayerProvider {
   @override

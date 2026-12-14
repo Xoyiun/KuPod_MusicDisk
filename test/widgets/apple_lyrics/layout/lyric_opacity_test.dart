@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_layout.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/line_renderer.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/word_renderer.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_layout.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/line_renderer.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/word_renderer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 已播 / 未播歌词透明度：公式零回归、渲染接线、缓存失效、模糊层系数、预设。

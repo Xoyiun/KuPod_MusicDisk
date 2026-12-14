@@ -36,7 +36,7 @@ jobs:
       matrix:
         include:
           - package: lite
-            application_id: com.md3music.md3music
+            application_id: com.kupod.musicdisk
           - package: apple-music
             application_id: com.apple.android.music
 

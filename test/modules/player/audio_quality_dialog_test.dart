@@ -6,9 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m3e_core/m3e_core.dart';
 
-import 'package:md3music/modules/player/audio_quality_dialog.dart';
-import 'package:md3music/providers/player_provider.dart' show AudioQuality;
-import 'package:md3music/widgets/m3e_vertical_squish_group.dart';
+import 'package:kupod_musicdisk/modules/player/audio_quality_dialog.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart' show AudioQuality;
+import 'package:kupod_musicdisk/widgets/m3e_vertical_squish_group.dart';
 
 void main() {
   Widget host({

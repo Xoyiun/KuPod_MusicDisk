@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/services/kugou_api/comment_sort.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/comment_sort.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 评论客户端排序：最热（点赞降序+稳定）、时间升降序。
 void main() {

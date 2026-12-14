@@ -17,12 +17,12 @@ import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart' as mu;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/widgets/glass/glass_dropdown.dart';
-import 'package:md3music/widgets/tv_dropdown_menu.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_dropdown.dart';
+import 'package:kupod_musicdisk/widgets/tv_dropdown_menu.dart';
 
 /// 玻璃宿主：与 app.dart 的结构一致（Scope + Host 包住整棵树），
 /// 并注册 prism 文案委托 —— 缺了它 `AnchoredPopupRoute` 取 barrierLabel

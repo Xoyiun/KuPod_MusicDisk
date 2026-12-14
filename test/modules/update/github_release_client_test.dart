@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/update/github_release_client.dart';
-import 'package:md3music/modules/update/release_info.dart';
+import 'package:kupod_musicdisk/modules/update/github_release_client.dart';
+import 'package:kupod_musicdisk/modules/update/release_info.dart';
 
 void main() {
   test('仓库地址为唯一来源常量', () {

@@ -3,13 +3,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/widgets/windows_window_frame.dart';
+import 'package:kupod_musicdisk/core/widgets/windows_window_frame.dart';
 
 void main() {
   testWidgets('标题栏在 MaterialApp.builder 外置于 Navigator 时悬停三键无异常', (
     tester,
   ) async {
-    const channel = MethodChannel('md3music/window_tray');
+    const channel = MethodChannel('kupod_musicdisk/window_tray');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (_) async => false);
     addTearDown(

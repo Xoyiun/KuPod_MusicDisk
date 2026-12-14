@@ -5,7 +5,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/app_icon_service.dart';
+import 'package:kupod_musicdisk/core/services/app_icon_service.dart';
 
 void main() {
   final root = Directory.current.path.replaceAll(r'\', '/');

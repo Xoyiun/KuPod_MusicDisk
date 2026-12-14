@@ -16,7 +16,7 @@
 /// 详见 spec.md "Requirement: LRC 解析器"。
 library;
 
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 
 /// LRC 明文解析器。
 ///

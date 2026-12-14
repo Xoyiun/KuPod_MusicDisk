@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/services/kugou_api/comment_reply_target.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/comment_reply_target.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 楼中楼：把「楼层根评论 + 被回复的回复」翻译成 /comment/floor/send 的参数。
 ///

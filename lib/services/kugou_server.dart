@@ -69,7 +69,7 @@ bool _isServerRunningInWorker(String libraryName) {
 }
 
 class KugouApiServer {
-  static const _channel = MethodChannel('com.md3music.md3music/kugou_api');
+  static const _channel = MethodChannel('com.kupod.musicdisk/kugou_api');
   static bool _started = false;
 
   /// 并发启动、停止与重启分别合并；native启停调用另按提交顺序串行。

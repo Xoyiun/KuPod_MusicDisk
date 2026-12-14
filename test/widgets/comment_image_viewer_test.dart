@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/services/kugou_api/kugou_models.dart';
-import 'package:md3music/widgets/comment_image_viewer.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/widgets/comment_image_viewer.dart';
 
 /// 全屏查看器：页码、翻页、关闭、甩回小图、长按保存。
 void main() {

@@ -3,12 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/widgets/glass/glass_controls.dart';
-import 'package:md3music/widgets/m3e_sort_sheet.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_controls.dart';
+import 'package:kupod_musicdisk/widgets/m3e_sort_sheet.dart';
 
 /// 玻璃宿主：Scope + Host 包住整棵树（与 app.dart 一致），并注册 prism 文案
 /// 委托 —— 缺了它 `AnchoredPopupRoute` 取 barrierLabel 时会在

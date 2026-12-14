@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/bottom_chrome_dimens.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/player_morph_scene.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_dimens.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/player_morph_scene.dart';
 
 /// 展开起点几何（`panelAnchorFor`）的来源优先级回归测试。
 ///

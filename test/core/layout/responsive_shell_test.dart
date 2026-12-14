@@ -1,16 +1,16 @@
 import 'package:dpad/dpad.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/adaptive_navigator.dart';
-import 'package:md3music/core/layout/page_layout.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/core/layout/responsive_shell.dart';
-import 'package:md3music/core/theme/app_dimens.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
+import 'package:kupod_musicdisk/core/layout/page_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_shell.dart';
+import 'package:kupod_musicdisk/core/theme/app_dimens.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/widgets/resizable_splitter.dart';
+import 'package:kupod_musicdisk/widgets/resizable_splitter.dart';
 
 void main() {
   // 双栏开关三端通用后，宽屏双栏/分隔条用例需显式开启（全局初值 false）。

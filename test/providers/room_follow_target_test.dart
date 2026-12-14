@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/room_follow_target.dart';
-import 'package:md3music/services/kugou_api/listen_together_models.dart';
+import 'package:kupod_musicdisk/providers/room_follow_target.dart';
+import 'package:kupod_musicdisk/services/kugou_api/listen_together_models.dart';
 
 RoomSong _song({String hash = 'AAA', String original = '', String mix = '9'}) => RoomSong(
       hash: hash,

@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m3e_core/m3e_core.dart';
 
-import 'package:md3music/modules/player/speed_picker_sheet.dart';
+import 'package:kupod_musicdisk/modules/player/speed_picker_sheet.dart';
 
 void main() {
   Widget host({required double currentSpeed, required ValueChanged<double> onSelected}) {

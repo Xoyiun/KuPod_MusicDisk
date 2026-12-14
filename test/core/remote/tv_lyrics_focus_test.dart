@@ -3,7 +3,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/remote/tv_lyrics_focus.dart';
+import 'package:kupod_musicdisk/core/remote/tv_lyrics_focus.dart';
 
 void main() {
   group('TvLyricsFocus', () {

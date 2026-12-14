@@ -21,22 +21,22 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/data/models/music_folder.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/library/folders_page.dart';
-import 'package:md3music/modules/library/folders_toolbar.dart';
-import 'package:md3music/modules/library/library_page.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/grid_columns_provider.dart';
-import 'package:md3music/providers/library_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/widgets/glass/glass_controls.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/data/models/music_folder.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/library/folders_page.dart';
+import 'package:kupod_musicdisk/modules/library/folders_toolbar.dart';
+import 'package:kupod_musicdisk/modules/library/library_page.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/grid_columns_provider.dart';
+import 'package:kupod_musicdisk/providers/library_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_controls.dart';
 
 /// 只回放内存状态的 LibraryProvider：不碰仓库 / 文件系统，`removeFoldersFromIndex`
 /// 直接在同一份内存数据上删掉目录，够验「按钮点下去真的触达了业务」。

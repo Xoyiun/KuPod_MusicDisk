@@ -3,9 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/local_artwork_cache.dart';
-import 'package:md3music/core/utils/audio_scanner.dart';
-import 'package:md3music/core/utils/local_media_path.dart';
+import 'package:kupod_musicdisk/core/services/local_artwork_cache.dart';
+import 'package:kupod_musicdisk/core/utils/audio_scanner.dart';
+import 'package:kupod_musicdisk/core/utils/local_media_path.dart';
 
 /// 内嵌封面**真实读盘**的回归测试。
 ///

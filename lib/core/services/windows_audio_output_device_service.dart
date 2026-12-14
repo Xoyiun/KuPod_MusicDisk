@@ -27,7 +27,7 @@ class WindowsAudioOutputDeviceService {
   WindowsAudioOutputDeviceService._();
 
   static const MethodChannel _channel =
-      MethodChannel('md3music/windows_audio_output');
+      MethodChannel('kupod_musicdisk/windows_audio_output');
   static const String _preferenceKey = 'windows_audio_output_device_id';
 
   static Future<List<WindowsAudioOutputDevice>> listDevices() async {

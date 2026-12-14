@@ -3,8 +3,8 @@ import 'dart:ui' show Color;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/widgets/flowing_background_palette.dart';
-import 'package:md3music/widgets/flowing_palette_transition.dart';
+import 'package:kupod_musicdisk/widgets/flowing_background_palette.dart';
+import 'package:kupod_musicdisk/widgets/flowing_palette_transition.dart';
 
 /// 调色板交叉淡化的纯函数语义（不依赖 GPU / widget / 图片解码）。
 ///

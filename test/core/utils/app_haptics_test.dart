@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/utils/app_haptics.dart';
+import 'package:kupod_musicdisk/core/utils/app_haptics.dart';
 
 /// 「震动反馈」总开关、七类开关与七类震动类型的闸门行为。
 ///
@@ -12,7 +12,7 @@ import 'package:md3music/core/utils/app_haptics.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const hapticsChannel = MethodChannel('md3music/haptics');
+  const hapticsChannel = MethodChannel('kupod_musicdisk/haptics');
   final nativeCalls = <MethodCall>[];
   final platformCalls = <MethodCall>[];
 

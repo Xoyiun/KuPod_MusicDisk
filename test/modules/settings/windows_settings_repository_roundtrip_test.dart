@@ -1,11 +1,11 @@
 import 'dart:io';
-import 'package:md3music/core/services/audio_service_io.dart';
+import 'package:kupod_musicdisk/core/services/audio_service_io.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/player/car_mode_layout.dart';
+import 'package:kupod_musicdisk/modules/player/car_mode_layout.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
 
 // Windows 设置持久化契约：修改、重新读取、还原默认值，不改动真实用户配置。
 void main() {

@@ -14,7 +14,7 @@ import '../layout/ime_collapse.dart';
 /// 修复 PR #193074 尚未合并），结果：**输入法能弹出但没有会话**，遥控器的
 /// 方向键/OK 一个都到不了输入法，用户无法选字。
 ///
-/// 原生侧（`TvImeProxyView`，`com.md3music.md3music/ime_proxy`）用一个自报
+/// 原生侧（`TvImeProxyView`，`com.kupod.musicdisk/ime_proxy`）用一个自报
 /// 文本编辑器的代理 View 补上这个信号，但代理**恒开**会让 IME 误以为整窗
 /// 都在文本编辑（back / 媒体键语义跑偏），所以必须由 Dart 精确告知时机：
 /// 输入框持焦 → active=true；失焦 → active=false。
@@ -40,7 +40,7 @@ class TvImeProxyBridge extends StatefulWidget {
 
 class _TvImeProxyBridgeState extends State<TvImeProxyBridge> {
   static const MethodChannel _channel = MethodChannel(
-    'com.md3music.md3music/ime_proxy',
+    'com.kupod.musicdisk/ime_proxy',
   );
 
   /// 已发给原生的状态（去重，避免每次焦点抖动都 restartInput）。

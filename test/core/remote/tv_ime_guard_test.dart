@@ -13,8 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/remote/tv_ime_guard.dart';
-import 'package:md3music/core/remote/tv_key_repeat.dart';
+import 'package:kupod_musicdisk/core/remote/tv_ime_guard.dart';
+import 'package:kupod_musicdisk/core/remote/tv_key_repeat.dart';
 
 /// 内容：搜索框 + 两个可聚焦行（用于断言「未持焦时方向键照常导航」）。
 class _Harness extends StatelessWidget {

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/spectrum_service.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_service.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 频谱「圆盘是否生效」同步镜像的回归测试。

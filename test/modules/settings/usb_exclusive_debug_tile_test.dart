@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/widgets/usb_exclusive_section.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/widgets/usb_exclusive_section.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -52,7 +52,7 @@ const Map<String, dynamic> _fakeStatus = <String, dynamic>{
 };
 
 void _mockUsbChannel() {
-  const channel = MethodChannel('com.md3music.md3music/usb_audio');
+  const channel = MethodChannel('com.kupod.musicdisk/usb_audio');
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(channel, (MethodCall call) async {
     switch (call.method) {

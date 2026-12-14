@@ -12,7 +12,7 @@ class MediaOutputService {
   MediaOutputService._();
 
   static const MethodChannel _channel = MethodChannel(
-    'com.md3music.md3music/media_output',
+    'com.kupod.musicdisk/media_output',
   );
 
   /// Android 14（API 34）起才有 `MediaRouter2.showSystemOutputSwitcher()`。

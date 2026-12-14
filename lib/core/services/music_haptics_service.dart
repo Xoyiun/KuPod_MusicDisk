@@ -88,7 +88,7 @@ class MusicHapticsService with WidgetsBindingObserver {
 
   static final MusicHapticsService instance = MusicHapticsService._();
 
-  static const String _channelName = 'com.md3music.md3music/music_haptics';
+  static const String _channelName = 'com.kupod.musicdisk/music_haptics';
   static const String _keyEnabled = 'settings_music_haptics_enabled';
   static const String _keyStrength = 'settings_music_haptics_strength';
   static const String _keySensitivity = 'settings_music_haptics_sensitivity';

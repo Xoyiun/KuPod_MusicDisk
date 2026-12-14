@@ -15,7 +15,7 @@ import '../utils/app_toast.dart';
 class BackgroundImageLoader {
   BackgroundImageLoader._();
 
-  static const String _channel = 'com.md3music.md3music/background_picker';
+  static const String _channel = 'com.kupod.musicdisk/background_picker';
 
   /// 打开系统图片选择器，返回拷贝到应用支持目录后的图片路径。
   ///

@@ -1,8 +1,8 @@
-import 'package:md3music/core/services/desktop_lyric_service.dart';
-import 'package:md3music/core/services/equalizer_service.dart';
-import 'package:md3music/core/services/output_mode_coordinator.dart';
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/core/services/equalizer_service.dart';
+import 'package:kupod_musicdisk/core/services/output_mode_coordinator.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 /// [McpAppFeaturesPort] 的真实实现。
 /// 睡眠定时走 PlayerProvider；其余走三个单例服务。

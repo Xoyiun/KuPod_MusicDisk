@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/favorite_list_paging.dart';
+import 'package:kupod_musicdisk/services/kugou_api/favorite_list_paging.dart';
 
 void main() {
   Map<String, dynamic> response(List<int> ids, {int? total, String key = 'info'}) => {

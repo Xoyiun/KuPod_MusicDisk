@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/player_artwork_image.dart';
+import 'package:kupod_musicdisk/widgets/player_artwork_image.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

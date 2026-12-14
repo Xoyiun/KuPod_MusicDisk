@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/mcp/mcp_http_server.dart';
-import 'package:md3music/modules/mcp/mcp_jsonrpc.dart';
-import 'package:md3music/modules/mcp/mcp_tool.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_http_server.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_jsonrpc.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 
 Future<Map<String, dynamic>> _post(
   HttpClient client,

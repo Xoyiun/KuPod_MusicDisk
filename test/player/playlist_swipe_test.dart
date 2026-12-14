@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/playlist_swipe.dart';
+import 'package:kupod_musicdisk/modules/player/playlist_swipe.dart';
 
 void main() {
   group('playlistSwipeCrossAxisExceeded', () {

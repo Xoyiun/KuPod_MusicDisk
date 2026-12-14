@@ -1,7 +1,7 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/car_with_service.dart';
+import 'package:kupod_musicdisk/core/services/car_with_service.dart';
 // 与服务同源：本仓库的 ThemeMode 是 material_ui 的枚举（不是 flutter/material
 // 那套同名不同类型），断言必须用同一套常量。
 import 'package:material_ui/material_ui.dart' show ThemeMode;
@@ -441,7 +441,7 @@ void main() {
     test('26 真实通道缺失（MissingPluginException，TV/桌面/单测）按未连接', () {
       fakeAsync((async) {
         // 不注入 stateReaderOverride：走真实 MethodChannel。测试绑定下没有
-        // com.md3music.md3music/car_with 的 mock handler → MissingPluginException。
+        // com.kupod.musicdisk/car_with 的 mock handler → MissingPluginException。
         final s = CarWithService.forTest();
         s.supportsCarWithOverride = () => true;
         SharedPreferences.setMockInitialValues(<String, Object>{followKey: true});

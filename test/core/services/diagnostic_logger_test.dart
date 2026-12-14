@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/diagnostic_logger.dart';
+import 'package:kupod_musicdisk/core/services/diagnostic_logger.dart';
 
 void main() {
   // init() 会把自身挂到 WidgetsBinding 上收口生命周期（后台不排盘）。

@@ -22,7 +22,7 @@ import 'package:m3e_core/m3e_core.dart';
 // 的同名类会踩「同名不同型」陷阱（AGENTS §4.13）。
 import 'package:material_ui/material_ui.dart' as mu;
 
-import 'package:md3music/widgets/m3e_split_sheet.dart';
+import 'package:kupod_musicdisk/widgets/m3e_split_sheet.dart';
 
 /// 泵一颗带 splitMenuDecoration 的按钮。
 ///

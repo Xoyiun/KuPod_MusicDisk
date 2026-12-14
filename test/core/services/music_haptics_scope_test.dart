@@ -3,9 +3,9 @@ import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/services/music_haptics_service.dart';
-import 'package:md3music/core/services/spectrum_service.dart';
-import 'package:md3music/core/utils/app_haptics.dart';
+import 'package:kupod_musicdisk/core/services/music_haptics_service.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_service.dart';
+import 'package:kupod_musicdisk/core/utils/app_haptics.dart';
 
 /// 音乐震动的「生效范围」与自持频谱采集的生命周期。
 ///
@@ -16,8 +16,8 @@ import 'package:md3music/core/utils/app_haptics.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const spectrumChannel = 'com.md3music.md3music/spectrum';
-  const musicChannel = 'com.md3music.md3music/music_haptics';
+  const spectrumChannel = 'com.kupod.musicdisk/spectrum';
+  const musicChannel = 'com.kupod.musicdisk/music_haptics';
   const codec = StandardMethodCodec();
 
   final strikeCalls = <MethodCall>[];

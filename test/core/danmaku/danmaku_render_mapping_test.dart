@@ -2,8 +2,8 @@ import 'dart:ui' show Color;
 
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/danmaku/danmaku_entry.dart';
-import 'package:md3music/core/danmaku/danmaku_render_mapping.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_entry.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_render_mapping.dart';
 
 void main() {
   group('toItemType', () {

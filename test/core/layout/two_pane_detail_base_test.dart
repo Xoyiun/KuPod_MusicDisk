@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/adaptive_navigator.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/core/layout/responsive_shell.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_shell.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 
 /// 回归（两轮）：单栏态（手机宽度）经 AdaptiveNav.openDetail 打开详情时——
 /// 1) 详情面板嵌套 Navigator 的栈底 DetailEmptyState 曾在转场中露出，

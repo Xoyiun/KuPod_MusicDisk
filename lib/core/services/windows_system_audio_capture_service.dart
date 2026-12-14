@@ -49,7 +49,7 @@ class WindowsSystemAudioCaptureService {
   WindowsSystemAudioCaptureService._();
 
   static const MethodChannel channel = MethodChannel(
-    'md3music/windows_system_audio',
+    'kupod_musicdisk/windows_system_audio',
   );
 
   /// 默认最多采 12s（页面每轮 8s，留出起采延迟余量）。

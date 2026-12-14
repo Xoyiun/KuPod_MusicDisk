@@ -11,14 +11,14 @@ import 'package:m3e_core/m3e_core.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/services/windows_audio_output_device_service.dart';
-import 'package:md3music/modules/player/audio_quality_dialog.dart';
-import 'package:md3music/modules/player/dlna_cast_sheet.dart';
-import 'package:md3music/modules/player/playback_center_sheet.dart';
-import 'package:md3music/providers/dlna_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/widgets/player_volume_bar.dart';
-import 'package:md3music/widgets/player_volume_slider.dart';
+import 'package:kupod_musicdisk/core/services/windows_audio_output_device_service.dart';
+import 'package:kupod_musicdisk/modules/player/audio_quality_dialog.dart';
+import 'package:kupod_musicdisk/modules/player/dlna_cast_sheet.dart';
+import 'package:kupod_musicdisk/modules/player/playback_center_sheet.dart';
+import 'package:kupod_musicdisk/providers/dlna_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/widgets/player_volume_bar.dart';
+import 'package:kupod_musicdisk/widgets/player_volume_slider.dart';
 
 /// 只把 SSDP 搜索换成空实现：单测没有局域网，验的是布局不是发现协议。
 class _QuietDlnaProvider extends DlnaProvider {

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/comment_thread.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/comment_thread.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 用 replylist 的真实字段名构造一条回复，顺带覆盖 `pid` / `addtime` 的解析。
 KugouComment _reply(

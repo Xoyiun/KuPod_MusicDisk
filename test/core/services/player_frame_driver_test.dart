@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
 
 void main() {
   // 驱动挂在 WidgetsBinding 上收口生命周期（后台停表），

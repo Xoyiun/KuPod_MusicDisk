@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/word_renderer.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/word_renderer.dart';
 
 void main() {
   ui.Canvas recorderCanvas() => ui.Canvas(ui.PictureRecorder());

@@ -145,7 +145,7 @@ const Map<int, String> _sdkVersionNames = <int, String>{
 
 /// 设备能力查询：把 `Build.VERSION.SDK_INT` 拿到 Dart 侧，供子开关门控与置灰文案使用。
 ///
-/// 复用 [MediaStoreService.getSdkVersion]（走 `com.md3music.md3music/media_store`
+/// 复用 [MediaStoreService.getSdkVersion]（走 `com.kupod.musicdisk/media_store`
 /// 通道的 `getSdkVersion`），不新建原生通道。
 class DeviceCapabilities extends ChangeNotifier {
   DeviceCapabilities._();

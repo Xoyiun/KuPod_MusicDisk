@@ -11,7 +11,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/remote/tv_volume_stepper.dart';
+import 'package:kupod_musicdisk/core/remote/tv_volume_stepper.dart';
 
 /// 四个回调的调用记录。
 class _Log {

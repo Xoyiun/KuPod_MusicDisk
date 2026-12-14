@@ -6,20 +6,20 @@ import 'package:m3e_core/m3e_core.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/models/music_folder.dart';
-import 'package:md3music/data/models/album.dart';
-import 'package:md3music/data/models/artist.dart';
-import 'package:md3music/modules/library/albums_page.dart';
-import 'package:md3music/modules/library/artists_page.dart';
-import 'package:md3music/providers/grid_columns_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/data/repositories/local_music_repository.dart';
-import 'package:md3music/modules/library/folders_page.dart';
-import 'package:md3music/modules/library/library_page.dart';
-import 'package:md3music/providers/library_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/models/music_folder.dart';
+import 'package:kupod_musicdisk/data/models/album.dart';
+import 'package:kupod_musicdisk/data/models/artist.dart';
+import 'package:kupod_musicdisk/modules/library/albums_page.dart';
+import 'package:kupod_musicdisk/modules/library/artists_page.dart';
+import 'package:kupod_musicdisk/providers/grid_columns_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/data/repositories/local_music_repository.dart';
+import 'package:kupod_musicdisk/modules/library/folders_page.dart';
+import 'package:kupod_musicdisk/modules/library/library_page.dart';
+import 'package:kupod_musicdisk/providers/library_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));

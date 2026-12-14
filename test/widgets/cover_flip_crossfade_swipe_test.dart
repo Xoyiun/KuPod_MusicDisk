@@ -1,9 +1,9 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/player/cover_switch_physics.dart';
-import 'package:md3music/modules/player/widgets/cover_flip_crossfade.dart';
-import 'package:md3music/modules/player/widgets/low_res_blur.dart';
+import 'package:kupod_musicdisk/modules/player/cover_switch_physics.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/cover_flip_crossfade.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/low_res_blur.dart';
 
 const Duration _frame = Duration(milliseconds: 16);
 

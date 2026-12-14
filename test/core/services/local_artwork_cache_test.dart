@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/local_artwork_cache.dart';
+import 'package:kupod_musicdisk/core/services/local_artwork_cache.dart';
 
 void main() {
   test('同一路径的并发读取合并成一次，并缓存成功结果', () async {

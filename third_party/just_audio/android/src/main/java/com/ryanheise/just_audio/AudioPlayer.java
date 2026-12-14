@@ -2636,9 +2636,9 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
 
     // 用 new Bundle() 而非 Bundle.EMPTY：后者要求 API 26+，本项目 minSdk 为 24/25。
     private static final SessionCommand CMD_TOGGLE_DESKTOP_LYRIC =
-            new SessionCommand("com.md3music.toggle_desktop_lyric", new android.os.Bundle());
+            new SessionCommand("com.kupod.musicdisk.toggle_desktop_lyric", new android.os.Bundle());
     private static final SessionCommand CMD_TOGGLE_FAVORITE =
-            new SessionCommand("com.md3music.toggle_favorite", new android.os.Bundle());
+            new SessionCommand("com.kupod.musicdisk.toggle_favorite", new android.os.Bundle());
     // MD3Music fork: ColorOS-Live-Lyrics-Bridge 公开翻译切换动作（LYRIC_INFO 协议）。
     // Bridge 在 SystemUI 侧按该 action 定位 OPlus 锁屏翻译按钮并接管点击；未安装 Bridge
     // 时点击经 onCustomCommand 到达，default 分支返回 RESULT_SUCCESS 安全忽略。

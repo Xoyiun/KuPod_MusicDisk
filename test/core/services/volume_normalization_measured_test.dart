@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/volume_normalization_service.dart';
+import 'package:kupod_musicdisk/core/services/volume_normalization_service.dart';
 
 void main() {
   group('loudnessFromMeasuredDbfs（AutoMix 实测响度 → 音量均衡数据源）', () {

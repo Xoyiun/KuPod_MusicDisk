@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/lyric_request_lifecycle.dart';
-import 'package:md3music/services/kugou_api/lyric_lookup_result.dart';
+import 'package:kupod_musicdisk/providers/lyric_request_lifecycle.dart';
+import 'package:kupod_musicdisk/services/kugou_api/lyric_lookup_result.dart';
 
 void main() {
   group('LyricRequestKey', () {

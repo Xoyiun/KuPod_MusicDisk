@@ -11,19 +11,19 @@ import 'package:m3e_core/m3e_core.dart';
 // 真实 app 同款（lib/app.dart 的 MaterialApp 也来自 material_ui），否则 AppBar
 // 一挂载就抛「No MaterialLocalizations found」。
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/charts/charts_page.dart';
-import 'package:md3music/modules/search/explore_sections.dart';
-import 'package:md3music/modules/album/new_album_browse_page.dart';
-import 'package:md3music/modules/search/search_section_header.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/grid_columns_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
-import 'package:md3music/widgets/album_card.dart';
-import 'package:md3music/widgets/playlist_cover_hero.dart';
+import 'package:kupod_musicdisk/modules/charts/charts_page.dart';
+import 'package:kupod_musicdisk/modules/search/explore_sections.dart';
+import 'package:kupod_musicdisk/modules/album/new_album_browse_page.dart';
+import 'package:kupod_musicdisk/modules/search/search_section_header.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/grid_columns_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/widgets/album_card.dart';
+import 'package:kupod_musicdisk/widgets/playlist_cover_hero.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

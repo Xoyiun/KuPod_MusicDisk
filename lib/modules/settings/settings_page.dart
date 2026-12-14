@@ -366,7 +366,7 @@ class _SettingsPageState extends State<SettingsPage>
   bool _flymeStatusBarLyricSupported = false;
 
   static const _flymeChannel = MethodChannel(
-    'com.md3music.md3music/flyme_status_bar_lyric',
+    'com.kupod.musicdisk/flyme_status_bar_lyric',
   );
 
   /// 查询本机是否 Flyme，并回读已保存的开关。非 Flyme 时整项隐藏，

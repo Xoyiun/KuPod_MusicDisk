@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/local_music_repository.dart';
-import 'package:md3music/providers/library_provider.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/local_music_repository.dart';
+import 'package:kupod_musicdisk/providers/library_provider.dart';
 
 class _ScanRepository extends LocalMusicRepository {
   final result = Completer<List<Song>>();

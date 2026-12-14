@@ -13,9 +13,9 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/utils/lyric_credit_filter.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/utils/lyric_credit_filter.dart';
 
 /// 强调辉光状态（逐字符）。
 ///

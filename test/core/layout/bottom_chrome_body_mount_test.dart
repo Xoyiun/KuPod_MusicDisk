@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/layout/bottom_chrome_scope.dart';
-import 'package:md3music/core/layout/bottom_chrome_sink.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_scope.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 /// body 子树的挂载探针：`initState` 每被叫一次就意味着 body 被卸载重建了一次。
 ///

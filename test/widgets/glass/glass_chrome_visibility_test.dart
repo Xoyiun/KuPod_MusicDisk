@@ -14,15 +14,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:provider/provider.dart';
 
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/widgets/glass/glass_chrome.dart';
-import 'package:md3music/widgets/glass/glass_controls.dart';
-import 'package:md3music/widgets/glass/glass_top_mask.dart';
-import 'package:md3music/widgets/scroll_aware_app_bar.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_chrome.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_controls.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_top_mask.dart';
+import 'package:kupod_musicdisk/widgets/scroll_aware_app_bar.dart';
 
 /// 玻璃件含持续动效，`pumpAndSettle` 会超时；有界帧泵代替。
 Future<void> _pumpFrames(WidgetTester tester, {int frames = 20}) async {

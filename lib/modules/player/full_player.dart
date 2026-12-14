@@ -89,7 +89,7 @@ import 'playlist_swipe_driver.dart';
 import '../../widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
 import '../../widgets/apple_lyrics/layout/lyric_preferences.dart';
 import '../../widgets/apple_lyrics/utils/lyric_credit_filter.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import '../../utils/landscape_immersive.dart';
 import '../../widgets/md3_lyric_preferences.dart';
 import '../../widgets/md3_lyric_preferences_panel.dart';

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 
-import 'package:md3music/widgets/glass/glass_fab_menu.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_fab_menu.dart';
 
 void main() {
   testWidgets('玻璃关：委托 M3EFabMenu，点开/项点击/点外部链路完整', (tester) async {

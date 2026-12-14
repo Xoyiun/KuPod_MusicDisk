@@ -8,7 +8,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/widgets/player_tab_strip.dart';
+import 'package:kupod_musicdisk/widgets/player_tab_strip.dart';
 
 /// 承载 [PlayerTabStrip] 的宿主：自带 TabController，宽度固定 320。
 class _Host extends StatefulWidget {

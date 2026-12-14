@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
   Android 一键打包：Rust 交叉编译（按需）+ Flutter 分包 APK。
@@ -544,7 +544,7 @@ foreach ($apk in $produced) {
         # 让 aapt2 提前终止并以非 0 收场，进而污染 $LASTEXITCODE（调用方会误判构建失败）。
         $badging = @(& $Aapt2 dump badging $apk.FullName 2>$null) | Select-Object -First 1
         if ($badging -match "^package: name='([^']+)'") {
-            $wantPkg = if ($isAm) { 'com.apple.android.music' } elseif ($isTv) { 'com.md3music.md3music.tv' } else { 'com.md3music.md3music' }
+            $wantPkg = if ($isAm) { 'com.apple.android.music' } elseif ($isTv) { 'com.kupod.musicdisk.tv' } else { 'com.kupod.musicdisk' }
             if ($Matches[1] -ne $wantPkg) { $problems += "包名 $($Matches[1])（应为 $wantPkg）" }
         } else { $problems += 'aapt2 未能读出包名' }
     }

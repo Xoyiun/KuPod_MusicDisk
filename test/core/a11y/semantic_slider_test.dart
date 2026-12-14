@@ -9,7 +9,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/a11y/semantic_slider.dart';
+import 'package:kupod_musicdisk/core/a11y/semantic_slider.dart';
 
 void main() {
   Widget harness(Widget child) =>

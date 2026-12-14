@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/layout/bottom_chrome_dimens.dart';
-import 'package:md3music/core/layout/glass_wide_row.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_dimens.dart';
+import 'package:kupod_musicdisk/core/layout/glass_wide_row.dart';
 
 /// 液态玻璃**宽屏同排**几何的纯函数回归。
 ///

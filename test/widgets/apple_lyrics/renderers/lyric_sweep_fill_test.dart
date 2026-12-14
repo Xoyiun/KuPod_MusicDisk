@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/lyric_sweep_fill.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/lyric_sweep_fill.dart';
 
 /// sweep（扫光）模型纯函数单测。
 ///

@@ -21,7 +21,7 @@ const int kAutomixWindowMs = 25000;
 class AutomixAnalyzer {
   AutomixAnalyzer({required AutomixAnalysisStore store})
       : _store = store,
-        _channel = const MethodChannel('com.md3music.md3music/automix_analysis'),
+        _channel = const MethodChannel('com.kupod.musicdisk/automix_analysis'),
         _handler = null;
 
   /// 测试构造器：用 [handler] 替换 MethodChannel。

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/accompany_mix.dart';
+import 'package:kupod_musicdisk/core/services/accompany_mix.dart';
 
 /// 伴唱混音：纯伴奏语义 + 两路音量换算 + 漂移校正判定。
 ///

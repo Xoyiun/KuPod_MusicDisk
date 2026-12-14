@@ -7,7 +7,7 @@
 // 注意：本文件**不要**放进 player_switch_defaults_test.dart —— 那个文件有
 // 「文件内禁止给任何 notifier 赋值」的执行顺序约束（初值断言依赖进程启动状态）。
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

@@ -6,7 +6,7 @@ import '../build_flags.dart';
 /// 端侧人声/伴奏分离服务（MethodChannel 封装）。
 ///
 /// 对应原生插件 `StemSeparationPlugin`（源集 `android/app/src/stemsep/`），
-/// 通道 `com.md3music.md3music/stem_separation`。
+/// 通道 `com.kupod.musicdisk/stem_separation`。
 ///
 /// **两道闸门**：
 /// - 编译期 [`kStemSeparationAvailable`]：lite 包（默认/对外公开）整块不编入，
@@ -23,7 +23,7 @@ class StemSeparationService {
   static final StemSeparationService instance = StemSeparationService._();
 
   static const MethodChannel _channel =
-      MethodChannel('com.md3music.md3music/stem_separation');
+      MethodChannel('com.kupod.musicdisk/stem_separation');
 
   static const String _tag = 'StemSeparation';
 

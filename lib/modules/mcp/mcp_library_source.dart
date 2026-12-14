@@ -1,6 +1,6 @@
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// [KugouApiClient] 的最小子集，即本文件真正用到的那些方法。
 ///

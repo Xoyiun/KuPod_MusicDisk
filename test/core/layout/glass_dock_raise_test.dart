@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/glass_dock_raise.dart';
+import 'package:kupod_musicdisk/core/layout/glass_dock_raise.dart';
 
 void main() {
   const double dock = 99.0; // 代表典型 glassDockSlotHeight（62+21+8+缩放增量量级）

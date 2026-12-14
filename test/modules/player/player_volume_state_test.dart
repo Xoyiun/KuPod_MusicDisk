@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/player/player_volume_state.dart';
+import 'package:kupod_musicdisk/modules/player/player_volume_state.dart';
 
 /// [PlayerVolumeState.resolve] 真值表（纯逻辑单测，不触任何插件/单例）。
 ///

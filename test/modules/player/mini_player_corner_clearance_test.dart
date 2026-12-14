@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/mini_player.dart';
+import 'package:kupod_musicdisk/modules/player/mini_player.dart';
 
 MediaQueryData _mq({
   required double viewPaddingBottom,

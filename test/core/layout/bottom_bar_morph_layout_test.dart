@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/bottom_chrome_dimens.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/modules/player/bottom_bar_morph_overlay.dart';
-import 'package:md3music/modules/player/player_bar_progress_painter.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_dimens.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/modules/player/bottom_bar_morph_overlay.dart';
+import 'package:kupod_musicdisk/modules/player/player_bar_progress_painter.dart';
 
 /// 交叉过渡几何 [resolveMorphBarLayout] 的端点保真与插值断言（W5）。
 ///

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_animation_preset_store.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_animation_preset_store.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 歌词动画预设仓库单测：保存 / 覆盖 / 应用 / 删除 / 导入导出 / 当前匹配。

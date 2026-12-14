@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 /// 底部导航胶囊回弹 `_CapsuleBounce` 的 reduced-motion 代表性用例（计划 §1.3 矩阵）。
 ///

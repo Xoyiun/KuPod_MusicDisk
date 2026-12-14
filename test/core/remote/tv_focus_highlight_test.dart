@@ -16,8 +16,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/ui_density.dart';
-import 'package:md3music/core/remote/tv_focus_highlight.dart';
+import 'package:kupod_musicdisk/core/layout/ui_density.dart';
+import 'package:kupod_musicdisk/core/remote/tv_focus_highlight.dart';
 
 void main() {
   testWidgets('焦点静止时停帧，焦点变化后恢复跟随', (tester) async {

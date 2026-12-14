@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/ttml_parser.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/ttml_parser.dart';
 
 /// TtmlParser 单元测试
 ///

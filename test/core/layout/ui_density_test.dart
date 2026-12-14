@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/ui_density.dart';
+import 'package:kupod_musicdisk/core/layout/ui_density.dart';
 
 /// 「显示大小」全局缩放（[applyDisplayScale] / [DisplayScaleScope]）单测。
 ///

@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/platform_capabilities.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/modules/settings/settings_search_index.g.dart';
+import 'package:kupod_musicdisk/core/platform_capabilities.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_search_index.g.dart';
 
 /// Windows 端隐藏 Android 专属入口的回归测试。
 ///

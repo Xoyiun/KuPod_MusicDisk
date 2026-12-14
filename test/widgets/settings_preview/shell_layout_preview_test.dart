@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/widgets/settings_preview/shell_layout_preview.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/widgets/settings_preview/shell_layout_preview.dart';
 
 /// 两种播放条外观的 key（与实现处同名常量对应）。
 const Key _capsule = Key('settingsPreview.capsule');

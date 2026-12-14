@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/player_cover_morph.dart';
-import 'package:md3music/modules/player/player_panel_frame.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/player/player_panel_frame.dart';
 
 /// 迷你条 → 全屏**双向展开面板**的几何单测。
 ///

@@ -33,9 +33,9 @@ import 'package:flutter/widgets.dart';
 import '../layout/duet_layout.dart';
 import '../layout/lyric_layout.dart';
 import '../layout/lyric_preferences.dart';
-import 'package:md3music/core/utils/lyric_wrap_plan.dart';
-import 'package:md3music/widgets/apple_lyrics/models/aux_text_image.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_wrap_plan.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/aux_text_image.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 
 /// 整行降级渲染器。
 ///

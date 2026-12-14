@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/providers/device_provider.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
 
 /// 底栏优化批次 5b —— 悬浮播放器折叠态停靠位（dock）的「Pad 默认分支」缺口测试。
 ///

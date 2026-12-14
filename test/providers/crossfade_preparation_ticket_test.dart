@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/crossfade_preparation_ticket.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/crossfade_preparation_ticket.dart';
 
 Song song(String id, {String? albumId, String? albumAudioId}) => Song(
   id: id,

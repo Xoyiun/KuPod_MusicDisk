@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 曲谱模型解析测试：键名按 2026-10-24 实测响应截样（tmp/sheet_song_68435136.txt、
 /// tmp/sheet_tags.txt、tmp/sheet_explore.txt），与上游 opern 服务真实字段对齐。

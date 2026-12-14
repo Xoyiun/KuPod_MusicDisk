@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/layout/page_layout.dart';
+import 'package:kupod_musicdisk/core/layout/page_layout.dart';
 
 /// 分栏障碍判定的单测（issue #138 回归）。
 ///

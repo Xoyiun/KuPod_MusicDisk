@@ -44,7 +44,7 @@ class AppIconService {
   static final AppIconService instance = AppIconService._();
 
   static const MethodChannel _channel = MethodChannel(
-    'com.md3music.md3music/app_icon',
+    'com.kupod.musicdisk/app_icon',
   );
 
   /// 默认图标模式（清单里唯一 `android:enabled="true"` 的 alias）。
@@ -54,7 +54,7 @@ class AppIconService {
   static const List<AppIconVariant> variants = <AppIconVariant>[
     AppIconVariant(
       mode: 'modern',
-      label: '默认图标（渐变音符）',
+      label: '默认图标（KuPod 唱片）',
       shortLabel: '默认',
       previewAsset: 'assets/images/app_icon.webp',
       source: 'zzyoxml',

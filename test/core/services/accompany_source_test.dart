@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/accompany/accompany_source.dart';
+import 'package:kupod_musicdisk/core/services/accompany/accompany_source.dart';
 
 /// 伴奏来源枚举的解析与文案。
 ///

@@ -4,10 +4,10 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/player_frame_driver.dart';
-import 'package:md3music/widgets/flowing_background.dart';
-import 'package:md3music/widgets/flowing_background_palette.dart';
-import 'package:md3music/widgets/flowing_gradient_painter.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/widgets/flowing_background.dart';
+import 'package:kupod_musicdisk/widgets/flowing_background_palette.dart';
+import 'package:kupod_musicdisk/widgets/flowing_gradient_painter.dart';
 
 /// [FlowingBackground] 的驱动约定（AGENTS.md §10 / 功耗分析报告 P0-1、P0-2）：
 ///

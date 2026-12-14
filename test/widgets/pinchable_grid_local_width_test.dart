@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/grid_columns_provider.dart';
-import 'package:md3music/widgets/pinchable_grid_view.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/grid_columns_provider.dart';
+import 'package:kupod_musicdisk/widgets/pinchable_grid_view.dart';
 
 void main() {
   testWidgets('平板窄面板限制列数，恢复宽度后保留捏合偏好', (tester) async {

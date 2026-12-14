@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/adaptive_navigator.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/core/theme/app_dimens.dart';
-import 'package:md3music/widgets/playlist_cover_hero.dart';
+import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/theme/app_dimens.dart';
+import 'package:kupod_musicdisk/widgets/playlist_cover_hero.dart';
 
 class _SourcePage extends StatelessWidget {
   const _SourcePage();

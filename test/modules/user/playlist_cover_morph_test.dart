@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/user/playlist_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/user/playlist_cover_morph.dart';
 
 /// 与 favorites_page 封面 overlay 的形变元素 SizedBox 一致（42×26）。
 const Size _kMorphBox = Size(42, 26);

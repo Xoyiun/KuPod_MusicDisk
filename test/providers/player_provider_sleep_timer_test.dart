@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 睡眠定时：倒计时与「定时结束后播完当前歌曲」两种模式的状态机。

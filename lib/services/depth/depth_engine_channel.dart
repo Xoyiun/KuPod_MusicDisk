@@ -15,7 +15,7 @@ import 'depth_engine.dart';
 /// 属预期降级，不提示、不重试刷日志。
 class ChannelDepthEngine implements DepthEngine {
   static const _channel =
-      MethodChannel('com.md3music.md3music/depth_cover');
+      MethodChannel('com.kupod.musicdisk/depth_cover');
 
   /// 内置模型的资产路径（原生自动从 APK 提取到应用目录）。
   static const String _modelAsset = 'models/depth_anything_v2_vits_q4f16.onnx';

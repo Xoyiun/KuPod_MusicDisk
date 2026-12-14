@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/listen_together/widgets/guest_play_confirm_dialog.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/listen_together/widgets/guest_play_confirm_dialog.dart';
 
 const _song = Song(
   id: 'HASH1',

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/theme/app_dimens.dart';
-import 'package:md3music/modules/settings/settings_two_pane.dart';
+import 'package:kupod_musicdisk/core/theme/app_dimens.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_two_pane.dart';
 
 void main() {
   group('SettingsTwoPaneBody', () {

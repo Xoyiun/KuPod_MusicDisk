@@ -13,12 +13,12 @@
 //    —— 原生侧会无条件 InvokeMethod，Dart 侧抛异常会被引擎当未处理。
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/media_notification_service.dart';
+import 'package:kupod_musicdisk/core/services/media_notification_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.md3music.md3music/floating_lyric');
+  const channel = MethodChannel('com.kupod.musicdisk/floating_lyric');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

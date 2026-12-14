@@ -17,7 +17,7 @@
 /// 详见 spec.md "Requirement: KRC 解析器"。
 library;
 
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 
 /// KRC 明文解析器。
 ///

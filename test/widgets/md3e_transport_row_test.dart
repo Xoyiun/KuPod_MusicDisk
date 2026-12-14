@@ -14,7 +14,7 @@ import 'dart:math' show max;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/md3e_transport_row.dart';
+import 'package:kupod_musicdisk/widgets/md3e_transport_row.dart';
 
 void main() {
   group('MD3ETransportRow 基础渲染', () {

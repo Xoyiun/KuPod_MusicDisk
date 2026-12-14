@@ -1,7 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/remote/remote_storage_config.dart';
-import 'package:md3music/core/services/remote/remote_storage_repository.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_config.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

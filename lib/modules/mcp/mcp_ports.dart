@@ -1,5 +1,5 @@
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 循环模式占位名，对齐 `AppLoopMode.off.name`（见 providers/player_provider.dart）。
 ///

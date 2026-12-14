@@ -1,7 +1,7 @@
 import 'package:dlna_dart/dlna.dart';
 import 'package:dlna_dart/xmlParser.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/dlna_service.dart';
+import 'package:kupod_musicdisk/core/services/dlna_service.dart';
 
 /// 乐播 / 乐视接收端的非标准 controlURL 回归（2026-11-10）。
 ///

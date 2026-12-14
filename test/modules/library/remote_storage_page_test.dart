@@ -3,9 +3,9 @@
 //  MaterialApp 提供的 Material 与页面组件的 Material 不是同一个类而断言失败）
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/services/remote/remote_storage_config.dart';
-import 'package:md3music/modules/library/remote_storage_page.dart';
-import 'package:md3music/providers/remote_storage_provider.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_config.dart';
+import 'package:kupod_musicdisk/modules/library/remote_storage_page.dart';
+import 'package:kupod_musicdisk/providers/remote_storage_provider.dart';
 import 'package:provider/provider.dart';
 
 void main() {

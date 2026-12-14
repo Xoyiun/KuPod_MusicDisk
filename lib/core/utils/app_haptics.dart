@@ -74,7 +74,7 @@ enum HapticType {
 class AppHaptics {
   AppHaptics._();
 
-  static const MethodChannel _channel = MethodChannel('md3music/haptics');
+  static const MethodChannel _channel = MethodChannel('kupod_musicdisk/haptics');
 
   static const String _keyEnabled = 'settings_haptics_enabled';
   static const String _keyTypePrefix = 'settings_haptics_type_';
@@ -172,7 +172,7 @@ class AppHaptics {
 
   /// 当前平台是否存在可用的震动能力（Windows / Linux / macOS 桌面与 Web 都没有）。
   ///
-  /// **为什么必须在这里短路**：桌面端（`md3music/haptics` 通道只在 Android 注册，
+  /// **为什么必须在这里短路**：桌面端（`kupod_musicdisk/haptics` 通道只在 Android 注册，
   /// 见 `MainActivity.kt`）每次触点都会先发一次注定 `MissingPluginException` 的
   /// 原生调用，超时/失败后再回落 `HapticFeedback`——而桌面 embedder 同样没有实现
   /// 该方法，于是**每次点击都白走两趟平台通道 + 起一个 300ms 看门狗 `Timer`**。

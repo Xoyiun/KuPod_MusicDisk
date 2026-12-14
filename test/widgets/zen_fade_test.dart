@@ -9,7 +9,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/widgets/player_dock/zen_fade.dart';
+import 'package:kupod_musicdisk/widgets/player_dock/zen_fade.dart';
 
 const Key _chromeKey = Key('chrome');
 

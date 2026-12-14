@@ -8,8 +8,8 @@ library;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/lyric_wrap_plan.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_wrap_plan.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 
 TextStyle styleOf(double fontSize) =>
     TextStyle(fontSize: fontSize, height: 1.0);

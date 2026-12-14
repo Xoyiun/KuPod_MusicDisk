@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/layout/bottom_chrome_dimens.dart';
-import 'package:md3music/core/layout/bottom_chrome_scope.dart';
-import 'package:md3music/core/layout/glass_dock_raise.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_dimens.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_scope.dart';
+import 'package:kupod_musicdisk/core/layout/glass_dock_raise.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 
 void main() {
   const double dock = 99.0;

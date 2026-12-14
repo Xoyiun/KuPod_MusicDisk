@@ -429,10 +429,10 @@ jobs:
           no_infer_assets "$tv32_apk"
 
           # 包名校验
-          assert_eq "$(apk_id "$lite_apk")" "com.md3music.md3music" "lite 包名"
+          assert_eq "$(apk_id "$lite_apk")" "com.kupod.musicdisk" "lite 包名"
           assert_eq "$(apk_id "$am_apk")" "com.apple.android.music" "apple-music 包名"
-          assert_eq "$(apk_id "$tv64_apk")" "com.md3music.md3music.tv" "tv-arm64 包名"
-          assert_eq "$(apk_id "$tv32_apk")" "com.md3music.md3music.tv" "tv-arm32 包名"
+          assert_eq "$(apk_id "$tv64_apk")" "com.kupod.musicdisk.tv" "tv-arm64 包名"
+          assert_eq "$(apk_id "$tv32_apk")" "com.kupod.musicdisk.tv" "tv-arm32 包名"
 
           # ABI 校验：arm64 包只含 arm64-v8a，arm32 包只含 armeabi-v7a
           # aapt2 输出自带单引号（native-code: 'arm64-v8a'），故期望值含引号

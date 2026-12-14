@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/bottom_chrome_scope.dart';
-import 'package:md3music/core/layout/bottom_chrome_dimens.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_scope.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_dimens.dart';
 
 void main() {
   group('BottomChromeScope', () {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/player/song_accompany_sheet.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/player/song_accompany_sheet.dart';
 
 /// 歌曲伴奏视图（SongAccompanyView）的基础渲染测试。
 void main() {

@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/update/release_info.dart';
-import 'package:md3music/modules/update/github_release_client.dart';
-import 'package:md3music/modules/update/windows_update_service.dart';
+import 'package:kupod_musicdisk/modules/update/release_info.dart';
+import 'package:kupod_musicdisk/modules/update/github_release_client.dart';
+import 'package:kupod_musicdisk/modules/update/windows_update_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -41,7 +41,7 @@ class _ReleaseClient extends GithubReleaseClient {
 
 void _mockVersion(String version) => PackageInfo.setMockInitialValues(
   appName: 'md3Music',
-  packageName: 'com.md3music',
+  packageName: 'com.kupod.musicdisk',
   version: version,
   buildNumber: '1',
   buildSignature: '',

@@ -16,8 +16,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:material_ui/material_ui.dart' as mui;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/services/desktop_lyric_service.dart';
-import 'package:md3music/modules/settings/desktop_lyric_settings_panel.dart';
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/modules/settings/desktop_lyric_settings_panel.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -1,5 +1,5 @@
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/modules/mcp/mcp_tool.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 
 /// 曲库写操作工具（group = library_write，全部 requiresConfirmation）。
 ///

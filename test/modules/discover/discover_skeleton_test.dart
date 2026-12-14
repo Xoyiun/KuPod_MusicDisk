@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/modules/discover/discover_skeleton.dart';
-import 'package:md3music/widgets/app_animation.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/modules/discover/discover_skeleton.dart';
+import 'package:kupod_musicdisk/widgets/app_animation.dart';
 
 void main() {
   testWidgets('ShimmerLoading 全行程（含水平/倾斜）无 stops/轴越界断言',

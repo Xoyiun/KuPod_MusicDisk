@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/platform_capabilities.dart';
-import 'package:md3music/modules/sheet/song_sheet_sheet.dart';
+import 'package:kupod_musicdisk/core/platform_capabilities.dart';
+import 'package:kupod_musicdisk/modules/sheet/song_sheet_sheet.dart';
 
 /// 曲谱渲染分流测试：平台门控 + SheetRenderTarget.url 兜底拼接。
 ///

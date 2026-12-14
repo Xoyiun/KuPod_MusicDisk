@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/media_notification_service.dart';
+import 'package:kupod_musicdisk/core/services/media_notification_service.dart';
 
 /// 概念版 4×1 小组件的播放模式键：原生 `cyclePlayMode` 命令要能落到回调上。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.md3music.md3music/floating_lyric');
+  const channel = MethodChannel('com.kupod.musicdisk/floating_lyric');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

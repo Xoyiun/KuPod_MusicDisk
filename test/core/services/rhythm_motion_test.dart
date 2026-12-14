@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/rhythm_motion.dart';
+import 'package:kupod_musicdisk/core/services/rhythm_motion.dart';
 
 /// [RhythmMotionEnvelope]：频谱 → 流光 `uMotion` 的标量包络语义。
 ///

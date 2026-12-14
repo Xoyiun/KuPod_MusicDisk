@@ -1,6 +1,6 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/mcp/mcp_settings.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

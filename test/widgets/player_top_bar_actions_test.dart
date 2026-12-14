@@ -15,7 +15,7 @@
 // 且格子的展开状态按 `semanticsLabel` 存 —— 中间那格没了不会把状态留给邻居。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/widgets/player_top_bar_actions.dart';
+import 'package:kupod_musicdisk/widgets/player_top_bar_actions.dart';
 
 const Color _bg = Color(0xFFE6E6E6);
 const Color _fg = Color(0xFF111111);

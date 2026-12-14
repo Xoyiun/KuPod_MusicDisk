@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 /// 通知——调用发生在任意时机（含后台），用户不盯着 App 也能从系统通知栏看到
 /// 「外部 AI 刚调了哪个工具、成功还是失败」。
 ///
-/// 通道 `md3music/mcp_notify` 双端同名：
+/// 通道 `kupod_musicdisk/mcp_notify` 双端同名：
 /// - Android（MainActivity）：`areEnabled` / `requestPermission` / `post`，
 ///   渠道 `mcp_calls`（IMPORTANCE_DEFAULT，静音投递避免轮询响铃）；
 /// - Windows（flutter_window）：`areEnabled` / `requestPermission` 恒 true，
@@ -21,7 +21,7 @@ class SystemNotificationService {
 
   static final SystemNotificationService instance = SystemNotificationService._();
 
-  static const MethodChannel _channel = MethodChannel('md3music/mcp_notify');
+  static const MethodChannel _channel = MethodChannel('kupod_musicdisk/mcp_notify');
 
   /// 系统通知是否已获授权（Android 13+ 运行时权限；其余平台恒 true）。
   Future<bool> areEnabled() async {

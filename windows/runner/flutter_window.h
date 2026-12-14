@@ -106,7 +106,7 @@ class FlutterWindow : public Win32Window {
   SpectrumCapture system_audio_capture_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       system_audio_channel_;
-  // MCP 调用结果系统通知（操作中心 Toast）：与 Android 通道 md3music/mcp_notify
+  // MCP 调用结果系统通知（操作中心 Toast）：与 Android 通道 kupod_musicdisk/mcp_notify
   // 同名同协议，Dart 侧一份代码双端通用。
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       notify_channel_;

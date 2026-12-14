@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/listen_together_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/listen_together_models.dart';
 
 /// 一起听「跟随起播位置」回归。
 ///

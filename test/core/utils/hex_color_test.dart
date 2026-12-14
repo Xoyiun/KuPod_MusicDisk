@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/utils/hex_color.dart';
+import 'package:kupod_musicdisk/core/utils/hex_color.dart';
 
 void main() {
   group('parseHexColor', () {

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/local_media_path.dart';
+import 'package:kupod_musicdisk/core/utils/local_media_path.dart';
 
 /// [normalizeLocalMediaPath] 的单测。
 ///

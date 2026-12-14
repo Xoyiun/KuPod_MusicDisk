@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:async';
 import 'package:just_audio/just_audio.dart' as just_audio;
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/player_state_repository.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/playback_recovery_budget.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/player_state_repository.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/playback_recovery_budget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -13,7 +13,7 @@ import 'package:dio/dio.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart' as services;
 import 'package:flutter/widgets.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../support/controlled_audio_service.dart';
 import '../test_helpers/fake_secure_storage.dart';

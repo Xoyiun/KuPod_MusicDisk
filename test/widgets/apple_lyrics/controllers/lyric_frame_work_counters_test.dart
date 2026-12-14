@@ -2,7 +2,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/controllers/lyric_frame_work_counters.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/controllers/lyric_frame_work_counters.dart';
 
 void main() {
   group('LyricFrameWorkCounters', () {

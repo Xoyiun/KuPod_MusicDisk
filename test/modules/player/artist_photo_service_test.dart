@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/artist_photo_service.dart';
+import 'package:kupod_musicdisk/modules/player/artist_photo_service.dart';
 
 void main() {
   group('ArtistPhotoService.parseUrls', () {

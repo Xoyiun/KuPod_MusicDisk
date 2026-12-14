@@ -13,11 +13,11 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/krc_parser.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/lrc_parser.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/plaintext_parser.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/ttml_parser.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/krc_parser.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/lrc_parser.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/plaintext_parser.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/ttml_parser.dart';
 
 /// 歌词格式枚举，用于 [LyricParserChain.parseAs] 显式指定格式。
 enum LyricFormat { krc, lrc, ttml, plaintext }

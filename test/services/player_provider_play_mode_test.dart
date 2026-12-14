@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 /// 合并后的播放模式单键循环。
 ///

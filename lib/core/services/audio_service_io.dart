@@ -1468,8 +1468,12 @@ class AudioService {
     List<UriAudioSource> sources, {
     int startIndex = 0,
     Duration? initialPosition,
+    double? loudnessLufs,
+    double? loudnessPeakDb,
   }) async {
     abortCrossfade();
+    _vnLufs = loudnessLufs;
+    _vnPeakDb = loudnessPeakDb;
     // 每次新建实例：一个 ConcatenatingAudioSource 不能同时 attach 到两个
     // 播放器上，而活动播放器会在交叉淡化时互换。
     final playlistSource = ConcatenatingAudioSource(children: []);
@@ -1482,6 +1486,7 @@ class AudioService {
       initialIndex: startIndex,
       initialPosition: initialPosition ?? Duration.zero,
     );
+    await _applyNormalizationGainActive();
   }
 
   Future<void> addAudioSource(UriAudioSource source) async {

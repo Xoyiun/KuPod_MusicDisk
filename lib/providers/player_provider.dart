@@ -370,6 +370,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   // 播放源开始/停止时的旁路回调。默认不注入，均为空操作。
   static Future<String?> Function(String hash, String quality)?
   resolveLocalAudioPath;
+  static Future<String?> Function(Song song, KugouPlayUrl result)?
+  registerOfflineAudioSource;
+  static String? Function(Song song, String quality, String url)?
+  resolveOfflineAudioProxyUrl;
   static Future<String?> Function(String hash)? resolveLocalArtworkPath;
   static void Function(Song song, String quality, String url)?
   onPlaybackSourceStarted;
@@ -378,6 +382,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   extractEmbeddedArtwork;
 
   Song? _currentSong;
+  final Set<String> _trialSourceKeys = <String>{};
   bool _isPlaying = false;
   Duration _position = Duration.zero;
   Duration? _failedPlaybackPosition;
@@ -3325,6 +3330,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (result != null &&
           result.url.isNotEmpty &&
           _currentSong?.id == song.id) {
+        await _registerKugouAudioSource(song, result);
+        if (_currentSong?.id != song.id) return;
         _prefetchedCdnUrl = result.url;
         _prefetchedCdnSongId = song.id;
         _prefetchedCdnQuality = result.quality;
@@ -3397,6 +3404,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // 优先使用预取 URL（position~52s 时后台已取好），无预取则即时请求。
       String? newUrl;
       String? newQuality;
+      KugouPlayUrl? resolvedResult;
       if (_prefetchedCdnSongId == song.id && _prefetchedCdnUrl != null) {
         newUrl = _prefetchedCdnUrl;
         newQuality = _prefetchedCdnQuality;
@@ -3409,8 +3417,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           albumAudioId: song.albumAudioId,
         );
         if (result != null && result.url.isNotEmpty) {
+          await _registerKugouAudioSource(song, result);
+          if (!_isPlaybackRequestCurrent(playbackRequest)) return;
           newUrl = result.url;
           newQuality = result.quality;
+          resolvedResult = result;
         }
       }
 
@@ -3428,7 +3439,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
         _actualPlayingQuality = newQuality;
         _prefetchedUrlQuality[song.id] = newQuality;
-        final resolvedSong = updatedSong.copyWith(url: newUrl);
+        final resolvedSong = resolvedResult == null
+            ? updatedSong.copyWith(url: newUrl, quality: newQuality)
+            : _songWithPlayResult(updatedSong, resolvedResult);
         _currentSong = resolvedSong;
         _playlist[songIndexAtCall] = resolvedSong;
 
@@ -3555,9 +3568,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       if (result != null && result.url.isNotEmpty) {
+        await _registerKugouAudioSource(song, result);
+        if (!_isPlaybackRequestCurrent(playbackRequest)) return;
         _actualPlayingQuality = result.quality;
         _prefetchedUrlQuality[song.id] = result.quality;
-        final resolvedSong = updatedSong.copyWith(url: result.url);
+        final resolvedSong = _songWithPlayResult(updatedSong, result);
         _currentSong = resolvedSong;
         _playlist[songIndexAtCall] = resolvedSong;
 
@@ -3991,6 +4006,20 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     try {
       var song = targetSong;
       String? quality;
+      if (song.isOnline) {
+        final cachedPath = await PlayerProvider.resolveLocalAudioPath?.call(
+          song.id,
+          _audioQuality.value,
+        );
+        if (!_isCrossfadePreparationCurrent(ticket)) return;
+        if (cachedPath != null) {
+          quality = _audioQuality.value;
+          song = song.copyWith(
+            url: Uri.file(cachedPath).toString(),
+            quality: quality,
+          );
+        }
+      }
       if (song.isOnline && (song.url == null || song.url!.isEmpty)) {
         final result = await KugouApiClient().getSongUrlWithFallback(
           song.id,
@@ -4009,16 +4038,18 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           );
           return;
         }
+        await _registerKugouAudioSource(song, result);
+        if (!_isCrossfadePreparationCurrent(ticket)) return;
         quality = result.quality;
-        song = song.copyWith(url: result.url);
+        song = _songWithPlayResult(song, result);
       } else if (song.isOnline) {
-        quality = _audioQuality.value;
+        quality ??= song.quality ?? _audioQuality.value;
       }
-      final url = await _resolvePlaybackUrl(song);
+      final resolvedUrl = await _resolvePlaybackUrl(song);
       if (!_isCrossfadePreparationCurrent(ticket)) {
         return;
       }
-      if (url == null || url.isEmpty) {
+      if (resolvedUrl == null || resolvedUrl.isEmpty) {
         // ignore: avoid_print
         print(
           '[Crossfade] prepare 放弃：地址解析失败 '
@@ -4026,6 +4057,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         );
         return;
       }
+      final url = _proxyUrlForSong(song, resolvedUrl);
       if (!song.isOnline) {
         // 回写解析后的真实路径（content:// → file://），避免起播后再解析一次
         song = song.copyWith(localPath: url);
@@ -4045,6 +4077,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         title: song.displayName,
         artist: song.artist,
         artUri: song.isOnline ? song.artworkUri : null,
+        loudnessLufs: song.loudnessLufs,
+        loudnessPeakDb: song.loudnessPeakDb,
         // 用户本身在用倍速时不叠加变速（避免叠出意外速率）
         automixRate: _speed == 1.0 ? (_activePlan?.incomingRate ?? 1.0) : 1.0,
       );
@@ -4345,6 +4379,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           [source],
           startIndex: 0,
           initialPosition: seekTo,
+          loudnessLufs: _currentSong?.loudnessLufs,
+          loudnessPeakDb: _currentSong?.loudnessPeakDb,
         ),
         request: playbackRequest,
         song: _currentSong,
@@ -4471,6 +4507,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
               [source],
               startIndex: 0,
               initialPosition: seekTo,
+              loudnessLufs: resolvedSong.loudnessLufs,
+              loudnessPeakDb: resolvedSong.loudnessPeakDb,
             ),
             request: request,
             song: resolvedSong,
@@ -4503,9 +4541,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (!_isPlaybackRequestCurrent(request)) return;
 
       if (result != null && result.url.isNotEmpty) {
+        await _registerKugouAudioSource(song, result);
+        if (!_isPlaybackRequestCurrent(request)) return;
         _actualPlayingQuality = result.quality;
         _warnQualityDowngrade(_audioQuality.value, result.quality);
-        final resolvedSong = song.copyWith(url: result.url);
+        final resolvedSong = _songWithPlayResult(song, result);
         _currentSong = resolvedSong;
         _playlist = [resolvedSong];
         _isResolvingUrl = false;
@@ -4519,6 +4559,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
               [source],
               startIndex: 0,
               initialPosition: seekTo,
+              loudnessLufs: resolvedSong.loudnessLufs,
+              loudnessPeakDb: resolvedSong.loudnessPeakDb,
             ),
             request: request,
             song: resolvedSong,
@@ -4601,10 +4643,30 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // 避免只拦下第一首、续播时又静默播出未上报的曲目
     if (onRoomOwnerInterceptPlayback?.call(songs[startIndex]) ?? false) return;
 
+    var playbackSongs = songs;
+    var startCached = false;
+    final initialSong = songs[startIndex];
+    if (initialSong.isOnline) {
+      final cachedPath = await PlayerProvider.resolveLocalAudioPath?.call(
+        initialSong.id,
+        _audioQuality.value,
+      );
+      if (!_isPlaybackRequestCurrent(playbackRequest)) return;
+      if (cachedPath != null) {
+        playbackSongs = List<Song>.from(songs);
+        playbackSongs[startIndex] = initialSong.copyWith(
+          url: Uri.file(cachedPath).toString(),
+          quality: _audioQuality.value,
+        );
+        startCached = true;
+      }
+    }
+
     // 来源标记与队列替换严格同步：await 门控中途 return 时不改动旧标记。
     _setPlayingSource(playingSourcePlaylistId);
-    _loadPlaylist(songs, startIndex);
+    _loadPlaylist(playbackSongs, startIndex);
     _currentSong = _playlist[_currentIndex];
+    if (startCached) _actualPlayingQuality = _audioQuality.value;
     _clearResolveError();
     _updatePosition(Duration.zero);
     _recordHistory(_currentSong!);
@@ -4637,9 +4699,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
 
         if (result != null && result.url.isNotEmpty) {
+          await _registerKugouAudioSource(_currentSong!, result);
+          if (!_isPlaybackRequestCurrent(playbackRequest)) return;
           _actualPlayingQuality = result.quality;
           _warnQualityDowngrade(_audioQuality.value, result.quality);
-          final resolvedSong = _currentSong!.copyWith(url: result.url);
+          final resolvedSong = _songWithPlayResult(_currentSong!, result);
           _currentSong = resolvedSong;
           _playlist[_currentIndex] = resolvedSong;
           _isResolvingUrl = false;
@@ -4790,9 +4854,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
 
         if (result != null && result.url.isNotEmpty) {
+          await _registerKugouAudioSource(_currentSong!, result);
+          if (!_isPlaybackRequestCurrent(playbackRequest)) return;
           _actualPlayingQuality = result.quality;
           _warnQualityDowngrade(_audioQuality.value, result.quality);
-          final resolvedSong = _currentSong!.copyWith(url: result.url);
+          final resolvedSong = _songWithPlayResult(_currentSong!, result);
           _currentSong = resolvedSong;
           _playlist[_currentIndex] = resolvedSong;
           _isResolvingUrl = false;
@@ -4893,6 +4959,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           albumId: song.albumId,
           albumAudioId: song.albumAudioId,
         );
+        if (result != null) {
+          await _registerKugouAudioSource(song, result);
+        }
         url = result?.url;
         actualQuality = result?.quality;
       }
@@ -4919,7 +4988,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             candidate.url != null) {
           continue;
         }
-        _playlist[index] = candidate.copyWith(url: url);
+        _playlist[index] = candidate.copyWith(url: url, quality: actualQuality);
         applied = true;
       }
       if (applied && !cloud) {
@@ -5262,6 +5331,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       return false;
     }
     if (!_isPlaybackRequestCurrent(request)) return false;
+    final sourceUrl = song == null ? url : _proxyUrlForSong(song, url);
     // 上一首歌遗留的待落地 seek 不得套到新歌上。
     if (_pendingSeekSongId != null && _pendingSeekSongId != song?.id) {
       _pendingSeek = null;
@@ -5327,7 +5397,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (!_isPlaybackRequestCurrent(request)) return false;
       final loaded = await _runAudioSourceLoad(
         () => _audioService!.setUrl(
-          url,
+          sourceUrl,
           loudnessLufs: _currentSong?.loudnessLufs,
           loudnessPeakDb: _currentSong?.loudnessPeakDb,
           initialPosition: seekTo,
@@ -6063,6 +6133,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           }
 
           if (result != null && result.url.isNotEmpty) {
+            await _registerKugouAudioSource(_currentSong!, result);
+            if (!_isPlaybackRequestCurrent(request) ||
+                _currentSong?.id != requestedSongId) {
+              _isResolvingUrl = false;
+              notifyListeners();
+              return false;
+            }
             _logPlaybackEvent(
               'url.resolve.end',
               request: request,
@@ -6073,7 +6150,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             _actualPlayingQuality = result.quality;
             _prefetchedUrlQuality[_currentSong!.id] = result.quality;
             _warnQualityDowngrade(_audioQuality.value, result.quality);
-            final resolvedSong = _currentSong!.copyWith(url: result.url);
+            final resolvedSong = _songWithPlayResult(_currentSong!, result);
             _currentSong = resolvedSong;
             _playlist[_currentIndex] = resolvedSong;
             // 可选扩展：播放源开始后回调（默认关闭）
@@ -6749,8 +6826,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             albumAudioId: _currentSong!.albumAudioId,
           );
           if (result != null && result.url.isNotEmpty) {
+            await _registerKugouAudioSource(_currentSong!, result);
             _actualPlayingQuality = result.quality;
-            final resolvedSong = _currentSong!.copyWith(url: result.url);
+            final resolvedSong = _songWithPlayResult(_currentSong!, result);
             _currentSong = resolvedSong;
             _playlist[_currentIndex] = resolvedSong;
           }
@@ -6773,6 +6851,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         () => _audioService!.setPlaylist(
           sources,
           startIndex: _currentIndex >= 0 ? _currentIndex : 0,
+          loudnessLufs: _currentSong?.loudnessLufs,
+          loudnessPeakDb: _currentSong?.loudnessPeakDb,
         ),
         request: _diagnosticPlaybackRequest,
         song: _currentSong,
@@ -7460,9 +7540,14 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
 
+      await _registerKugouAudioSource(song, result);
+      if (!_isPlaybackRequestCurrent(playbackRequest) ||
+          _currentSong?.id != song.id) {
+        return;
+      }
       _actualPlayingQuality = result.quality;
       _warnQualityDowngrade(_audioQuality.value, result.quality);
-      final resolvedSong = song.copyWith(url: result.url);
+      final resolvedSong = _songWithPlayResult(song, result);
       _currentSong = resolvedSong;
       if (_playlist.isNotEmpty && _currentIndex >= 0) {
         _playlist[_currentIndex] = resolvedSong;
@@ -7738,10 +7823,58 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     HistoryRepository().addHistory(song);
   }
 
-  just_audio.UriAudioSource _createAudioSource(Song song) {
+  Song _songWithPlayResult(Song song, KugouPlayUrl result) => song.copyWith(
+    url: result.url,
+    quality: result.quality,
+    loudnessLufs: result.volumeLufs,
+    loudnessPeakDb: result.volumePeakDb,
+  );
+
+  Future<String> _registerKugouAudioSource(
+    Song song,
+    KugouPlayUrl result,
+  ) async {
+    if (!song.isOnline) return result.url;
+    final sourceKey = _offlineSourceKey(song.id, result.quality, result.url);
+    if (result.isTrial) {
+      _trialSourceKeys.add(sourceKey);
+      return result.url;
+    }
+    _trialSourceKeys.remove(sourceKey);
+    return await PlayerProvider.registerOfflineAudioSource?.call(
+          song,
+          result,
+        ) ??
+        result.url;
+  }
+
+  String _proxyUrlForSong(Song song, String url) {
+    if (!song.isOnline) return url;
+    final quality = song.quality ?? _audioQuality.value;
+    if (_trialSourceKeys.contains(_offlineSourceKey(song.id, quality, url))) {
+      return url;
+    }
+    return PlayerProvider.resolveOfflineAudioProxyUrl?.call(
+          song,
+          quality,
+          url,
+        ) ??
+        url;
+  }
+
+  String _offlineSourceKey(String songId, String quality, String url) =>
+      '$songId\u0000$quality\u0000$url';
+
+  just_audio.UriAudioSource _createAudioSource(
+    Song song, {
+    String? playbackUrl,
+  }) {
     // 在线歌曲 / WebDAV 用 url 流式播放；本地 / FTP 用已下载的本地路径。
     // 远程歌曲的 localPath 可能为 null（WebDAV），用旧写法会得到空 URL。
-    final playbackUrl = resolvePlaybackUrlForSource(song);
+    final resolvedUrl = playbackUrl ?? resolvePlaybackUrlForSource(song);
+    final effectivePlaybackUrl = resolvedUrl == null
+        ? null
+        : _proxyUrlForSong(song, resolvedUrl);
     // 远程歌曲鉴权头：仅 WebDAV 且配置缓存命中时非空（经 just_audio 本地代理附加）
     final headers = buildPlaybackHeaders(
       remoteType: song.remoteType,
@@ -7756,7 +7889,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (kIsWeb) {
       return createAudioSourceWeb(
         id: song.id,
-        url: playbackUrl ?? '',
+        url: effectivePlaybackUrl ?? '',
         // 使用 displayName 剥离 .mp3 等扩展名，避免系统通知栏/锁屏显示后缀
         title: song.displayName,
         artist: song.artist,
@@ -7767,7 +7900,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     return createAudioSource(
       id: song.id,
-      url: playbackUrl ?? '',
+      url: effectivePlaybackUrl ?? '',
       // 使用 displayName 剥离 .mp3 等扩展名，避免系统通知栏/锁屏显示后缀
       title: song.displayName,
       artist: song.artist,

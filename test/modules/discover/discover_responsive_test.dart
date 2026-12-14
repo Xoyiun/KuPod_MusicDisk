@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/discover/discover_sections.dart';
+import 'package:kupod_musicdisk/modules/discover/discover_sections.dart';
 
 Widget layout({TargetPlatform platform = TargetPlatform.android}) => MaterialApp(
   theme: ThemeData(platform: platform),

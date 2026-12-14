@@ -6,13 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/data/models/kugou_account.dart';
-import 'package:md3music/modules/user/user_center_page.dart';
-import 'package:md3music/providers/favorites_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/data/models/kugou_account.dart';
+import 'package:kupod_musicdisk/modules/user/user_center_page.dart';
+import 'package:kupod_musicdisk/providers/favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

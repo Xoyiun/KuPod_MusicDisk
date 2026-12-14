@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/user/vip_status.dart';
+import 'package:kupod_musicdisk/modules/user/vip_status.dart';
 
 /// 构造一条 busi_vip 记录
 Map<String, dynamic> _vipItem(String type, int isVip) => {

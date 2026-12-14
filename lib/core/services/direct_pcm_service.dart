@@ -9,7 +9,7 @@ import 'device_capabilities.dart';
 import 'usb_audio_service.dart';
 
 /// 系统 Direct PCM 输出服务：封装原生 MethodChannel
-/// `com.md3music.md3music/direct_pcm`。
+/// `com.kupod.musicdisk/direct_pcm`。
 ///
 /// 与 [UsbAudioService] 的分工（互斥，由 `OutputModeCoordinator` 的两层开关仲裁）：
 /// - [UsbAudioService] 负责 usbdevfs 直写的**独占**模式（音质最好、兼容性最差）
@@ -27,7 +27,7 @@ class DirectPcmService {
   static final DirectPcmService instance = DirectPcmService._();
 
   static const MethodChannel _channel =
-      MethodChannel('com.md3music.md3music/direct_pcm');
+      MethodChannel('com.kupod.musicdisk/direct_pcm');
 
   static const String _tag = 'DirectPcmService';
 

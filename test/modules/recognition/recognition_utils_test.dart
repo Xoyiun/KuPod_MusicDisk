@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/recognition/recognition_utils.dart';
+import 'package:kupod_musicdisk/modules/recognition/recognition_utils.dart';
 
 /// 构造一段只有头部的 WAV：RIFF/WAVE + fmt + data（数据长度可为 0）。
 Uint8List buildWavHeader({

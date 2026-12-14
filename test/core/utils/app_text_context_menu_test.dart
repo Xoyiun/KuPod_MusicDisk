@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' as mu;
-import 'package:md3music/core/utils/app_text_context_menu.dart';
+import 'package:kupod_musicdisk/core/utils/app_text_context_menu.dart';
 
 /// mock 剪贴板两个通道，并返回 toast 调用记录。
 List<String> _mockClipboard(

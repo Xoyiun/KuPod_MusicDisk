@@ -5,7 +5,7 @@
 // 逻辑抽成纯函数按 AGENTS §3.3.1 的做法在此钉住，不依赖播放器状态。
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/remote/tv_seek_math.dart';
+import 'package:kupod_musicdisk/core/remote/tv_seek_math.dart';
 
 void main() {
   group('tvSeekTarget', () {

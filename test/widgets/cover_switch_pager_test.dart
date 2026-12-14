@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/cover_switch_physics.dart';
-import 'package:md3music/modules/player/widgets/cover_switch_pager.dart';
+import 'package:kupod_musicdisk/modules/player/cover_switch_physics.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/cover_switch_pager.dart';
 
 /// 测试用页尺寸：side 300 + gap 14 = pitch 314。
 const double _side = 300;

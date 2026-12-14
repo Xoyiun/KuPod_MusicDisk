@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/danmaku/danmaku_buckets.dart';
-import 'package:md3music/core/danmaku/danmaku_entry.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_buckets.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_entry.dart';
 
 DanmakuEntry _e(int ms, String text) =>
     DanmakuEntry(time: Duration(milliseconds: ms), text: text);

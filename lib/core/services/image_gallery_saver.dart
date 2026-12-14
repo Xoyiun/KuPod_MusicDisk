@@ -29,7 +29,7 @@ class ImageGallerySaver {
   const ImageGallerySaver._();
 
   static const MethodChannel _channel =
-      MethodChannel('com.md3music.md3music/image_saver');
+      MethodChannel('com.kupod.musicdisk/image_saver');
 
   /// 单张图片体积上限：超过多半是错误页/占位图，存进相册反而是垃圾。
   static const int maxBytes = 20 * 1024 * 1024;

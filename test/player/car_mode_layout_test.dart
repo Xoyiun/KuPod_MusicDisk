@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/player/car_mode_layout.dart';
+import 'package:kupod_musicdisk/modules/player/car_mode_layout.dart';
 
 void main() {
   group('resolveCarModePanelWidth', () {

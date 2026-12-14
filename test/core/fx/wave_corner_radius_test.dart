@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/fx/waves/distortion_wave_style.dart';
+import 'package:kupod_musicdisk/core/fx/waves/distortion_wave_style.dart';
 
 /// 波边缘 SDF 圆角的设备取值口径（Zen 波两端共用：Windows 取窗口 DWM 圆角，
 /// 移动端取 displayCornerRadii）。纯函数数值断言。

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/music_onset_detector.dart';
+import 'package:kupod_musicdisk/core/services/music_onset_detector.dart';
 
 /// 谱流量 onset 检测器的行为契约。
 ///

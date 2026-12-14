@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/audio_scanner.dart';
+import 'package:kupod_musicdisk/core/utils/audio_scanner.dart';
 
 void main() {
   test('Android 扫描排除默认 Media3 不支持的容器，Windows 仍保留格式', () {

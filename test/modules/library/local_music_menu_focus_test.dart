@@ -4,12 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/library/library_page.dart';
-import 'package:md3music/providers/library_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/library/library_page.dart';
+import 'package:kupod_musicdisk/providers/library_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 
 // 展示有搜索框但暂无可匹配歌曲的页面，避免启动原生播放或扫描服务。
 class _SearchLibrary extends LibraryProvider {
@@ -47,7 +47,7 @@ void main() {
       final player = _IdlePlayer();
       addTearDown(library.dispose);
       addTearDown(player.dispose);
-      const picker = MethodChannel('com.md3music.md3music/folder_picker');
+      const picker = MethodChannel('com.kupod.musicdisk/folder_picker');
       var pickerCalls = 0;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(picker, (
         _,

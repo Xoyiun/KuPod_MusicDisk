@@ -3,10 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/apple_lyrics_view.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/duet_layout.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/apple_lyrics_view.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/duet_layout.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 ui.Image makeImage() {

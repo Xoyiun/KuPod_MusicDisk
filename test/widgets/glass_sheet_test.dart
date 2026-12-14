@@ -1,16 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/core/layout/bottom_chrome_scope.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/main.dart' show appNavigatorKey;
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/widgets/glass/glass_sheet.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_scope.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/main.dart' show appNavigatorKey;
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_sheet.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:provider/provider.dart';
 

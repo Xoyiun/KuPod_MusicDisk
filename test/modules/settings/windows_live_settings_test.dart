@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

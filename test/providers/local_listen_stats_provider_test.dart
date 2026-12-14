@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:md3music/data/db/listen_stats_db.dart';
-import 'package:md3music/providers/local_listen_stats_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/data/db/listen_stats_db.dart';
+import 'package:kupod_musicdisk/providers/local_listen_stats_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../test_helpers/fake_secure_storage.dart';
 

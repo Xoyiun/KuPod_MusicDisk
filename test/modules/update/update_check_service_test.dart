@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/modules/update/release_info.dart';
-import 'package:md3music/modules/update/update_check_service.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/modules/update/release_info.dart';
+import 'package:kupod_musicdisk/modules/update/update_check_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSource implements ReleaseSource {

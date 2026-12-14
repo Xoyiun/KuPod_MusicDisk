@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/local_lyric_loader.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
+import 'package:kupod_musicdisk/core/utils/local_lyric_loader.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
 
 /// LocalLyricLoader 单元测试
 ///

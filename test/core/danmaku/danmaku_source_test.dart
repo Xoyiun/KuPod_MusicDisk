@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/danmaku/danmaku_entry.dart';
-import 'package:md3music/core/danmaku/danmaku_source.dart';
-import 'package:md3music/core/danmaku/local_danmaku_store.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_entry.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_source.dart';
+import 'package:kupod_musicdisk/core/danmaku/local_danmaku_store.dart';
 
 void main() {
   late Directory root;

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/dynamic_cover_service.dart';
+import 'package:kupod_musicdisk/core/services/dynamic_cover_service.dart';
 
 void main() {
   group('shouldLoadDynamicCover', () {

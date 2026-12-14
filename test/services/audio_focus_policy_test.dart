@@ -1,6 +1,6 @@
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/audio_service_io.dart';
+import 'package:kupod_musicdisk/core/services/audio_service_io.dart';
 
 void main() {
   group('duck 事件', () {

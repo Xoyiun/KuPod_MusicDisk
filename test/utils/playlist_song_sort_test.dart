@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/utils/playlist_song_sort.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/utils/playlist_song_sort.dart';
 
 Song s(
   String id, {

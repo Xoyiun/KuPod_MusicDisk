@@ -8,8 +8,8 @@
 // （apply 前的 dart-define 只在编译期生效，运行期无法覆盖，故用 skip 区分两组）。
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/core/services/depth_cover_feature.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/core/services/depth_cover_feature.dart';
 
 void main() {
   group('lite（默认构建，不带任何 define）', () {

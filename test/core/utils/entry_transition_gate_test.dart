@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/entry_transition_gate.dart';
+import 'package:kupod_musicdisk/core/utils/entry_transition_gate.dart';
 
 void main() {
   test('没有动画对象时立即放行', () async {

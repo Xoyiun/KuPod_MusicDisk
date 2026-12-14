@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/danmaku/danmaku_entry.dart';
-import 'package:md3music/core/services/player_frame_driver.dart';
-import 'package:md3music/widgets/danmaku/scroll_danmaku_layer.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_entry.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/widgets/danmaku/scroll_danmaku_layer.dart';
 
 /// 自绘滚动弹幕层的行为测试。
 ///

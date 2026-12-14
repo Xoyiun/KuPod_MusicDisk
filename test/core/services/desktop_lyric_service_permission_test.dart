@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -9,7 +9,7 @@ void main() {
     var startCalled = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.md3music.md3music/floating_lyric'),
+      const MethodChannel('com.kupod.musicdisk/floating_lyric'),
       (call) async {
         if (call.method == 'startFloatingLyric') {
           startCalled++;

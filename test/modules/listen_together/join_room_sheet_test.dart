@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/listen_together/join_room_sheet.dart';
+import 'package:kupod_musicdisk/modules/listen_together/join_room_sheet.dart';
 
 void main() {
   test('extractRoomNumber', () {

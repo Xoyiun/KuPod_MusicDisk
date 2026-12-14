@@ -8,9 +8,9 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/utils/lyric_semantics.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/utils/lyric_semantics.dart';
 
 void main() {
   final lines = <LyricLine>[

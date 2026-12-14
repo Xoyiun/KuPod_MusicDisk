@@ -45,7 +45,7 @@ android_logger = "0.14"
 # P0: "s"（体积优先）禁用循环展开/函数内联，HTTP 服务器是 CPU 密集型
 # （加密/JSON），改为 opt-level = 3 追求运行时性能。
 # 注意：不用 strip = "symbols"——它会移除符号表，可能影响 App 启动时的
-# 动态导出符号（start_server / Java_com_md3music_* JNI 符号）解析而崩溃；
+# 动态导出符号（start_server / Java_com_kupod_musicdisk_* JNI 符号）解析而崩溃；
 # "debuginfo" 档只剥离调试段、保留动态导出表，安全（2026-11-12 体积优化，
 # jniLibs 里 5MB 的 .so 调试信息不随 APK 分发）。
 opt-level = 3

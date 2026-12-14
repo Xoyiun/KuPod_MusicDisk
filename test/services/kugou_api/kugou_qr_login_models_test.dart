@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 微信 / QQ 扫码登录的会话模型与状态机测试。
 ///

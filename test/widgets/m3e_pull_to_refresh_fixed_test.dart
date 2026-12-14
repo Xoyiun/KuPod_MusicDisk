@@ -5,7 +5,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart' hide M3EPullToRefreshIndicator;
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/widgets/m3e_pull_to_refresh_fixed.dart';
+import 'package:kupod_musicdisk/widgets/m3e_pull_to_refresh_fixed.dart';
 
 void main() {
   testWidgets('dragDetails 为 null 的 Overscroll 不应提前结束拖拽', (tester) async {

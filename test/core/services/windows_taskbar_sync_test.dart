@@ -14,9 +14,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/windows_taskbar_sync.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/core/services/windows_taskbar_sync.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 /// 只暴露同步器真正读取的那几个成员，其余一律 noSuchMethod 兜住。
 ///
@@ -83,7 +83,7 @@ class _FakePlayer extends ChangeNotifier implements PlayerProvider {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('md3music/window_tray');
+  const channel = MethodChannel('kupod_musicdisk/window_tray');
 
   final calls = <Map<Object?, Object?>>[];
 

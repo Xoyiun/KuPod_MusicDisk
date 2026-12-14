@@ -3,11 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/layout/desktop_shell.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/widgets/playlist_cover_hero.dart';
+import 'package:kupod_musicdisk/core/layout/desktop_shell.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/widgets/playlist_cover_hero.dart';
 
 /// 桌面外壳（`DesktopShell`）的 Tab 内容栈必须自带 `HeroControllerScope`。
 ///

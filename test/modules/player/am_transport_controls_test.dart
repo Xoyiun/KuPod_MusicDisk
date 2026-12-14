@@ -10,8 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iconic_morph/iconic_morph.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:md3music/modules/player/am_transport_controls.dart';
-import 'package:md3music/modules/player/widgets/play_pause_morph_icon.dart';
+import 'package:kupod_musicdisk/modules/player/am_transport_controls.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/play_pause_morph_icon.dart';
 
 void main() {
   Widget host({required bool isPlaying, VoidCallback? onPlayPause}) {

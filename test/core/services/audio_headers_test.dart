@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/audio_service_io.dart';
-import 'package:md3music/core/services/remote/playback_headers.dart';
-import 'package:md3music/core/services/remote/remote_storage_config.dart';
-import 'package:md3music/core/services/remote/remote_storage_repository.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/core/services/audio_service_io.dart';
+import 'package:kupod_musicdisk/core/services/remote/playback_headers.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_config.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_repository.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 /// 构造测试用歌曲（仅填必要字段）。
 Song _song({

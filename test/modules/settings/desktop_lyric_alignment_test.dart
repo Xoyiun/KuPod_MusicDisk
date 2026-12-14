@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:fake_async/fake_async.dart';
-import 'package:md3music/core/services/desktop_lyric_service.dart';
-import 'package:md3music/modules/settings/desktop_lyric_settings_panel.dart';
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/modules/settings/desktop_lyric_settings_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

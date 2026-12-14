@@ -5,10 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/player/song_info_page.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/song_match_provider.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/player/song_info_page.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/song_match_provider.dart';
 
 class _Audio {
   _Audio(this.player);

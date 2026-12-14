@@ -4,10 +4,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/modules/discover/discover_sections.dart';
-import 'package:md3music/data/models/album.dart';
-import 'package:md3music/widgets/compact_album_grid.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/modules/discover/discover_sections.dart';
+import 'package:kupod_musicdisk/data/models/album.dart';
+import 'package:kupod_musicdisk/widgets/compact_album_grid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Widget _layout(DiscoverSectionConfig config, VoidCallback onEdit, {Widget? status}) =>

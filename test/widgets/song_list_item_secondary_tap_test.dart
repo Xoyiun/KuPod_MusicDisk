@@ -14,12 +14,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/blacklist_provider.dart';
-import 'package:md3music/providers/favorites_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/widgets/song_list_item.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/blacklist_provider.dart';
+import 'package:kupod_musicdisk/providers/favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/widgets/song_list_item.dart';
 import '../support/controlled_audio_service.dart';
 
 void main() {

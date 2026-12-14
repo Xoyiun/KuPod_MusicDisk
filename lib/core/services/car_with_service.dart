@@ -15,7 +15,7 @@ import '../platform_capabilities.dart';
 /// 主题覆盖值 [themeOverride] 的单一数据源（规格 §一「主题」段）。
 ///
 /// UI（app.dart / 设置页）只消费本服务的 getter，经 [ChangeNotifier] 感知翻转；
-/// 原生侧通道 `com.md3music.md3music/car_with` 的读数失败一律按「未连接」返回，
+/// 原生侧通道 `com.kupod.musicdisk/car_with` 的读数失败一律按「未连接」返回，
 /// Dart 侧再兜一层（TV / 桌面 / 单测环境根本没有该通道，会 MissingPluginException）。
 ///
 /// **铁律：没连着 CarWith 时上游行为逐字不变** —— [themeOverride] 在未勾 /
@@ -33,7 +33,7 @@ class CarWithService extends ChangeNotifier {
   factory CarWithService.forTest() => CarWithService._();
 
   static const MethodChannel _channel = MethodChannel(
-    'com.md3music.md3music/car_with',
+    'com.kupod.musicdisk/car_with',
   );
 
   /// 心跳周期（规格 §一：2 秒一轮）。远低于任何帧率预算，用普通

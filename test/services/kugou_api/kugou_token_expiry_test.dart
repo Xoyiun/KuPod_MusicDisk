@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 /// 后台登录态检查的三态判定：只有「确定已过期」才返回 true，
 /// 无网络/未知一律 null，避免误弹「登录已过期」弹窗。

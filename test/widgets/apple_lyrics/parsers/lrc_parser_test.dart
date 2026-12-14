@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/lrc_parser.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/lrc_parser.dart';
 
 /// LrcParser 单元测试
 /// 覆盖：标准行、两位/三位毫秒、一行多时间戳、元数据过滤、空输入、

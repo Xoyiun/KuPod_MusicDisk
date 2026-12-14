@@ -3,12 +3,12 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/lyric_wrap_plan.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/duet_layout.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_layout.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/line_renderer.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_wrap_plan.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/duet_layout.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_layout.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/line_renderer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// LineRenderer 单元测试

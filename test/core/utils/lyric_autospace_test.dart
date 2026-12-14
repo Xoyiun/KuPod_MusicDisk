@@ -9,8 +9,8 @@ library;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/lyric_autospace.dart';
-import 'package:md3music/core/utils/lyric_wrap_plan.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_autospace.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_wrap_plan.dart';
 
 TextStyle styleOf(double size) => TextStyle(fontSize: size);
 

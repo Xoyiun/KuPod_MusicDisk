@@ -1,5 +1,5 @@
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/modules/mcp/mcp_tool.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 
 /// App 功能工具（group = app_features）。
 List<McpTool> buildAppFeaturesTools(McpAppFeaturesPort app) => <McpTool>[

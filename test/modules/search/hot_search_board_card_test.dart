@@ -3,9 +3,9 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart' hide Card;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/search/hot_search_board_card.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/modules/search/hot_search_board_card.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

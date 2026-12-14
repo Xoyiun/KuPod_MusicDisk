@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 /// 用户选择的目录 URI 获得持久化读取权限；U 盘必须通过 URI 扫描，
 /// 不能把 document tree URI 猜成 /storage 路径。
 class FolderPickerService {
-  static const _channel = MethodChannel('com.md3music.md3music/folder_picker');
+  static const _channel = MethodChannel('com.kupod.musicdisk/folder_picker');
 
   /// 最近一次 [pickFolder] 是否因系统选择器打不开而失败
   /// （原生 ActivityNotFoundException 等回传 PICKER_UNAVAILABLE）。

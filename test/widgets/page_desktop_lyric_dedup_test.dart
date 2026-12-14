@@ -7,20 +7,20 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' as services;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/desktop_lyric_service.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/player/full_player.dart';
-import 'package:md3music/providers/comment_display_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/favorites_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/listen_together_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
-import 'package:md3music/services/kugou_api/kugou_endpoints.dart';
-import 'package:md3music/main.dart' show appNavigatorKey;
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/player/full_player.dart';
+import 'package:kupod_musicdisk/providers/comment_display_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/listen_together_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_endpoints.dart';
+import 'package:kupod_musicdisk/main.dart' show appNavigatorKey;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -71,7 +71,7 @@ void main() {
       ),
     );
     messenger.setMockMethodCallHandler(
-      const services.MethodChannel('com.md3music.md3music/home_widget'),
+      const services.MethodChannel('com.kupod.musicdisk/home_widget'),
       (_) async => null,
     );
     messenger.setMockMethodCallHandler(
@@ -90,7 +90,7 @@ void main() {
     );
     final lockScreenPayloads = <Map<Object?, Object?>>[];
     messenger.setMockMethodCallHandler(
-      const services.MethodChannel('com.md3music.md3music/floating_lyric'),
+      const services.MethodChannel('com.kupod.musicdisk/floating_lyric'),
       (call) async {
         if (call.method == 'updateLockScreenLyricData' &&
             call.arguments is Map) {
@@ -236,7 +236,7 @@ void main() {
         null,
       );
       messenger.setMockMethodCallHandler(
-        const services.MethodChannel('com.md3music.md3music/home_widget'),
+        const services.MethodChannel('com.kupod.musicdisk/home_widget'),
         null,
       );
       messenger.setMockMethodCallHandler(
@@ -248,7 +248,7 @@ void main() {
         null,
       );
       messenger.setMockMethodCallHandler(
-        const services.MethodChannel('com.md3music.md3music/floating_lyric'),
+        const services.MethodChannel('com.kupod.musicdisk/floating_lyric'),
         null,
       );
       await client.clearCookies();

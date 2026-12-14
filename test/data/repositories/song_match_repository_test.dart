@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/repositories/song_match_repository.dart';
+import 'package:kupod_musicdisk/data/repositories/song_match_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String _key = 'local_song_match_map';

@@ -12,8 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/modules/player/sleep_timer_sheet.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/modules/player/sleep_timer_sheet.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 void main() {
   /// 打开面板并返回一个 real PlayerProvider（构造方式同

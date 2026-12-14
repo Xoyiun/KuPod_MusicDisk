@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/render_engine_info.dart';
+import 'package:kupod_musicdisk/core/services/render_engine_info.dart';
 
 void main() {
   test('构建期 define 是渲染引擎的桌面兜底真相源', () {

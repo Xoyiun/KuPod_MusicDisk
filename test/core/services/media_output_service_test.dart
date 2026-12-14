@@ -9,13 +9,13 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/media_output_service.dart';
+import 'package:kupod_musicdisk/core/services/media_output_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const MethodChannel channel = MethodChannel(
-    'com.md3music.md3music/media_output',
+    'com.kupod.musicdisk/media_output',
   );
   final TestDefaultBinaryMessenger messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

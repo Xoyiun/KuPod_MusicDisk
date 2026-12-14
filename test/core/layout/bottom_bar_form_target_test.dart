@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 
 /// 底栏形态目标 [resolveBottomBarFormTarget] 的三种输入组合（W5 纯函数）。
 ///

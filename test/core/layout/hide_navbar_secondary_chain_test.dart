@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/core/layout/responsive_shell.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_shell.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 /// 底栏优化批次 5b —— `kHideNavBarOnSecondaryPages → hideNavigation →
 /// ResponsiveScaffold` 整链回归（审计报告 §6 测试缺口之一）。

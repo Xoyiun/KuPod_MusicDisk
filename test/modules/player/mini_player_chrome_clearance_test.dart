@@ -3,17 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/layout/bottom_chrome_scope.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/mini_player.dart';
-import 'package:md3music/modules/player/player_bar_progress_painter.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/widgets/smart_artwork_image.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_scope.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/mini_player.dart';
+import 'package:kupod_musicdisk/modules/player/player_bar_progress_painter.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/widgets/smart_artwork_image.dart';
 
 /// 只覆写播放态相关 getter 的假 provider（沿用本仓既有做法）。
 class _FakePlayer extends PlayerProvider {

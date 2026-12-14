@@ -15,7 +15,7 @@ import 'package:flutter/services.dart';
 /// | 任务栏进度条 + 悬停缩略图按钮 | `windows/runner/taskbar_controls.cpp` | 鼠标用户 |
 ///
 /// 本类只管**下行**（把播放进度快照发给原生）；上行按钮动作走
-/// `com.md3music.md3music/floating_lyric` 通道，Dart 侧无需为任务栏另写一套。
+/// `com.kupod.musicdisk/floating_lyric` 通道，Dart 侧无需为任务栏另写一套。
 ///
 /// ## 平台口径
 ///
@@ -25,7 +25,7 @@ import 'package:flutter/services.dart';
 class WindowsTaskbar {
   WindowsTaskbar._();
 
-  static const MethodChannel _channel = MethodChannel('md3music/window_tray');
+  static const MethodChannel _channel = MethodChannel('kupod_musicdisk/window_tray');
 
   /// 当前是否支持任务栏集成（仅本仓库的 Windows runner 实现了它）。
   static bool get supported =>

@@ -3,8 +3,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/remote/remote_storage_config.dart';
-import 'package:md3music/core/services/remote/webdav_client.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_config.dart';
+import 'package:kupod_musicdisk/core/services/remote/webdav_client.dart';
 
 void main() {
   const cfg = RemoteStorageConfig(

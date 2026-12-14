@@ -2,11 +2,11 @@ import 'package:dpad/dpad.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/core/layout/responsive_shell.dart';
-import 'package:md3music/core/layout/tv_nav_focus_bridge.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_shell.dart';
+import 'package:kupod_musicdisk/core/layout/tv_nav_focus_bridge.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 
 /// tv: 顶栏切 tab 后焦点不得被首次加载的页面抢走（2026-10-18 真机问题）。
 ///

@@ -13,7 +13,7 @@ Future<void> finishWindowsAppExit() async {
   } catch (error, stack) {
     DiagnosticLogger.instance.e('退出时释放 Windows 播放器失败: $error\n$stack');
   }
-  await const MethodChannel('md3music/window_tray').invokeMethod<void>(
+  await const MethodChannel('kupod_musicdisk/window_tray').invokeMethod<void>(
     'finishExit',
   );
 }

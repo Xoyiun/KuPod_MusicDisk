@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/modules/mcp/mcp_service.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 什么都不做的播放器端口实现：用于验证 service 自身的启停语义。
@@ -133,7 +133,7 @@ void main() {
     await service.dispose();
   });
 
-  /// MCP 调用结果系统通知：mock `md3music/mcp_notify` 通道，记录每次调用。
+  /// MCP 调用结果系统通知：mock `kupod_musicdisk/mcp_notify` 通道，记录每次调用。
   late List<Map<String, Object?>> notifyCalls;
 
   Future<void> mockNotifyChannel() async {
@@ -141,7 +141,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     notifyCalls = <Map<String, Object?>>[];
     messenger.setMockMethodCallHandler(
-      const MethodChannel('md3music/mcp_notify'),
+      const MethodChannel('kupod_musicdisk/mcp_notify'),
       (MethodCall call) async {
         final record = <String, Object?>{'method': call.method};
         if (call.arguments != null) {
@@ -153,7 +153,7 @@ void main() {
     );
     addTearDown(
       () => messenger.setMockMethodCallHandler(
-        const MethodChannel('md3music/mcp_notify'),
+        const MethodChannel('kupod_musicdisk/mcp_notify'),
         null,
       ),
     );
@@ -183,7 +183,7 @@ void main() {
     // 覆盖为未授权：areEnabled 恒 false，requestPermission 也拿不到授权。
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('md3music/mcp_notify'),
+      const MethodChannel('kupod_musicdisk/mcp_notify'),
       (MethodCall call) async {
         notifyCalls.add(<String, Object?>{'method': call.method});
         return false;

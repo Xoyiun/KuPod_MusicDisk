@@ -10,8 +10,8 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/player_frame_driver.dart';
-import 'package:md3music/widgets/player_seek_bar.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/widgets/player_seek_bar.dart';
 
 const Duration _duration = Duration(seconds: 100);
 const Duration _position = Duration(seconds: 30);

@@ -162,7 +162,7 @@ const bool _barFormLogEnabled = kDebugMode || kProfileMode;
 
 /// 任务控制通道（MainActivity）：`moveToBack` 挂后台、`exitApp` 停服务后
 /// 结束任务回桌面。两处调用共用同一个通道名，避免字符串漂移。
-const MethodChannel _taskChannel = MethodChannel('com.md3music.md3music/task');
+const MethodChannel _taskChannel = MethodChannel('com.kupod.musicdisk/task');
 
 class MyApp extends StatelessWidget {
   final bool showOnboarding;

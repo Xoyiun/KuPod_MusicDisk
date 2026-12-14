@@ -172,7 +172,7 @@ class _WindowsCaptionButtonState extends State<WindowsCaptionButton> {
 
 /// 最小化 / 最大化-还原 / 关闭三键组。
 ///
-/// 自带窗口状态（最大化 / 全屏），通过 `md3music/window_tray` 通道查询与操作：
+/// 自带窗口状态（最大化 / 全屏），通过 `kupod_musicdisk/window_tray` 通道查询与操作：
 /// - 初始化、窗口尺寸变化（最大化/还原）时刷新「最大化」；
 /// - 订阅 [WindowsFullscreen.active]，全屏时最大化键语义切为「退出全屏」；
 /// - [keyPrefix] 用来区分多处挂载（标题栏 `windows`、播放页 `player_window`）。
@@ -199,7 +199,7 @@ class WindowsCaptionButtonRow extends StatefulWidget {
 
 class _WindowsCaptionButtonRowState extends State<WindowsCaptionButtonRow>
     with WidgetsBindingObserver {
-  static const MethodChannel _channel = MethodChannel('md3music/window_tray');
+  static const MethodChannel _channel = MethodChannel('kupod_musicdisk/window_tray');
 
   /// 行登记 id 的进程内序号：每行实例拿到唯一值，转场并存互不干扰。
   static int _nextRowSerial = 0;

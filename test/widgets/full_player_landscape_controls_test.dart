@@ -14,39 +14,39 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' as services;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/output_mode_coordinator.dart';
-import 'package:md3music/core/services/windows_fullscreen.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/history_repository.dart';
-import 'package:md3music/modules/player/am_transport_controls.dart';
-import 'package:md3music/modules/player/full_player.dart';
-import 'package:md3music/modules/player/full_player_am.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/player_cover_morph.dart';
-import 'package:md3music/modules/player/player_cover_morph_layer.dart';
-import 'package:md3music/modules/player/player_tab_pager.dart';
-import 'package:md3music/modules/player/player_volume_state.dart';
-import 'package:md3music/modules/player/player_zen_bridge.dart';
-import 'package:md3music/modules/player/player_wide_pane.dart';
-import 'package:md3music/providers/comment_display_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/favorites_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/listen_together_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
-import 'package:md3music/utils/landscape_immersive.dart';
-import 'package:md3music/widgets/md3e_transport_row.dart';
-import 'package:md3music/widgets/playback_status_feedback.dart';
-import 'package:md3music/widgets/player_seek_bar.dart';
-import 'package:md3music/widgets/player_tab_strip.dart';
-import 'package:md3music/widgets/player_top_bar_actions.dart';
-import 'package:md3music/widgets/player_top_bar_tab_dots.dart';
-import 'package:md3music/widgets/player_dock/player_control_dock.dart';
-import 'package:md3music/widgets/player_dock/zen_fade.dart';
-import 'package:md3music/widgets/player_volume_bar.dart';
+import 'package:kupod_musicdisk/core/services/output_mode_coordinator.dart';
+import 'package:kupod_musicdisk/core/services/windows_fullscreen.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/history_repository.dart';
+import 'package:kupod_musicdisk/modules/player/am_transport_controls.dart';
+import 'package:kupod_musicdisk/modules/player/full_player.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_am.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph_layer.dart';
+import 'package:kupod_musicdisk/modules/player/player_tab_pager.dart';
+import 'package:kupod_musicdisk/modules/player/player_volume_state.dart';
+import 'package:kupod_musicdisk/modules/player/player_zen_bridge.dart';
+import 'package:kupod_musicdisk/modules/player/player_wide_pane.dart';
+import 'package:kupod_musicdisk/providers/comment_display_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/listen_together_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/utils/landscape_immersive.dart';
+import 'package:kupod_musicdisk/widgets/md3e_transport_row.dart';
+import 'package:kupod_musicdisk/widgets/playback_status_feedback.dart';
+import 'package:kupod_musicdisk/widgets/player_seek_bar.dart';
+import 'package:kupod_musicdisk/widgets/player_tab_strip.dart';
+import 'package:kupod_musicdisk/widgets/player_top_bar_actions.dart';
+import 'package:kupod_musicdisk/widgets/player_top_bar_tab_dots.dart';
+import 'package:kupod_musicdisk/widgets/player_dock/player_control_dock.dart';
+import 'package:kupod_musicdisk/widgets/player_dock/zen_fade.dart';
+import 'package:kupod_musicdisk/widgets/player_volume_bar.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -68,7 +68,7 @@ void _mockPlatformChannels({List<String>? windowTrayCalls}) {
   // Windows 窗口通道：右键沉浸的核心判据就是「有没有 setFullscreen(true)」。
   // 返回值按入参回显（模拟原生真值），否则 WindowsFullscreen.active 镜像永远 false。
   messenger.setMockMethodCallHandler(
-    const services.MethodChannel('md3music/window_tray'),
+    const services.MethodChannel('kupod_musicdisk/window_tray'),
     (call) async {
       final args = call.arguments;
       final value = args is Map ? args['value'] : null;
@@ -85,7 +85,7 @@ void _mockPlatformChannels({List<String>? windowTrayCalls}) {
     ),
   );
   messenger.setMockMethodCallHandler(
-    const services.MethodChannel('com.md3music.md3music/home_widget'),
+    const services.MethodChannel('com.kupod.musicdisk/home_widget'),
     (_) async => null,
   );
   messenger.setMockMethodCallHandler(
@@ -106,7 +106,7 @@ void _mockPlatformChannels({List<String>? windowTrayCalls}) {
   // unity 音量子开关的「平台支持」判定依赖它；必须在首个 PlayerProvider
   // 创建之前注册，否则 sdkKnown 恒为 false、forceUnityVolume 永远不成立。
   messenger.setMockMethodCallHandler(
-    const services.MethodChannel('com.md3music.md3music/media_store'),
+    const services.MethodChannel('com.kupod.musicdisk/media_store'),
     (call) async => call.method == 'getSdkVersion' ? 35 : null,
   );
 }

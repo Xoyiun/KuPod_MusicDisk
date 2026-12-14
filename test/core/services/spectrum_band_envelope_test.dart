@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/spectrum_band_envelope.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_band_envelope.dart';
 
 void main() {
   group('SpectrumBandEnvelope', () {

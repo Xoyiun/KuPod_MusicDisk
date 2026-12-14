@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/player_artwork_image.dart';
+import 'package:kupod_musicdisk/widgets/player_artwork_image.dart';
 
 void main() {
   test('预热封面时接收并吞掉图片流加载错误', () async {

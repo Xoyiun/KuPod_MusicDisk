@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 
-import 'package:md3music/widgets/m3e_shape_clip.dart';
+import 'package:kupod_musicdisk/widgets/m3e_shape_clip.dart';
 
 Widget _host({required Widget child}) => Directionality(
       textDirection: TextDirection.ltr,

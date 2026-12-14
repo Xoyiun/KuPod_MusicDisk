@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_layout.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/word_renderer.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_layout.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/word_renderer.dart';
 
 /// 辉光「字形最亮、向外平滑递减」的像素级回归护栏。
 ///

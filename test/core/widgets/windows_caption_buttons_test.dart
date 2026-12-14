@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/layout/bottom_chrome_sink.dart';
-import 'package:md3music/core/services/windows_fullscreen.dart';
-import 'package:md3music/core/services/windows_window_controls.dart';
-import 'package:md3music/core/widgets/windows_caption_buttons.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
+import 'package:kupod_musicdisk/core/services/windows_fullscreen.dart';
+import 'package:kupod_musicdisk/core/services/windows_window_controls.dart';
+import 'package:kupod_musicdisk/core/widgets/windows_caption_buttons.dart';
 
 /// Windows 窗口三键组（标题栏与播放页顶栏共用）的行为契约。
 ///
@@ -19,7 +19,7 @@ import 'package:md3music/core/widgets/windows_caption_buttons.dart';
 /// `TargetPlatformVariant.only(windows)`（`pump` 助手已统一施加）。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('md3music/window_tray');
+  const channel = MethodChannel('kupod_musicdisk/window_tray');
   final calls = <MethodCall>[];
   var maximized = false;
   // true = 模拟原生接受登记（非全屏、id 有效）。默认 false：接管类用例

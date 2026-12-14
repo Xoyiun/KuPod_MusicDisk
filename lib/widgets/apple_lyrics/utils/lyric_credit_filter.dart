@@ -33,7 +33,7 @@
 /// `AppleLyricsView` 依赖 `identical(lines, …)` 的行高/模糊缓存不被无谓打穿。
 library;
 
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 
 import '../layout/lyric_preferences.dart';
 

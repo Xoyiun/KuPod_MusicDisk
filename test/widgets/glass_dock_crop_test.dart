@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/widgets/glass/glass_dock_crop.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_dock_crop.dart';
 
 /// 被测子树的固定尺寸，便于断言「布局占位」与「可见绘制窗」分离。
 const double _natural = 91;

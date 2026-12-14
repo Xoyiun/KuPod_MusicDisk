@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/player/widgets/song_danmaku_host.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/song_danmaku_host.dart';
 
 /// 歌曲弹幕的准入判定：只有「在线 + 有真 hash」的歌曲才有弹幕池。
 ///

@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/bottom_chrome_sink.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/player_panel_frame.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/player_panel_frame.dart';
 
 /// 场景常量（与真机量级同阶）：
 /// - 屏高 800；

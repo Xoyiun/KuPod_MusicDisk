@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/local_server_lifecycle.dart';
+import 'package:kupod_musicdisk/services/local_server_lifecycle.dart';
 
 void main() {
   group('LocalServerLifecycle', () {

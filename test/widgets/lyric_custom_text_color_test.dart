@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/md3_lyric_preferences.dart';
-import 'package:md3music/modules/player/lyrics_view.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/md3_lyric_preferences.dart';
+import 'package:kupod_musicdisk/modules/player/lyrics_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

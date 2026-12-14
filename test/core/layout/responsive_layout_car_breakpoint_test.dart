@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 /// 横屏车机侧边面板的两处回归：
 /// 1. 主界面被压窄后不能从 rail 退化成 compact（底部 NavigationBar 会挡住内容）；

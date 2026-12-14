@@ -11,15 +11,15 @@
 // `Material(type: MaterialType.transparency)` 是修复本体，删掉它本用例应当变红。
 //
 // 依赖注入：服务层没有测试 fake 注入口，按契约 mock 原生通道
-// `com.md3music.md3music/audio_offload` 的四个读取方法。
+// `com.kupod.musicdisk/audio_offload` 的四个读取方法。
 import 'package:flutter/material.dart' as fm;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' as mui;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/services/audio_offload_service.dart';
-import 'package:md3music/widgets/audio_offload_page_body.dart';
+import 'package:kupod_musicdisk/core/services/audio_offload_service.dart';
+import 'package:kupod_musicdisk/widgets/audio_offload_page_body.dart';
 
 /// 原生状态：API 33（≥29，平台支持），未进入 offload。
 Map<String, dynamic> _statusMap() => <String, dynamic>{

@@ -4,9 +4,9 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/artist/artist_photo_banner.dart';
-import 'package:md3music/modules/player/artist_photo_service.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/artist/artist_photo_banner.dart';
+import 'package:kupod_musicdisk/modules/player/artist_photo_service.dart';
 
 /// 按 hash 返回不同写真集的假服务（KugouEndpoints.baseUrl 有默认值，
 /// 注入 fetcher 即可完全脱离网络——与 artist_photo_controller_test 手法一致）。

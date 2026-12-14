@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/cloud_upload_provider.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/cloud_upload_provider.dart';
 
 /// CloudUploadProvider 队列状态机测试：串行顺序、失败/重试、取消、
 /// 路径去重、匹配开关传递、进度回传与完成代次。

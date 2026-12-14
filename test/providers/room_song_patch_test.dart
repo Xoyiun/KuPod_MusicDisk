@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/room_song_patch.dart';
-import 'package:md3music/services/kugou_api/listen_together_models.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/room_song_patch.dart';
+import 'package:kupod_musicdisk/services/kugou_api/listen_together_models.dart';
 
 /// 一起听「晚期富化」回写策略回归。
 ///

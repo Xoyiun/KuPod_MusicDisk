@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/theme/app_theme.dart';
-import 'package:md3music/widgets/seed_color_picker.dart';
+import 'package:kupod_musicdisk/core/theme/app_theme.dart';
+import 'package:kupod_musicdisk/widgets/seed_color_picker.dart';
 
 /// 色轮对话框的十六进制色号输入：色号 → 颜色、颜色 → 色号、非法提示、确定回退。
 ///

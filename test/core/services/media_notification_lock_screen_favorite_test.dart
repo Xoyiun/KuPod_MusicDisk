@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/media_notification_service.dart';
+import 'package:kupod_musicdisk/core/services/media_notification_service.dart';
 
 /// 锁屏歌词卡片的收藏态同步协议：
 /// - `updateLockScreenFavorite` 只翻红心（独立轻量通道）；
@@ -10,7 +10,7 @@ import 'package:md3music/core/services/media_notification_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.md3music.md3music/floating_lyric');
+  const channel = MethodChannel('com.kupod.musicdisk/floating_lyric');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/ui_density.dart';
+import 'package:kupod_musicdisk/core/layout/ui_density.dart';
 
 /// DisplayScaleScope 锚点暴露单测（形变对齐修复 Task 1）。
 ///

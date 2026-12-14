@@ -2,8 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/layout/adaptive_navigator.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 
 /// 折叠屏展开（竖屏）下双栏几何的 widget 回归（issue #138）。
 ///

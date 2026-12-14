@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/cover_flip_physics.dart';
-import 'package:md3music/modules/player/cover_swipe_flip_physics.dart';
+import 'package:kupod_musicdisk/modules/player/cover_flip_physics.dart';
+import 'package:kupod_musicdisk/modules/player/cover_swipe_flip_physics.dart';
 
 void main() {
   group('进度 → 角度', () {

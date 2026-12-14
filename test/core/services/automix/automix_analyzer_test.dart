@@ -2,9 +2,9 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/automix/automix_analysis.dart';
-import 'package:md3music/core/services/automix/automix_analysis_store.dart';
-import 'package:md3music/core/services/automix/automix_analyzer.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_analysis.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_analysis_store.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_analyzer.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

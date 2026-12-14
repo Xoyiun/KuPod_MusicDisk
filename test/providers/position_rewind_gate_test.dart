@@ -6,7 +6,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/position_rewind_gate.dart';
+import 'package:kupod_musicdisk/providers/position_rewind_gate.dart';
 
 void main() {
   group('PositionRewindGate', () {

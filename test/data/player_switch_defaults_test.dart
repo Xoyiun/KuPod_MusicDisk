@@ -11,10 +11,10 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/utils/landscape_immersive.dart';
-import 'package:md3music/widgets/player_top_bar_actions.dart';
-import 'package:md3music/widgets/player_top_bar_tab_dots.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/utils/landscape_immersive.dart';
+import 'package:kupod_musicdisk/widgets/player_top_bar_actions.dart';
+import 'package:kupod_musicdisk/widgets/player_top_bar_tab_dots.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

@@ -2,18 +2,18 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/settings/settings_page.dart';
-import 'package:md3music/modules/settings/settings_search_index.g.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_page.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_search_index.g.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // path_provider 的平台测试接口，用于隔离设置页初始化时的原生缓存目录查询。
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:md3music/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
 
 /// 桌面布局下设置页搜索框的显隐回归。
 ///

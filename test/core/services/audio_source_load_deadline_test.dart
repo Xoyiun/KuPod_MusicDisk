@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/audio_source_load_deadline.dart';
+import 'package:kupod_musicdisk/core/services/audio_source_load_deadline.dart';
 
 void main() {
   test('装载在截止前完成时正常返回', () async {

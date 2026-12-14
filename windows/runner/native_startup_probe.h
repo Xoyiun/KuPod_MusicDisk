@@ -1,5 +1,5 @@
 // 原生启动探针：把窗口生命周期关键节点写入
-// %APPDATA%\com.md3music\md3Music\diagnostic_logs\native_startup.log，
+// %APPDATA%\com.kupod\md3Music\diagnostic_logs\native_startup.log，
 // 用于定位「窗口创建 → cloak → 首帧提交 → uncloak」各阶段耗时（见
 // docs/2026-11-27-windows-startup-glass-regression.md 第九节）。
 // 约定：_wfsopen + _SH_DENYNO（应用运行中可读）、QueryPerformanceCounter
@@ -31,7 +31,7 @@ inline void Log(const char* phase, const char* detail = nullptr) {
   const DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
   if (n == 0 || n >= MAX_PATH) return;
   const std::wstring dir = std::wstring(appdata) +
-                           L"\\com.md3music\\md3Music\\diagnostic_logs";
+                           L"\\com.kupod\\md3Music\\diagnostic_logs";
   CreateDirectoryW((dir + L"\\..").c_str(), nullptr);
   CreateDirectoryW(dir.c_str(), nullptr);
 

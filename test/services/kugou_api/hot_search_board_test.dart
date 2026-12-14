@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 上游 hot_tab 真实结构（2026-10-04 由 Rust 服务实测取回，见 tmp/hot_full.txt）：
 /// data.list 是「榜单」数组，每个榜单的 keywords 里才是词。

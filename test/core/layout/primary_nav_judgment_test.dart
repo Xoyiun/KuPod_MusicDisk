@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/layout/page_title_alignment.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/core/layout/page_title_alignment.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 
 /// 一级 / 二级页面只允许有一条判据：悬浮播放条走 [isPrimaryNavPage]（有
 /// BuildContext），底部导航栏走壳层等价的 [isPrimaryNavTab]（主布局看不见各 tab

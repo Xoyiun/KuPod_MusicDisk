@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show FrameTiming;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/player_cover_morph.dart';
-import 'package:md3music/modules/player/player_cover_morph_layer.dart';
-import 'package:md3music/widgets/player_artwork_image.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph_layer.dart';
+import 'package:kupod_musicdisk/widgets/player_artwork_image.dart';
 
 /// 封面形变（mini→full）转场成本的**心电图**回归测试。
 ///

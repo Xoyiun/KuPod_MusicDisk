@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/animation/spring.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/animation/spring.dart';
 
 void main() {
   group('Spring', () {

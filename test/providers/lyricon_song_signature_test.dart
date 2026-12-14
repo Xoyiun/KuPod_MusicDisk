@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 /// Lyricon 推送去重签名。
 ///

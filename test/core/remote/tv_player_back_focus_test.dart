@@ -21,7 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/remote/tv_player_back_focus.dart';
+import 'package:kupod_musicdisk/core/remote/tv_player_back_focus.dart';
 
 /// 播放键节点替身：登记到移交桥，验证「焦点被交回播放键」。
 ///

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 /// Windows 本地音乐播放 URL 构造回归。
 ///

@@ -5,7 +5,7 @@
 // （注意：data 是字符串时实现走 else 分支安全返回空，并不抛；
 //  真正会抛的是列表字段被上游塞了非 List 值）。
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

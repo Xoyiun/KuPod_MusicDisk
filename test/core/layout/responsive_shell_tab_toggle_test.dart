@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/responsive_shell.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_shell.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 
 /// 二级态上报必须跟着「tab 此刻的栈」走，而不是跟着历史对象走。
 ///

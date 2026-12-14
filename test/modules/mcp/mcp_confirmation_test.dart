@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/mcp/mcp_confirmation.dart';
-import 'package:md3music/modules/mcp/mcp_tool.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_confirmation.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 
 void main() {
   test('confirm 挂起直到 resolve(true)', () async {

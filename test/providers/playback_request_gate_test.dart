@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/playback_request_gate.dart';
+import 'package:kupod_musicdisk/providers/playback_request_gate.dart';
 
 void main() {
   group('PlaybackRequestGate', () {

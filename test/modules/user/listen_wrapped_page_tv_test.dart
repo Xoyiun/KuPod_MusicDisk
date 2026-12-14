@@ -24,10 +24,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/data/db/listen_stats_db.dart';
-import 'package:md3music/modules/user/listen_wrapped_page.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/data/db/listen_stats_db.dart';
+import 'package:kupod_musicdisk/modules/user/listen_wrapped_page.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../../test_helpers/fake_secure_storage.dart';
 

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/device_capabilities.dart';
-import 'package:md3music/core/services/output_mode_coordinator.dart';
+import 'package:kupod_musicdisk/core/services/device_capabilities.dart';
+import 'package:kupod_musicdisk/core/services/output_mode_coordinator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 「USB 独占输出」两层开关 + Direct PCM 子开关版本门控的纯逻辑测试。

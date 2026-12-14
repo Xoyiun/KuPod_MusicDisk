@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:md3music/core/services/depth_cover_cache.dart';
+import 'package:kupod_musicdisk/core/services/depth_cover_cache.dart';
 
 class _WindowsPathProvider extends PathProviderPlatform {
   _WindowsPathProvider(this.documentsPath);

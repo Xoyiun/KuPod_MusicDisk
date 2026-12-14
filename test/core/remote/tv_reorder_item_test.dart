@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/remote/tv_reorder.dart';
+import 'package:kupod_musicdisk/core/remote/tv_reorder.dart';
 
 class _Log {
   final List<String> toasts = <String>[];

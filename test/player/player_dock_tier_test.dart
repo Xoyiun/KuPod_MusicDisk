@@ -5,7 +5,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/player_dock/player_control_dock.dart';
+import 'package:kupod_musicdisk/widgets/player_dock/player_control_dock.dart';
 
 void main() {
   PlayerDockTier tier({required double w, required double h}) =>

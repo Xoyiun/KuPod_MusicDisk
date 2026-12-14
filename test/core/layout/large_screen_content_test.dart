@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/layout/page_layout.dart';
-import 'package:md3music/core/theme/app_dimens.dart';
+import 'package:kupod_musicdisk/core/layout/page_layout.dart';
+import 'package:kupod_musicdisk/core/theme/app_dimens.dart';
 
 void main() {
   test('大屏宽度随窗口变化，窄面板及手机原限宽不变', () {

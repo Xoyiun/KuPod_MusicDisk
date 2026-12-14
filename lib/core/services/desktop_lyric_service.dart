@@ -20,7 +20,7 @@ import '../../core/layout/ui_density.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/artwork_color_extractor.dart';
 import '../../core/utils/local_lyric_loader.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import '../../widgets/apple_lyrics/layout/lyric_preferences.dart';
 import '../../widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
 import '../../widgets/apple_lyrics/utils/lyric_credit_filter.dart';
@@ -1666,13 +1666,13 @@ class DesktopLyricService {
     } catch (_) {}
   }
 
-  static const _channel = MethodChannel('com.md3music.md3music/floating_lyric');
+  static const _channel = MethodChannel('com.kupod.musicdisk/floating_lyric');
   static const _superLyricChannel = MethodChannel(
-    'com.md3music.md3music/super_lyric',
+    'com.kupod.musicdisk/super_lyric',
   );
   // 通道名与原生 FlymeLyricBridge.CHANNEL_NAME 必须逐字一致
   static const _flymeChannel = MethodChannel(
-    'com.md3music.md3music/flyme_status_bar_lyric',
+    'com.kupod.musicdisk/flyme_status_bar_lyric',
   );
 
   void _syncCurrentFromPlayer() {

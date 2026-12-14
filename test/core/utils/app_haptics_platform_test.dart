@@ -1,6 +1,6 @@
 // AppHaptics 平台闸门：没有震动马达的平台不得向原生通道发震动请求。
 //
-// **背景**：Windows 桌面端没有注册 `md3music/haptics` 通道（只有 Android 的
+// **背景**：Windows 桌面端没有注册 `kupod_musicdisk/haptics` 通道（只有 Android 的
 // `MainActivity.kt` 注册），也没实现 `HapticFeedback.vibrate`。修复前每次点击
 // 都会先发一次注定 `MissingPluginException` 的原生调用、再回落一次同样未实现的
 // `HapticFeedback`，外加一个 300ms 看门狗 `Timer` —— 这些开销正好压在
@@ -9,12 +9,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/utils/app_haptics.dart';
+import 'package:kupod_musicdisk/core/utils/app_haptics.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const MethodChannel channel = MethodChannel('md3music/haptics');
+  const MethodChannel channel = MethodChannel('kupod_musicdisk/haptics');
 
   final List<MethodCall> calls = <MethodCall>[];
 

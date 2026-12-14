@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 
 /// LyricWord / LyricLine 模型单元测试
 /// 覆盖：构造与字段访问、hasWordTiming、endTime、相等性判定

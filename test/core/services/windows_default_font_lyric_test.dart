@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/windows_default_font.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/md3_lyric_preferences.dart';
+import 'package:kupod_musicdisk/core/services/windows_default_font.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/md3_lyric_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 歌词字体链路：Windows 的「系统默认」档必须落到便携包内置字体 MD3MusicSans。

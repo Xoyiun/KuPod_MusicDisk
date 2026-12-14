@@ -4,7 +4,7 @@ import 'dart:ui' show Color;
 import 'package:material_ui/material_ui.dart' show HSLColor;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/widgets/flowing_background_palette.dart';
+import 'package:kupod_musicdisk/widgets/flowing_background_palette.dart';
 
 /// 流光调色板派生的语义（纯函数，不 depend GPU/图片解码）。
 ///

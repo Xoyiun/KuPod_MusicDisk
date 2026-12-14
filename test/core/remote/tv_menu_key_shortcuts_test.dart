@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/remote/tv_menu_key_shortcuts.dart';
+import 'package:kupod_musicdisk/core/remote/tv_menu_key_shortcuts.dart';
 
 void main() {
   testWidgets('焦点在子孙时按菜单键触发 onMenu', (tester) async {

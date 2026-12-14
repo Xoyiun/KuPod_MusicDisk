@@ -10,17 +10,17 @@ library;
 
 import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/core/remote/remote_slider.dart';
-import 'package:md3music/core/utils/app_text_context_menu.dart';
-import 'package:md3music/widgets/apple_lyrics/apple_lyrics_view.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences_panel.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
-import 'package:md3music/widgets/apple_lyrics/utils/lyric_credit_filter.dart';
-import 'package:md3music/widgets/glass/glass_controls.dart';
-import 'package:md3music/widgets/glass/glass_sheet.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/core/remote/remote_slider.dart';
+import 'package:kupod_musicdisk/core/utils/app_text_context_menu.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/apple_lyrics_view.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences_panel.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/utils/lyric_credit_filter.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_controls.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_sheet.dart';
 
 class LyricsPreviewPage extends StatefulWidget {
   const LyricsPreviewPage({super.key});

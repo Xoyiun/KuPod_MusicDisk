@@ -4,8 +4,8 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/player/bottom_bar_morph_overlay.dart';
-import 'package:md3music/modules/player/player_bar_progress_painter.dart';
+import 'package:kupod_musicdisk/modules/player/bottom_bar_morph_overlay.dart';
+import 'package:kupod_musicdisk/modules/player/player_bar_progress_painter.dart';
 
 /// W2：播放栏进度条「同一 painter 变形」的几何断言。
 ///

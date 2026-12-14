@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/theme/app_theme.dart';
+import 'package:kupod_musicdisk/core/theme/app_theme.dart';
 
 void main() {
   group('预测性返回主题接线', () {

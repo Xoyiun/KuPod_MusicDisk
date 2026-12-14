@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/theme/app_theme.dart';
-import 'package:md3music/widgets/sliding_segmented_control.dart';
+import 'package:kupod_musicdisk/core/theme/app_theme.dart';
+import 'package:kupod_musicdisk/widgets/sliding_segmented_control.dart';
 
 const _segments = [
   SlidingSegment(label: '红心', icon: Icons.favorite),

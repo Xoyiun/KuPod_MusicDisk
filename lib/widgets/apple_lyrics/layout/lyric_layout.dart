@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import 'package:md3music/core/services/windows_default_font.dart';
-import 'package:md3music/core/utils/lyric_wrap_plan.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/core/services/windows_default_font.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_wrap_plan.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import 'lyric_preferences.dart';
 
 /// Apple Music 风格歌词布局常量

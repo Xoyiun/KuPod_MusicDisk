@@ -6,12 +6,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/layout/ui_density.dart';
-import 'package:md3music/core/widgets/windows_window_frame.dart';
+import 'package:kupod_musicdisk/core/layout/ui_density.dart';
+import 'package:kupod_musicdisk/core/widgets/windows_window_frame.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('md3music/window_tray');
+  const channel = MethodChannel('kupod_musicdisk/window_tray');
   for (final dark in [false, true]) {
     for (final scale in [1.0, 1.5]) {
       testWidgets('悬停不越界且不改布局 dark=$dark scale=$scale', (tester) async {

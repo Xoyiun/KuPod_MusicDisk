@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/core/services/lyricon_provider_service.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/core/services/lyricon_provider_service.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 import '../support/controlled_audio_service.dart';
 
@@ -14,7 +14,7 @@ void main() {
 
   test('首曲在连接前推送，连接成功补推当前曲，重复事件不重复拉取', () async {
     SharedPreferences.setMockInitialValues({});
-    const channel = MethodChannel('com.md3music.md3music/lyricon');
+    const channel = MethodChannel('com.kupod.musicdisk/lyricon');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final calls = <MethodCall>[];

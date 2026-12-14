@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// TV「退出 App」的播放侧契约：停止音频输出并移除媒体通知/前台播放服务，
@@ -28,7 +28,7 @@ class _FakeAudioService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.md3music.md3music/floating_lyric');
+  const channel = MethodChannel('com.kupod.musicdisk/floating_lyric');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final calls = <MethodCall>[];

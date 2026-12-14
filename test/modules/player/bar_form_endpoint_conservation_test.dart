@@ -2,9 +2,9 @@ import 'dart:ui' show Rect, Size, lerpDouble;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/bottom_chrome_dimens.dart';
-import 'package:md3music/modules/player/bottom_bar_morph_overlay.dart';
-import 'package:md3music/modules/player/player_bar_progress_painter.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_dimens.dart';
+import 'package:kupod_musicdisk/modules/player/bottom_bar_morph_overlay.dart';
+import 'package:kupod_musicdisk/modules/player/player_bar_progress_painter.dart';
 
 /// 底栏形态交叉过渡的**端点守恒**与**包边锚点**纯函数回归。
 ///

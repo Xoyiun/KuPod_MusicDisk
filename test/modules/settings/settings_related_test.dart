@@ -3,8 +3,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/settings/settings_search_index.g.dart';
-import 'package:md3music/modules/settings/settings_related.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_search_index.g.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_related.dart';
 
 void main() {
   final root = Directory.current.path.replaceAll(r'\', '/');

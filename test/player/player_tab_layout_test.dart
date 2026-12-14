@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/player/player_tab_layout.dart';
+import 'package:kupod_musicdisk/modules/player/player_tab_layout.dart';
 
 /// 顺序固定为 [播放列表, 封面?, 控制?, 歌词, 评论?]：
 ///   * 封面 tab 只在窄屏存在、控制 tab 只在宽屏存在，两者同为下标 1 但不冲突；

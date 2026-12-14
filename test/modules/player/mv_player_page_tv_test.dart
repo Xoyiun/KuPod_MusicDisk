@@ -9,7 +9,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/player/mv_player_page.dart';
+import 'package:kupod_musicdisk/modules/player/mv_player_page.dart';
 
 void main() {
   group('mvTvSeekTarget 进度目标夹取', () {

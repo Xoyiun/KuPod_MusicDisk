@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:material_ui/material_ui.dart' as mu;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/ime_collapse.dart';
+import 'package:kupod_musicdisk/core/layout/ime_collapse.dart';
 
 /// 键盘（输入法）弹出期间把底部播放条整条沉底收没、不占空间；键盘收起后恢复。
 ///

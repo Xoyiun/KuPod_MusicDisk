@@ -16,7 +16,7 @@ import '../layout/ime_collapse.dart';
 /// 本层在「主焦点是可编辑控件」时把四个方向键就地消费（handled，不做任何事），
 /// 键盘保持弹出；退出输入框靠 **BACK**（dpad 在输入框持焦时 back 自动 stand
 /// down，先由系统收键盘）。选字/候选键位移动交给输入法窗口本身——按键能否真的
-/// 到达 IME 由原生 `TvImeProxyView`（`com.md3music.md3music/ime_proxy`）决定，
+/// 到达 IME 由原生 `TvImeProxyView`（`com.kupod.musicdisk/ime_proxy`）决定，
 /// 本守卫只保证 Flutter 侧不再把键盘顶掉。
 ///
 /// ## 接线位置（与 TvKeyRepeatLayer 同一约束）

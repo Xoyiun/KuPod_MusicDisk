@@ -19,7 +19,7 @@ import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/depth_tilt_source.dart';
+import 'package:kupod_musicdisk/widgets/depth_tilt_source.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 /// 记录调用、可注入事件/错误的假传感器平台。

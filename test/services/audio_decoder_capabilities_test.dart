@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/audio_decoder_capabilities.dart';
-import 'package:md3music/core/services/audio_offload_service.dart';
+import 'package:kupod_musicdisk/core/services/audio_decoder_capabilities.dart';
+import 'package:kupod_musicdisk/core/services/audio_offload_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 设备解码器能力（MediaCodec 枚举）模型 / 缓存 / 服务接线的纯逻辑测试。

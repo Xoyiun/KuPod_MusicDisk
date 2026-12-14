@@ -8,8 +8,8 @@
 //    主题下会脏）；投影纯绘制，不得为阴影额外占位。
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/player_cover_morph.dart';
-import 'package:md3music/modules/player/player_cover_shadow.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_shadow.dart';
 
 BoxDecoration _decoration(
   double side, {

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/remote/ftp_client.dart';
+import 'package:kupod_musicdisk/core/services/remote/ftp_client.dart';
 
 void main() {
   test('connect + list 解析文件/目录并跳过 . 与 ..', () async {

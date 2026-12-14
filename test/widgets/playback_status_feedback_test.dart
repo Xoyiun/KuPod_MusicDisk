@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' as services;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart' as just_audio;
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/history_repository.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/modules/player/am_transport_controls.dart';
-import 'package:md3music/widgets/md3e_transport_row.dart';
-import 'package:md3music/widgets/playback_status_feedback.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/history_repository.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/modules/player/am_transport_controls.dart';
+import 'package:kupod_musicdisk/widgets/md3e_transport_row.dart';
+import 'package:kupod_musicdisk/widgets/playback_status_feedback.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

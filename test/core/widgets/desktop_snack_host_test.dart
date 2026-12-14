@@ -4,9 +4,9 @@
 // - 短时长 ≈2s / 长时长 ≈3.5s 自动消失；连发消息替换当前条并重置计时。
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/bottom_chrome_sink.dart';
-import 'package:md3music/core/utils/app_toast.dart';
-import 'package:md3music/core/widgets/desktop_snack_host.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
+import 'package:kupod_musicdisk/core/utils/app_toast.dart';
+import 'package:kupod_musicdisk/core/widgets/desktop_snack_host.dart';
 
 /// 只在 Windows 平台跑（showToast 的分流条件）；group 不支持 variant，逐用例挂。
 final TargetPlatformVariant _windows =

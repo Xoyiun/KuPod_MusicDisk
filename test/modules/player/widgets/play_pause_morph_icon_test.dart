@@ -9,7 +9,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/player/widgets/play_pause_morph_icon.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/play_pause_morph_icon.dart';
 
 void main() {
   group('playPauseLeftCorners', () {

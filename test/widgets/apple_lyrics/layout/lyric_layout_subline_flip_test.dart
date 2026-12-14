@@ -9,7 +9,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart'; // Matrix4 / MatrixUtils / Offset
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_layout.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_layout.dart';
 
 void main() {
   const double eps = 1e-9;

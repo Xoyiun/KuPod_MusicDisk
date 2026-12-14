@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:m3e_core/m3e_core.dart';
 import 'package:provider/provider.dart';
 
-import 'package:md3music/modules/player/dlna_cast_sheet.dart';
-import 'package:md3music/providers/dlna_provider.dart';
+import 'package:kupod_musicdisk/modules/player/dlna_cast_sheet.dart';
+import 'package:kupod_musicdisk/providers/dlna_provider.dart';
 
 /// 只把 SSDP 搜索换成空实现：单测没有局域网，验的是布局不是发现协议。
 class _QuietDlnaProvider extends DlnaProvider {

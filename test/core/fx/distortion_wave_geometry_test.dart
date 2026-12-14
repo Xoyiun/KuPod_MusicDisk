@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/fx/waves/distortion_wave_style.dart';
-import 'package:md3music/core/fx/waves/wave_front.dart';
+import 'package:kupod_musicdisk/core/fx/waves/distortion_wave_style.dart';
+import 'package:kupod_musicdisk/core/fx/waves/wave_front.dart';
 
 /// 波前几何是纯函数，跑在主机上就能校对；着色器本身要真机才看得出好坏，
 /// 但"波会不会走到一半被路由收掉""半径会不会回缩"这类错在这里就能挡住。

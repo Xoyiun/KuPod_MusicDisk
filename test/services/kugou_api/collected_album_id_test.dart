@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/data/repositories/favorite_lists_cache.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/data/repositories/favorite_lists_cache.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

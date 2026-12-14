@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/modules/mcp/mcp_tool.dart';
-import 'package:md3music/modules/mcp/mcp_tools_app.dart';
-import 'package:md3music/modules/mcp/mcp_tools_library_write.dart';
-import 'package:md3music/modules/mcp/mcp_tools_player.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tools_app.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tools_library_write.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tools_player.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 歌词返回上限：超出部分截断，避免单条工具结果吃掉整轮上下文。
 const int kMcpLyricMaxChars = 8000;

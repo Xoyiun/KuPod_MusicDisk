@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/playback_recovery_flight.dart';
+import 'package:kupod_musicdisk/providers/playback_recovery_flight.dart';
 
 void main() {
   group('PlaybackRecoveryFlight', () {

@@ -5,7 +5,7 @@ import '../../main.dart' show requestPermissions;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../player/car_mode_panel.dart';

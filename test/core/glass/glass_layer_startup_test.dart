@@ -4,9 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
 
 void main() {
   testWidgets('启动前两帧不挂玻璃宿主，随后才挂载', (tester) async {
@@ -63,7 +63,7 @@ void main() {
         const MethodCall('firstFrameCommitted'),
       );
       await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-        'md3music/startup',
+        'kupod_musicdisk/startup',
         message,
         null,
       );
@@ -118,7 +118,7 @@ void main() {
         const MethodCall('firstFrameCommitted'),
       );
       await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-        'md3music/startup',
+        'kupod_musicdisk/startup',
         message,
         null,
       );

@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import 'package:md3music/data/db/listen_stats_db.dart';
-import 'package:md3music/modules/user/local_listen_stats_view.dart';
-import 'package:md3music/providers/local_listen_stats_provider.dart';
+import 'package:kupod_musicdisk/data/db/listen_stats_db.dart';
+import 'package:kupod_musicdisk/modules/user/local_listen_stats_view.dart';
+import 'package:kupod_musicdisk/providers/local_listen_stats_provider.dart';
 
 /// 无 IO 桩库：widget 测试不走 sqflite/path_provider（FakeAsync 下真实
 /// 异步 IO 不可靠），直接按 ListenStatsDb 的查询签名返回内存假数据。

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
 
 void main() {
   test('本地 SAF 歌词随歌曲缓存往返保存', () {

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 一条「标准酷狗歌曲」：顶层带 hash / 歌名 / 专辑 / 歌手标量，
 /// 与 `KugouSongDetail.fromJson` 的首选键一一对应。

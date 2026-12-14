@@ -11,7 +11,7 @@
 ///   附 `lyricType`/`noLyric`/`provider`/`source`。
 library;
 
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 
 /// 毫秒 → LRC 行级时间标签 [mm:ss.xxx]
 String lrcTagMs(int ms) {
@@ -343,8 +343,8 @@ Map<String, dynamic> buildLyricInfoJson({
       if (rawLyric.isNotEmpty) 'rawLyric': rawLyric,
       if (transLrc.isNotEmpty) 'translationLyric': transLrc,
       'noLyric': false,
-      'provider': 'com.md3music.md3music',
-      'source': 'com.md3music.md3music-v5',
+      'provider': 'com.kupod.musicdisk',
+      'source': 'com.kupod.musicdisk-v5',
       if (album != null && album.isNotEmpty) 'album': album,
       if (trackKey != null && trackKey.isNotEmpty) 'trackKey': trackKey,
       if (sessionGeneration != null && sessionGeneration > 0)

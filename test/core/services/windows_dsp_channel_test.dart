@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('com.md3music.md3music/viper_dsp');
+  const channel = MethodChannel('com.kupod.musicdisk/viper_dsp');
   final calls = <MethodCall>[];
   setUp(() {
     calls.clear();

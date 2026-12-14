@@ -2,7 +2,7 @@ import 'package:dpad/dpad.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/tv_nav_focus_bridge.dart';
+import 'package:kupod_musicdisk/core/layout/tv_nav_focus_bridge.dart';
 
 /// tv: 焦点跨 FocusScope 的边界条件与桥接机制（回归测试）。
 ///

@@ -58,7 +58,7 @@ int kSpectrumVisualOffsetMs = 580;
 
 /// 频谱可视化服务：单例，桥接原生 FFT 数据流。
 ///
-/// **双平台原生采集**（同一套通道协议，`com.md3music.md3music/spectrum`）：
+/// **双平台原生采集**（同一套通道协议，`com.kupod.musicdisk/spectrum`）：
 /// - Android：Kotlin [SpectrumPlugin] 从 PCM 截取或 `Visualizer` 取 FFT；
 /// - Windows：runner 的 `SpectrumCapture` 用 WASAPI 环回采集输出音频后自己算
 ///   FFT（进程环回优先，老系统回落系统混音），帧形状与 Android 逐字段一致。
@@ -85,7 +85,7 @@ class SpectrumService with WidgetsBindingObserver {
   bool get _hasNativeCapture => _isAndroid || _isWindows;
   static final SpectrumService instance = SpectrumService._();
 
-  static const String _channelName = 'com.md3music.md3music/spectrum';
+  static const String _channelName = 'com.kupod.musicdisk/spectrum';
 
   final MethodChannel _channel = const MethodChannel(_channelName);
 

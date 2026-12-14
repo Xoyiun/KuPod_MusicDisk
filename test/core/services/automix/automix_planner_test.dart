@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/automix/automix_analysis.dart';
-import 'package:md3music/core/services/automix/automix_planner.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_analysis.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_planner.dart';
 
 AutomixAnalysis _a({
   double bpm = 120,

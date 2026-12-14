@@ -6,8 +6,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' as services;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/am_artist_photo_cover.dart';
-import 'package:md3music/modules/player/full_player_route.dart'
+import 'package:kupod_musicdisk/modules/player/am_artist_photo_cover.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart'
     show playerExpansion;
 
 void _mockPathProvider() {

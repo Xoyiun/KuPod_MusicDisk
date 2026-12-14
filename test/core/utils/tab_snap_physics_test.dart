@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/tab_snap_physics.dart';
+import 'package:kupod_musicdisk/core/utils/tab_snap_physics.dart';
 
 void main() {
   group('TabSnapPhysics', () {

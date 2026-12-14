@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/core/services/windows_audio_output_device_service.dart';
+import 'package:kupod_musicdisk/core/services/windows_audio_output_device_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('md3music/windows_audio_output');
+  const channel = MethodChannel('kupod_musicdisk/windows_audio_output');
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});

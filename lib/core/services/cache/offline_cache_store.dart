@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart'
-    show ConflictAlgorithm, databaseFactory;
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm, databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Database, OpenDatabaseOptions;
 
 import '../../../data/db/listen_stats_db.dart' show ensureDbFactory;
+import '../../../data/models/song.dart';
 import '../../../services/kugou_api/kugou_models.dart';
 
 const int kOfflinePartialCacheLimitBytes = 2 * 1024 * 1024 * 1024;
@@ -70,6 +70,7 @@ class OfflineCacheStore {
   final Map<String, RandomAccessFile> _partHandles =
       <String, RandomAccessFile>{};
   Database? _database;
+  Future<Database>? _openFuture;
   Future<void>? _initializeFuture;
 
   Future<void> initialize() {
@@ -100,18 +101,27 @@ class OfflineCacheStore {
     return '$directory${Platform.pathSeparator}offline_cache.db';
   }
 
-  Future<Database> _open() async {
+  Future<Database> _open() {
     final current = _database;
-    if (current != null) return current;
-    await ensureDbFactory();
-    final path = await _databasePath();
-    await Directory(File(path).parent.path).create(recursive: true);
-    final db = await databaseFactory.openDatabase(
-      path,
-      options: OpenDatabaseOptions(version: 1, onCreate: _createSchema),
-    );
-    _database = db;
-    return db;
+    if (current != null) return Future<Database>.value(current);
+    return _openFuture ??= _openDatabase();
+  }
+
+  Future<Database> _openDatabase() async {
+    try {
+      await ensureDbFactory();
+      final path = await _databasePath();
+      await Directory(File(path).parent.path).create(recursive: true);
+      final db = await databaseFactory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(version: 1, onCreate: _createSchema),
+      );
+      _database = db;
+      return db;
+    } catch (_) {
+      _openFuture = null;
+      rethrow;
+    }
   }
 
   Future<void> _createSchema(Database db, int version) async {
@@ -201,12 +211,66 @@ class OfflineCacheStore {
     }
     final length = await file.length();
     if (entry.totalBytes == null || length != entry.totalBytes) {
-      throw FileSystemException(
-        'Completed audio cache has an unexpected length',
-        entry.filePath,
+      await file.delete();
+      final db = await _open();
+      await db.delete(
+        'offline_audio_cache',
+        where: 'song_id = ? AND quality = ?',
+        whereArgs: <Object?>[songId, quality],
       );
+      return null;
     }
     return entry.filePath;
+  }
+
+  Future<List<Song>> listCachedSongs() async {
+    final db = await _open();
+    final rows = await db.query(
+      'offline_audio_cache',
+      columns: const <String>['song_id', 'song_json'],
+      where: 'state = ? AND song_json IS NOT NULL',
+      whereArgs: const <Object?>['complete'],
+      orderBy: 'last_played_at DESC',
+    );
+    final seen = <String>{};
+    final songs = <Song>[];
+    for (final row in rows) {
+      final songId = row['song_id']! as String;
+      if (!seen.add(songId)) continue;
+      final raw = row['song_json']! as String;
+      final json = jsonDecode(raw);
+      if (json is! Map<String, dynamic>) {
+        throw FormatException('Cached song data is not a JSON object: $songId');
+      }
+      songs.add(Song.fromJson(json));
+    }
+    return songs;
+  }
+
+  Future<({String path, String quality})?> findCompleteAudioSource(
+    String songId,
+    String preferredQuality,
+  ) async {
+    final preferredPath = await findCompleteAudioPath(songId, preferredQuality);
+    if (preferredPath != null) {
+      return (path: preferredPath, quality: preferredQuality);
+    }
+
+    final db = await _open();
+    final rows = await db.query(
+      'offline_audio_cache',
+      columns: const <String>['quality'],
+      where: 'song_id = ? AND state = ?',
+      whereArgs: <Object?>[songId, 'complete'],
+      orderBy: 'last_played_at DESC',
+    );
+    for (final row in rows) {
+      final quality = row['quality']! as String;
+      if (quality == preferredQuality) continue;
+      final path = await findCompleteAudioPath(songId, quality);
+      if (path != null) return (path: path, quality: quality);
+    }
+    return null;
   }
 
   Future<OfflineAudioCacheEntry> ensurePartial(
@@ -233,7 +297,8 @@ class OfflineCacheStore {
     }
     final directory = await cacheDirectoryPath();
     final key = _cacheKey(songId, quality);
-    final base = '$directory${Platform.pathSeparator}audio'
+    final base =
+        '$directory${Platform.pathSeparator}audio'
         '${Platform.pathSeparator}$key';
     await Directory(File(base).parent.path).create(recursive: true);
     final db = await _open();
@@ -241,7 +306,7 @@ class OfflineCacheStore {
     await db.insert('offline_audio_cache', <String, Object?>{
       'song_id': songId,
       'quality': quality,
-      'file_path': '$base.audio',
+      'file_path': '$base${_audioExtension(upstreamUrl)}',
       'part_path': '$base.part',
       'file_size': 0,
       'total_bytes': null,
@@ -270,19 +335,35 @@ class OfflineCacheStore {
       );
       return;
     }
-    if (entry.isComplete || entry.upstreamUrl == upstreamUrl) return;
-    await resetPartialData(songId, quality);
+    final basePath = entry.partPath.substring(
+      0,
+      entry.partPath.length - '.part'.length,
+    );
+    final nextFilePath = '$basePath${_audioExtension(upstreamUrl)}';
+    if (entry.filePath != nextFilePath && entry.isComplete) {
+      final currentFile = File(entry.filePath);
+      if (await currentFile.exists()) {
+        final nextFile = File(nextFilePath);
+        await nextFile.parent.create(recursive: true);
+        if (await nextFile.exists()) await nextFile.delete();
+        await currentFile.rename(nextFilePath);
+      }
+    }
     final db = await _open();
     await db.update(
       'offline_audio_cache',
       <String, Object?>{
         'upstream_url': upstreamUrl,
+        'file_path': nextFilePath,
         if (songJson != null) 'song_json': songJson,
       },
       where: 'song_id = ? AND quality = ? AND state = ?',
-      whereArgs: <Object?>[songId, quality, 'partial'],
+      whereArgs: <Object?>[
+        songId,
+        quality,
+        entry.isComplete ? 'complete' : 'partial',
+      ],
     );
-    await enforcePartialCacheLimit();
   }
 
   Future<void> discardPartial(String songId, String quality) async {
@@ -506,17 +587,19 @@ class OfflineCacheStore {
         uri.host.isEmpty) {
       throw FormatException('Unsupported artwork URL.', sourceUrl);
     }
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     final directory = await cacheDirectoryPath();
     final key = _cacheKey(songId, 'artwork');
     final extension = _artworkExtension(uri);
-    final path = '$directory${Platform.pathSeparator}artwork'
+    final path =
+        '$directory${Platform.pathSeparator}artwork'
         '${Platform.pathSeparator}$key$extension';
     final temporaryPath = '$path.tmp';
     try {
-      final request = await client.getUrl(uri).timeout(
-        const Duration(seconds: 15),
-      );
+      final request = await client
+          .getUrl(uri)
+          .timeout(const Duration(seconds: 15));
       final response = await request.close().timeout(
         const Duration(seconds: 30),
       );
@@ -533,17 +616,13 @@ class OfflineCacheStore {
       if (await File(path).exists()) await File(path).delete();
       await file.rename(path);
       final db = await _open();
-      await db.insert(
-        'offline_cache_assets',
-        <String, Object?>{
-          'song_id': songId,
-          'asset_type': 'artwork',
-          'file_path': path,
-          'data_json': null,
-          'updated_at': DateTime.now().millisecondsSinceEpoch,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('offline_cache_assets', <String, Object?>{
+        'song_id': songId,
+        'asset_type': 'artwork',
+        'file_path': path,
+        'data_json': null,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     } finally {
       client.close(force: true);
       final temporary = File(temporaryPath);
@@ -575,23 +654,19 @@ class OfflineCacheStore {
 
   Future<void> storeLyric(String songId, KugouLyric lyric) async {
     final db = await _open();
-    await db.insert(
-      'offline_cache_assets',
-      <String, Object?>{
-        'song_id': songId,
-        'asset_type': 'lyric',
-        'file_path': null,
-        'data_json': jsonEncode(<String, Object?>{
-          'content': lyric.content,
-          'decodedContent': lyric.decodedContent,
-          'decodedKrcContent': lyric.decodedKrcContent,
-          'translatedContent': lyric.translatedContent,
-          'romaContent': lyric.romaContent,
-        }),
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('offline_cache_assets', <String, Object?>{
+      'song_id': songId,
+      'asset_type': 'lyric',
+      'file_path': null,
+      'data_json': jsonEncode(<String, Object?>{
+        'content': lyric.content,
+        'decodedContent': lyric.decodedContent,
+        'decodedKrcContent': lyric.decodedKrcContent,
+        'translatedContent': lyric.translatedContent,
+        'romaContent': lyric.romaContent,
+      }),
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<KugouLyric?> restoreLyric(String songId) async {
@@ -625,8 +700,13 @@ class OfflineCacheStore {
     }
     _partHandles.clear();
     final db = _database;
-    if (db == null) return;
+    if (db == null) {
+      _openFuture = null;
+      _initializeFuture = null;
+      return;
+    }
     _database = null;
+    _openFuture = null;
     _initializeFuture = null;
     await db.close();
   }
@@ -636,12 +716,19 @@ class OfflineCacheStore {
     if (rawRanges is! List) {
       throw const FormatException('Cached byte ranges are not a JSON list.');
     }
-    final ranges = rawRanges.map((item) {
-      if (item is! List || item.length != 2 || item[0] is! int || item[1] is! int) {
-        throw const FormatException('Cached byte range has an invalid shape.');
-      }
-      return CacheByteRange(item[0] as int, item[1] as int);
-    }).toList(growable: false);
+    final ranges = rawRanges
+        .map((item) {
+          if (item is! List ||
+              item.length != 2 ||
+              item[0] is! int ||
+              item[1] is! int) {
+            throw const FormatException(
+              'Cached byte range has an invalid shape.',
+            );
+          }
+          return CacheByteRange(item[0] as int, item[1] as int);
+        })
+        .toList(growable: false);
     return OfflineAudioCacheEntry(
       songId: row['song_id']! as String,
       quality: row['quality']! as String,
@@ -659,6 +746,25 @@ class OfflineCacheStore {
 
   String _cacheKey(String songId, String quality) =>
       sha256.convert(utf8.encode('$songId\u0000$quality')).toString();
+
+  String _audioExtension(String? upstreamUrl) {
+    final path = Uri.tryParse(upstreamUrl ?? '')?.path.toLowerCase() ?? '';
+    for (final extension in const <String>[
+      '.mp3',
+      '.flac',
+      '.m4a',
+      '.m4b',
+      '.wav',
+      '.aac',
+      '.ogg',
+      '.opus',
+      '.ape',
+      '.wma',
+    ]) {
+      if (path.endsWith(extension)) return extension;
+    }
+    return '.audio';
+  }
 
   String _key(String songId, String quality) => '$songId\u0000$quality';
 
@@ -685,7 +791,13 @@ class OfflineCacheStore {
 
   String _artworkExtension(Uri uri) {
     final path = uri.path.toLowerCase();
-    for (final extension in const <String>['.jpg', '.jpeg', '.png', '.webp', '.gif']) {
+    for (final extension in const <String>[
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.webp',
+      '.gif',
+    ]) {
       if (path.endsWith(extension)) return extension;
     }
     return '.image';

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,7 +7,6 @@ import 'package:md3music/core/services/cache/offline_cache_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
 
@@ -15,6 +15,11 @@ void main() {
   late OfflineCacheStore store;
   late AudioCacheProxyServer proxy;
   late List<int> audioBytes;
+  int? upstreamRangeLimit;
+  late bool ignoreRangeRequests;
+  late bool delayFullResponse;
+  Completer<void>? pausedRequestStarted;
+  Completer<void>? releasePausedRequest;
   final upstreamRanges = <String?>[];
 
   setUp(() async {
@@ -28,16 +33,34 @@ void main() {
     );
     await store.initialize();
     audioBytes = List<int>.generate(64, (index) => index);
+    upstreamRangeLimit = null;
+    ignoreRangeRequests = false;
+    delayFullResponse = false;
+    pausedRequestStarted = null;
+    releasePausedRequest = null;
     upstreamRanges.clear();
     upstreamServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     upstreamServer.listen((request) async {
       final response = request.response;
       final range = request.headers.value(HttpHeaders.rangeHeader);
       upstreamRanges.add(range);
-      if (range == null) {
+      if (range == null || ignoreRangeRequests) {
         response.statusCode = HttpStatus.ok;
         response.headers.contentLength = audioBytes.length;
-        response.add(audioBytes);
+        final delayed = delayFullResponse;
+        if (delayed) {
+          final split = audioBytes.length ~/ 2;
+          response.add(audioBytes.sublist(0, split));
+          await response.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          try {
+            response.add(audioBytes.sublist(split));
+          } on SocketException {
+            return;
+          }
+        } else {
+          response.add(audioBytes);
+        }
         await response.close();
         return;
       }
@@ -63,13 +86,23 @@ void main() {
       final end = requestedEnd < audioBytes.length
           ? requestedEnd
           : audioBytes.length - 1;
+      final rangeLimit = upstreamRangeLimit;
+      final limitedEnd = rangeLimit == null || end < start + rangeLimit
+          ? end
+          : start + rangeLimit - 1;
       response.statusCode = HttpStatus.partialContent;
       response.headers.set(
         HttpHeaders.contentRangeHeader,
-        'bytes $start-$end/${audioBytes.length}',
+        'bytes $start-$limitedEnd/${audioBytes.length}',
       );
-      response.headers.contentLength = end - start + 1;
-      response.add(audioBytes.sublist(start, end + 1));
+      response.headers.contentLength = limitedEnd - start + 1;
+      final pausedStarted = pausedRequestStarted;
+      if (start == 0 && pausedStarted != null) {
+        await response.flush();
+        if (!pausedStarted.isCompleted) pausedStarted.complete();
+        await releasePausedRequest!.future;
+      }
+      response.add(audioBytes.sublist(start, limitedEnd + 1));
       await response.close();
     });
     proxy = AudioCacheProxyServer.forTesting(store);
@@ -87,42 +120,45 @@ void main() {
     }
   });
 
-  test('proxies missing ranges, serves cached intervals, then promotes file', () async {
-    final proxyUrl = await proxy.registerSource(
-      songId: 'song-range',
-      quality: '320',
-      upstreamUrl: 'http://127.0.0.1:${upstreamServer.port}/audio.mp3',
-    );
-    final client = HttpClient();
-    addTearDown(() => client.close(force: true));
+  test(
+    'proxies missing ranges, serves cached intervals, then promotes file',
+    () async {
+      final proxyUrl = await proxy.registerSource(
+        songId: 'song-range',
+        quality: '320',
+        upstreamUrl: 'http://127.0.0.1:${upstreamServer.port}/audio.mp3',
+      );
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
 
-    final first = await _getRange(client, proxyUrl, 'bytes=10-19');
-    expect(first.statusCode, HttpStatus.partialContent);
-    expect(first.bytes, audioBytes.sublist(10, 20));
-    expect(upstreamRanges, <String?>['bytes=10-19']);
+      final first = await _getRange(client, proxyUrl, 'bytes=10-19');
+      expect(first.statusCode, HttpStatus.partialContent);
+      expect(first.bytes, audioBytes.sublist(10, 20));
+      expect(upstreamRanges, <String?>['bytes=10-19']);
 
-    final cached = await _getRange(client, proxyUrl, 'bytes=10-19');
-    expect(cached.bytes, audioBytes.sublist(10, 20));
-    expect(upstreamRanges, hasLength(1));
+      final cached = await _getRange(client, proxyUrl, 'bytes=10-19');
+      expect(cached.bytes, audioBytes.sublist(10, 20));
+      expect(upstreamRanges, hasLength(1));
 
-    final suffix = await _getRange(client, proxyUrl, 'bytes=-5');
-    expect(suffix.bytes, audioBytes.sublist(59));
-    expect(upstreamRanges, <String?>['bytes=10-19', 'bytes=59-63']);
+      final suffix = await _getRange(client, proxyUrl, 'bytes=-5');
+      expect(suffix.bytes, audioBytes.sublist(59));
+      expect(upstreamRanges, <String?>['bytes=10-19', 'bytes=59-63']);
 
-    final completed = await _getRange(client, proxyUrl, 'bytes=0-63');
-    expect(completed.statusCode, HttpStatus.partialContent);
-    expect(completed.bytes, audioBytes);
-    expect(upstreamRanges, <String?>[
-      'bytes=10-19',
-      'bytes=59-63',
-      'bytes=0-9',
-      'bytes=20-58',
-    ]);
+      final completed = await _getRange(client, proxyUrl, 'bytes=0-63');
+      expect(completed.statusCode, HttpStatus.partialContent);
+      expect(completed.bytes, audioBytes);
+      expect(upstreamRanges, <String?>[
+        'bytes=10-19',
+        'bytes=59-63',
+        'bytes=0-9',
+        'bytes=20-58',
+      ]);
 
-    final entry = await store.getEntry('song-range', '320', touch: false);
-    expect(entry?.isComplete, isTrue);
-    expect(await File(entry!.filePath).readAsBytes(), audioBytes);
-  });
+      final entry = await store.getEntry('song-range', '320', touch: false);
+      expect(entry?.isComplete, isTrue);
+      expect(await File(entry!.filePath).readAsBytes(), audioBytes);
+    },
+  );
 
   test('rejects requests without the per-start token', () async {
     final proxyUrl = await proxy.registerSource(
@@ -140,6 +176,103 @@ void main() {
     expect(response.statusCode, HttpStatus.forbidden);
     await response.drain<void>();
     expect(upstreamRanges, isEmpty);
+  });
+
+  test('accepts a first open-ended range that reaches the file end', () async {
+    final proxyUrl = await proxy.registerSource(
+      songId: 'song-open-ended',
+      quality: '320',
+      upstreamUrl: 'http://127.0.0.1:${upstreamServer.port}/audio.mp3',
+    );
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+
+    final response = await _getRange(client, proxyUrl, 'bytes=0-');
+
+    expect(response.statusCode, HttpStatus.partialContent);
+    expect(response.bytes, audioBytes);
+    expect(upstreamRanges, <String?>['bytes=0-']);
+    expect(
+      (await store.getEntry(
+        'song-open-ended',
+        '320',
+        touch: false,
+      ))?.isComplete,
+      isTrue,
+    );
+  });
+
+  test('accepts a partial upstream response for an open-ended range', () async {
+    upstreamRangeLimit = 16;
+    final proxyUrl = await proxy.registerSource(
+      songId: 'song-capped-range',
+      quality: '320',
+      upstreamUrl: 'http://127.0.0.1:${upstreamServer.port}/audio.mp3',
+    );
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+
+    final response = await _getRange(client, proxyUrl, 'bytes=0-');
+
+    expect(response.statusCode, HttpStatus.partialContent);
+    expect(response.bytes, audioBytes.sublist(0, 16));
+    expect(upstreamRanges, <String?>['bytes=0-']);
+  });
+
+  test('a stalled range does not block a concurrent seek request', () async {
+    final started = Completer<void>();
+    final release = Completer<void>();
+    pausedRequestStarted = started;
+    releasePausedRequest = release;
+    final proxyUrl = await proxy.registerSource(
+      songId: 'song-concurrent',
+      quality: '320',
+      upstreamUrl: 'http://127.0.0.1:${upstreamServer.port}/audio.mp3',
+    );
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+
+    final firstFuture = _getRange(client, proxyUrl, 'bytes=0-9');
+    await started.future.timeout(const Duration(seconds: 2));
+    final second = await _getRange(
+      client,
+      proxyUrl,
+      'bytes=10-19',
+    ).timeout(const Duration(seconds: 2));
+
+    expect(second.statusCode, HttpStatus.partialContent);
+    expect(second.bytes, audioBytes.sublist(10, 20));
+    release.complete();
+    final first = await firstFuture;
+    expect(first.bytes, audioBytes.sublist(0, 10));
+  });
+
+  test('an interrupted upstream 200 response is not marked complete', () async {
+    audioBytes = List<int>.generate(256 * 1024, (index) => index % 256);
+    ignoreRangeRequests = true;
+    delayFullResponse = true;
+    final proxyUrl = await proxy.registerSource(
+      songId: 'song-cancelled',
+      quality: '320',
+      upstreamUrl: 'http://127.0.0.1:${upstreamServer.port}/audio.mp3',
+    );
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    final request = await client.getUrl(Uri.parse(proxyUrl));
+    request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-');
+    final response = await request.close();
+    expect(response.statusCode, HttpStatus.partialContent);
+    final firstChunk = Completer<void>();
+    final subscription = response.listen((_) {
+      if (!firstChunk.isCompleted) firstChunk.complete();
+    });
+
+    await firstChunk.future.timeout(const Duration(seconds: 2));
+    await subscription.cancel();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    final entry = await store.getEntry('song-cancelled', '320', touch: false);
+    expect(entry?.isComplete, isNot(true));
   });
 }
 

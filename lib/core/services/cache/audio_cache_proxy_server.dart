@@ -45,9 +45,10 @@ class AudioCacheProxyServer {
       await _store.initialize();
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final random = Random.secure();
-      _token = List<int>.generate(32, (_) => random.nextInt(256))
-          .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-          .join();
+      _token = List<int>.generate(
+        32,
+        (_) => random.nextInt(256),
+      ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
       _server = server;
       server.listen(
         (request) => unawaited(_handleRequest(request)),
@@ -92,21 +93,13 @@ class AudioCacheProxyServer {
     await start();
     final key = _key(songId, quality);
     await _withKeyLock(key, () async {
-      final oldUrl = _upstreamUrls[key];
-      final entry = await _store.getEntry(songId, quality, touch: false);
-      if (entry != null &&
-          !entry.isComplete &&
-          (oldUrl == null || oldUrl != upstreamUrl)) {
-        await _store.resetPartialData(songId, quality);
-      }
+      await _store.setUpstreamUrl(
+        songId,
+        quality,
+        upstreamUrl,
+        songJson: songJson,
+      );
       _upstreamUrls[key] = upstreamUrl;
-      if (entry == null || !entry.isComplete) {
-        await _store.ensurePartial(
-          songId,
-          quality,
-          songJson: songJson,
-        );
-      }
     });
     final server = _server!;
     return Uri(
@@ -172,21 +165,21 @@ class AudioCacheProxyServer {
         await _finish(request.response, HttpStatus.notFound);
         return;
       }
-      await _withKeyLock(key, () async {
-        await _serveAudio(
-          request,
-          songId: songId,
-          quality: quality,
-          upstreamUrl: upstreamUrl,
-        );
-      });
+      await _serveAudio(
+        request,
+        songId: songId,
+        quality: quality,
+        upstreamUrl: upstreamUrl,
+      );
     } catch (error, stack) {
       debugPrint('[AudioCacheProxy] request failed: $error\n$stack');
       final response = request.response;
-      if (!response.headersSent) {
+      try {
         response.statusCode = HttpStatus.badGateway;
         response.headers.contentType = ContentType.text;
         response.write('Audio source unavailable.');
+      } on StateError {
+        // The response status was already committed while streaming.
       }
       await response.close();
     }
@@ -281,8 +274,7 @@ class AudioCacheProxyServer {
       end: parsed.end,
       total: totalBytes,
       contentLength: parsed.end - parsed.start,
-      contentType:
-          _contentTypes[key] ?? _contentType(upstreamUrl),
+      contentType: _contentTypes[key] ?? _contentType(upstreamUrl),
     );
     for (final segment in segments) {
       if (segment.isCached) {
@@ -316,7 +308,9 @@ class AudioCacheProxyServer {
       final fullRange = entry.covers(0, entry.totalBytes!);
       if (fullRange) {
         if (!entry.isComplete) {
-          await _store.promoteIfComplete(songId, quality);
+          await _withKeyLock(_key(songId, quality), () async {
+            await _store.promoteIfComplete(songId, quality);
+          });
           entry = await _store.getEntry(songId, quality, touch: false);
         }
         final file = File(entry!.isComplete ? entry.filePath : entry.partPath);
@@ -345,34 +339,25 @@ class AudioCacheProxyServer {
     response.headers.contentType = contentType;
     if (declaredLength >= 0) response.headers.contentLength = declaredLength;
 
-    await _store.resetPartialData(songId, quality);
-    final handle = await _store.openPartForWrite(songId, quality);
-    await handle.setPosition(0);
     var written = 0;
-    try {
-      await for (final chunk in upstream) {
-        await handle.writeFrom(chunk);
-        response.add(chunk);
-        written += chunk.length;
-      }
-      await handle.flush();
-      if (declaredLength >= 0 && written != declaredLength) {
-        throw HttpException(
-          'Upstream audio length mismatch ($written != $declaredLength).',
-        );
-      }
-      if (written > 0) {
-        await _store.recordRange(
-          songId,
-          quality,
-          start: 0,
-          end: written,
-          totalBytes: declaredLength >= 0 ? declaredLength : written,
-        );
-        await _store.promoteIfComplete(songId, quality);
-      }
-    } finally {
-      await handle.flush();
+    await for (final chunk in upstream) {
+      await _writePartChunk(songId, quality, position: written, chunk: chunk);
+      response.add(chunk);
+      written += chunk.length;
+    }
+    if (declaredLength >= 0 && written != declaredLength) {
+      throw HttpException(
+        'Upstream audio length mismatch ($written != $declaredLength).',
+      );
+    }
+    if (written > 0) {
+      await _commitPartRange(
+        songId,
+        quality,
+        start: 0,
+        end: written,
+        totalBytes: declaredLength >= 0 ? declaredLength : written,
+      );
     }
     await response.close();
   }
@@ -415,7 +400,7 @@ class AudioCacheProxyServer {
     );
     if (contentRange == null ||
         contentRange.end <= contentRange.start ||
-        contentRange.total <= contentRange.end) {
+        contentRange.end > contentRange.total) {
       await upstream.drain<void>();
       await _finish(response, HttpStatus.badGateway);
       return;
@@ -424,7 +409,9 @@ class AudioCacheProxyServer {
       final requested = _parseRange(requestedRange, contentRange.total);
       if (requested != null &&
           (requested.start != contentRange.start ||
-              requested.end != contentRange.end)) {
+              contentRange.end > requested.end ||
+              (!requestedRange.trim().endsWith('-') &&
+                  requested.end != contentRange.end))) {
         await upstream.drain<void>();
         await _finish(response, HttpStatus.badGateway);
         return;
@@ -451,30 +438,27 @@ class AudioCacheProxyServer {
       contentLength: contentRange.end - contentRange.start,
       contentType: contentType,
     );
-    final handle = await _store.openPartForWrite(songId, quality);
-    await handle.setPosition(contentRange.start);
     var written = 0;
-    try {
-      await for (final chunk in upstream) {
-        await handle.writeFrom(chunk);
-        response.add(chunk);
-        written += chunk.length;
-      }
-      await handle.flush();
-      if (written != contentRange.end - contentRange.start) {
-        throw HttpException('Upstream Range body length did not match headers.');
-      }
-      await _store.recordRange(
+    await for (final chunk in upstream) {
+      await _writePartChunk(
         songId,
         quality,
-        start: contentRange.start,
-        end: contentRange.end,
-        totalBytes: contentRange.total,
+        position: contentRange.start + written,
+        chunk: chunk,
       );
-      await _store.promoteIfComplete(songId, quality);
-    } finally {
-      await handle.flush();
+      response.add(chunk);
+      written += chunk.length;
     }
+    if (written != contentRange.end - contentRange.start) {
+      throw HttpException('Upstream Range body length did not match headers.');
+    }
+    await _commitPartRange(
+      songId,
+      quality,
+      start: contentRange.start,
+      end: contentRange.end,
+      totalBytes: contentRange.total,
+    );
     await response.close();
   }
 
@@ -509,26 +493,22 @@ class AudioCacheProxyServer {
       response.headers.contentType = contentType;
       response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
       response.headers.contentLength = total;
-      await _store.resetPartialData(songId, quality);
-      final handle = await _store.openPartForWrite(songId, quality);
       var written = 0;
       await for (final chunk in upstream) {
-        await handle.writeFrom(chunk);
+        await _writePartChunk(songId, quality, position: written, chunk: chunk);
         response.add(chunk);
         written += chunk.length;
       }
-      await handle.flush();
       if (written != total) {
         throw HttpException('Upstream full response length did not match.');
       }
-      await _store.recordRange(
+      await _commitPartRange(
         songId,
         quality,
         start: 0,
         end: total,
         totalBytes: total,
       );
-      await _store.promoteIfComplete(songId, quality);
       await response.close();
       return;
     }
@@ -545,34 +525,27 @@ class AudioCacheProxyServer {
       contentLength: range.end - range.start,
       contentType: contentType,
     );
-    await _store.resetPartialData(songId, quality);
-    final handle = await _store.openPartForWrite(songId, quality);
     var position = 0;
     await for (final chunk in upstream) {
-      await handle.setPosition(position);
-      await handle.writeFrom(chunk);
+      await _writePartChunk(songId, quality, position: position, chunk: chunk);
       final chunkEnd = position + chunk.length;
       final copyStart = max(position, range.start);
       final copyEnd = min(chunkEnd, range.end);
       if (copyEnd > copyStart) {
-        response.add(
-          chunk.sublist(copyStart - position, copyEnd - position),
-        );
+        response.add(chunk.sublist(copyStart - position, copyEnd - position));
       }
       position = chunkEnd;
     }
-    await handle.flush();
     if (position != total) {
       throw HttpException('Upstream full response length did not match.');
     }
-    await _store.recordRange(
+    await _commitPartRange(
       songId,
       quality,
       start: 0,
       end: total,
       totalBytes: total,
     );
-    await _store.promoteIfComplete(songId, quality);
     await response.close();
   }
 
@@ -584,30 +557,65 @@ class AudioCacheProxyServer {
     required int totalBytes,
     required HttpClientResponse upstream,
   }) async {
-    final handle = await _store.openPartForWrite(songId, quality);
-    await handle.setPosition(segment.start);
     var written = 0;
-    try {
-      await for (final chunk in upstream) {
-        await handle.writeFrom(chunk);
-        response.add(chunk);
-        written += chunk.length;
-      }
-      await handle.flush();
-      if (written != segment.end - segment.start) {
-        throw HttpException('Upstream Range body length did not match.');
-      }
+    await for (final chunk in upstream) {
+      await _writePartChunk(
+        songId,
+        quality,
+        position: segment.start + written,
+        chunk: chunk,
+      );
+      response.add(chunk);
+      written += chunk.length;
+    }
+    if (written != segment.end - segment.start) {
+      throw HttpException('Upstream Range body length did not match.');
+    }
+    await _commitPartRange(
+      songId,
+      quality,
+      start: segment.start,
+      end: segment.end,
+      totalBytes: totalBytes,
+    );
+  }
+
+  Future<void> _writePartChunk(
+    String songId,
+    String quality, {
+    required int position,
+    required List<int> chunk,
+  }) async {
+    final key = _key(songId, quality);
+    await _withKeyLock(key, () async {
+      final entry = await _store.getEntry(songId, quality, touch: false);
+      if (entry?.isComplete ?? false) return;
+      final handle = await _store.openPartForWrite(songId, quality);
+      await handle.setPosition(position);
+      await handle.writeFrom(chunk);
+    });
+  }
+
+  Future<void> _commitPartRange(
+    String songId,
+    String quality, {
+    required int start,
+    required int end,
+    required int totalBytes,
+  }) async {
+    final key = _key(songId, quality);
+    await _withKeyLock(key, () async {
+      final entry = await _store.getEntry(songId, quality, touch: false);
+      if (entry == null || entry.isComplete) return;
       await _store.recordRange(
         songId,
         quality,
-        start: segment.start,
-        end: segment.end,
+        start: start,
+        end: end,
         totalBytes: totalBytes,
       );
       await _store.promoteIfComplete(songId, quality);
-    } finally {
-      await handle.flush();
-    }
+    });
   }
 
   Future<HttpClientResponse> _openUpstream(
@@ -620,9 +628,9 @@ class AudioCacheProxyServer {
         uri.host.isEmpty) {
       throw FormatException('Invalid upstream audio URL.', sourceUrl);
     }
-    final request = await _upstreamClient.getUrl(uri).timeout(
-      const Duration(seconds: 20),
-    );
+    final request = await _upstreamClient
+        .getUrl(uri)
+        .timeout(const Duration(seconds: 20));
     request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
     if (range != null) request.headers.set(HttpHeaders.rangeHeader, range);
     return request.close().timeout(const Duration(seconds: 30));
@@ -734,7 +742,9 @@ class AudioCacheProxyServer {
   }
 
   bool _tokenEquals(String? candidate, String? expected) {
-    if (candidate == null || expected == null || candidate.length != expected.length) {
+    if (candidate == null ||
+        expected == null ||
+        candidate.length != expected.length) {
       return false;
     }
     final left = utf8.encode(candidate);

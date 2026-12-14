@@ -19,9 +19,12 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "8.2.0" apply false
-    id("org.jetbrains.kotlin.android") version "1.9.10" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "1.9.10" apply false
+    // AGP 9.1.1: Flutter 3.50 (stable) requires AGP >= 9.1.1.
+    // Pair with Gradle wrapper 9.3.1.
+    id("com.android.application") version "9.1.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    // Kotlin 2.x provides the Compose compiler Gradle plugin.
+    id("org.jetbrains.kotlin.plugin.compose") version "2.3.20" apply false
 }
 
 // SuperLyricApi / lyricon 等依赖托管在 JitPack，

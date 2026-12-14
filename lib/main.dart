@@ -1,8 +1,11 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'dart:async';
 import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -40,7 +43,8 @@ import 'providers/theme_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/kugou_provider.dart';
 import 'modules/update/update_check_service.dart';
-import 'modules/onboarding/onboarding_content.dart' show kOnboardingCompletedKey;
+import 'modules/onboarding/onboarding_content.dart'
+    show kOnboardingCompletedKey;
 import 'modules/onboarding/user_agreement_page.dart';
 import 'services/kugou_server.dart';
 import 'utils/landscape_immersive.dart';
@@ -64,8 +68,7 @@ final ValueNotifier<String?> shortcutTabRequest = ValueNotifier<String?>(null);
 const MethodChannel _windowsTrayChannel = MethodChannel('md3music/window_tray');
 bool _windowsExitInProgress = false;
 
-Future<void> finishWindowsAppExit() =>
-    windows_lifecycle.finishWindowsAppExit();
+Future<void> finishWindowsAppExit() => windows_lifecycle.finishWindowsAppExit();
 
 Future<void> main() async {
   // Zone 级兜底：任何未被 try/catch 与错误钩子接住的异步错误都记入诊断日志
@@ -108,7 +111,7 @@ void _configureOfflineCache() {
   if (kIsWeb) return;
   final store = OfflineCacheStore.instance;
   final proxy = AudioCacheProxyServer.instance;
-  PlayerProvider.resolveLocalAudioPath = store.findCompleteAudioPath;
+  PlayerProvider.resolveLocalAudioPath = store.findCompleteAudioSource;
   PlayerProvider.resolveLocalArtworkPath = (songId) async {
     final path = await store.findArtworkPath(songId);
     return path == null ? null : Uri.file(path).toString();
@@ -127,12 +130,8 @@ void _configureOfflineCache() {
       songJson: jsonEncode(metadata.toJson()),
     );
   };
-  PlayerProvider.resolveOfflineAudioProxyUrl = (song, quality, url) =>
-      proxy.proxyUrlFor(
-        songId: song.id,
-        quality: quality,
-        expectedUpstreamUrl: url,
-      );
+  PlayerProvider.resolveOfflineAudioProxyUrl = (song, quality, url) => proxy
+      .proxyUrlFor(songId: song.id, quality: quality, expectedUpstreamUrl: url);
   PlayerProvider.onPlaybackSourceStarted = (song, quality, _) {
     if (proxy.proxyUrlFor(
           songId: song.id,
@@ -180,7 +179,10 @@ void _configureOfflineCache() {
   KugouProvider.restoreLyric = store.restoreLyric;
   KugouProvider.storeLyric = (hash, lyric) {
     unawaited(
-      store.storeLyric(hash, lyric).catchError((Object error, StackTrace stack) {
+      store.storeLyric(hash, lyric).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
         DiagnosticLogger.instance.e(
           '[OfflineCache] failed to store lyric: $error\n$stack',
         );
@@ -225,7 +227,8 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     // 用户在设置页切换后由设置页即时下发，这里只保证重启后持久化值生效。
     unawaited(() async {
       try {
-        final toTray = await SettingsRepository().getWindowsCloseToTrayEnabled();
+        final toTray = await SettingsRepository()
+            .getWindowsCloseToTrayEnabled();
         await WindowsWindowControls.setCloseToTray(toTray);
       } catch (_) {
         // 原生通道不可用（测试环境等）时静默降级，保持默认行为。
@@ -389,7 +392,7 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     needsOnboarding = !(prefs.getBool(kOnboardingCompletedKey) ?? false);
     initialUseBackgroundImage =
         prefs.getBool(ThemeProvider.backgroundImageEnabledPreferenceKey) ??
-            false;
+        false;
     // 主题模式：ThemeProvider._themeMode 的初值是 ThemeMode.system，而恢复持久值
     // 的 _loadThemeMode 是异步的。不在此播种的话，首帧会先按 system 渲染——锁浅色
     // 而系统深色时即开屏闪黑，随后才切到用户选择的模式。故必须 runApp 前同步就位。
@@ -405,14 +408,14 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     kSecondaryPlayerEnabled.value = kTvBuild
         ? false
         : prefs.getBool(
-              SettingsRepository.secondaryPlayerEnabledPreferenceKey,
-            ) ??
-            false;
+                SettingsRepository.secondaryPlayerEnabledPreferenceKey,
+              ) ??
+              false;
     kSecondaryPlayerProgressEnabled.value =
         prefs.getBool(
-              SettingsRepository.secondaryPlayerProgressPreferenceKey,
-            ) ??
-            true;
+          SettingsRepository.secondaryPlayerProgressPreferenceKey,
+        ) ??
+        true;
     kSecondaryPlayerOpacity.value =
         (prefs.getDouble(
                   SettingsRepository.secondaryPlayerOpacityPreferenceKey,
@@ -421,25 +424,23 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
             .clamp(0.2, 1.0);
     kSecondaryPlayerOnPrimaryPages.value =
         prefs.getBool(
-              SettingsRepository.secondaryPlayerOnPrimaryPreferenceKey,
-            ) ??
-            true;
+          SettingsRepository.secondaryPlayerOnPrimaryPreferenceKey,
+        ) ??
+        true;
     kHideNavBarOnSecondaryPages.value =
         prefs.getBool(SettingsRepository.hideNavBarOnSecondaryPreferenceKey) ??
-            true;
+        true;
     // 主界面滚动时底栏跟手收起：默认关。首帧前播种，避免开关打开的用户
     // 冷启动后先按「关」渲染、再异步载入后跳一下。
     kNavBarScrollCollapseEnabled.value =
-        prefs.getBool(
-              SettingsRepository.navBarScrollCollapsePreferenceKey,
-            ) ??
-            false;
+        prefs.getBool(SettingsRepository.navBarScrollCollapsePreferenceKey) ??
+        false;
     // 桌面外壳开关：不播种则首帧是手机导航壳、app.dart 异步载入后整树跳成
     // 侧栏（M5）。默认 false，与 SettingsRepository.getDesktopModeEnabled 及
     // kDesktopModeEnabled 初值三处一致。
     kDesktopModeEnabled.value =
         prefs.getBool(SettingsRepository.desktopModeEnabledPreferenceKey) ??
-            false;
+        false;
     // 双栏开关三端通用：非 Windows（含 TV）默认 true，宽屏双栏行为不回退；
     // Windows 默认关（上游 2026-10-24 起的口径）。与 SettingsRepository
     // .getWindowsTwoPaneEnabled 的回退值保持一致。
@@ -449,9 +450,9 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     kWindowsTwoPaneEnabled.value = kTvBuild
         ? true
         : prefs.getBool(
-              SettingsRepository.windowsTwoPaneEnabledPreferenceKey,
-            ) ??
-            !Platform.isWindows;
+                SettingsRepository.windowsTwoPaneEnabledPreferenceKey,
+              ) ??
+              !Platform.isWindows;
   } catch (_) {}
   markStartup('onboarding_state_ready');
 
@@ -520,7 +521,9 @@ Future<void> _restoreLyricPushPref() async {
     DesktopLyricService.instance.setFlymeAdvanceMs(flymeAdvance);
     final flymeLyricEnabled = await settings.getFlymeStatusBarLyricEnabled();
     // ignore: discarded_futures
-    DesktopLyricService.instance.setFlymeStatusBarLyricEnabled(flymeLyricEnabled);
+    DesktopLyricService.instance.setFlymeStatusBarLyricEnabled(
+      flymeLyricEnabled,
+    );
 
     // 小米 CarWith / Jovi InCar 车机投屏逐句歌词（独立开关）：与上面魅族段同理，
     // 冷启动/后台唤醒后要无需进设置页即可继续往车机推词。

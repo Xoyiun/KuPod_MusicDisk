@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/personal_fm/personal_fm_page_preferences.dart';
+import 'package:kupod_musicdisk/modules/personal_fm/personal_fm_page_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

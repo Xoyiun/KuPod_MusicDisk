@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/comment_delete.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/comment_delete.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// `buildCommentDeleteArgs` / `isOwnComment` 纯函数回归。
 ///

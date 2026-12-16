@@ -36,7 +36,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/widgets/empty_focus_fallback.dart';
+import 'package:kupod_musicdisk/core/widgets/empty_focus_fallback.dart';
 
 final TargetPlatformVariant _windows =
     TargetPlatformVariant.only(TargetPlatform.windows);

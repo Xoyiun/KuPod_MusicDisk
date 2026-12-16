@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/widgets/player_seek_bar.dart';
+import 'package:kupod_musicdisk/widgets/player_seek_bar.dart';
 
 /// 把 [PlayerSeekBar] 放进固定 300 宽的盒子里，方便按比例换算拖动位置。
 Widget _wrap({

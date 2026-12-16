@@ -248,7 +248,7 @@ void JustAudioWindowsPlugin::RegisterWithRegistrar(
 
   plugin->output_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          registrar->messenger(), "md3music/windows_audio_output",
+          registrar->messenger(), "kupod_musicdisk/windows_audio_output",
           &flutter::StandardMethodCodec::GetInstance());
   plugin->output_channel_->SetMethodCallHandler(
       [plugin_pointer = plugin.get()](const auto &call, auto result) {
@@ -262,13 +262,13 @@ void JustAudioWindowsPlugin::RegisterWithRegistrar(
 
   // 两个 channel 名必须与 Dart 侧逐字一致；handler 只写 DspState 并广播。
   auto eq_channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      registrar->messenger(), "com.md3music.md3music/equalizer",
+      registrar->messenger(), "com.kupod.musicdisk/equalizer",
       &flutter::StandardMethodCodec::GetInstance());
   eq_channel->SetMethodCallHandler([](const auto &call, auto result) {
     HandleEqChannel(call, std::move(result));
   });
   auto viper_channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      registrar->messenger(), "com.md3music.md3music/viper_dsp",
+      registrar->messenger(), "com.kupod.musicdisk/viper_dsp",
       &flutter::StandardMethodCodec::GetInstance());
   viper_channel->SetMethodCallHandler([](const auto &call, auto result) {
     HandleViperChannel(call, std::move(result));

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/artist/artist_scroll_gate.dart';
+import 'package:kupod_musicdisk/modules/artist/artist_scroll_gate.dart';
 
 void main() {
   const bannerH = 330.0; // 260~430 之间的典型值；kToolbarHeight 56

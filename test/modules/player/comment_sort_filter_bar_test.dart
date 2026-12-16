@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/modules/player/comment_sort_filter_bar.dart';
-import 'package:md3music/services/kugou_api/comment_sort.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/modules/player/comment_sort_filter_bar.dart';
+import 'package:kupod_musicdisk/services/kugou_api/comment_sort.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 

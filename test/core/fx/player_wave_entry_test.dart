@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/fx/waves/distortion_wave.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/core/fx/waves/distortion_wave.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
 
 /// 封面流 → 播放页的波过场：只校**接线**与退路，不校观感。
 ///

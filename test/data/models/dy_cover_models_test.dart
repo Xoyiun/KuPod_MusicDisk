@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/dy_cover_models.dart';
+import 'package:kupod_musicdisk/data/models/dy_cover_models.dart';
 
 void main() {
   group('DyCoverInfo.fromResponse', () {

@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 
-import 'package:md3music/widgets/tv_dropdown_menu.dart';
+import 'package:kupod_musicdisk/widgets/tv_dropdown_menu.dart';
 
 void main() {
   const items = <M3EDropdownItem<String>>[

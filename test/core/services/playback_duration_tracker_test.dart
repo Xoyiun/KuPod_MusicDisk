@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/playback_duration_tracker.dart';
+import 'package:kupod_musicdisk/core/services/playback_duration_tracker.dart';
 
 /// [PlaybackDurationTracker] 单测：验证 CSCC `duration` 语义
 /// （墙钟累计、扣除暂停、拖动不计时、切歌隐式结账）。

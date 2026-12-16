@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 /// 底栏优化批次 5b —— `navLabelBehavior` 三档读写与 L4 迁移兼容回归。
 ///

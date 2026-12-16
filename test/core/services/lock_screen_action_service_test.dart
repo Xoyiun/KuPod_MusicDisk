@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/services/lock_screen_action_service.dart';
-import 'package:md3music/core/services/media_notification_service.dart';
-import 'package:md3music/main.dart' show appNavigatorKey;
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/core/services/lock_screen_action_service.dart';
+import 'package:kupod_musicdisk/core/services/media_notification_service.dart';
+import 'package:kupod_musicdisk/main.dart' show appNavigatorKey;
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.md3music.md3music/floating_lyric');
+  const channel = MethodChannel('com.kupod.musicdisk/floating_lyric');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

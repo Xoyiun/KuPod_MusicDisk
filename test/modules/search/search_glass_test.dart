@@ -1,19 +1,19 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/modules/search/search_page.dart';
-import 'package:md3music/widgets/glass/glass_controls.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/grid_columns_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/modules/search/search_page.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_controls.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/grid_columns_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 // 同上：material_ui 自家的 MaterialLocalizations 与 flutter/material 同名不同型，
 // 测试容器与真实 app 同款（见 explore_sections_cover_hero_test 顶部说明）。
 import 'package:material_ui/material_ui.dart';

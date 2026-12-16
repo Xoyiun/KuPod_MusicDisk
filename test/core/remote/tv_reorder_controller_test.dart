@@ -5,7 +5,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/remote/tv_reorder.dart';
+import 'package:kupod_musicdisk/core/remote/tv_reorder.dart';
 
 /// 记录 onReorder 调用与 Toast 文案。
 class _Log {

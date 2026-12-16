@@ -2,11 +2,11 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/spectrum_service.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('com.md3music.md3music/spectrum');
+  const channel = MethodChannel('com.kupod.musicdisk/spectrum');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late SpectrumService service;

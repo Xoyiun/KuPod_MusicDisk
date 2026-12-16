@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/automix/automix_analysis.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_analysis.dart';
 
 void main() {
   test('usable：BPM 有效且置信度达标才算可用', () {

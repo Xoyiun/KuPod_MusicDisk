@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/windows_window_controls.dart';
+import 'package:kupod_musicdisk/core/services/windows_window_controls.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('md3music/window_tray');
+  const channel = MethodChannel('kupod_musicdisk/window_tray');
   final calls = <String>[];
   final captured = <MethodCall>[];
 

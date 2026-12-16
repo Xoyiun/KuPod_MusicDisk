@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 /// Windows 自定义字体「换了一次还是上一个」的回归测试。
 ///

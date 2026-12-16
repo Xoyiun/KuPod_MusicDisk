@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/music_onset_detector.dart';
+import 'package:kupod_musicdisk/core/services/music_onset_detector.dart';
 
 void main() {
   test('PROBE: realistic mix → onset alignment', () {

@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/remote_control_provider.dart';
+import 'package:kupod_musicdisk/providers/remote_control_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -9,7 +9,7 @@ void main() {
   tearDown(() {
     TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.md3music.md3music/device_form'),
+      const MethodChannel('com.kupod.musicdisk/device_form'),
       null,
     );
   });
@@ -26,7 +26,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.md3music.md3music/device_form'),
+      const MethodChannel('com.kupod.musicdisk/device_form'),
       (call) async => call.method == 'isTv' ? true : null,
     );
     final p = RemoteControlProvider();

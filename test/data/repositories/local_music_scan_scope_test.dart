@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/local_music_repository.dart';
-import 'package:md3music/providers/library_provider.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/local_music_repository.dart';
+import 'package:kupod_musicdisk/providers/library_provider.dart';
 
 const _tree = 'content://com.android.externalstorage.documents/tree/primary%3AMusic';
 
@@ -28,7 +28,7 @@ class _ScanRepository extends LocalMusicRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const picker = MethodChannel('com.md3music.md3music/folder_picker');
+  const picker = MethodChannel('com.kupod.musicdisk/folder_picker');
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(picker, null));

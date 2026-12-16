@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/listen_together_provider.dart';
-import 'package:md3music/services/kugou_api/listen_together_models.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/listen_together_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/listen_together_models.dart';
 
 /// 房间曲目构造（与 listen_together_sync_test.dart 同款）。
 RoomSong _roomSong(String hash, {String mixSongId = ''}) => RoomSong(

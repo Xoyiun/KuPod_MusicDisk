@@ -16,25 +16,25 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/data/models/music_folder.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/library/library_page.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/favorites_provider.dart';
-import 'package:md3music/providers/grid_columns_provider.dart';
-import 'package:md3music/providers/library_provider.dart';
-import 'package:md3music/providers/listen_together_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/widgets/glass/glass_tab_bar.dart';
-import 'package:md3music/widgets/glass/glass_top_mask.dart';
-import 'package:md3music/widgets/glass_floating_header.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/data/models/music_folder.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/library/library_page.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/grid_columns_provider.dart';
+import 'package:kupod_musicdisk/providers/library_provider.dart';
+import 'package:kupod_musicdisk/providers/listen_together_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_tab_bar.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_top_mask.dart';
+import 'package:kupod_musicdisk/widgets/glass_floating_header.dart';
 
 // 本项目 Scaffold 给 body 包的是 material_ui 自家的 Material 类，与其他地方
 // 的 flutter/material 同名不同型；统一从这里取组件与 Theme。

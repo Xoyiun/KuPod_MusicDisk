@@ -249,12 +249,12 @@ jobs:
       - name: Run Android JVM unit tests
         run: >-
           bash ./android/gradlew -p android :app:testLiteDebugUnitTest
-          --tests 'com.md3music.md3music.ArtworkCacheKeyTest'
-          --tests 'com.md3music.md3music.ArtworkDiskCacheTest'
-          --tests 'com.md3music.md3music.BoundedArtworkExecutorTest'
-          --tests 'com.md3music.md3music.CancellableMainThreadTaskTest'
-          --tests 'com.md3music.md3music.CoverBitmapSizingTest'
-          --tests 'com.md3music.md3music.LatestMediaCommandQueueTest'
+          --tests 'com.kupod.musicdisk.ArtworkCacheKeyTest'
+          --tests 'com.kupod.musicdisk.ArtworkDiskCacheTest'
+          --tests 'com.kupod.musicdisk.BoundedArtworkExecutorTest'
+          --tests 'com.kupod.musicdisk.CancellableMainThreadTaskTest'
+          --tests 'com.kupod.musicdisk.CoverBitmapSizingTest'
+          --tests 'com.kupod.musicdisk.LatestMediaCommandQueueTest'
           --no-daemon --quiet
 
       - name: Report Android JVM test failures

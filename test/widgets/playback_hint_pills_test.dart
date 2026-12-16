@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/widgets/playback_hint_pills.dart';
-import 'package:md3music/widgets/player_seek_bar.dart';
+import 'package:kupod_musicdisk/widgets/playback_hint_pills.dart';
+import 'package:kupod_musicdisk/widgets/player_seek_bar.dart';
 
 /// 时间行提示：口径矩阵 + 组内布局/配色。
 ///

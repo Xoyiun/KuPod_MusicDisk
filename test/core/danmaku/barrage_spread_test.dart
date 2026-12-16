@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/danmaku/barrage_spread.dart';
-import 'package:md3music/core/danmaku/danmaku_entry.dart';
+import 'package:kupod_musicdisk/core/danmaku/barrage_spread.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_entry.dart';
 
 void main() {
   const duration = Duration(seconds: 100);

@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/layout/adaptive_navigator.dart';
-import 'package:md3music/core/layout/page_layout.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/widgets/resizable_splitter.dart';
+import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
+import 'package:kupod_musicdisk/core/layout/page_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/widgets/resizable_splitter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

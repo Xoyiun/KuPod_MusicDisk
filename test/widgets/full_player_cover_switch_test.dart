@@ -3,22 +3,22 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' as services;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/history_repository.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/modules/player/full_player.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/widgets/cover_switch_pager.dart';
-import 'package:md3music/providers/comment_display_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/favorites_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/listen_together_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/history_repository.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/modules/player/full_player.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/cover_switch_pager.dart';
+import 'package:kupod_musicdisk/providers/comment_display_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/listen_together_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -47,7 +47,7 @@ void _mockPlatformChannels() {
     ),
   );
   messenger.setMockMethodCallHandler(
-    const services.MethodChannel('com.md3music.md3music/home_widget'),
+    const services.MethodChannel('com.kupod.musicdisk/home_widget'),
     (_) async => null,
   );
   messenger.setMockMethodCallHandler(

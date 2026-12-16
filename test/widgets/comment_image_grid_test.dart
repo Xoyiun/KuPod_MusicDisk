@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/services/kugou_api/kugou_models.dart';
-import 'package:md3music/widgets/comment_image_grid.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/widgets/comment_image_grid.dart';
 
 /// 评论图片网格：单图自适应、多图 3 列（最多 9 张 + “+N”）、点击回传矩形、长按保存。
 /// 所有断言注入 [imageBuilder] 的纯色块，避免测试里发起真实网络请求。

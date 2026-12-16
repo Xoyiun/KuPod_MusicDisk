@@ -21,15 +21,15 @@ namespace {
 // AppUserModelID：Shell 用它把 SMTC 媒体会话、任务栏、通知归属到应用身份。
 // 未打包（非 MSIX）的 Win32 exe 不设置 AUMID 时，播控中心会显示
 // 「未知应用」+ 默认灰色图标。取与 Runner.rc CompanyName 一致的
-// com.md3music 域名前缀，保持稳定不再变更（变更会使旧会话身份失效）。
-constexpr wchar_t kAppUserModelId[] = L"com.md3music.md3music";
+// com.kupod 域名前缀，保持稳定不再变更（变更会使旧会话身份失效）。
+constexpr wchar_t kAppUserModelId[] = L"com.kupod.musicdisk";
 
 // 单实例互斥体：Local\ 前缀表示「当前登录会话内唯一」，这正是桌面应用要的语义
 // ——同一用户双击多少次都只会有一个实例，而 RDP 多会话各得一份互不干扰。
 // 不用 Global\：该命名空间要求 SeCreateGlobalPrivilege，普通用户会话下创建会失败，
 // 反而退化成「完全没有单实例保护」。
 constexpr wchar_t kSingleInstanceMutex[] =
-    L"Local\\com.md3music.md3music.single";
+    L"Local\\com.kupod.musicdisk.single";
 
 // 唤起已有实例的窗口：按窗口类名精确定位，找到后从托盘/最小化恢复并前台化。
 //

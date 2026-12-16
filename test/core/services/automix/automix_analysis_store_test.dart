@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/automix/automix_analysis.dart';
-import 'package:md3music/core/services/automix/automix_analysis_store.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_analysis.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_analysis_store.dart';
 
 AutomixAnalysis _a(String key, int at) => AutomixAnalysis(
       key: key, bpm: 120, confidence: 0.7, firstBeatSec: 0.1,

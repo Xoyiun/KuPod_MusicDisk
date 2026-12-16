@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/remote/tv_exit_confirm_dialog.dart';
+import 'package:kupod_musicdisk/core/remote/tv_exit_confirm_dialog.dart';
 
 void main() {
   /// 返回「点击 open 后」弹窗的结果 Future（不在此处 await，交由用例决定时机）。

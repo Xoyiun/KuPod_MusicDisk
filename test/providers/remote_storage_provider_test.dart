@@ -1,10 +1,10 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/remote/remote_storage_config.dart';
-import 'package:md3music/core/services/remote/remote_storage_repository.dart';
-import 'package:md3music/core/services/remote/webdav_client.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/remote_storage_provider.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_config.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_repository.dart';
+import 'package:kupod_musicdisk/core/services/remote/webdav_client.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/remote_storage_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 构造一个最小远程歌曲（仅关注 id / remoteSourceId 用于汇聚与删除断言）。

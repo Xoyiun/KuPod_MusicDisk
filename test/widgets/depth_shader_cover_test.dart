@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/depth_shader_cover.dart';
+import 'package:kupod_musicdisk/widgets/depth_shader_cover.dart';
 
 void main() {
   group('shiftScaleFor（ShengChao strengthScale 对齐）', () {

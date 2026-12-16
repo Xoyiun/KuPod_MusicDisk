@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/artist/artist_song_pager.dart';
+import 'package:kupod_musicdisk/modules/artist/artist_song_pager.dart';
 
 /// 记录调用并返回 canned 数据的假 fetch；可注入延迟以观察并发。
 class FakeFetch {

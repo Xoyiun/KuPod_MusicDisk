@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/widgets/m3e_container_transform.dart';
+import 'package:kupod_musicdisk/widgets/m3e_container_transform.dart';
 
 void main() {
   testWidgets('壁纸模式下容器转场背景透明', (tester) async {

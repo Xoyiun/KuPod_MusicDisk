@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/song_metadata_change.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/song_metadata_change.dart';
 
 /// 元数据变化判据回归。
 ///

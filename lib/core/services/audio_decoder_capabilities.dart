@@ -1,6 +1,6 @@
 /// 设备解码器能力（`MediaCodec` 枚举结果）的**强类型模型 + 本地缓存**。
 ///
-/// 数据来源：原生通道 `com.md3music.md3music/audio_offload` 的两个方法 ——
+/// 数据来源：原生通道 `com.kupod.musicdisk/audio_offload` 的两个方法 ——
 /// `probeDecoderCapabilities`（触发一次后台探测后返回快照）与
 /// `getCachedDecoderCapabilities`（只读原生存量缓存，可能为 null）。
 ///

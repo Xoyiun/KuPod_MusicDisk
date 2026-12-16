@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
 
 /// MiniPlayer 上滑松手展开判定（需求 5/6/7/8）单测：
 /// - 距离 ≥ 20% 屏高 → 展开（需求 5）

@@ -9,10 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/widgets/glass/glass_controls.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_controls.dart';
 
 Widget _host(Widget child) => MaterialApp(
       localizationsDelegates: const [GlassUiLocalizations.delegate],

@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/mcp/mcp_http_server.dart';
-import 'package:md3music/modules/mcp/mcp_jsonrpc.dart';
-import 'package:md3music/modules/mcp/mcp_tool.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_http_server.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_jsonrpc.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 
 McpDispatcher _dispatcher() {
   final registry = McpToolRegistry(<McpTool>[

@@ -9,7 +9,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/word_renderer.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/word_renderer.dart';
 
 TextPainter _wordPainter(String text, double fontSize, String? family) {
   return TextPainter(

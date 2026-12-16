@@ -40,7 +40,7 @@ class AudioOffloadService extends ChangeNotifier {
   static const String keyEnabled = 'settings_audio_offload_enabled';
 
   /// 原生通道名。
-  static const String channelName = 'com.md3music.md3music/audio_offload';
+  static const String channelName = 'com.kupod.musicdisk/audio_offload';
 
   /// 平台最低 API（`Media3 audio offload` 的协商前提）。
   static const int kMinApiLevel = 29;

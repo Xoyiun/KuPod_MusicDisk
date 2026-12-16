@@ -5,11 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/services/play_history_sync_service.dart';
-import 'package:md3music/core/services/playback_duration_tracker.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/history_repository.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/core/services/play_history_sync_service.dart';
+import 'package:kupod_musicdisk/core/services/playback_duration_tracker.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/history_repository.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../../test_helpers/fake_secure_storage.dart';
 

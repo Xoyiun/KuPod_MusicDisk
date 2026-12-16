@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/home_widget_service.dart';
+import 'package:kupod_musicdisk/core/services/home_widget_service.dart';
 
 /// 桌面小组件通道载荷测试：确认新增字段不破坏旧字段集合，且旧调用方行为不变。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.md3music.md3music/home_widget');
+  const channel = MethodChannel('com.kupod.musicdisk/home_widget');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

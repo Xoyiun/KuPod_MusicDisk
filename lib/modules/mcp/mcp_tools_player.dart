@@ -1,5 +1,5 @@
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/modules/mcp/mcp_tool.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 
 const Map<String, Object?> _emptySchema = <String, Object?>{
   'type': 'object',

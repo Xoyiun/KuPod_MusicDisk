@@ -2,9 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 // 横屏 NavigationRail 滑出动画的布局回归（900x600 = rail 布局区间）：
 // 1) rail 在场：槽位总宽（rail + divider）= 满宽，布局不崩；

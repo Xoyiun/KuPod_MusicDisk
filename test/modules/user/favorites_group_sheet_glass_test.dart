@@ -21,15 +21,15 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/glass/glass_layer.dart';
-import 'package:md3music/core/glass/glass_localizations.dart';
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/glass/glass_style.dart';
-import 'package:md3music/modules/user/favorites_page.dart';
-import 'package:md3music/providers/playlist_collection_notifier.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/core/glass/glass_layer.dart';
+import 'package:kupod_musicdisk/core/glass/glass_localizations.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/glass/glass_style.dart';
+import 'package:kupod_musicdisk/modules/user/favorites_page.dart';
+import 'package:kupod_musicdisk/providers/playlist_collection_notifier.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../../test_helpers/fake_secure_storage.dart';
 

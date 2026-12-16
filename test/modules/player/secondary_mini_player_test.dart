@@ -8,24 +8,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/core/layout/glass_wide_row.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/core/services/desktop_lyric_service.dart';
-import 'package:md3music/core/services/player_frame_driver.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/player/bottom_bar_morph_overlay.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/mini_player.dart';
-import 'package:md3music/modules/player/player_cover_morph.dart';
-import 'package:md3music/modules/player/player_morph_scene.dart';
-import 'package:md3music/modules/player/secondary_mini_player.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/layout/glass_wide_row.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/player/bottom_bar_morph_overlay.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/mini_player.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/player/player_morph_scene.dart';
+import 'package:kupod_musicdisk/modules/player/secondary_mini_player.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 
 /// 只覆写播放态相关 getter 的假 provider。
 ///

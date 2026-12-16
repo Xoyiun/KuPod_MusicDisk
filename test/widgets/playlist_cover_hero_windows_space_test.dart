@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:md3music/core/layout/ui_density.dart';
-import 'package:md3music/core/widgets/windows_window_frame.dart';
-import 'package:md3music/widgets/playlist_cover_hero.dart';
+import 'package:kupod_musicdisk/core/layout/ui_density.dart';
+import 'package:kupod_musicdisk/core/widgets/windows_window_frame.dart';
+import 'package:kupod_musicdisk/widgets/playlist_cover_hero.dart';
 
 /// Windows 标题栏（32dp）与「设计像素锚点」的几何契约。
 ///

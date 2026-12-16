@@ -1,14 +1,14 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/search/search_page.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/grid_columns_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/modules/search/search_page.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/grid_columns_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 // 页面用 material_ui 的 Scaffold/AppBar/ActionChip,其校验的是 material_ui 自家
 // 的 MaterialLocalizations(与 flutter/material 同名不同型),测试容器必须与真实
 // app 同款(见 explore_sections_cover_hero_test.dart 顶部说明)。

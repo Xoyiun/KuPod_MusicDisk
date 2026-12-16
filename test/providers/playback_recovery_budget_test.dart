@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart' as just_audio;
-import 'package:md3music/providers/playback_recovery_budget.dart';
+import 'package:kupod_musicdisk/providers/playback_recovery_budget.dart';
 
 void main() {
   group('PlaybackRecoveryBudget', () {

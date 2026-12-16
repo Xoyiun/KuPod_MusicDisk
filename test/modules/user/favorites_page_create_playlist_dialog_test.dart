@@ -6,10 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/modules/user/favorites_page.dart';
-import 'package:md3music/providers/playlist_collection_notifier.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/modules/user/favorites_page.dart';
+import 'package:kupod_musicdisk/providers/playlist_collection_notifier.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../../test_helpers/fake_secure_storage.dart';
 

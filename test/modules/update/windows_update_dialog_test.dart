@@ -5,9 +5,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m3e_core/m3e_core.dart';
-import 'package:md3music/modules/update/release_info.dart';
-import 'package:md3music/modules/update/windows_update_dialog.dart';
-import 'package:md3music/modules/update/windows_update_service.dart';
+import 'package:kupod_musicdisk/modules/update/release_info.dart';
+import 'package:kupod_musicdisk/modules/update/windows_update_dialog.dart';
+import 'package:kupod_musicdisk/modules/update/windows_update_service.dart';
 // ignore: depend_on_referenced_packages
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 

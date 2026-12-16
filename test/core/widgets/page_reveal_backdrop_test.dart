@@ -9,7 +9,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/widgets/page_reveal_backdrop.dart'
+import 'package:kupod_musicdisk/core/widgets/page_reveal_backdrop.dart'
     show PageRevealBackdrop, kPageRevealScaleEnd, trustedScreenRadii;
 
 /// 构建计数子页：验证「活页子树一次构建」的性能口径。

@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/playlist/cover_prepare.dart';
+import 'package:kupod_musicdisk/modules/playlist/cover_prepare.dart';
 
 /// 封面预处理的单测。
 ///

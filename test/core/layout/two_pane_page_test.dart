@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/adaptive_navigator.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 
 /// TwoPanePage：LaunchPad「打开为页面」/快捷方式/发现页搜索图标等**不经 tab
 /// 壳层**的整屏入口的双栏包装（回归钉子）。

@@ -15,7 +15,7 @@
 /// 不再以空文本行占位；其对齐状态由紧随其后的正文行继承。
 library;
 
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 
 /// 对唱歌词对齐方式。
 enum DuetAlignment {

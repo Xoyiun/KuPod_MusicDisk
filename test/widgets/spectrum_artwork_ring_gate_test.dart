@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/player_frame_driver.dart';
-import 'package:md3music/core/services/spectrum_disc_spin.dart';
-import 'package:md3music/widgets/spectrum_artwork.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_disc_spin.dart';
+import 'package:kupod_musicdisk/widgets/spectrum_artwork.dart';
 
 /// 谱频圆盘在 **mini→full 封面形变期间**的两条行为：
 /// 1. 环形频谱柱让位（目标不透明度 0），交接后再淡入回来 —— 否则整棵子树被槽位

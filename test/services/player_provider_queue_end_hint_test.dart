@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 // 铁律 24：测试导入 lib 必须用 package: 前缀（相对导入会让同一库出现两个 URI，
 // 编译期报 LyricLine/*1*/ 与 /*2*/ 类型不匹配而 loading 失败）
-import 'package:md3music/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
 
 void main() {
   test('非循环模式下停在最后一首 → 需要提示', () {

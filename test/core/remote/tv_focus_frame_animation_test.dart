@@ -10,7 +10,7 @@ library;
 import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/remote/tv_focus_frame_animation.dart';
+import 'package:kupod_musicdisk/core/remote/tv_focus_frame_animation.dart';
 
 /// 以 (left, top, right, bottom) 造矩形（屏幕坐标，左上原点）。
 Rect rect(double l, double t, double r, double b) =>

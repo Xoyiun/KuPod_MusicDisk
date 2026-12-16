@@ -6,19 +6,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/theme/app_dimens.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/playlist_collection_notifier.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
-import 'package:md3music/widgets/playlist_cover_hero.dart';
+import 'package:kupod_musicdisk/core/theme/app_dimens.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/playlist_collection_notifier.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/widgets/playlist_cover_hero.dart';
 
 import '../../test_helpers/fake_secure_storage.dart';
 
-import 'package:md3music/modules/scene/scene_detail_page.dart';
+import 'package:kupod_musicdisk/modules/scene/scene_detail_page.dart';
 
 /// 场景详情页是 `md3/scene-cover/` 命名空间的**终点**：页头必须在进场转场
 /// 期间就存在（已去整页加载闸门），飞行才有落点。

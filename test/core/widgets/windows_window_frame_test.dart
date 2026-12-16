@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/services/windows_fullscreen.dart';
-import 'package:md3music/core/widgets/windows_window_frame.dart';
+import 'package:kupod_musicdisk/core/services/windows_fullscreen.dart';
+import 'package:kupod_musicdisk/core/widgets/windows_window_frame.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('md3music/window_tray');
+  const channel = MethodChannel('kupod_musicdisk/window_tray');
   final calls = <String>[];
   var maximized = false;
   Finder tooltip(String label) => find.byWidgetPredicate(

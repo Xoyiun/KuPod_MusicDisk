@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/album.dart';
-import 'package:md3music/modules/artist/artist_album_list_builder.dart';
+import 'package:kupod_musicdisk/data/models/album.dart';
+import 'package:kupod_musicdisk/modules/artist/artist_album_list_builder.dart';
 
 Album _a(String id, String name, {String artist = '歌手', int? year}) =>
     Album(id: id, name: name, artist: artist, songCount: 0, year: year);

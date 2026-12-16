@@ -19,24 +19,24 @@ import 'package:flutter_test/flutter_test.dart';
 // host 的 MaterialApp/Scaffold 必须同为 material_ui（与既有 song_list_item
 // 测试一致），用 flutter/material 的 Scaffold 会因同名不同类查不到 Material。
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/core/services/desktop_lyric_service.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/main.dart' show appNavigatorKey;
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/providers/blacklist_provider.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/comment_display_provider.dart';
-import 'package:md3music/providers/device_provider.dart';
-import 'package:md3music/providers/favorites_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/providers/listen_together_provider.dart';
-import 'package:md3music/providers/local_favorites_provider.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
-import 'package:md3music/widgets/song_list_item.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/main.dart' show appNavigatorKey;
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/providers/blacklist_provider.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/comment_display_provider.dart';
+import 'package:kupod_musicdisk/providers/device_provider.dart';
+import 'package:kupod_musicdisk/providers/favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/providers/listen_together_provider.dart';
+import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/widgets/song_list_item.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -79,7 +79,7 @@ void main() {
     // FullPlayer 页面构建会触到的平台通道（照抄 full_player_cover_switch_test）。
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const services.MethodChannel('com.md3music.md3music/home_widget'),
+          const services.MethodChannel('com.kupod.musicdisk/home_widget'),
           (_) async => null,
         );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -253,7 +253,7 @@ class _Env {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
-      const services.MethodChannel('com.md3music.md3music/home_widget'),
+      const services.MethodChannel('com.kupod.musicdisk/home_widget'),
       null,
     );
     messenger.setMockMethodCallHandler(services.SystemChannels.platform, null);

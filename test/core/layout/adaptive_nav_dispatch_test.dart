@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/adaptive_navigator.dart';
-import 'package:md3music/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 
 /// AdaptiveNav.openDetail 的分派钉子（封面连贯过渡对齐原生 Hero 的地基）：
 ///

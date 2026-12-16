@@ -5,10 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:md3music/modules/launchpad/launchpad_page.dart';
-import 'package:md3music/providers/tab_config_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
-import 'package:md3music/widgets/ink/long_press_ripple.dart';
+import 'package:kupod_musicdisk/modules/launchpad/launchpad_page.dart';
+import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/widgets/ink/long_press_ripple.dart';
 
 /// LaunchPad 卡片按压反馈的回归测试（2026-11-25 由自绘扭曲波改为 MD3 ink，
 /// 同日后半段再把 ink 扩散节奏拉长到长按总时长，让波纹读作进度条）：

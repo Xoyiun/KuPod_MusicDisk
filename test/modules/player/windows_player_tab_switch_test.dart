@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' as m3;
-import 'package:md3music/modules/player/player_tab_pager.dart';
-import 'package:md3music/widgets/player_tab_strip.dart';
+import 'package:kupod_musicdisk/modules/player/player_tab_pager.dart';
+import 'package:kupod_musicdisk/widgets/player_tab_strip.dart';
 
 class _Harness extends StatefulWidget {
   const _Harness({

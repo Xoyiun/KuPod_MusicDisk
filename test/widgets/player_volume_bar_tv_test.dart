@@ -19,8 +19,8 @@ import 'package:dpad/dpad.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' as services;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/widgets/player_volume_bar.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/widgets/player_volume_bar.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -62,7 +62,7 @@ void _mockPlatformChannels() {
     (_) async => null,
   );
   messenger.setMockMethodCallHandler(
-    const services.MethodChannel('md3music/haptics'),
+    const services.MethodChannel('kupod_musicdisk/haptics'),
     (_) async => true,
   );
 }

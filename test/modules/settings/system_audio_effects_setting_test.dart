@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/equalizer_service.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/core/services/equalizer_service.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

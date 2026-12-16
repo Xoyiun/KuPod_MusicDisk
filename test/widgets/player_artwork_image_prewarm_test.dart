@@ -1,8 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/mini_player.dart';
-import 'package:md3music/widgets/player_artwork_image.dart';
+import 'package:kupod_musicdisk/modules/player/mini_player.dart';
+import 'package:kupod_musicdisk/widgets/player_artwork_image.dart';
 
 /// 飞行封面**纹理预热**（真机定案的笔 A）的回归测试。
 ///

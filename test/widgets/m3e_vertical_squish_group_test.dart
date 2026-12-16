@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m3e_core/m3e_core.dart';
 
-import 'package:md3music/widgets/m3e_vertical_squish_group.dart';
+import 'package:kupod_musicdisk/widgets/m3e_vertical_squish_group.dart';
 
 void main() {
   group('applyVerticalSquish', () {

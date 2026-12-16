@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/artist/artist_song_list_builder.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/artist/artist_song_list_builder.dart';
 
 Song mk(String id, {String? title, String artist = 'A', String album = '',
     Duration? duration}) => Song(

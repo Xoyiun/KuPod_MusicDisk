@@ -1,6 +1,6 @@
 # ── 端侧人声/伴奏分离（TFLite + 反射注册的原生插件）──
 # 插件通过 Class.forName 反射注册，R8 剥掉类名就会「注册失败但功能静默消失」。
--keep class com.md3music.md3music.stem.** { *; }
+-keep class com.kupod.musicdisk.stem.** { *; }
 # TFLite 的 Interpreter / 委托层大量走 JNI 反射，官方规则随 AAR 提供，这里再兜一层。
 -keep class org.tensorflow.lite.** { *; }
 -keep class org.tensorflow.lite.nnapi.** { *; }
@@ -11,10 +11,10 @@
 -keep class com.hchen.superlyricapi.** {*;}
 
 # ├── USB 独占输出（JNI 外部方法 + fork 桥接接口，R8 必须保留方法名） ──
--keepclasseswithmembernames class com.md3music.md3music.UsbAudioStream {
+-keepclasseswithmembernames class com.kupod.musicdisk.UsbAudioStream {
     native <methods>;
 }
--keep class com.md3music.md3music.UsbAudioAdapter { *; }
+-keep class com.kupod.musicdisk.UsbAudioAdapter { *; }
 -keep class com.ryanheise.just_audio.UsbAudioSinkController { *; }
 -keep class com.ryanheise.just_audio.UsbAudioSink { *; }
 # Proguard rules specific to the core module.
@@ -104,7 +104,7 @@
 # （MainActivity 反射取 INSTANCE；通道按名字分发）。R8 混淆会重命名类与
 # INSTANCE 字段导致 Class.forName/getDeclaredField 失败，必须整类 keep。
 # standard flavor 无此类：keep 规则匹配空集无害。
--keep class com.md3music.md3music.DepthCoverPlugin { *; }
+-keep class com.kupod.musicdisk.DepthCoverPlugin { *; }
 
 # ONNX Runtime Java 层在 JNI(convertToTensorInfo 等) 内部用反射访问
 # ai.onnxruntime 包内类，R8 混淆重命名后 GetMethodID 返回 null 直接 SIGABRT。
@@ -114,5 +114,5 @@
 # ── 频谱 PCM 采集：内部实现包通过反射/JNI 场景少，但 R8 全量混淆后
 #    崩溃栈无法定位，且 SpectrumPlugin 的匿名 OnDataCaptureListener 属于
 #    这类「只在回调里出现」的内部类，历史上踩过 ClassNotFoundException。 ──
--keep class com.md3music.md3music.spectrum.** { *; }
--keep class com.md3music.md3music.SpectrumPlugin$* { *; }
+-keep class com.kupod.musicdisk.spectrum.** { *; }
+-keep class com.kupod.musicdisk.SpectrumPlugin$* { *; }

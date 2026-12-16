@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../lib/modules/player/lyrics_view.dart';
 import '../../lib/widgets/md3_lyric_preferences.dart';
-import 'package:md3music/core/utils/lyric_wrap_plan.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_wrap_plan.dart';
 
 /// MD3 歌词视图行高自适应 + 完整显示测试。
 ///

@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/modules/player/comments_view.dart';
-import 'package:md3music/providers/comment_display_provider.dart';
-import 'package:md3music/providers/kugou_provider.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/modules/player/comments_view.dart';
+import 'package:kupod_musicdisk/providers/comment_display_provider.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 返回固定评论的假 Provider：评论正文走歌手评论栏直接渲染，
 /// 不依赖「最热」接口（childrenId 留空即跳过），测试不触网。

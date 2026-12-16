@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/utils/lyric_bg_bloom.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/utils/lyric_bg_bloom.dart';
 
 /// 「背景增透」颜色处理的单元测试（utils/lyric_bg_bloom.dart）。
 ///

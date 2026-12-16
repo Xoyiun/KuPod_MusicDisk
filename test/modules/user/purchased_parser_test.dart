@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/user/purchased_parser.dart';
+import 'package:kupod_musicdisk/modules/user/purchased_parser.dart';
 
 /// 按 EchoMusic Purchased.vue:76-160 的契约构造（data.goods + audio_info.*）。
 Map<String, dynamic> _songsPayload() => {

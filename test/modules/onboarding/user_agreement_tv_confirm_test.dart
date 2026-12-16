@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/onboarding/user_agreement_page.dart';
-import 'package:md3music/providers/car_mode_provider.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/modules/onboarding/user_agreement_page.dart';
+import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

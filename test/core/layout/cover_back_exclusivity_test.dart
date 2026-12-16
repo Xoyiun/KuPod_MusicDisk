@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 
 /// 「封面连贯过渡」与「预测性返回手势」互斥的裁决。
 ///

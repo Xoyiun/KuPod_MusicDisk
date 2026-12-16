@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/update/release_version.dart';
+import 'package:kupod_musicdisk/modules/update/release_version.dart';
 
 void main() {
   group('parseReleaseVersion', () {

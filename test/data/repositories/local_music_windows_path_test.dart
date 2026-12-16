@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/audio_scanner.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/local_music_repository.dart';
+import 'package:kupod_musicdisk/core/utils/audio_scanner.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/local_music_repository.dart';
 
 void main() {
   group('Windows 本地文件夹归组', () {

@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/widgets/player_dock/tv_player_edge_action.dart';
+import 'package:kupod_musicdisk/widgets/player_dock/tv_player_edge_action.dart';
 
 void main() {
   testWidgets('OK = onSelect，长按 OK = onLongSelect', (tester) async {

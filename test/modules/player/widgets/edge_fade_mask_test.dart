@@ -13,8 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/modules/player/widgets/edge_fade_mask.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/edge_fade_mask.dart';
 
 Widget _host(EdgeFadeMask mask) => MaterialApp(
   home: Scaffold(body: Center(child: mask)),

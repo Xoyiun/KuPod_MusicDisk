@@ -11,7 +11,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/remote/tv_media_key_shortcuts.dart';
+import 'package:kupod_musicdisk/core/remote/tv_media_key_shortcuts.dart';
 
 Future<void> _pump(
   WidgetTester tester, {

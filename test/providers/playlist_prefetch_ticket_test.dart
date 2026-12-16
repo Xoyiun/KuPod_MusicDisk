@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/providers/playlist_prefetch_ticket.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/providers/playlist_prefetch_ticket.dart';
 
 Song song({String id = 'track', String? albumId = 'album', String? url}) =>
     Song(

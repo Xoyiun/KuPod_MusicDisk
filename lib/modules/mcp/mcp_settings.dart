@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:md3music/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
 
 import 'mcp_tool.dart';
 

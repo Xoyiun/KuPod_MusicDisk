@@ -28,7 +28,7 @@ import '../fx/waves/distortion_wave_style.dart';
 class WindowsFullscreen {
   WindowsFullscreen._();
 
-  static const MethodChannel _channel = MethodChannel('md3music/window_tray');
+  static const MethodChannel _channel = MethodChannel('kupod_musicdisk/window_tray');
 
   /// 当前是否桌面 Windows（唯一支持本能力的平台）。
   static bool get supported =>

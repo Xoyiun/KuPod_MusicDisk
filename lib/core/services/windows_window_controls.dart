@@ -27,13 +27,13 @@ class WindowsCaptionPointerState {
 
 /// Windows 主窗口操作（拖动 / 最小化 / 最大化 / 关闭）。
 ///
-/// 与 [WindowsWindowFrame] 的标题栏三键共用 `md3music/window_tray` 通道。
+/// 与 [WindowsWindowFrame] 的标题栏三键共用 `kupod_musicdisk/window_tray` 通道。
 /// 播放页在 Windows 上没有标题栏，顶栏拖动与「更多」菜单里的窗口项都走这里，
 /// 保证只有一套平台调用与异常兜底。
 class WindowsWindowControls {
   WindowsWindowControls._();
 
-  static const MethodChannel _channel = MethodChannel('md3music/window_tray');
+  static const MethodChannel _channel = MethodChannel('kupod_musicdisk/window_tray');
 
   /// 交给原生 `HTCAPTION` 进入系统窗口拖动；全屏时原生侧会忽略。
   static Future<void> startDrag() => _invoke('startDrag');
@@ -101,7 +101,7 @@ class WindowsWindowControls {
     }
   }
 
-  /// 分发 `md3music/window_tray` 通道中由本服务消费的入站调用；返回是否命中。
+  /// 分发 `kupod_musicdisk/window_tray` 通道中由本服务消费的入站调用；返回是否命中。
   static bool handleNativeCall(MethodCall call) {
     switch (call.method) {
       case 'onCaptionMaxPointerState':

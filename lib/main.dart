@@ -65,7 +65,7 @@ String? pendingShortcutType;
 /// _MainLayout 在 initState 中监听此 notifier，收到非 null 值后处理并清空。
 final ValueNotifier<String?> shortcutTabRequest = ValueNotifier<String?>(null);
 
-const MethodChannel _windowsTrayChannel = MethodChannel('md3music/window_tray');
+const MethodChannel _windowsTrayChannel = MethodChannel('kupod_musicdisk/window_tray');
 bool _windowsExitInProgress = false;
 
 Future<void> finishWindowsAppExit() => windows_lifecycle.finishWindowsAppExit();

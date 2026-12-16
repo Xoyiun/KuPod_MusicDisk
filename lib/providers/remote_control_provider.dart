@@ -22,7 +22,7 @@ class RemoteControlProvider extends ChangeNotifier {
   }
 
   static const MethodChannel _deviceFormChannel = MethodChannel(
-    'com.md3music.md3music/device_form',
+    'com.kupod.musicdisk/device_form',
   );
 
   /// 'auto' / 'always_on' / 'always_off'

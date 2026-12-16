@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/player/widgets/low_res_blur.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/low_res_blur.dart';
 
 /// 造一张纯色源图（长边 [w]×[h]，中灰）：不依赖解码器，像素内容可预期。
 Future<ui.Image> _solidImage(int w, int h) async {

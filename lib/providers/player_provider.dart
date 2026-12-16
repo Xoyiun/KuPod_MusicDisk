@@ -64,9 +64,7 @@ import '../data/repositories/song_match_repository.dart';
 import 'song_match_provider.dart';
 import '../main.dart';
 import '../services/kugou_server.dart';
-
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import '../widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
 import 'favorites_provider.dart';
 import 'kugou_provider.dart';

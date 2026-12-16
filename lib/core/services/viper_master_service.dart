@@ -9,7 +9,7 @@ import '../../data/repositories/settings_repository.dart';
 /// 规格对齐 EchoMusic `native/echo-audio-player/src/dsp/basic.rs` 与 `limiter.rs`。
 ///
 /// 关键设计（与 EqualizerService 同风格）：
-/// - 单例 ChangeNotifier，经 MethodChannel "com.md3music.md3music/viper_dsp"
+/// - 单例 ChangeNotifier，经 MethodChannel "com.kupod.musicdisk/viper_dsp"
 ///   广播给原生 ViperDspPlugin（主引擎与 headless 播放引擎各注册一次）
 /// - 开关持久化在 SettingsRepository；10 段增益存 SharedPreferences（viper_eq_gain_0..9）
 /// - 增益钳到 ±12dB；频率固定 31..16k 十段，与原生 ViperMasterChain.BAND_FREQUENCIES 一致
@@ -19,7 +19,7 @@ class ViperMasterService extends ChangeNotifier {
 
   ViperMasterService._();
 
-  static const _channel = MethodChannel('com.md3music.md3music/viper_dsp');
+  static const _channel = MethodChannel('com.kupod.musicdisk/viper_dsp');
 
   /// 频段数，必须与原生 ViperMasterProcessor.BAND_COUNT 一致。
   static const int bandCount = 10;

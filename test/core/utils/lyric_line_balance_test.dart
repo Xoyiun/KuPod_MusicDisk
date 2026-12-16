@@ -5,7 +5,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/utils/lyric_line_balance.dart';
+import 'package:kupod_musicdisk/core/utils/lyric_line_balance.dart';
 
 BalanceUnit u(String text, double width) => BalanceUnit(
   text: text,

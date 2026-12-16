@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/theme/app_theme.dart';
-import 'package:md3music/core/widgets/no_text_shadow.dart';
+import 'package:kupod_musicdisk/core/theme/app_theme.dart';
+import 'package:kupod_musicdisk/core/widgets/no_text_shadow.dart';
 
 const _shadows = [Shadow(blurRadius: 4, offset: Offset(0, 1))];
 

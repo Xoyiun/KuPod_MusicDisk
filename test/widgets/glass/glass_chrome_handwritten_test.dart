@@ -10,8 +10,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/glass/glass_chrome.dart';
-import 'package:md3music/widgets/glass/glass_top_mask.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_chrome.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_top_mask.dart';
 
 /// 一条「手写五件套」的顶栏：透明栏体 + 关 elevation/tint + 遮罩。
 ///

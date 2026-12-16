@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/spectrum_service.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_service.dart';
 
 /// Windows 端频谱采集的 Dart 侧契约。
 ///
@@ -13,7 +13,7 @@ import 'package:md3music/core/services/spectrum_service.dart';
 /// 3. 暂停归零 / 原生失败降级 / 断流重建采集的既有语义不被破坏。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('com.md3music.md3music/spectrum');
+  const channel = MethodChannel('com.kupod.musicdisk/spectrum');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late SpectrumService service;

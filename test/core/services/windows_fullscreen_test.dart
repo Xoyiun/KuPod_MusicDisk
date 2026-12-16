@@ -11,11 +11,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/windows_fullscreen.dart';
+import 'package:kupod_musicdisk/core/services/windows_fullscreen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('md3music/window_tray');
+  const channel = MethodChannel('kupod_musicdisk/window_tray');
 
   final calls = <String>[];
   // 原生侧的假全屏状态：mock 处理器按它回值，并随 set/toggle 变化。

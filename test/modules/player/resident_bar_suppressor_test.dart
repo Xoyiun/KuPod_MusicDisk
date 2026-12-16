@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/responsive_layout.dart';
-import 'package:md3music/modules/player/secondary_mini_player.dart';
+import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/modules/player/secondary_mini_player.dart';
 
 /// 二级路由形态设置页的「无播放栏」保障：[ResidentBarSuppressor] 挂载期间置位
 /// [kSuppressResidentMiniPlayer]，`_MainLayout` 据此（与当前 tab 二级态合取）隐藏

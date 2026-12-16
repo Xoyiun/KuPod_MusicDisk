@@ -5,7 +5,7 @@
 // → 操作按钮行。
 //
 // 依赖注入点：服务层没有测试专用的 fake 注入口，故按契约 mock 原生通道
-// （`com.md3music.md3music/audio_offload`）：
+// （`com.kupod.musicdisk/audio_offload`）：
 // - `getCachedCapabilities` / `probeCapabilities` 返回固定 offload 协商快照；
 // - `getCachedDecoderCapabilities` / `probeDecoderCapabilities` 返回固定解码器快照；
 // - `getStatus` 返回 API 33 的平台状态；
@@ -18,8 +18,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/core/services/audio_offload_service.dart';
-import 'package:md3music/widgets/audio_offload_page_body.dart';
+import 'package:kupod_musicdisk/core/services/audio_offload_service.dart';
+import 'package:kupod_musicdisk/widgets/audio_offload_page_body.dart';
 
 const MethodChannel _channel = MethodChannel(AudioOffloadService.channelName);
 

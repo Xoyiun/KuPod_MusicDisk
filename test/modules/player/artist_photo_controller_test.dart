@@ -2,8 +2,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/am_artist_photo_cover.dart';
-import 'package:md3music/modules/player/artist_photo_service.dart';
+import 'package:kupod_musicdisk/modules/player/am_artist_photo_cover.dart';
+import 'package:kupod_musicdisk/modules/player/artist_photo_service.dart';
 
 /// 按 hash 返回不同写真集的假服务（KugouEndpoints.baseUrl 有默认值，
 /// 注入 fetcher 即可完全脱离网络——与 09d705d 的既有测试手法一致）。

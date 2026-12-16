@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/diagnostic_exporter.dart';
+import 'package:kupod_musicdisk/core/services/diagnostic_exporter.dart';
 
 void main() {
   late Directory tempDir;
@@ -20,7 +20,7 @@ void main() {
   test('buildInfoText 只输出白名单字段', () {
     final text = DiagnosticExporter.buildInfoText(
       appVersion: '5.3.7+39',
-      packageName: 'com.md3music.md3music',
+      packageName: 'com.kupod.musicdisk',
       platform: 'android',
       osVersion: 'Android 15 (API 35)',
       deviceModel: 'Xiaomi 14',
@@ -30,7 +30,7 @@ void main() {
       exportTime: DateTime(2026, 8, 31, 10, 0, 0),
     );
     expect(text, contains('5.3.7+39'));
-    expect(text, contains('com.md3music.md3music'));
+    expect(text, contains('com.kupod.musicdisk'));
     expect(text, contains('Xiaomi 14'));
     expect(text, contains('Android 15 (API 35)'));
     expect(text, contains('impeller'));

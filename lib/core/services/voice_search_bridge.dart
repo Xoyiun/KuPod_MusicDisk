@@ -10,7 +10,7 @@ import 'song_query_matcher.dart';
 
 /// 车机/第三方桥接的「语音点歌」桥。
 ///
-/// 两个标准入口（都由原生侧转进 `com.md3music.md3music/floating_lyric` 通道）：
+/// 两个标准入口（都由原生侧转进 `com.kupod.musicdisk/floating_lyric` 通道）：
 ///
 /// 1. `playFromSearch`：framework `TransportControls.playFromSearch(query, extras)`
 ///    → 本类搜索后**打分择优**起播，整批搜索结果作为队列；

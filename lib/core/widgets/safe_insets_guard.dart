@@ -35,7 +35,7 @@ class SafeInsetsGuard extends StatefulWidget {
 class _SafeInsetsGuardState extends State<SafeInsetsGuard> {
   /// 原生窗口模式切换通道：进入/退出小窗时由 MainActivity 主动通知。
   static const MethodChannel _windowModeChannel =
-      MethodChannel('com.md3music.md3music/window_mode');
+      MethodChannel('com.kupod.musicdisk/window_mode');
 
   /// 触发钳制的安全区占比阈值：正常全屏下状态栏/底部手势条占比远低于此值，
   /// 只有小窗这种「安全区≈整窗高度」的异常场景才可能达到。

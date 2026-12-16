@@ -1,7 +1,7 @@
 import 'dart:ui' show Color;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/danmaku/danmaku_entry.dart';
+import 'package:kupod_musicdisk/core/danmaku/danmaku_entry.dart';
 
 void main() {
   group('DanmakuEntry', () {

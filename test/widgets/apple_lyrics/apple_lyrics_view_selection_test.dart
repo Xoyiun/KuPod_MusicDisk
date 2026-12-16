@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/apple_lyrics_view.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/selection/lyric_selection_state.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_aux_scope.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/apple_lyrics_view.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/selection/lyric_selection_state.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_aux_scope.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// AppleLyricsView 长按选择模式 widget 测试

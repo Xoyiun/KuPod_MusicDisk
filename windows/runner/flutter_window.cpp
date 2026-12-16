@@ -564,11 +564,11 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   tray_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          flutter_controller_->engine()->messenger(), "md3music/window_tray",
+          flutter_controller_->engine()->messenger(), "kupod_musicdisk/window_tray",
           &flutter::StandardMethodCodec::GetInstance());
   startup_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          flutter_controller_->engine()->messenger(), "md3music/startup",
+          flutter_controller_->engine()->messenger(), "kupod_musicdisk/startup",
           &flutter::StandardMethodCodec::GetInstance());
   tray_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -740,7 +740,7 @@ bool FlutterWindow::OnCreate() {
       this);
   lyric_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(),
-      "com.md3music.md3music/floating_lyric",
+      "com.kupod.musicdisk/floating_lyric",
       &flutter::StandardMethodCodec::GetInstance());
   lyric_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -878,7 +878,7 @@ bool FlutterWindow::OnCreate() {
   spectrum_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(),
-          "com.md3music.md3music/spectrum",
+          "com.kupod.musicdisk/spectrum",
           &flutter::StandardMethodCodec::GetInstance());
   spectrum_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -921,7 +921,7 @@ bool FlutterWindow::OnCreate() {
   audio_input_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(),
-          "md3music/windows_audio_input",
+          "kupod_musicdisk/windows_audio_input",
           &flutter::StandardMethodCodec::GetInstance());
   audio_input_channel_->SetMethodCallHandler(
       [](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -950,7 +950,7 @@ bool FlutterWindow::OnCreate() {
   system_audio_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(),
-          "md3music/windows_system_audio",
+          "kupod_musicdisk/windows_system_audio",
           &flutter::StandardMethodCodec::GetInstance());
   system_audio_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -1010,7 +1010,7 @@ bool FlutterWindow::OnCreate() {
   notify_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(),
-          "md3music/mcp_notify",
+          "kupod_musicdisk/mcp_notify",
           &flutter::StandardMethodCodec::GetInstance());
   notify_channel_->SetMethodCallHandler(
       [](const flutter::MethodCall<flutter::EncodableValue>& call,

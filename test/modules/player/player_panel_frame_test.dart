@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import 'package:md3music/core/widgets/app_background.dart';
-import 'package:md3music/modules/player/player_cover_morph.dart';
-import 'package:md3music/modules/player/player_panel_frame.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/widgets/app_background.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/player/player_panel_frame.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 /// 覆写背景图判定为假的 provider：真值在 ThemeProvider 里是私有字段
 /// 且 setter 要碰 SharedPreferences，覆写 getter 最省事，也不碰生产代码。

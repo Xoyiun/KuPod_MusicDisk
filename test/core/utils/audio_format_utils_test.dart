@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/utils/audio_format_utils.dart';
+import 'package:kupod_musicdisk/core/utils/audio_format_utils.dart';
 
 /// `AudioFormatUtils.parseWavBitsForTest` 的 WAV 解析分支（RIFF chunk 链遍历）。
 ///

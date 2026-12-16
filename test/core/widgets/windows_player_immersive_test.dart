@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/layout/bottom_chrome_sink.dart';
-import 'package:md3music/core/widgets/windows_window_frame.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
+import 'package:kupod_musicdisk/core/widgets/windows_window_frame.dart';
 
 void main() {
   testWidgets('Windows播放页沉浸隐藏标题栏且不留空白，退出后恢复', (tester) async {
-    const channel = MethodChannel('md3music/window_tray');
+    const channel = MethodChannel('kupod_musicdisk/window_tray');
     PlayerPanelSignal.expansion.value = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (_) async => false);

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 /// 当前构建实际使用的渲染引擎（'skia' | 'impeller'）的单一真相源。
 ///
 /// 背景：设置页「当前渲染引擎」与诊断导出原先都只问原生 MethodChannel
-/// `com.md3music.md3music/render_engine`，该通道**只有 Android MainActivity 注册**。
+/// `com.kupod.musicdisk/render_engine`，该通道**只有 Android MainActivity 注册**。
 /// Windows 便携版上调用必抛 MissingPluginException，被 catch 后统一回退成 'skia'，
 /// 于是无论用 Impeller（桌面默认）还是 Skia 构建，界面/诊断都误报 Skia。
 ///
@@ -26,7 +26,7 @@ const String kRenderEngineDefine = String.fromEnvironment(
 Future<String> currentRenderEngine() async {
   if (!kIsWeb && Platform.isAndroid) {
     try {
-      const channel = MethodChannel('com.md3music.md3music/render_engine');
+      const channel = MethodChannel('com.kupod.musicdisk/render_engine');
       final String? v = await channel.invokeMethod<String>('getCurrent');
       if (v == 'impeller') return 'impeller';
       if (v == 'skia') return 'skia';

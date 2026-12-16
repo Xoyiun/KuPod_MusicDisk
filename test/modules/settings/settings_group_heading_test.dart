@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/settings/settings_group_heading.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_group_heading.dart';
 
 void main() {
   testWidgets('首个分组标题不显示分隔线，后续分组显示分隔线', (tester) async {

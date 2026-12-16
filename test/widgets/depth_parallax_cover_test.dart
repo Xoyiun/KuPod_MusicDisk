@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/depth_parallax_cover.dart';
+import 'package:kupod_musicdisk/widgets/depth_parallax_cover.dart';
 
 class _FakeTilt {
   final controller = StreamController<(double, double)>.broadcast();

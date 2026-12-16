@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/spectrum_service.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_service.dart';
 
 /// 原生 `onFeatures` → Dart `featuresStream` 的通路与暂停门控。
 ///
@@ -9,7 +9,7 @@ import 'package:md3music/core/services/spectrum_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channelName = 'com.md3music.md3music/spectrum';
+  const channelName = 'com.kupod.musicdisk/spectrum';
   const codec = StandardMethodCodec();
 
   /// 模拟原生主动调 Dart：把一次 MethodCall 塞进二进制信使。

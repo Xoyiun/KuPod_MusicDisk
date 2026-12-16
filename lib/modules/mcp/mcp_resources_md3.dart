@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/modules/mcp/mcp_resource.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_resource.dart';
 
 /// 内置资源：播放器状态 / 队列 / 当前曲目歌词。
 List<McpResource> buildMcpResources({

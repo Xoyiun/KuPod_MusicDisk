@@ -32,7 +32,7 @@ class DiagnosticExporter {
   DiagnosticExporter._();
 
   static const MethodChannel _diagnosticChannel = MethodChannel(
-    'com.md3music.md3music/diagnostic_log',
+    'com.kupod.musicdisk/diagnostic_log',
   );
 
   /// 收集信息并构建 zip 报告，返回 zip 文件。

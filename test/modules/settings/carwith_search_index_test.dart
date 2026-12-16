@@ -10,8 +10,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/settings/settings_page.dart';
-import 'package:md3music/modules/settings/settings_search_index.g.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_page.dart';
+import 'package:kupod_musicdisk/modules/settings/settings_search_index.g.dart';
 
 typedef SearchEntry =
     ({String label, String category, String subpage, String aliases});

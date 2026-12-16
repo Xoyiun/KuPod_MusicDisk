@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/modules/player/accompany_toggle.dart';
+import 'package:kupod_musicdisk/modules/player/accompany_toggle.dart';
 
 /// 伴唱按钮：尺寸、短按开关、图标状态、以及**按来源分流的比例交互**。
 ///

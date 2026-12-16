@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/audio_offload_service.dart';
+import 'package:kupod_musicdisk/core/services/audio_offload_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 硬解决策器的**时机策略**单测（纯逻辑，不依赖播放器）。

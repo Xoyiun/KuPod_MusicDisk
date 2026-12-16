@@ -52,7 +52,7 @@ class GlassLayer extends StatefulWidget {
 
 class _GlassLayerState extends State<GlassLayer> {
   static const MethodChannel _windowsStartupChannel =
-      MethodChannel('md3music/startup');
+      MethodChannel('kupod_musicdisk/startup');
 
   late final bool _waitForWindowsStartupSignal;
   int _framesRendered = 0;

@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/core/services/stem_separation_service.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/core/services/stem_separation_service.dart';
 
 /// 端侧分离服务的通道语义。
 ///
@@ -33,7 +33,7 @@ void main() {
     service.resetForTest();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('com.md3music.md3music/stem_separation'),
+          const MethodChannel('com.kupod.musicdisk/stem_separation'),
           (call) async {
             calls.add(call);
             return responses[call.method];
@@ -44,7 +44,7 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('com.md3music.md3music/stem_separation'),
+          const MethodChannel('com.kupod.musicdisk/stem_separation'),
           null,
         );
   });

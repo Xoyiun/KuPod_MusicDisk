@@ -14,8 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart' as mu;
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/widgets/tv_dropdown_menu.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/widgets/tv_dropdown_menu.dart';
 
 /// TV 用例的应用根：必须用 **material_ui 的 MaterialApp**。
 ///

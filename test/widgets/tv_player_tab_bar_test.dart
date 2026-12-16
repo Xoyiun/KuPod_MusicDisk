@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/widgets/tv_player_tab_bar.dart';
+import 'package:kupod_musicdisk/widgets/tv_player_tab_bar.dart';
 
 void main() {
   testWidgets('聚焦即 onSelected；左右键移动焦点即切页，无需 OK', (tester) async {

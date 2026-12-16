@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/song_query_matcher.dart';
+import 'package:kupod_musicdisk/core/services/song_query_matcher.dart';
 
 QueryCandidate _c(String title, String artist, int index) =>
     QueryCandidate(title: title, artist: artist, index: index);

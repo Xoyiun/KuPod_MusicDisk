@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/artwork_loader.dart';
+import 'package:kupod_musicdisk/core/services/artwork_loader.dart';
 
 void main() {
   group('ArtworkLoader LRU 缓存', () {

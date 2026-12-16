@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/audio_offload_capabilities.dart';
+import 'package:kupod_musicdisk/core/services/audio_offload_capabilities.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 硬件解码能力快照模型 / 缓存 / 三态判定的纯逻辑测试。

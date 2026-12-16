@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/utils/live_filter.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/utils/live_filter.dart';
 
 Song _song(String title) => Song(
       id: '1',

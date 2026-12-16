@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 
-import 'package:md3music/core/glass/glass_mode.dart';
-import 'package:md3music/widgets/glass/glass_controls.dart';
+import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/widgets/glass/glass_controls.dart';
 
 void main() {
   tearDown(() => kLiquidGlassEnabled.value = false);

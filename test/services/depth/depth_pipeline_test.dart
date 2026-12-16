@@ -14,7 +14,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/depth/depth_pipeline.dart';
+import 'package:kupod_musicdisk/services/depth/depth_pipeline.dart';
 
 void main() {
   group('normalizeDepth（min-max 归一化）', () {

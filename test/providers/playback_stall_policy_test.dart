@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/providers/playback_stall_policy.dart';
+import 'package:kupod_musicdisk/providers/playback_stall_policy.dart';
 
 void main() {
   const minimumHeadroom = Duration(seconds: 10);

@@ -49,7 +49,7 @@ class WindowsAudioInputDeviceService {
   WindowsAudioInputDeviceService._();
 
   static const MethodChannel channel = MethodChannel(
-    'md3music/windows_audio_input',
+    'kupod_musicdisk/windows_audio_input',
   );
   static const String _preferenceKey = 'windows_audio_input_device_id';
 

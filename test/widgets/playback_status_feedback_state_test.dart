@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/playback_status_feedback_state.dart';
+import 'package:kupod_musicdisk/widgets/playback_status_feedback_state.dart';
 
 void main() {
   test('没有加载和错误时隐藏提示条', () {

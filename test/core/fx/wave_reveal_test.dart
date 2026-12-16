@@ -2,9 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/core/fx/waves/distortion_wave_style.dart';
-import 'package:md3music/core/fx/waves/wave_reveal.dart';
-import 'package:md3music/core/fx/waves/wave_stage.dart';
+import 'package:kupod_musicdisk/core/fx/waves/distortion_wave_style.dart';
+import 'package:kupod_musicdisk/core/fx/waves/wave_reveal.dart';
+import 'package:kupod_musicdisk/core/fx/waves/wave_stage.dart';
 
 /// 主机上没有着色器（`WavePrograms.ready == null`），所以这里校的是退路：
 /// 不该硬演半截动画，也不该把传进来的那一帧漏着不释放。

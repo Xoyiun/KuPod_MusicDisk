@@ -14,7 +14,7 @@
 //   同一时刻采样 Playing + pos=68.89 → 21s 后仍 68.89 → 61s 后 129.13。
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/notification_position_gate.dart';
+import 'package:kupod_musicdisk/core/services/notification_position_gate.dart';
 
 void main() {
   group('间隔选择', () {

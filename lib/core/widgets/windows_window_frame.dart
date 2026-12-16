@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:md3music/core/layout/bottom_chrome_sink.dart';
-import 'package:md3music/core/widgets/windows_caption_buttons.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
+import 'package:kupod_musicdisk/core/widgets/windows_caption_buttons.dart';
 
 /// 仅 Windows：20% 主题底色叠在全局背景上，正文不透明度不变。
 class WindowsWindowFrame extends StatefulWidget {
@@ -17,7 +17,7 @@ class WindowsWindowFrame extends StatefulWidget {
 }
 
 class _WindowsWindowFrameState extends State<WindowsWindowFrame> {
-  static const _channel = MethodChannel('md3music/window_tray');
+  static const _channel = MethodChannel('kupod_musicdisk/window_tray');
 
   Future<void> _invoke(String method) async {
     try {

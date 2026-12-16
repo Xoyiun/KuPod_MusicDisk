@@ -7,7 +7,7 @@
 // 发生在 PlayerTopBarTabDots 内部，所以直接量它的盒子几何。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/widgets/player_top_bar_tab_dots.dart';
+import 'package:kupod_musicdisk/widgets/player_top_bar_tab_dots.dart';
 
 const Key _stripKey = Key('strip');
 

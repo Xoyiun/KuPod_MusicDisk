@@ -1,6 +1,6 @@
 import 'package:flutter/physics.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/cover_switch_physics.dart';
+import 'package:kupod_musicdisk/modules/player/cover_switch_physics.dart';
 
 void main() {
   group('coverSlideOffset', () {

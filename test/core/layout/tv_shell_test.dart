@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/tv_shell.dart';
+import 'package:kupod_musicdisk/core/layout/tv_shell.dart';
 
 void main() {
   testWidgets('聚焦即回调 onFocused（切 tab），OK 是兼容入口', (tester) async {

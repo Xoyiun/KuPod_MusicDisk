@@ -9,7 +9,7 @@
 // 这里只断言代码**实际**做的事（键优先级、`{size}` 替换、时长归一化），
 // 不写"上游大概长这样"的推测；每条都注了依据的源码位置。
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 /// 一条「新歌速递榜面歌曲」：按该接口实测的键名拼写
 /// （`songname` / `singername` / `album_sizable_cover` / `time_length` + `timelength`），

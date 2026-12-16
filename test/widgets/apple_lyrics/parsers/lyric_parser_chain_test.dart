@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
 
 /// LyricParserChain 单元测试
 ///

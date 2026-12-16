@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/widgets/comment_image_dismiss.dart';
+import 'package:kupod_musicdisk/widgets/comment_image_dismiss.dart';
 
 /// 甩回小图的几何与阈值：全部是纯函数，逐条钉死数值与矩阵契约。
 void main() {

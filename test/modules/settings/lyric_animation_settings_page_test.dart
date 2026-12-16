@@ -2,9 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/settings/lyric_animation_settings_page.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_animation_preset_store.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_preferences.dart';
+import 'package:kupod_musicdisk/modules/settings/lyric_animation_settings_page.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_animation_preset_store.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 歌词动画设置页的「恢复本页默认值」按钮测试。

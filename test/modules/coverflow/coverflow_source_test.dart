@@ -1,6 +1,6 @@
 // test/modules/coverflow/coverflow_source_test.dart
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/coverflow/coverflow_source.dart';
+import 'package:kupod_musicdisk/modules/coverflow/coverflow_source.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

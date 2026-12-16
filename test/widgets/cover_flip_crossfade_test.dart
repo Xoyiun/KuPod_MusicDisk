@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/widgets/cover_flip_crossfade.dart';
-import 'package:md3music/widgets/player_artwork_image.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/cover_flip_crossfade.dart';
+import 'package:kupod_musicdisk/widgets/player_artwork_image.dart';
 
 Widget _host({
   required String? version,

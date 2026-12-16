@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/layout/bottom_chrome_sink.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
 
 /// 底栏槽位的两条硬约束（问题 1 的观感全押在它们上）：
 /// 1. 槽位高度随收起进度收缩 —— 这是 body（及其底部播放条）连续下移的唯一来源；

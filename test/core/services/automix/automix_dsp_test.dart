@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/automix/automix_dsp.dart';
+import 'package:kupod_musicdisk/core/services/automix/automix_dsp.dart';
 
 /// 合成 click track：每 [periodSamples] 个样本放一个 200 样本的衰减脉冲。
 Int16List clickTrack({

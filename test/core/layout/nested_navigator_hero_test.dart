@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:md3music/core/theme/app_dimens.dart';
-import 'package:md3music/widgets/playlist_cover_hero.dart';
+import 'package:kupod_musicdisk/core/theme/app_dimens.dart';
+import 'package:kupod_musicdisk/widgets/playlist_cover_hero.dart';
 
 /// 手机外壳把每个 Tab 的内容装在一个**嵌套 Navigator**里（`responsive_shell.dart`
 /// 的 `_buildTab`）。flutter 的规则是：一个 HeroController 只服务一个 Navigator，

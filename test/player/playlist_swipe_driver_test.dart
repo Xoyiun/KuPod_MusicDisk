@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:md3music/modules/player/playlist_swipe_driver.dart';
+import 'package:kupod_musicdisk/modules/player/playlist_swipe_driver.dart';
 
 /// 记录 driver 输出、并能像真实 pager 那样做补间的宿主。
 class _FakePager {

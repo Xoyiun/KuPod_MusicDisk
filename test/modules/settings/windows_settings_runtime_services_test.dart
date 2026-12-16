@@ -2,11 +2,11 @@ import 'dart:io';
 import 'package:flutter/services.dart' as services;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/data/repositories/settings_repository.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/modules/mcp/mcp_service.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/controlled_audio_service.dart';
 

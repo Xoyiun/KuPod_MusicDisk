@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/mv_models.dart';
-import 'package:md3music/services/kugou_api/kugou_api_client.dart';
+import 'package:kupod_musicdisk/data/models/mv_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 /// MV 音频兜底的纯逻辑单测：MV 候选解析 / 最佳曲库 MV 筛选 / 播放地址提取。
 ///

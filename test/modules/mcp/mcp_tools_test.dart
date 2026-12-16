@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/modules/mcp/mcp_confirmation.dart';
-import 'package:md3music/modules/mcp/mcp_library_source.dart';
-import 'package:md3music/modules/mcp/mcp_ports.dart';
-import 'package:md3music/modules/mcp/mcp_tool.dart';
-import 'package:md3music/modules/mcp/mcp_tools_library.dart';
-import 'package:md3music/modules/mcp/mcp_tools_player.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_confirmation.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_library_source.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_ports.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tools_library.dart';
+import 'package:kupod_musicdisk/modules/mcp/mcp_tools_player.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
 Song _song() => const Song(
       id: 'h1',

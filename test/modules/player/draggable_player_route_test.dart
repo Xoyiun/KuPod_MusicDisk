@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:md3music/core/layout/bottom_chrome_dimens.dart';
-import 'package:md3music/core/theme/motion_constants.dart';
-import 'package:md3music/core/layout/bottom_chrome_sink.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/modules/player/player_morph_scene.dart';
-import 'package:md3music/modules/player/player_panel_frame.dart';
-import 'package:md3music/modules/player/player_cover_morph.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_dimens.dart';
+import 'package:kupod_musicdisk/core/theme/motion_constants.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/player_morph_scene.dart';
+import 'package:kupod_musicdisk/modules/player/player_panel_frame.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 
 /// [DraggablePlayerRoute] 转场层回归测试。
 ///

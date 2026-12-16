@@ -18,10 +18,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:md3music/modules/player/am_transport_controls.dart';
-import 'package:md3music/modules/player/bottom_bar_morph_overlay.dart';
-import 'package:md3music/providers/player_provider.dart';
-import 'package:md3music/widgets/md3e_transport_row.dart';
+import 'package:kupod_musicdisk/modules/player/am_transport_controls.dart';
+import 'package:kupod_musicdisk/modules/player/bottom_bar_morph_overlay.dart';
+import 'package:kupod_musicdisk/providers/player_provider.dart';
+import 'package:kupod_musicdisk/widgets/md3e_transport_row.dart';
 
 /// 只统计自身被重绘次数的哨兵渲染对象（传输簇的兄弟节点）。
 class _PaintSpy extends SingleChildRenderObjectWidget {

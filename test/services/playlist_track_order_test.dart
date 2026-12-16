@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/services/kugou_api/playlist_track_order.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/services/kugou_api/playlist_track_order.dart';
 
 Map<String, dynamic> page(List<int> ids, {int count = 2}) => {
   'status': 1,

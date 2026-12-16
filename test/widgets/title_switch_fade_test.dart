@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/widgets/title_switch_fade.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/title_switch_fade.dart';
 
 const TextStyle _titleStyle = TextStyle(
   fontSize: 20,

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/remote/remote_storage_config.dart';
+import 'package:kupod_musicdisk/core/services/remote/remote_storage_config.dart';
 
 void main() {
   group('SongRemoteType', () {

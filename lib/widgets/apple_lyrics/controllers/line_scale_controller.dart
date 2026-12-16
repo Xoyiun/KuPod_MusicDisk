@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:md3music/widgets/apple_lyrics/animation/spring.dart';
-import 'package:md3music/widgets/apple_lyrics/layout/lyric_layout.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/animation/spring.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_layout.dart';
 
 /// 行缩放动画管理器
 ///

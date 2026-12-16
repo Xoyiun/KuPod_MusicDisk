@@ -25,14 +25,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/build_flags.dart';
-import 'package:md3music/core/remote/remote_slider.dart';
-import 'package:md3music/providers/remote_control_provider.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
+import 'package:kupod_musicdisk/core/remote/remote_slider.dart';
+import 'package:kupod_musicdisk/providers/remote_control_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const MethodChannel _deviceFormChannel =
-    MethodChannel('com.md3music.md3music/device_form');
+    MethodChannel('com.kupod.musicdisk/device_form');
 
 /// 新测试里不需要读回调值，给个空实现即可。
 void _noop(double value) {}

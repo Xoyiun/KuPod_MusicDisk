@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/cover_prefetch_queue.dart';
+import 'package:kupod_musicdisk/core/services/cover_prefetch_queue.dart';
 
 void main() {
   test('带宽忙时挂起出队，空闲后恢复', () async {

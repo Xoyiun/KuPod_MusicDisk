@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/layout/display_space.dart';
-import 'package:md3music/core/layout/ui_density.dart';
+import 'package:kupod_musicdisk/core/layout/display_space.dart';
+import 'package:kupod_musicdisk/core/layout/ui_density.dart';
 
 /// 拖拽手势坐标换算单测（形变对齐修复 Task 4 追加）。
 ///

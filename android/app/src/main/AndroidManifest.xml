@@ -218,9 +218,9 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.md3music.md3music.ACTION_UPDATE_WIDGET" />
-                <action android:name="com.md3music.md3music.ACTION_WIDGET_PLAY_PAUSE" />
-                <action android:name="com.md3music.md3music.ACTION_WIDGET_NEXT" />
+                <action android:name="com.kupod.musicdisk.ACTION_UPDATE_WIDGET" />
+                <action android:name="com.kupod.musicdisk.ACTION_WIDGET_PLAY_PAUSE" />
+                <action android:name="com.kupod.musicdisk.ACTION_WIDGET_NEXT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -232,14 +232,14 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.md3music.md3music.ACTION_FM_UPDATE_WIDGET" />
-                <action android:name="com.md3music.md3music.ACTION_FM_COVER_READY" />
-                <action android:name="com.md3music.md3music.ACTION_FM_WIDGET_OPEN_LOGIN" />
-                <action android:name="com.md3music.md3music.ACTION_FM_WIDGET_PLAY_PAUSE" />
-                <action android:name="com.md3music.md3music.ACTION_FM_WIDGET_TOGGLE_FAVORITE" />
-                <action android:name="com.md3music.md3music.ACTION_FM_WIDGET_SELECT_STATION" />
-                <action android:name="com.md3music.md3music.ACTION_FM_WIDGET_OPEN_TRACK" />
-                <action android:name="com.md3music.md3music.ACTION_FM_WIDGET_OPEN_PLAYER" />
+                <action android:name="com.kupod.musicdisk.ACTION_FM_UPDATE_WIDGET" />
+                <action android:name="com.kupod.musicdisk.ACTION_FM_COVER_READY" />
+                <action android:name="com.kupod.musicdisk.ACTION_FM_WIDGET_OPEN_LOGIN" />
+                <action android:name="com.kupod.musicdisk.ACTION_FM_WIDGET_PLAY_PAUSE" />
+                <action android:name="com.kupod.musicdisk.ACTION_FM_WIDGET_TOGGLE_FAVORITE" />
+                <action android:name="com.kupod.musicdisk.ACTION_FM_WIDGET_SELECT_STATION" />
+                <action android:name="com.kupod.musicdisk.ACTION_FM_WIDGET_OPEN_TRACK" />
+                <action android:name="com.kupod.musicdisk.ACTION_FM_WIDGET_OPEN_PLAYER" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -251,10 +251,10 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.md3music.md3music.ACTION_COVER_WIDGET_UPDATE" />
-                <action android:name="com.md3music.md3music.ACTION_WIDGET_PLAY_PAUSE" />
-                <action android:name="com.md3music.md3music.ACTION_WIDGET_NEXT" />
-                <action android:name="com.md3music.md3music.ACTION_PREV" />
+                <action android:name="com.kupod.musicdisk.ACTION_COVER_WIDGET_UPDATE" />
+                <action android:name="com.kupod.musicdisk.ACTION_WIDGET_PLAY_PAUSE" />
+                <action android:name="com.kupod.musicdisk.ACTION_WIDGET_NEXT" />
+                <action android:name="com.kupod.musicdisk.ACTION_PREV" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -266,12 +266,12 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.md3music.md3music.ACTION_CONCEPT_WIDGET_UPDATE" />
-                <action android:name="com.md3music.md3music.ACTION_PREV" />
-                <action android:name="com.md3music.md3music.ACTION_WIDGET_PLAY_PAUSE" />
-                <action android:name="com.md3music.md3music.ACTION_WIDGET_NEXT" />
-                <action android:name="com.md3music.md3music.ACTION_TOGGLE_FAVORITE" />
-                <action android:name="com.md3music.md3music.ACTION_WIDGET_CYCLE_PLAY_MODE" />
+                <action android:name="com.kupod.musicdisk.ACTION_CONCEPT_WIDGET_UPDATE" />
+                <action android:name="com.kupod.musicdisk.ACTION_PREV" />
+                <action android:name="com.kupod.musicdisk.ACTION_WIDGET_PLAY_PAUSE" />
+                <action android:name="com.kupod.musicdisk.ACTION_WIDGET_NEXT" />
+                <action android:name="com.kupod.musicdisk.ACTION_TOGGLE_FAVORITE" />
+                <action android:name="com.kupod.musicdisk.ACTION_WIDGET_CYCLE_PLAY_MODE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

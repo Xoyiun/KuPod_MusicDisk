@@ -4,13 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/services/image_gallery_saver.dart';
+import 'package:kupod_musicdisk/core/services/image_gallery_saver.dart';
 
 /// 保存图片到相册：文件名规则、下载失败分支、MethodChannel 调用契约。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.md3music.md3music/image_saver');
+  const channel = MethodChannel('com.kupod.musicdisk/image_saver');
   late List<MethodCall> calls;
   late Directory tempDir;
 

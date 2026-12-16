@@ -7,7 +7,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/renderers/lyric_sweep_fill.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/renderers/lyric_sweep_fill.dart';
 
 void main() {
   // 三个字：x=[10,30] t=[0,1000]、x=[100,120] t=[2000,3000]、

@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/player_frame_driver.dart';
-import 'package:md3music/core/services/spectrum_disc_spin.dart';
+import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
+import 'package:kupod_musicdisk/core/services/spectrum_disc_spin.dart';
 
 /// 频谱圆盘**共享旋转相位**的回归测试。
 ///

@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:md3music/core/remote/tv_key_repeat.dart';
+import 'package:kupod_musicdisk/core/remote/tv_key_repeat.dart';
 
 /// 焦点探针：5 个等宽行，onFocusChange 记录焦点行号。
 class _Probe extends StatelessWidget {

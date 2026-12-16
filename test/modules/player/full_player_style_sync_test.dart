@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/modules/player/full_player.dart';
-import 'package:md3music/modules/player/full_player_am.dart';
-import 'package:md3music/modules/player/full_player_route.dart';
-import 'package:md3music/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/modules/player/full_player.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_am.dart';
+import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/providers/theme_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

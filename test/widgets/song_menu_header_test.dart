@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/widgets/song_menu_header.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/widgets/song_menu_header.dart';
 
 void main() {
   testWidgets('SongMenuHeader 显示歌名/歌手/专辑与封面', (tester) async {

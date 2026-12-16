@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/widgets/apple_lyrics/models/lyric_line.dart';
-import 'package:md3music/widgets/apple_lyrics/parsers/plaintext_parser.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
+import 'package:kupod_musicdisk/widgets/apple_lyrics/parsers/plaintext_parser.dart';
 
 /// PlainTextParser 单元测试
 /// 覆盖：单行、多行、空输入、仅空白行、trim、UTF-8 中文、

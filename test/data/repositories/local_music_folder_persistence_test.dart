@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/data/repositories/local_music_repository.dart';
+import 'package:kupod_musicdisk/data/repositories/local_music_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 本地音乐「扫描文件夹 / 排除文件夹」的持久化回归。

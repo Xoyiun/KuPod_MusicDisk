@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'dart:async';
 import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -21,6 +25,8 @@ import 'core/services/diagnostic_logger.dart';
 import 'core/services/windows_default_font.dart';
 import 'core/services/windows_app_lifecycle.dart' as windows_lifecycle;
 import 'core/services/windows_window_controls.dart';
+import 'core/services/cache/audio_cache_proxy_server.dart';
+import 'core/services/cache/offline_cache_store.dart';
 import 'modules/recognition/floating_recognition_service.dart';
 import 'core/services/equalizer_service.dart';
 import 'core/services/viper_master_service.dart';
@@ -34,8 +40,11 @@ import 'core/services/usb_audio_service.dart';
 import 'core/services/wakelock_service.dart';
 import 'data/repositories/settings_repository.dart';
 import 'providers/theme_provider.dart';
+import 'providers/player_provider.dart';
+import 'providers/kugou_provider.dart';
 import 'modules/update/update_check_service.dart';
-import 'modules/onboarding/onboarding_content.dart' show kOnboardingCompletedKey;
+import 'modules/onboarding/onboarding_content.dart'
+    show kOnboardingCompletedKey;
 import 'modules/onboarding/user_agreement_page.dart';
 import 'services/kugou_server.dart';
 import 'utils/landscape_immersive.dart';
@@ -59,8 +68,7 @@ final ValueNotifier<String?> shortcutTabRequest = ValueNotifier<String?>(null);
 const MethodChannel _windowsTrayChannel = MethodChannel('kupod_musicdisk/window_tray');
 bool _windowsExitInProgress = false;
 
-Future<void> finishWindowsAppExit() =>
-    windows_lifecycle.finishWindowsAppExit();
+Future<void> finishWindowsAppExit() => windows_lifecycle.finishWindowsAppExit();
 
 Future<void> main() async {
   // Zone 级兜底：任何未被 try/catch 与错误钩子接住的异步错误都记入诊断日志
@@ -99,6 +107,100 @@ Future<void> _main() async {
   });
 }
 
+void _configureOfflineCache() {
+  if (kIsWeb) return;
+  final store = OfflineCacheStore.instance;
+  final proxy = AudioCacheProxyServer.instance;
+  PlayerProvider.resolveLocalAudioPath = store.findCompleteAudioSource;
+  PlayerProvider.resolveLocalArtworkPath = (songId) async {
+    final path = await store.findArtworkPath(songId);
+    return path == null ? null : Uri.file(path).toString();
+  };
+  PlayerProvider.registerOfflineAudioSource = (song, result) async {
+    final metadata = song.copyWith(
+      quality: result.quality,
+      loudnessLufs: result.volumeLufs,
+      loudnessPeakDb: result.volumePeakDb,
+      clearUrl: true,
+    );
+    return proxy.registerSource(
+      songId: song.id,
+      quality: result.quality,
+      upstreamUrl: result.url,
+      songJson: jsonEncode(metadata.toJson()),
+    );
+  };
+  PlayerProvider.resolveOfflineAudioProxyUrl = (song, quality, url) => proxy
+      .proxyUrlFor(songId: song.id, quality: quality, expectedUpstreamUrl: url);
+  PlayerProvider.onPlaybackSourceStarted = (song, quality, _) {
+    if (proxy.proxyUrlFor(
+          songId: song.id,
+          quality: quality,
+          expectedUpstreamUrl: song.url,
+        ) !=
+        null) {
+      unawaited(
+        store.markActive(song.id, quality).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          DiagnosticLogger.instance.e(
+            '[OfflineCache] failed to mark active source: $error\n$stack',
+          );
+        }),
+      );
+    }
+    final artworkUrl = song.artworkUri;
+    if (song.isOnline &&
+        artworkUrl != null &&
+        (artworkUrl.startsWith('http://') ||
+            artworkUrl.startsWith('https://'))) {
+      unawaited(
+        store.storeArtwork(song.id, artworkUrl).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          DiagnosticLogger.instance.e(
+            '[OfflineCache] failed to store artwork: $error\n$stack',
+          );
+        }),
+      );
+    }
+  };
+  PlayerProvider.onPlaybackSourceStopped = (songId) {
+    unawaited(
+      store.releaseSong(songId).catchError((Object error, StackTrace stack) {
+        DiagnosticLogger.instance.e(
+          '[OfflineCache] failed to release source: $error\n$stack',
+        );
+      }),
+    );
+  };
+  KugouProvider.restoreLyric = store.restoreLyric;
+  KugouProvider.storeLyric = (hash, lyric) {
+    unawaited(
+      store.storeLyric(hash, lyric).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        DiagnosticLogger.instance.e(
+          '[OfflineCache] failed to store lyric: $error\n$stack',
+        );
+      }),
+    );
+  };
+  unawaited(() async {
+    try {
+      await store.initialize();
+      await proxy.start();
+    } catch (error, stack) {
+      DiagnosticLogger.instance.e(
+        '[OfflineCache] initialization failed: $error\n$stack',
+      );
+    }
+  }());
+}
+
 /// 启动引导：并行初始化无依赖服务、恢复偏好、预取 SharedPreferences。
 /// 返回 onboarding / 用户协议状态，以及首帧使用的背景图开关值。
 /// 各入口（main 与其它入口）复用同一流程，其它入口在此基础上安装扩展钩子后 runApp。
@@ -125,7 +227,8 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     // 用户在设置页切换后由设置页即时下发，这里只保证重启后持久化值生效。
     unawaited(() async {
       try {
-        final toTray = await SettingsRepository().getWindowsCloseToTrayEnabled();
+        final toTray = await SettingsRepository()
+            .getWindowsCloseToTrayEnabled();
         await WindowsWindowControls.setCloseToTray(toTray);
       } catch (_) {
         // 原生通道不可用（测试环境等）时静默降级，保持默认行为。
@@ -149,6 +252,7 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
   // 内部自带失败兜底，不会中断启动。
   await DiagnosticLogger.instance.init();
   markStartup('diagnostics_ready');
+  _configureOfflineCache();
   // 在 runBootstrap 注册，所有入口都可记录真正的首帧时间。
   WidgetsBinding.instance.addPostFrameCallback((_) {
     markStartup('first_frame');
@@ -220,6 +324,7 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     // TV：安装焦点诊断日志（仅 debug 构建实际生效，release 随 kDebugMode 树摇剔除）。
     TvFocusDebug.install();
   }
+
   // 启动 USB 独占输出状态轮询（设置页/歌曲信息页共用实时状态）
   if (!kIsWeb && Platform.isAndroid) {
     UsbAudioService.instance.init();
@@ -287,7 +392,7 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     needsOnboarding = !(prefs.getBool(kOnboardingCompletedKey) ?? false);
     initialUseBackgroundImage =
         prefs.getBool(ThemeProvider.backgroundImageEnabledPreferenceKey) ??
-            false;
+        false;
     // 主题模式：ThemeProvider._themeMode 的初值是 ThemeMode.system，而恢复持久值
     // 的 _loadThemeMode 是异步的。不在此播种的话，首帧会先按 system 渲染——锁浅色
     // 而系统深色时即开屏闪黑，随后才切到用户选择的模式。故必须 runApp 前同步就位。
@@ -303,14 +408,14 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     kSecondaryPlayerEnabled.value = kTvBuild
         ? false
         : prefs.getBool(
-              SettingsRepository.secondaryPlayerEnabledPreferenceKey,
-            ) ??
-            false;
+                SettingsRepository.secondaryPlayerEnabledPreferenceKey,
+              ) ??
+              false;
     kSecondaryPlayerProgressEnabled.value =
         prefs.getBool(
-              SettingsRepository.secondaryPlayerProgressPreferenceKey,
-            ) ??
-            true;
+          SettingsRepository.secondaryPlayerProgressPreferenceKey,
+        ) ??
+        true;
     kSecondaryPlayerOpacity.value =
         (prefs.getDouble(
                   SettingsRepository.secondaryPlayerOpacityPreferenceKey,
@@ -319,25 +424,23 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
             .clamp(0.2, 1.0);
     kSecondaryPlayerOnPrimaryPages.value =
         prefs.getBool(
-              SettingsRepository.secondaryPlayerOnPrimaryPreferenceKey,
-            ) ??
-            true;
+          SettingsRepository.secondaryPlayerOnPrimaryPreferenceKey,
+        ) ??
+        true;
     kHideNavBarOnSecondaryPages.value =
         prefs.getBool(SettingsRepository.hideNavBarOnSecondaryPreferenceKey) ??
-            true;
+        true;
     // 主界面滚动时底栏跟手收起：默认关。首帧前播种，避免开关打开的用户
     // 冷启动后先按「关」渲染、再异步载入后跳一下。
     kNavBarScrollCollapseEnabled.value =
-        prefs.getBool(
-              SettingsRepository.navBarScrollCollapsePreferenceKey,
-            ) ??
-            false;
+        prefs.getBool(SettingsRepository.navBarScrollCollapsePreferenceKey) ??
+        false;
     // 桌面外壳开关：不播种则首帧是手机导航壳、app.dart 异步载入后整树跳成
     // 侧栏（M5）。默认 false，与 SettingsRepository.getDesktopModeEnabled 及
     // kDesktopModeEnabled 初值三处一致。
     kDesktopModeEnabled.value =
         prefs.getBool(SettingsRepository.desktopModeEnabledPreferenceKey) ??
-            false;
+        false;
     // 双栏开关三端通用：非 Windows（含 TV）默认 true，宽屏双栏行为不回退；
     // Windows 默认关（上游 2026-10-24 起的口径）。与 SettingsRepository
     // .getWindowsTwoPaneEnabled 的回退值保持一致。
@@ -347,9 +450,9 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
     kWindowsTwoPaneEnabled.value = kTvBuild
         ? true
         : prefs.getBool(
-              SettingsRepository.windowsTwoPaneEnabledPreferenceKey,
-            ) ??
-            !Platform.isWindows;
+                SettingsRepository.windowsTwoPaneEnabledPreferenceKey,
+              ) ??
+              !Platform.isWindows;
   } catch (_) {}
   markStartup('onboarding_state_ready');
 
@@ -418,7 +521,9 @@ Future<void> _restoreLyricPushPref() async {
     DesktopLyricService.instance.setFlymeAdvanceMs(flymeAdvance);
     final flymeLyricEnabled = await settings.getFlymeStatusBarLyricEnabled();
     // ignore: discarded_futures
-    DesktopLyricService.instance.setFlymeStatusBarLyricEnabled(flymeLyricEnabled);
+    DesktopLyricService.instance.setFlymeStatusBarLyricEnabled(
+      flymeLyricEnabled,
+    );
 
     // 小米 CarWith / Jovi InCar 车机投屏逐句歌词（独立开关）：与上面魅族段同理，
     // 冷启动/后台唤醒后要无需进设置页即可继续往车机推词。

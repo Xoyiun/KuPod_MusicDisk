@@ -156,6 +156,8 @@ class AudioService {
     List<UriAudioSource> sources, {
     int startIndex = 0,
     Duration? initialPosition,
+    double? loudnessLufs,
+    double? loudnessPeakDb,
   }) async {
     _playlistSource.clear();
     if (sources.isNotEmpty) {

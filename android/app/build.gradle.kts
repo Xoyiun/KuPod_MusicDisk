@@ -103,11 +103,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // Disable Gradle 9.x native access feature
-    tasks.withType<JavaCompile> {
-        options.compilerArgs.add("-Xbootclasspath/p:")
-    }
-
     // TV flavor 用 BuildConfig.FEATURE_TV 门控 USB 独占/Direct PCM 原生插件注册。
     // AGP 9 默认不生成 BuildConfig，必须显式开启。
     buildFeatures {

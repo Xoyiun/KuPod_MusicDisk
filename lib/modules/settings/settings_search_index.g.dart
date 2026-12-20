@@ -261,7 +261,7 @@ const List<({String label, String category, String subpage, String aliases})>
   (label: '新版本提醒', category: '关于', subpage: '', aliases: '更新 新版本 升级 upgrade 提醒'),
   (label: '切换图标', category: '关于', subpage: '', aliases: '图标 切换 桌面图标 图标列表 图标包 主题图标 单色 深色 红底 墨绿 奶油 绿色 极简 旧版'),
   (label: '更新最新版本', category: '关于', subpage: '', aliases: '更新'),
-  (label: '官网', category: '关于', subpage: '', aliases: '官网 官方网站 主页 网站'),
+  (label: '基於 md3Music', category: '关于', subpage: '', aliases: '基於 md3Music commit 版本 編號 上游 github'),
   (label: '项目地址', category: '关于', subpage: '', aliases: '项目地址 GitHub 开源 仓库 网页'),
   (label: '当前渲染引擎', category: '关于', subpage: '', aliases: '渲染引擎 渲染 引擎 图形 兼容 skia impeller 构建'),
   (label: '新手教程', category: '关于', subpage: '', aliases: '教程 引导'),

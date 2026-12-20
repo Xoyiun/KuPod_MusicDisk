@@ -8248,41 +8248,18 @@ class _SettingsPageState extends State<SettingsPage>
           ),
         ],
         // search: 更新
-        ListTile(
-          title: const Text('更新最新版本'),
-          subtitle: Text(
-            Platform.isWindows
-                ? (_isCheckingWindowsUpdate
-                      ? '正在检查 GitHub Release…'
-                      : (pendingVersion.isEmpty
-                            ? '检查并下载 Windows 更新'
-                            : '有新版 v$pendingVersion 可用，点击更新'))
-                : pendingVersion.isEmpty
-                ? 'https://github.com/zzyoxml/md3Music/releases'
-                : '有新版 v$pendingVersion 可用，点击前往下载',
-          ),
-          leading: const Icon(Icons.system_update_outlined),
-          trailing: Platform.isWindows
-              ? (_isCheckingWindowsUpdate
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh, size: 18))
-              : const Icon(Icons.open_in_new, size: 18),
-          onTap: _isCheckingWindowsUpdate
-              ? null
-              : (Platform.isWindows
-                    ? _checkWindowsUpdateManually
-                    : _openReleasesUrl),
+        const ListTile(
+          title: Text('更新最新版本'),
+          subtitle: Text('開發中'),
+          leading: Icon(Icons.system_update_outlined),
         ),
-        // search: 官网 官方网站 主页 网站
+        // search: 基於 md3Music commit 版本 編號 上游 github
         ListTile(
-          title: const Text('官网'),
-          subtitle: const Text(updateOfficialWebsiteUrl),
-          leading: const Icon(Icons.language),
+          title: const Text('基於 md3Music'),
+          subtitle: const Text('9ea5ecd6'),
+          leading: const Icon(Icons.commit),
           trailing: const Icon(Icons.open_in_new, size: 18),
-          onTap: () => openUpdateWebPage(updateOfficialWebsiteUrl),
+          onTap: () => openUpdateWebPage('https://github.com/zzyoxml/md3Music'),
         ),
         if (Platform.isWindows) ...[
           // search: 项目地址 GitHub 开源 仓库 网页

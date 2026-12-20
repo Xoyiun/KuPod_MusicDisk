@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/cache/audio_cache_proxy_server.dart';
-import 'package:md3music/core/services/cache/offline_cache_store.dart';
+import 'package:kupod_musicdisk/core/services/cache/audio_cache_proxy_server.dart';
+import 'package:kupod_musicdisk/core/services/cache/offline_cache_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {

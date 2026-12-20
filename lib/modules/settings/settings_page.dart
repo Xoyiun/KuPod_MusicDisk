@@ -42,7 +42,10 @@ import '../../core/utils/app_text_context_menu.dart';
 import '../../core/services/desktop_lyric_service.dart';
 import '../../core/services/equalizer_service.dart';
 import '../../core/services/viper_master_service.dart';
+import '../../core/services/cache/offline_cache_policy.dart';
+import '../../core/services/cache/offline_cache_store.dart';
 import '../../core/services/listen_report_service.dart';
+import 'widgets/offline_cache_songs_sheet.dart';
 import '../../core/services/listen_stats_record_service.dart';
 import '../../core/services/play_history_sync_service.dart';
 import '../../core/services/lyricon_provider_service.dart';
@@ -361,6 +364,13 @@ class _SettingsPageState extends State<SettingsPage>
   bool _depthCoverNeuralInpaint = true;
   // 深度图缓存占用（字节，仅统计可重建的分层/深度图）
   int _depthCacheBytes = 0;
+  // 离线缓存（固化数据层 + 临时歌曲缓存层）状态与十进制滑杆刻度
+  OfflineCacheStats? _offlineCacheStats;
+  List<int> _offlineCacheLimitStops = buildOfflineCacheLimitStops(
+    kFallbackDeviceTotalBytes,
+  );
+  int _offlineCacheLimitBytes = kDefaultOfflineDataLimitBytes;
+  int? _offlineCacheSliderIndex;
   // 魅族 Flyme 状态栏歌词：仅 Flyme 设备显示（原生把歌词贴到媒体通知 tickerText 上）
   bool _flymeStatusBarLyricEnabled = false;
   bool _flymeStatusBarLyricSupported = false;
@@ -910,6 +920,17 @@ class _SettingsPageState extends State<SettingsPage>
     // 读取 3D 封面深度图缓存占用
     final depthCacheBytes = await DepthCoverService.instance.cache
         .cacheSizeBytes();
+    final deviceTotalBytes = await DeviceStorageInfo.getTotalBytes();
+    final offlineLimitStops = buildOfflineCacheLimitStops(deviceTotalBytes);
+    final offlineLimitBytes = await _settingsRepository
+        .getOfflineCacheLimitBytes();
+    OfflineCacheStats? offlineCacheStats;
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      try {
+        await OfflineCacheStore.instance.configureDataLimit(offlineLimitBytes);
+        offlineCacheStats = await OfflineCacheStore.instance.getStats();
+      } catch (_) {}
+    }
     // 读取锁屏歌词开关
     final lockScreenLyricEnabled = await _settingsRepository
         .getLockScreenLyricEnabled();
@@ -1112,6 +1133,13 @@ class _SettingsPageState extends State<SettingsPage>
       _coverShadowStrength = coverShadowStrength;
       _depthCoverNeuralInpaint = depthCoverNeuralInpaint;
       _depthCacheBytes = depthCacheBytes;
+      _offlineCacheLimitStops = offlineLimitStops;
+      _offlineCacheLimitBytes = offlineLimitBytes;
+      _offlineCacheStats = offlineCacheStats;
+      _offlineCacheSliderIndex = nearestOfflineCacheStopIndex(
+        offlineLimitStops,
+        offlineLimitBytes,
+      );
       // 同步全局开关信号（播放页若在场即时响应；播放页 host 首次加载也读它）
       DepthCoverService.enabledSignal.value = depthCoverEnabled;
       _lockScreenLyricEnabled = lockScreenLyricEnabled;
@@ -7803,6 +7831,8 @@ class _SettingsPageState extends State<SettingsPage>
             AppSpacing.sm,
           ),
         ),
+        _buildGroupLabel('离线缓存', colorScheme),
+        ..._buildOfflineCacheControls(colorScheme),
         _buildGroupLabel('存储维护', colorScheme),
         // search: 缓存 清除
         ListTile(
@@ -7818,6 +7848,110 @@ class _SettingsPageState extends State<SettingsPage>
         ),
       ],
     );
+  }
+
+  Future<void> _refreshOfflineCacheStats() async {
+    try {
+      final stats = await OfflineCacheStore.instance.getStats();
+      if (!mounted) return;
+      setState(() => _offlineCacheStats = stats);
+    } catch (_) {}
+  }
+
+  Future<void> _applyOfflineCacheLimit(int limitBytes) async {
+    setState(() => _offlineCacheLimitBytes = limitBytes);
+    await _settingsRepository.setOfflineCacheLimitBytes(limitBytes);
+    try {
+      await OfflineCacheStore.instance.configureDataLimit(limitBytes);
+      final stats = await OfflineCacheStore.instance.getStats();
+      if (!mounted) return;
+      setState(() => _offlineCacheStats = stats);
+    } catch (_) {}
+  }
+
+  List<Widget> _buildOfflineCacheControls(ColorScheme colorScheme) {
+    final stops = _offlineCacheLimitStops;
+    final currentIndex =
+        (_offlineCacheSliderIndex ??
+                nearestOfflineCacheStopIndex(stops, _offlineCacheLimitBytes))
+            .clamp(0, stops.length - 1);
+    final selectedLimit = stops[currentIndex];
+    final stats = _offlineCacheStats;
+    final dataUsageText = stats == null
+        ? '读取中…'
+        : '${formatDecimalBytes(stats.totalDataBytes)} / '
+              '${formatOfflineCacheLimit(selectedLimit)}（${stats.completeSongCount} 首）';
+    final tempUsageText = stats == null
+        ? '保留 7 天，过期后于充电时自动清除'
+        : '当前占用 ${formatDecimalBytes(stats.tempCacheBytes)}（保留 7 天，过期后于充电时清除）';
+
+    return <Widget>[
+      ListTile(
+        leading: Icon(Icons.offline_pin_outlined, color: colorScheme.primary),
+        title: const Text('离线固化数据'),
+        subtitle: Text(dataUsageText),
+      ),
+      ListTile(
+        leading: Icon(
+          Icons.cached_outlined,
+          color: colorScheme.onSurfaceVariant,
+        ),
+        title: const Text('临时歌曲缓存'),
+        subtitle: Text(tempUsageText),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.xs,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Text(
+              '固化数据上限',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            Text(
+              formatOfflineCacheLimit(selectedLimit),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: Slider(
+          min: 0,
+          max: (stops.length - 1).toDouble(),
+          divisions: stops.length > 1 ? stops.length - 1 : null,
+          value: currentIndex.toDouble(),
+          label: formatOfflineCacheLimit(selectedLimit),
+          onChanged: (value) {
+            setState(() => _offlineCacheSliderIndex = value.round());
+          },
+          onChangeEnd: (value) {
+            final idx = value.round().clamp(0, stops.length - 1);
+            _applyOfflineCacheLimit(stops[idx]);
+          },
+        ),
+      ),
+      // search: 离线 歌曲 管理 缓存
+      ListTile(
+        leading: Icon(Icons.queue_music_outlined, color: colorScheme.primary),
+        title: const Text('管理离线歌曲'),
+        subtitle: const Text('按歌曲查看音质、数据/缓存占用或单独删除'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => OfflineCacheSongsSheet.show(
+          context,
+          onChanged: _refreshOfflineCacheStats,
+        ),
+      ),
+    ];
   }
 
   Future<void> _showDataMigrationDialog() async {
@@ -8231,6 +8365,11 @@ class _SettingsPageState extends State<SettingsPage>
       // 4. 重置发现页日期标志
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('discover_last_date');
+      // 同步清理临时目录删除后残留的非固化 SQLite 记录
+      try {
+        await OfflineCacheStore.instance.reconcileTempCache();
+        await _refreshOfflineCacheStats();
+      } catch (_) {}
       _settingsRepository.setCacheSize(0);
     } catch (e) {
       debugPrint('Clear cache error: $e');

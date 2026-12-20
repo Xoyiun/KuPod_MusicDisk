@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,8 +12,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 import '../../../data/db/listen_stats_db.dart' show ensureDbFactory;
 import '../../../data/models/song.dart';
 import '../../../services/kugou_api/kugou_models.dart';
+import 'offline_cache_policy.dart';
 
-const int kOfflinePartialCacheLimitBytes = 2 * 1024 * 1024 * 1024;
+/// Legacy constant kept for API compatibility with existing callers/tests.
+const int kOfflinePartialCacheLimitBytes = kMaxTempSongCacheBytes;
 
 @immutable
 class CacheByteRange {
@@ -37,7 +40,7 @@ class OfflineAudioCacheEntry {
     required this.lastPlayedAt,
     required this.songJson,
     required this.upstreamUrl,
-    required this.isComplete,
+    required this.state,
   });
 
   final String songId;
@@ -50,28 +53,111 @@ class OfflineAudioCacheEntry {
   final int lastPlayedAt;
   final String? songJson;
   final String? upstreamUrl;
-  final bool isComplete;
+
+  /// One of: `'partial'`, `'ephemeral'`, `'complete'`.
+  final String state;
+
+  /// True when finalized into persistent data storage.
+  bool get isComplete => state == 'complete';
+
+  /// True when a lower-quality full file is kept in temporary cache.
+  bool get isEphemeral => state == 'ephemeral';
+
+  /// True when the full byte range is available on disk (either finalized or ephemeral).
+  bool get isFullOnDisk => isComplete || isEphemeral;
 
   bool covers(int start, int end) =>
       ranges.any((range) => range.start <= start && range.end >= end);
 }
 
+@immutable
+class OfflineCacheStats {
+  const OfflineCacheStats({
+    required this.completeAudioBytes,
+    required this.tempCacheBytes,
+    required this.artworkBytes,
+    required this.lyricBytes,
+    required this.completeSongCount,
+    required this.tempEntryCount,
+    required this.dataLimitBytes,
+    required this.tempLimitBytes,
+  });
+
+  final int completeAudioBytes;
+  final int tempCacheBytes;
+  final int artworkBytes;
+  final int lyricBytes;
+  final int completeSongCount;
+  final int tempEntryCount;
+  final int dataLimitBytes;
+  final int tempLimitBytes;
+
+  int get totalDataBytes => completeAudioBytes + artworkBytes + lyricBytes;
+}
+
+@immutable
+class OfflineCachedSongSummary {
+  const OfflineCachedSongSummary({
+    required this.songId,
+    required this.song,
+    required this.quality,
+    required this.completeAudioBytes,
+    required this.artworkBytes,
+    required this.lyricBytes,
+    required this.tempCacheBytes,
+    required this.lastPlayedAt,
+    required this.hasComplete,
+    required this.isActive,
+  });
+
+  final String songId;
+  final Song? song;
+  final String quality;
+  final int completeAudioBytes;
+  final int artworkBytes;
+  final int lyricBytes;
+  final int tempCacheBytes;
+  final int lastPlayedAt;
+  final bool hasComplete;
+  final bool isActive;
+
+  int get totalDataBytes => completeAudioBytes + artworkBytes + lyricBytes;
+}
+
 class OfflineCacheStore {
-  OfflineCacheStore({String? databasePath, String? cacheDirectoryPath})
-    : _databasePathOverride = databasePath,
-      _cacheDirectoryPathOverride = cacheDirectoryPath;
+  OfflineCacheStore({
+    String? databasePath,
+    String? cacheDirectoryPath,
+    String? tempCacheDirectoryPath,
+    int? initialDataLimitBytes,
+  }) : _databasePathOverride = databasePath,
+       _dataDirectoryPathOverride = cacheDirectoryPath,
+       _tempCacheDirectoryPathOverride =
+           tempCacheDirectoryPath ?? cacheDirectoryPath,
+       _dataLimitBytes =
+           initialDataLimitBytes ?? kDefaultOfflineDataLimitBytes;
 
   static final OfflineCacheStore instance = OfflineCacheStore();
 
   final String? _databasePathOverride;
-  final String? _cacheDirectoryPathOverride;
+  final String? _dataDirectoryPathOverride;
+  final String? _tempCacheDirectoryPathOverride;
   final Set<String> _activeKeys = <String>{};
   final Map<String, Set<String>> _activeKeysBySong = <String, Set<String>>{};
+  final Set<String> _pendingDeleteKeys = <String>{};
+  final Map<String, Future<void>> _songLocks = <String, Future<void>>{};
   final Map<String, RandomAccessFile> _partHandles =
       <String, RandomAccessFile>{};
+  int _dataLimitBytes;
+  Future<bool> Function()? isChargingChecker;
   Database? _database;
   Future<Database>? _openFuture;
   Future<void>? _initializeFuture;
+
+  int get dataLimitBytes => _dataLimitBytes;
+
+  int get tempCacheLimitBytes =>
+      effectiveTempSongCacheLimitBytes(_dataLimitBytes);
 
   Future<void> initialize() {
     return _initializeFuture ??= _initialize();
@@ -81,17 +167,42 @@ class OfflineCacheStore {
     if (kIsWeb) {
       throw UnsupportedError('Offline audio cache is not available on Web.');
     }
-    final directory = Directory(await cacheDirectoryPath());
-    await directory.create(recursive: true);
+    await Directory(await cacheDirectoryPath()).create(recursive: true);
+    await Directory(await tempCacheDirectoryPath()).create(recursive: true);
     await _open();
-    await enforcePartialCacheLimit();
+    await _backfillAssetSizes();
+    await _deduplicateCompleteEntries();
+    await reconcileTempCache();
+    await enforceDataCacheLimit(maxBytes: _dataLimitBytes);
+    await purgeExpiredTempCache();
   }
 
+  /// Updates the finalized data limit (`0` = unlimited) and immediately enforces
+  /// both finalized data and temporary cache (`min(4 GB, L / 4)`) limits.
+  Future<void> configureDataLimit(int limitBytes) async {
+    if (limitBytes < 0) {
+      throw ArgumentError.value(limitBytes, 'limitBytes');
+    }
+    _dataLimitBytes = limitBytes;
+    if (_database != null) {
+      await enforceCacheLimits();
+    }
+  }
+
+  /// Persistent data directory (`Application Support/offline_cache`).
   Future<String> cacheDirectoryPath() async {
-    final override = _cacheDirectoryPathOverride;
+    final override = _dataDirectoryPathOverride;
     if (override != null) return override;
     final support = await getApplicationSupportDirectory();
     return '${support.path}${Platform.pathSeparator}offline_cache';
+  }
+
+  /// Ephemeral temporary cache directory (`Temporary/offline_cache`).
+  Future<String> tempCacheDirectoryPath() async {
+    final override = _tempCacheDirectoryPathOverride;
+    if (override != null) return override;
+    final temp = await getTemporaryDirectory();
+    return '${temp.path}${Platform.pathSeparator}offline_cache';
   }
 
   Future<String> _databasePath() async {
@@ -114,7 +225,11 @@ class OfflineCacheStore {
       await Directory(File(path).parent.path).create(recursive: true);
       final db = await databaseFactory.openDatabase(
         path,
-        options: OpenDatabaseOptions(version: 1, onCreate: _createSchema),
+        options: OpenDatabaseOptions(
+          version: 3,
+          onCreate: _createSchema,
+          onUpgrade: _upgradeSchema,
+        ),
       );
       _database = db;
       return db;
@@ -151,10 +266,110 @@ class OfflineCacheStore {
         asset_type TEXT NOT NULL,
         file_path TEXT,
         data_json TEXT,
+        file_size INTEGER NOT NULL DEFAULT 0,
+        state TEXT NOT NULL DEFAULT 'ephemeral',
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (song_id, asset_type)
       )
     ''');
+  }
+
+  Future<void> _upgradeSchema(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await db.execute(
+        'ALTER TABLE offline_cache_assets '
+        'ADD COLUMN file_size INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (oldVersion < 3) {
+      await db.execute(
+        "ALTER TABLE offline_cache_assets "
+        "ADD COLUMN state TEXT NOT NULL DEFAULT 'ephemeral'",
+      );
+      await db.execute(
+        "UPDATE offline_cache_assets SET state = 'complete' "
+        "WHERE song_id IN ("
+        "  SELECT song_id FROM offline_audio_cache WHERE state = 'complete'"
+        ")",
+      );
+    }
+  }
+
+  Future<void> _backfillAssetSizes() async {
+    final db = await _open();
+    final rows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>[
+        'song_id',
+        'asset_type',
+        'file_path',
+        'data_json',
+      ],
+      where: 'file_size = 0',
+    );
+    for (final row in rows) {
+      final songId = row['song_id']! as String;
+      final assetType = row['asset_type']! as String;
+      int size = 0;
+      if (assetType == 'artwork') {
+        final path = row['file_path'] as String?;
+        if (path != null) {
+          final file = File(path);
+          if (await file.exists()) {
+            size = await file.length();
+          }
+        }
+      } else {
+        final raw = row['data_json'] as String?;
+        if (raw != null) {
+          size = utf8.encode(raw).length;
+        }
+      }
+      if (size > 0) {
+        await db.update(
+          'offline_cache_assets',
+          <String, Object?>{'file_size': size},
+          where: 'song_id = ? AND asset_type = ?',
+          whereArgs: <Object?>[songId, assetType],
+        );
+      }
+    }
+  }
+
+  /// Ensures legacy DBs have at most one finalized (`complete`) quality per song.
+  Future<void> _deduplicateCompleteEntries() async {
+    final db = await _open();
+    final rows = await db.query(
+      'offline_audio_cache',
+      where: 'state = ?',
+      whereArgs: const <Object?>['complete'],
+    );
+    final bySong = <String, List<OfflineAudioCacheEntry>>{};
+    for (final row in rows) {
+      final entry = _entryFromRow(row);
+      bySong.putIfAbsent(entry.songId, () => <OfflineAudioCacheEntry>[]).add(
+        entry,
+      );
+    }
+    for (final entries in bySong.values) {
+      if (entries.length <= 1) continue;
+      entries.sort((a, b) {
+        final rankDiff = offlineAudioQualityRank(
+          b.quality,
+        ).compareTo(offlineAudioQualityRank(a.quality));
+        if (rankDiff != 0) return rankDiff;
+        final timeDiff = b.lastPlayedAt.compareTo(a.lastPlayedAt);
+        if (timeDiff != 0) return timeDiff;
+        return (b.totalBytes ?? b.fileSize).compareTo(a.totalBytes ?? a.fileSize);
+      });
+      for (final stale in entries.skip(1)) {
+        await _deleteAudioRowAndFile(db, stale);
+      }
+    }
   }
 
   Future<OfflineAudioCacheEntry?> getEntry(
@@ -190,7 +405,7 @@ class OfflineCacheStore {
         lastPlayedAt: now,
         songJson: entry.songJson,
         upstreamUrl: entry.upstreamUrl,
-        isComplete: entry.isComplete,
+        state: entry.state,
       );
     }
     return entry;
@@ -198,7 +413,7 @@ class OfflineCacheStore {
 
   Future<String?> findCompleteAudioPath(String songId, String quality) async {
     final entry = await getEntry(songId, quality);
-    if (entry == null || !entry.isComplete) return null;
+    if (entry == null || !entry.isFullOnDisk) return null;
     final file = File(entry.filePath);
     if (!await file.exists()) {
       final db = await _open();
@@ -245,6 +460,179 @@ class OfflineCacheStore {
       songs.add(Song.fromJson(json));
     }
     return songs;
+  }
+
+  /// Returns one summary row per cached song for the settings management sheet.
+  Future<List<OfflineCachedSongSummary>> listCachedSongSummaries() async {
+    final db = await _open();
+    final audioRows = await db.query('offline_audio_cache');
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['song_id', 'asset_type', 'file_size', 'state'],
+    );
+
+    final artworkSizes = <String, int>{};
+    final lyricSizes = <String, int>{};
+    final tempAssetSizes = <String, int>{};
+    for (final row in assetRows) {
+      final songId = row['song_id']! as String;
+      final type = row['asset_type']! as String;
+      final size = (row['file_size'] as int?) ?? 0;
+      final state = (row['state'] as String?) ?? 'ephemeral';
+      if (state == 'complete') {
+        if (type == 'artwork') {
+          artworkSizes[songId] = size;
+        } else if (type == 'lyric') {
+          lyricSizes[songId] = size;
+        }
+      } else {
+        tempAssetSizes[songId] = (tempAssetSizes[songId] ?? 0) + size;
+      }
+    }
+
+    final audioBySong = <String, List<OfflineAudioCacheEntry>>{};
+    for (final row in audioRows) {
+      final entry = _entryFromRow(row);
+      audioBySong
+          .putIfAbsent(entry.songId, () => <OfflineAudioCacheEntry>[])
+          .add(entry);
+    }
+
+    final allSongIds = <String>{
+      ...audioBySong.keys,
+      ...artworkSizes.keys,
+      ...lyricSizes.keys,
+      ...tempAssetSizes.keys,
+    };
+
+    final summaries = <OfflineCachedSongSummary>[];
+    for (final songId in allSongIds) {
+      final entries = audioBySong[songId] ?? const <OfflineAudioCacheEntry>[];
+      OfflineAudioCacheEntry? completeEntry;
+      var tempBytes = 0;
+      var latestPlayedAt = 0;
+      String? fallbackSongJson;
+      String bestQuality = '';
+
+      for (final entry in entries) {
+        if (entry.lastPlayedAt > latestPlayedAt) {
+          latestPlayedAt = entry.lastPlayedAt;
+        }
+        fallbackSongJson ??= entry.songJson;
+        if (entry.isComplete) {
+          if (completeEntry == null ||
+              offlineAudioQualityRank(entry.quality) >
+                  offlineAudioQualityRank(completeEntry.quality)) {
+            completeEntry = entry;
+          }
+        } else {
+          tempBytes += entry.fileSize;
+        }
+        if (bestQuality.isEmpty ||
+            offlineAudioQualityRank(entry.quality) >
+                offlineAudioQualityRank(bestQuality)) {
+          bestQuality = entry.quality;
+        }
+      }
+
+      final artBytes = artworkSizes[songId] ?? 0;
+      final lyrBytes = lyricSizes[songId] ?? 0;
+      tempBytes += tempAssetSizes[songId] ?? 0;
+      final completeBytes = completeEntry?.fileSize ?? 0;
+      if (completeBytes == 0 &&
+          tempBytes == 0 &&
+          artBytes == 0 &&
+          lyrBytes == 0) {
+        continue;
+      }
+
+      Song? song;
+      final rawJson = completeEntry?.songJson ?? fallbackSongJson;
+      if (rawJson != null) {
+        try {
+          final decoded = jsonDecode(rawJson);
+          if (decoded is Map<String, dynamic>) {
+            song = Song.fromJson(decoded);
+          }
+        } catch (_) {
+          // Ignore malformed metadata so the row can still be deleted.
+        }
+      }
+
+      summaries.add(
+        OfflineCachedSongSummary(
+          songId: songId,
+          song: song,
+          quality: completeEntry?.quality ?? bestQuality,
+          completeAudioBytes: completeBytes,
+          artworkBytes: artBytes,
+          lyricBytes: lyrBytes,
+          tempCacheBytes: tempBytes,
+          lastPlayedAt: latestPlayedAt,
+          hasComplete: completeEntry != null,
+          isActive: _activeKeysBySong.containsKey(songId),
+        ),
+      );
+    }
+
+    summaries.sort((a, b) => b.totalDataBytes.compareTo(a.totalDataBytes));
+    return summaries;
+  }
+
+  Future<OfflineCacheStats> getStats() async {
+    final db = await _open();
+    final audioRows = await db.query(
+      'offline_audio_cache',
+      columns: const <String>['song_id', 'state', 'file_size'],
+    );
+    var completeAudioBytes = 0;
+    var tempCacheBytes = 0;
+    var tempEntryCount = 0;
+    final completeSongIds = <String>{};
+    for (final row in audioRows) {
+      final state = row['state']! as String;
+      final size = (row['file_size'] as int?) ?? 0;
+      if (state == 'complete') {
+        completeAudioBytes += size;
+        completeSongIds.add(row['song_id']! as String);
+      } else {
+        tempCacheBytes += size;
+        tempEntryCount++;
+      }
+    }
+
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['asset_type', 'file_size', 'state'],
+    );
+    var artworkBytes = 0;
+    var lyricBytes = 0;
+    for (final row in assetRows) {
+      final type = row['asset_type']! as String;
+      final size = (row['file_size'] as int?) ?? 0;
+      final state = (row['state'] as String?) ?? 'ephemeral';
+      if (state == 'complete') {
+        if (type == 'artwork') {
+          artworkBytes += size;
+        } else if (type == 'lyric') {
+          lyricBytes += size;
+        }
+      } else {
+        tempCacheBytes += size;
+        tempEntryCount++;
+      }
+    }
+
+    return OfflineCacheStats(
+      completeAudioBytes: completeAudioBytes,
+      tempCacheBytes: tempCacheBytes,
+      artworkBytes: artworkBytes,
+      lyricBytes: lyricBytes,
+      completeSongCount: completeSongIds.length,
+      tempEntryCount: tempEntryCount,
+      dataLimitBytes: _dataLimitBytes,
+      tempLimitBytes: tempCacheLimitBytes,
+    );
   }
 
   Future<({String path, String quality})?> findCompleteAudioSource(
@@ -295,19 +683,22 @@ class OfflineCacheStore {
       }
       return existing;
     }
-    final directory = await cacheDirectoryPath();
+    final dataDir = await cacheDirectoryPath();
+    final tempDir = await tempCacheDirectoryPath();
     final key = _cacheKey(songId, quality);
-    final base =
-        '$directory${Platform.pathSeparator}audio'
-        '${Platform.pathSeparator}$key';
-    await Directory(File(base).parent.path).create(recursive: true);
+    final ext = _audioExtension(upstreamUrl);
+    final dataBase =
+        '$dataDir${Platform.pathSeparator}audio${Platform.pathSeparator}$key';
+    final tempBase =
+        '$tempDir${Platform.pathSeparator}audio${Platform.pathSeparator}$key';
+    await Directory(File(tempBase).parent.path).create(recursive: true);
     final db = await _open();
     final now = DateTime.now().millisecondsSinceEpoch;
     await db.insert('offline_audio_cache', <String, Object?>{
       'song_id': songId,
       'quality': quality,
-      'file_path': '$base${_audioExtension(upstreamUrl)}',
-      'part_path': '$base.part',
+      'file_path': '$dataBase$ext',
+      'part_path': '$tempBase.part',
       'file_size': 0,
       'total_bytes': null,
       'ranges_json': '[]',
@@ -335,18 +726,20 @@ class OfflineCacheStore {
       );
       return;
     }
-    final basePath = entry.partPath.substring(
-      0,
-      entry.partPath.length - '.part'.length,
-    );
-    final nextFilePath = '$basePath${_audioExtension(upstreamUrl)}';
-    if (entry.filePath != nextFilePath && entry.isComplete) {
+    final ext = _audioExtension(upstreamUrl);
+    final key = _cacheKey(songId, quality);
+    final baseDir = entry.isComplete
+        ? await cacheDirectoryPath()
+        : await tempCacheDirectoryPath();
+    final nextFilePath = entry.isComplete
+        ? '$baseDir${Platform.pathSeparator}audio${Platform.pathSeparator}$key$ext'
+        : (entry.isEphemeral
+              ? '$baseDir${Platform.pathSeparator}audio${Platform.pathSeparator}$key$ext'
+              : '${await cacheDirectoryPath()}${Platform.pathSeparator}audio${Platform.pathSeparator}$key$ext');
+    if (entry.filePath != nextFilePath && entry.isFullOnDisk) {
       final currentFile = File(entry.filePath);
       if (await currentFile.exists()) {
-        final nextFile = File(nextFilePath);
-        await nextFile.parent.create(recursive: true);
-        if (await nextFile.exists()) await nextFile.delete();
-        await currentFile.rename(nextFilePath);
+        await _moveFile(currentFile, File(nextFilePath));
       }
     }
     final db = await _open();
@@ -358,11 +751,7 @@ class OfflineCacheStore {
         if (songJson != null) 'song_json': songJson,
       },
       where: 'song_id = ? AND quality = ? AND state = ?',
-      whereArgs: <Object?>[
-        songId,
-        quality,
-        entry.isComplete ? 'complete' : 'partial',
-      ],
+      whereArgs: <Object?>[songId, quality, entry.state],
     );
   }
 
@@ -372,14 +761,8 @@ class OfflineCacheStore {
     if (_activeKeys.contains(_key(songId, quality))) {
       throw StateError('Cannot discard an active partial audio cache.');
     }
-    final file = File(entry.partPath);
-    if (await file.exists()) await file.delete();
     final db = await _open();
-    await db.delete(
-      'offline_audio_cache',
-      where: 'song_id = ? AND quality = ? AND state = ?',
-      whereArgs: <Object?>[songId, quality, 'partial'],
-    );
+    await _deleteAudioRowAndFile(db, entry);
   }
 
   Future<File> partialFile(
@@ -439,10 +822,11 @@ class OfflineCacheStore {
         'file_size': 0,
         'total_bytes': null,
         'ranges_json': '[]',
+        'state': 'partial',
         'last_played_at': DateTime.now().millisecondsSinceEpoch,
       },
-      where: 'song_id = ? AND quality = ? AND state = ?',
-      whereArgs: <Object?>[songId, quality, 'partial'],
+      where: 'song_id = ? AND quality = ?',
+      whereArgs: <Object?>[songId, quality],
     );
   }
 
@@ -487,11 +871,22 @@ class OfflineCacheStore {
     );
   }
 
+  /// Finalizes a fully downloaded audio entry into the persistent data directory.
+  ///
+  /// - If no higher quality is finalized: moves audio from temp cache to data
+  ///   dir, marks `state = 'complete'`, and removes any lower-quality finalized
+  ///   entry (deferring deletion if it is currently playing).
+  /// - If a higher quality is already finalized: keeps the downloaded lower
+  ///   quality in temp cache as `state = 'ephemeral'` and returns `false`.
   Future<bool> promoteIfComplete(String songId, String quality) async {
+    bool runDataEnforce = false;
+    final promoted = await _withSongLock(songId, () async {
     final entry = await getEntry(songId, quality, touch: false);
-    if (entry == null || entry.isComplete || entry.totalBytes == null) {
-      return entry?.isComplete ?? false;
+    if (entry == null || entry.totalBytes == null) {
+      return false;
     }
+    if (entry.isComplete) return true;
+    if (entry.isEphemeral) return false;
     if (!entry.ranges.any(
       (range) => range.start == 0 && range.end >= entry.totalBytes!,
     )) {
@@ -505,14 +900,65 @@ class OfflineCacheStore {
       );
     }
     await closePartHandle(songId, quality);
-    final completed = File(entry.filePath);
-    if (await completed.exists()) await completed.delete();
-    await part.rename(entry.filePath);
+
+    final db = await _open();
+    final existingCompleteRows = await db.query(
+      'offline_audio_cache',
+      where: 'song_id = ? AND state = ?',
+      whereArgs: <Object?>[songId, 'complete'],
+    );
+    final existingCompletes = existingCompleteRows.map(_entryFromRow).toList();
+    final incomingRank = offlineAudioQualityRank(quality);
+
+    // If a strictly higher quality is already finalized, keep the lower
+    // quality in temporary cache only (`ephemeral`) without touching data dir.
+    final hasHigherComplete = existingCompletes.any(
+      (other) =>
+          other.quality != quality &&
+          offlineAudioQualityRank(other.quality) > incomingRank,
+    );
+    if (hasHigherComplete) {
+      final tempDir = await tempCacheDirectoryPath();
+      final key = _cacheKey(songId, quality);
+      final ext = _audioExtension(entry.upstreamUrl);
+      final ephemeralPath =
+          '$tempDir${Platform.pathSeparator}audio${Platform.pathSeparator}$key$ext';
+      await _moveFile(part, File(ephemeralPath));
+      try {
+        await db.update(
+          'offline_audio_cache',
+          <String, Object?>{
+            'file_path': ephemeralPath,
+            'file_size': entry.totalBytes,
+            'ranges_json': jsonEncode(<List<int>>[
+              <int>[0, entry.totalBytes!],
+            ]),
+            'state': 'ephemeral',
+            'last_played_at': DateTime.now().millisecondsSinceEpoch,
+          },
+          where: 'song_id = ? AND quality = ?',
+          whereArgs: <Object?>[songId, quality],
+        );
+      } catch (_) {
+        await _moveFile(File(ephemeralPath), part);
+        rethrow;
+      }
+      return false;
+    }
+
+    // Move finalized audio to persistent data directory.
+    final dataDir = await cacheDirectoryPath();
+    final key = _cacheKey(songId, quality);
+    final ext = _audioExtension(entry.upstreamUrl);
+    final completedPath =
+        '$dataDir${Platform.pathSeparator}audio${Platform.pathSeparator}$key$ext';
+    final completedFile = File(completedPath);
+    await _moveFile(part, completedFile);
     try {
-      final db = await _open();
       await db.update(
         'offline_audio_cache',
         <String, Object?>{
+          'file_path': completedPath,
           'file_size': entry.totalBytes,
           'ranges_json': jsonEncode(<List<int>>[
             <int>[0, entry.totalBytes!],
@@ -524,37 +970,168 @@ class OfflineCacheStore {
         whereArgs: <Object?>[songId, quality],
       );
     } catch (_) {
-      await File(entry.filePath).rename(entry.partPath);
+      await _moveFile(completedFile, part);
       rethrow;
     }
+
+    // Promote staged artwork and lyric files into persistent data directory.
+    await _promoteAssetsForSong(db, songId);
+
+    // Remove superseded lower-or-equal quality finalized entries.
+    for (final other in existingCompletes) {
+      if (other.quality == quality) continue;
+      final otherKey = _key(other.songId, other.quality);
+      if (_activeKeys.contains(otherKey)) {
+        _pendingDeleteKeys.add(otherKey);
+      } else {
+        await _deleteAudioRowAndFile(db, other);
+      }
+    }
+
+    runDataEnforce = true;
     return true;
+    });
+    if (runDataEnforce) {
+      await enforceDataCacheLimit(
+        maxBytes: _dataLimitBytes,
+        excludeSongId: songId,
+      );
+    }
+    return promoted;
   }
 
-  Future<void> markActive(String songId, String quality) async {
-    final entry = await getEntry(songId, quality, touch: false);
-    if (entry?.isComplete ?? false) return;
-    if (entry == null) await ensurePartial(songId, quality);
-    final key = _key(songId, quality);
-    _activeKeys.add(key);
-    _activeKeysBySong.putIfAbsent(songId, () => <String>{}).add(key);
+  /// Marks any entry (`complete`, `ephemeral`, or `partial`) as actively playing
+  /// so LRU eviction and manual deletes cannot remove an in-use file.
+  Future<void> markActive(
+    String songId,
+    String quality, {
+    bool createIfMissing = true,
+  }) async {
+    await _withSongLock(songId, () async {
+      final entry = await getEntry(songId, quality, touch: false);
+      if (entry == null && createIfMissing) {
+        await ensurePartial(songId, quality);
+      }
+      final key = _key(songId, quality);
+      _activeKeys.add(key);
+      _activeKeysBySong.putIfAbsent(songId, () => <String>{}).add(key);
+    });
   }
 
   Future<void> releaseSong(String songId) async {
     final keys = _activeKeysBySong.remove(songId) ?? const <String>{};
     _activeKeys.removeAll(keys);
-    await enforcePartialCacheLimit();
+    final db = await _open();
+    for (final key in keys) {
+      if (_pendingDeleteKeys.remove(key)) {
+        final parts = key.split('\u0000');
+        if (parts.length == 2) {
+          final entry = await getEntry(parts[0], parts[1], touch: false);
+          if (entry != null) {
+            await _deleteAudioRowAndFile(db, entry);
+          }
+        }
+      }
+    }
+    await enforceCacheLimits();
   }
 
+  /// Enforces finalized data limit (`L`, or unlimited when `0`).
+  /// Expired (> 7 days) non-finalized song data is purged on app startup
+  /// when the device is charging (see `_initialize()`).
+  Future<void> enforceCacheLimits() async {
+    await enforceDataCacheLimit(maxBytes: _dataLimitBytes);
+  }
+
+  /// Purges non-finalized song data (partial/ephemeral audio, ephemeral artwork,
+  /// and ephemeral lyrics) older than [retention] (default 7 days) ONLY when the
+  /// device is charging. Other app caches are unaffected.
+  Future<int> purgeExpiredTempCache({
+    bool? isCharging,
+    DateTime? now,
+    Duration retention = kTempSongCacheRetention,
+  }) async {
+    final charging = isCharging ?? await (isChargingChecker?.call() ?? Future<bool>.value(false));
+    if (!charging) return 0;
+
+    final cutoffMs = (now ?? DateTime.now()).subtract(retention).millisecondsSinceEpoch;
+    final db = await _open();
+    var removedCount = 0;
+
+    final audioRows = await db.query(
+      'offline_audio_cache',
+      where: 'state IN (?, ?) AND last_played_at < ?',
+      whereArgs: <Object?>['partial', 'ephemeral', cutoffMs],
+    );
+    for (final row in audioRows) {
+      final entry = _entryFromRow(row);
+      final removed = await _withSongLock(entry.songId, () async {
+        if (_activeKeys.contains(_key(entry.songId, entry.quality))) {
+          return false;
+        }
+        final fresh = await getEntry(entry.songId, entry.quality, touch: false);
+        if (fresh == null || fresh.isComplete || fresh.lastPlayedAt >= cutoffMs) {
+          return false;
+        }
+        await _deleteAudioRowAndFile(db, fresh);
+        return true;
+      });
+      if (removed) removedCount++;
+    }
+
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['song_id', 'asset_type', 'file_path'],
+      where: 'state != ? AND updated_at < ?',
+      whereArgs: <Object?>['complete', cutoffMs],
+    );
+    for (final row in assetRows) {
+      final songId = row['song_id']! as String;
+      final assetType = row['asset_type']! as String;
+      final removed = await _withSongLock(songId, () async {
+        if (_activeKeysBySong.containsKey(songId)) return false;
+        final freshRows = await db.query(
+          'offline_cache_assets',
+          columns: const <String>['file_path', 'state', 'updated_at'],
+          where: 'song_id = ? AND asset_type = ?',
+          whereArgs: <Object?>[songId, assetType],
+          limit: 1,
+        );
+        if (freshRows.isEmpty) return false;
+        final state = freshRows.first['state'] as String? ?? 'ephemeral';
+        final updatedAt = freshRows.first['updated_at'] as int? ?? 0;
+        if (state == 'complete' || updatedAt >= cutoffMs) return false;
+        final path = freshRows.first['file_path'] as String?;
+        if (path != null && path.isNotEmpty) {
+          final file = File(path);
+          if (await file.exists()) await file.delete();
+        }
+        await db.delete(
+          'offline_cache_assets',
+          where: 'song_id = ? AND asset_type = ?',
+          whereArgs: <Object?>[songId, assetType],
+        );
+        return true;
+      });
+      if (removed) removedCount++;
+    }
+    return removedCount;
+  }
+
+  /// Legacy alias kept for existing unit tests.
   Future<void> enforcePartialCacheLimit({
     int maxBytes = kOfflinePartialCacheLimitBytes,
-  }) async {
-    if (maxBytes < 0) throw ArgumentError.value(maxBytes, 'maxBytes');
+  }) => enforceTempCacheLimit(maxBytes: maxBytes);
+
+  /// Evicts oldest non-finalized (`partial` and `ephemeral`) files in temp cache.
+  Future<void> enforceTempCacheLimit({int? maxBytes}) async {
+    final limit = maxBytes ?? tempCacheLimitBytes;
+    if (limit < 0) throw ArgumentError.value(limit, 'maxBytes');
     final db = await _open();
     final rows = await db.query(
       'offline_audio_cache',
-      columns: <String>['song_id', 'quality', 'part_path', 'file_size'],
-      where: 'state = ?',
-      whereArgs: const <Object?>['partial'],
+      where: 'state IN (?, ?)',
+      whereArgs: const <Object?>['partial', 'ephemeral'],
       orderBy: 'last_played_at ASC',
     );
     var totalBytes = rows.fold<int>(
@@ -562,21 +1139,163 @@ class OfflineCacheStore {
       (total, row) => total + ((row['file_size'] as int?) ?? 0),
     );
     for (final row in rows) {
-      if (totalBytes <= maxBytes) break;
-      final songId = row['song_id']! as String;
-      final quality = row['quality']! as String;
-      if (_activeKeys.contains(_key(songId, quality))) continue;
-      final partPath = row['part_path']! as String;
-      await closePartHandle(songId, quality);
-      final file = File(partPath);
-      final bytes = file.existsSync() ? await file.length() : 0;
-      if (await file.exists()) await file.delete();
-      await db.delete(
-        'offline_audio_cache',
-        where: 'song_id = ? AND quality = ? AND state = ?',
-        whereArgs: <Object?>[songId, quality, 'partial'],
-      );
+      if (totalBytes <= limit) break;
+      final entry = _entryFromRow(row);
+      if (_activeKeys.contains(_key(entry.songId, entry.quality))) continue;
+      final bytes = await _deleteAudioRowAndFile(db, entry);
       totalBytes -= bytes;
+    }
+  }
+
+  /// Evicts oldest finalized songs (audio + artwork + lyric) when total data
+  /// usage exceeds [maxBytes]. `maxBytes == 0` disables eviction (unlimited).
+  Future<void> enforceDataCacheLimit({
+    int? maxBytes,
+    String? excludeSongId,
+  }) async {
+    final limit = maxBytes ?? _dataLimitBytes;
+    if (limit <= 0) return;
+    final summaries = await listCachedSongSummaries();
+    var totalDataBytes = summaries.fold<int>(
+      0,
+      (sum, item) => sum + item.totalDataBytes,
+    );
+    if (totalDataBytes <= limit) return;
+
+    // Evict oldest finalized songs first, skipping actively playing songs.
+    final candidates = summaries
+        .where(
+          (item) =>
+              item.hasComplete &&
+              !item.isActive &&
+              item.songId != excludeSongId,
+        )
+        .toList()
+      ..sort((a, b) => a.lastPlayedAt.compareTo(b.lastPlayedAt));
+
+    for (final candidate in candidates) {
+      if (totalDataBytes <= limit) break;
+      final deleted = await deleteSongData(candidate.songId);
+      if (deleted) {
+        totalDataBytes -= candidate.totalDataBytes;
+      }
+    }
+  }
+
+  /// Deletes all finalized data (complete audio, artwork, lyric) for a song.
+  /// Returns `false` if the song is currently playing.
+  Future<bool> deleteSongData(String songId) {
+    return _withSongLock(songId, () async {
+      if (_activeKeysBySong.containsKey(songId)) return false;
+      final db = await _open();
+      final rows = await db.query(
+        'offline_audio_cache',
+        where: 'song_id = ?',
+        whereArgs: <Object?>[songId],
+      );
+      for (final row in rows) {
+        await _deleteAudioRowAndFile(db, _entryFromRow(row));
+      }
+      await _deleteAssetsForSong(db, songId);
+      return true;
+    });
+  }
+
+  /// Clears all non-playing temporary cache entries (`partial` and `ephemeral`).
+  Future<void> clearTempCache() async {
+    final db = await _open();
+    final rows = await db.query(
+      'offline_audio_cache',
+      where: 'state IN (?, ?)',
+      whereArgs: const <Object?>['partial', 'ephemeral'],
+    );
+    for (final row in rows) {
+      final entry = _entryFromRow(row);
+      if (_activeKeys.contains(_key(entry.songId, entry.quality))) continue;
+      await _deleteAudioRowAndFile(db, entry);
+    }
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['song_id', 'asset_type', 'file_path'],
+      where: 'state != ?',
+      whereArgs: const <Object?>['complete'],
+    );
+    final activeSongIds = _activeKeysBySong.keys.toSet();
+    for (final row in assetRows) {
+      final songId = row['song_id']! as String;
+      if (activeSongIds.contains(songId)) continue;
+      final assetType = row['asset_type']! as String;
+      final path = row['file_path'] as String?;
+      if (path != null) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      await db.delete(
+        'offline_cache_assets',
+        where: 'song_id = ? AND asset_type = ?',
+        whereArgs: <Object?>[songId, assetType],
+      );
+    }
+  }
+
+  /// Clears all non-playing finalized data and temporary cache entries.
+  Future<void> clearAllData() async {
+    final db = await _open();
+    final rows = await db.query('offline_audio_cache');
+    final activeSongIds = _activeKeysBySong.keys.toSet();
+    for (final row in rows) {
+      final entry = _entryFromRow(row);
+      if (_activeKeys.contains(_key(entry.songId, entry.quality))) continue;
+      await _deleteAudioRowAndFile(db, entry);
+    }
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['song_id'],
+      distinct: true,
+    );
+    for (final row in assetRows) {
+      final songId = row['song_id']! as String;
+      if (activeSongIds.contains(songId)) continue;
+      await _deleteAssetsForSong(db, songId);
+    }
+  }
+
+  /// Prunes SQLite `partial`/`ephemeral` rows whose backing files were deleted
+  /// externally (e.g. by the OS or `_doClearCache()` clearing temp dir).
+  Future<void> reconcileTempCache() async {
+    final db = await _open();
+    final rows = await db.query(
+      'offline_audio_cache',
+      where: 'state IN (?, ?)',
+      whereArgs: const <Object?>['partial', 'ephemeral'],
+    );
+    for (final row in rows) {
+      final entry = _entryFromRow(row);
+      final targetPath = entry.isEphemeral ? entry.filePath : entry.partPath;
+      if (!await File(targetPath).exists()) {
+        await closePartHandle(entry.songId, entry.quality);
+        await db.delete(
+          'offline_audio_cache',
+          where: 'song_id = ? AND quality = ?',
+          whereArgs: <Object?>[entry.songId, entry.quality],
+        );
+      }
+    }
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['song_id', 'asset_type', 'file_path'],
+      where: 'state != ?',
+      whereArgs: const <Object?>['complete'],
+    );
+    for (final row in assetRows) {
+      final path = row['file_path'] as String?;
+      if (path != null && !await File(path).exists()) {
+        await db.delete(
+          'offline_cache_assets',
+          where: 'song_id = ? AND asset_type = ?',
+          whereArgs: <Object?>[row['song_id'], row['asset_type']],
+        );
+      }
     }
   }
 
@@ -589,7 +1308,11 @@ class OfflineCacheStore {
     }
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
-    final directory = await cacheDirectoryPath();
+    final isFinalized = await _hasCompleteAudio(songId);
+    final directory = isFinalized
+        ? await cacheDirectoryPath()
+        : await tempCacheDirectoryPath();
+    final state = isFinalized ? 'complete' : 'ephemeral';
     final key = _cacheKey(songId, 'artwork');
     final extension = _artworkExtension(uri);
     final path =
@@ -613,16 +1336,29 @@ class OfflineCacheStore {
       await file.parent.create(recursive: true);
       final sink = file.openWrite();
       await response.pipe(sink);
-      if (await File(path).exists()) await File(path).delete();
-      await file.rename(path);
-      final db = await _open();
-      await db.insert('offline_cache_assets', <String, Object?>{
-        'song_id': songId,
-        'asset_type': 'artwork',
-        'file_path': path,
-        'data_json': null,
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      final size = await file.length();
+      await _withSongLock(songId, () async {
+        final finalizedNow = await _hasCompleteAudio(songId);
+        final targetDir = finalizedNow
+            ? await cacheDirectoryPath()
+            : await tempCacheDirectoryPath();
+        final targetState = finalizedNow ? 'complete' : 'ephemeral';
+        final targetPath =
+            '$targetDir${Platform.pathSeparator}artwork'
+            '${Platform.pathSeparator}$key$extension';
+        await _moveFile(file, File(targetPath));
+        final db = await _open();
+        await _removeStaleAssetFile(db, songId, 'artwork', keepPath: targetPath);
+        await db.insert('offline_cache_assets', <String, Object?>{
+          'song_id': songId,
+          'asset_type': 'artwork',
+          'file_path': targetPath,
+          'data_json': null,
+          'file_size': size,
+          'state': targetState,
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      });
     } finally {
       client.close(force: true);
       final temporary = File(temporaryPath);
@@ -653,33 +1389,68 @@ class OfflineCacheStore {
   }
 
   Future<void> storeLyric(String songId, KugouLyric lyric) async {
-    final db = await _open();
-    await db.insert('offline_cache_assets', <String, Object?>{
-      'song_id': songId,
-      'asset_type': 'lyric',
-      'file_path': null,
-      'data_json': jsonEncode(<String, Object?>{
-        'content': lyric.content,
-        'decodedContent': lyric.decodedContent,
-        'decodedKrcContent': lyric.decodedKrcContent,
-        'translatedContent': lyric.translatedContent,
-        'romaContent': lyric.romaContent,
-      }),
-      'updated_at': DateTime.now().millisecondsSinceEpoch,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    final encoded = jsonEncode(<String, Object?>{
+      'content': lyric.content,
+      'decodedContent': lyric.decodedContent,
+      'decodedKrcContent': lyric.decodedKrcContent,
+      'translatedContent': lyric.translatedContent,
+      'romaContent': lyric.romaContent,
+    });
+    final bytes = utf8.encode(encoded);
+    final key = _cacheKey(songId, 'lyric');
+    await _withSongLock(songId, () async {
+      final isFinalized = await _hasCompleteAudio(songId);
+      final directory = isFinalized
+          ? await cacheDirectoryPath()
+          : await tempCacheDirectoryPath();
+      final state = isFinalized ? 'complete' : 'ephemeral';
+      final path =
+          '$directory${Platform.pathSeparator}lyrics'
+          '${Platform.pathSeparator}$key.json';
+      final file = File(path);
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes, flush: true);
+
+      final db = await _open();
+      await _removeStaleAssetFile(db, songId, 'lyric', keepPath: path);
+      await db.insert('offline_cache_assets', <String, Object?>{
+        'song_id': songId,
+        'asset_type': 'lyric',
+        'file_path': path,
+        'data_json': null,
+        'file_size': bytes.length,
+        'state': state,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   Future<KugouLyric?> restoreLyric(String songId) async {
     final db = await _open();
     final rows = await db.query(
       'offline_cache_assets',
-      columns: const <String>['data_json'],
+      columns: const <String>['file_path', 'data_json'],
       where: 'song_id = ? AND asset_type = ?',
       whereArgs: <Object?>[songId, 'lyric'],
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    final raw = rows.first['data_json'] as String?;
+    final path = rows.first['file_path'] as String?;
+    String? raw;
+    if (path != null && path.isNotEmpty) {
+      final file = File(path);
+      if (!await file.exists()) {
+        await db.delete(
+          'offline_cache_assets',
+          where: 'song_id = ? AND asset_type = ?',
+          whereArgs: <Object?>[songId, 'lyric'],
+        );
+        return null;
+      }
+      raw = await file.readAsString();
+    } else {
+      raw = rows.first['data_json'] as String?;
+    }
     if (raw == null) return null;
     final json = jsonDecode(raw);
     if (json is! Map<String, dynamic>) {
@@ -711,6 +1482,141 @@ class OfflineCacheStore {
     await db.close();
   }
 
+  Future<int> _deleteAudioRowAndFile(
+    Database db,
+    OfflineAudioCacheEntry entry,
+  ) async {
+    await closePartHandle(entry.songId, entry.quality);
+    var deletedBytes = 0;
+    for (final path in <String>{entry.filePath, entry.partPath}) {
+      final file = File(path);
+      if (await file.exists()) {
+        deletedBytes += await file.length();
+        await file.delete();
+      }
+    }
+    await db.delete(
+      'offline_audio_cache',
+      where: 'song_id = ? AND quality = ?',
+      whereArgs: <Object?>[entry.songId, entry.quality],
+    );
+    return deletedBytes > 0 ? deletedBytes : entry.fileSize;
+  }
+
+  Future<bool> _hasCompleteAudio(String songId) async {
+    final db = await _open();
+    final rows = await db.query(
+      'offline_audio_cache',
+      columns: const <String>['song_id'],
+      where: 'song_id = ? AND state = ?',
+      whereArgs: <Object?>[songId, 'complete'],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<void> _promoteAssetsForSong(Database db, String songId) async {
+    final rows = await db.query(
+      'offline_cache_assets',
+      where: 'song_id = ? AND state != ?',
+      whereArgs: <Object?>[songId, 'complete'],
+    );
+    if (rows.isEmpty) return;
+    final dataDir = await cacheDirectoryPath();
+    for (final row in rows) {
+      final assetType = row['asset_type']! as String;
+      final sourcePath = row['file_path'] as String?;
+      String? targetPath = sourcePath;
+      if (sourcePath != null && sourcePath.isNotEmpty) {
+        final sourceFile = File(sourcePath);
+        if (await sourceFile.exists()) {
+          final folder = assetType == 'artwork' ? 'artwork' : 'lyrics';
+          final fileName = sourceFile.uri.pathSegments.last;
+          targetPath =
+              '$dataDir${Platform.pathSeparator}$folder'
+              '${Platform.pathSeparator}$fileName';
+          if (targetPath != sourcePath) {
+            await _moveFile(sourceFile, File(targetPath));
+          }
+        }
+      }
+      await db.update(
+        'offline_cache_assets',
+        <String, Object?>{
+          'file_path': targetPath,
+          'state': 'complete',
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        where: 'song_id = ? AND asset_type = ?',
+        whereArgs: <Object?>[songId, assetType],
+      );
+    }
+  }
+
+  Future<void> _removeStaleAssetFile(
+    Database db,
+    String songId,
+    String assetType, {
+    required String keepPath,
+  }) async {
+    final rows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['file_path'],
+      where: 'song_id = ? AND asset_type = ?',
+      whereArgs: <Object?>[songId, assetType],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final oldPath = rows.first['file_path'] as String?;
+    if (oldPath != null && oldPath.isNotEmpty && oldPath != keepPath) {
+      final oldFile = File(oldPath);
+      if (await oldFile.exists()) await oldFile.delete();
+    }
+  }
+
+  Future<void> _deleteAssetsForSong(Database db, String songId) async {
+    final rows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['file_path'],
+      where: 'song_id = ?',
+      whereArgs: <Object?>[songId],
+    );
+    for (final row in rows) {
+      final path = row['file_path'] as String?;
+      if (path != null) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+    }
+    await db.delete(
+      'offline_cache_assets',
+      where: 'song_id = ?',
+      whereArgs: <Object?>[songId],
+    );
+  }
+
+  /// Moves [source] to [destination], falling back to copy-verify-delete across
+  /// different filesystems (e.g. Android `cacheDir` -> `filesDir`).
+  Future<void> _moveFile(File source, File destination) async {
+    await destination.parent.create(recursive: true);
+    if (await destination.exists()) await destination.delete();
+    try {
+      await source.rename(destination.path);
+    } on FileSystemException {
+      final expectedLength = await source.length();
+      await source.copy(destination.path);
+      final actualLength = await destination.length();
+      if (actualLength != expectedLength) {
+        if (await destination.exists()) await destination.delete();
+        throw FileSystemException(
+          'Cross-directory copy length mismatch ($actualLength != $expectedLength)',
+          destination.path,
+        );
+      }
+      await source.delete();
+    }
+  }
+
   OfflineAudioCacheEntry _entryFromRow(Map<String, Object?> row) {
     final rawRanges = jsonDecode(row['ranges_json']! as String);
     if (rawRanges is! List) {
@@ -740,7 +1646,7 @@ class OfflineCacheStore {
       lastPlayedAt: row['last_played_at']! as int,
       songJson: row['song_json'] as String?,
       upstreamUrl: row['upstream_url'] as String?,
-      isComplete: row['state'] == 'complete',
+      state: row['state']! as String,
     );
   }
 
@@ -764,6 +1670,25 @@ class OfflineCacheStore {
       if (path.endsWith(extension)) return extension;
     }
     return '.audio';
+  }
+
+  Future<T> _withSongLock<T>(
+    String songId,
+    Future<T> Function() action,
+  ) async {
+    final previous = _songLocks[songId] ?? Future<void>.value();
+    final release = Completer<void>();
+    final current = release.future;
+    _songLocks[songId] = current;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      release.complete();
+      if (identical(_songLocks[songId], current)) {
+        _songLocks.remove(songId);
+      }
+    }
   }
 
   String _key(String songId, String quality) => '$songId\u0000$quality';

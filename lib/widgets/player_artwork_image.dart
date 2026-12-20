@@ -22,11 +22,17 @@ import '../providers/song_match_provider.dart';
 /// - 本地音频（`local://` 与 `content://`）统一走 [normalizeLocalMediaPath] 归一
 ///   后再读内嵌封面，并共用同一套「单曲偏好在线封面」解析
 class PlayerArtworkImage extends StatefulWidget {
+  /// 可选扩展：按 songId 解析本地离线缓存封面文件路径（由宿主注入）。
+  static Future<String?> Function(String songId)? localArtworkPathReader;
+
   /// 封面 URI，支持 http(s):// / content:// / local:// / file:// / null
   final String? artworkUri;
 
   /// 当 artworkUri 为 content:// 加载失败时的回退文件路径
   final String? fallbackFilePath;
+
+  /// 歌曲 ID，用于优先读取本地离线缓存封面（避免断网或重复拉取）。
+  final String? songId;
 
   /// BoxFit，默认 [BoxFit.cover]
   final BoxFit fit;
@@ -47,6 +53,7 @@ class PlayerArtworkImage extends StatefulWidget {
     super.key,
     required this.artworkUri,
     this.fallbackFilePath,
+    this.songId,
     this.fit = BoxFit.cover,
     this.isFill = false,
     this.iconSize,
@@ -66,6 +73,9 @@ class _PlayerArtworkImageState extends State<PlayerArtworkImage> {
   int _loadVersion = 0;
   /// 当前正在加载的文件路径，避免重复加载同一文件
   String? _loadingPath;
+  /// 离线缓存封面本地路径（命中后优先使用 Image.file 跳过网络请求）
+  String? _offlineArtworkPath;
+  int _offlineArtworkVersion = 0;
 
   /// MD3Music fork v37：在线封面失败自愈重试（有界——同 URI 至多一次）。
   /// kugou 图床偶现抖动/超时时 CachedNetworkImage 一次失败即定格占位，
@@ -106,6 +116,38 @@ class _PlayerArtworkImageState extends State<PlayerArtworkImage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _prefetchOfflineArtwork();
+  }
+
+  Future<void> _prefetchOfflineArtwork() async {
+    final songId = widget.songId;
+    final reader = PlayerArtworkImage.localArtworkPathReader;
+    if (songId == null || songId.isEmpty || reader == null) return;
+    final uri = widget.artworkUri;
+    if (uri != null &&
+        uri.isNotEmpty &&
+        !uri.startsWith('http://') &&
+        !uri.startsWith('https://')) {
+      return;
+    }
+    final version = ++_offlineArtworkVersion;
+    try {
+      final path = await reader(songId);
+      if (path != null &&
+          path.isNotEmpty &&
+          mounted &&
+          version == _offlineArtworkVersion &&
+          widget.songId == songId) {
+        setState(() => _offlineArtworkPath = path);
+      }
+    } catch (_) {
+      // 离线封面预查失败时静默回落在线加载
+    }
+  }
+
+  @override
   void dispose() {
     _retryTimer?.cancel();
     _retryTimer = null;
@@ -121,6 +163,11 @@ class _PlayerArtworkImageState extends State<PlayerArtworkImage> {
       _embeddedBytes = null;
       _embeddedLoaded = false;
       _loadingPath = null;
+    }
+    if (oldWidget.songId != widget.songId ||
+        oldWidget.artworkUri != widget.artworkUri) {
+      _offlineArtworkPath = null;
+      _prefetchOfflineArtwork();
     }
     _noteUriChanged();
   }
@@ -262,8 +309,19 @@ class _PlayerArtworkImageState extends State<PlayerArtworkImage> {
     final icon = widget.iconColor ?? cs.primary;
     final iSize = widget.iconSize ?? 48;
 
-    // 无 URI：尝试用 fallbackFilePath 读内嵌封面，否则显示占位符
+    // 无 URI：优先显示本地离线缓存封面，再尝试 fallbackFilePath / 占位符
     if (uri == null || uri.isEmpty) {
+      final offlinePath = _offlineArtworkPath;
+      if (offlinePath != null) {
+        return Image.file(
+          File(offlinePath),
+          width: widget.isFill ? double.infinity : null,
+          height: widget.isFill ? double.infinity : null,
+          fit: widget.fit,
+          cacheWidth: decodeWidth,
+          errorBuilder: (_, _, _) => _placeholder(bg, icon, iSize),
+        );
+      }
       if (widget.fallbackFilePath != null && !_embeddedLoaded) {
         _loadEmbedded(widget.fallbackFilePath!);
       }
@@ -333,8 +391,34 @@ class _PlayerArtworkImageState extends State<PlayerArtworkImage> {
     // content:// URI：已在上面的「本地音频」分支与 local:// 合并处理
     // （靠 fallbackFilePath 读内嵌封面 + 匹配偏好），此处不再单独分支。
 
-    // http(s):// 在线封面：用 CachedNetworkImage（带磁盘缓存）
+    // http(s):// 在线封面：命中离线缓存封面时直接读本地文件
     if (uri.startsWith('http://') || uri.startsWith('https://')) {
+      final offlinePath = _offlineArtworkPath;
+      if (offlinePath != null) {
+        return Image.file(
+          File(offlinePath),
+          width: widget.isFill ? double.infinity : null,
+          height: widget.isFill ? double.infinity : null,
+          fit: widget.fit,
+          cacheWidth: decodeWidth,
+          errorBuilder: (_, _, _) {
+            _requestedUri = uri;
+            return CachedNetworkImage(
+              key: ValueKey('net:$uri#${_attempt}'),
+              imageUrl: uri,
+              width: widget.isFill ? double.infinity : null,
+              height: widget.isFill ? double.infinity : null,
+              fit: widget.fit,
+              memCacheWidth: decodeWidth,
+              placeholder: (_, _) => _placeholder(bg, icon, iSize),
+              errorWidget: (_, _, _) {
+                _scheduleHttpRetry(uri);
+                return _placeholder(bg, icon, iSize);
+              },
+            );
+          },
+        );
+      }
       _requestedUri = uri;
       return CachedNetworkImage(
         // v37：自愈重试——失败换 Key 重新 resolve（网络失败不入缓存）

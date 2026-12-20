@@ -2210,6 +2210,7 @@ class _FullPlayerState extends State<FullPlayer>
     ColorScheme colorScheme, {
     double iconSize = 48.0,
     String? fallbackFilePath,
+    String? songId,
   }) {
     return AnimatedBuilder(
       animation: _artworkFadeAnimation,
@@ -2238,6 +2239,7 @@ class _FullPlayerState extends State<FullPlayer>
                 child: DepthCoverHost(
                   artworkUri: artworkUrl,
                   fallbackFilePath: fallbackFilePath,
+                  songId: songId,
                   fit: BoxFit.cover,
                   iconSize: iconSize,
                   backgroundColor: colorScheme.primaryContainer,
@@ -3709,6 +3711,7 @@ class _FullPlayerState extends State<FullPlayer>
     return DepthCoverHost(
       artworkUri: song.artworkUri,
       fallbackFilePath: song.localPath,
+      songId: song.id,
       fit: BoxFit.cover,
       iconSize: iconSize,
       // 无封面占位跟随莫奈/封面取色（与本地音乐列表同口径）：横滑邻居页
@@ -3736,6 +3739,7 @@ class _FullPlayerState extends State<FullPlayer>
           colorScheme,
           iconSize: iconSize,
           fallbackFilePath: currentSong.localPath,
+          songId: currentSong.id,
         ),
         if (currentSong is Song && currentSong.isOnline)
           DynamicCoverView(song: currentSong, enabled: _dynamicCoverEnabled),

@@ -278,7 +278,7 @@ class AudioCacheProxyServer {
     );
     for (final segment in segments) {
       if (segment.isCached) {
-        final file = File(entry!.isComplete ? entry.filePath : entry.partPath);
+        final file = File(entry!.isFullOnDisk ? entry.filePath : entry.partPath);
         await for (final chunk in file.openRead(segment.start, segment.end)) {
           response.add(chunk);
         }
@@ -307,13 +307,13 @@ class AudioCacheProxyServer {
     if (entry != null && entry.totalBytes != null) {
       final fullRange = entry.covers(0, entry.totalBytes!);
       if (fullRange) {
-        if (!entry.isComplete) {
+        if (!entry.isFullOnDisk) {
           await _withKeyLock(_key(songId, quality), () async {
             await _store.promoteIfComplete(songId, quality);
           });
           entry = await _store.getEntry(songId, quality, touch: false);
         }
-        final file = File(entry!.isComplete ? entry.filePath : entry.partPath);
+        final file = File(entry!.isFullOnDisk ? entry.filePath : entry.partPath);
         response.statusCode = HttpStatus.ok;
         response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
         response.headers.contentType =
@@ -589,7 +589,7 @@ class AudioCacheProxyServer {
     final key = _key(songId, quality);
     await _withKeyLock(key, () async {
       final entry = await _store.getEntry(songId, quality, touch: false);
-      if (entry?.isComplete ?? false) return;
+      if (entry?.isFullOnDisk ?? false) return;
       final handle = await _store.openPartForWrite(songId, quality);
       await handle.setPosition(position);
       await handle.writeFrom(chunk);
@@ -606,7 +606,7 @@ class AudioCacheProxyServer {
     final key = _key(songId, quality);
     await _withKeyLock(key, () async {
       final entry = await _store.getEntry(songId, quality, touch: false);
-      if (entry == null || entry.isComplete) return;
+      if (entry == null || entry.isFullOnDisk) return;
       await _store.recordRange(
         songId,
         quality,

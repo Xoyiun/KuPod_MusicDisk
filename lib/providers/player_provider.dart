@@ -7779,9 +7779,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // 覆盖网络波动/防泄漏链失败时 MediaSession 只剩 http ART_URI 而无 bitmap，
     // 锁屏/车机多数只读 bitmap 所以「封面没传过去」。这里优先把已本地缓存的
     // 封面 file:// 路径补发给原生，从源头规避对网络的临时依赖。
-    if (song.isOnline &&
-        song.artworkUri != null &&
-        PlayerProvider.resolveLocalArtworkPath != null) {
+    if (song.isOnline && PlayerProvider.resolveLocalArtworkPath != null) {
       _pushNotificationWithCachedArtwork(song, isFavorited);
     }
     // 同步更新桌面小组件（封面由原生侧从 MediaSession 缓存同步，无需传路径）。

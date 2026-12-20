@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, File;
 
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -26,7 +26,10 @@ import 'core/services/windows_default_font.dart';
 import 'core/services/windows_app_lifecycle.dart' as windows_lifecycle;
 import 'core/services/windows_window_controls.dart';
 import 'core/services/cache/audio_cache_proxy_server.dart';
+import 'core/services/cache/offline_cache_policy.dart';
 import 'core/services/cache/offline_cache_store.dart';
+import 'widgets/player_artwork_image.dart';
+import 'widgets/smart_artwork_image.dart';
 import 'modules/recognition/floating_recognition_service.dart';
 import 'core/services/equalizer_service.dart';
 import 'core/services/viper_master_service.dart';
@@ -111,10 +114,19 @@ void _configureOfflineCache() {
   if (kIsWeb) return;
   final store = OfflineCacheStore.instance;
   final proxy = AudioCacheProxyServer.instance;
+  store.isChargingChecker = DeviceStorageInfo.isCharging;
   PlayerProvider.resolveLocalAudioPath = store.findCompleteAudioSource;
   PlayerProvider.resolveLocalArtworkPath = (songId) async {
     final path = await store.findArtworkPath(songId);
     return path == null ? null : Uri.file(path).toString();
+  };
+  PlayerArtworkImage.localArtworkPathReader = store.findArtworkPath;
+  SmartArtworkImage.localArtworkReader = (songId) async {
+    final path = await store.findArtworkPath(songId);
+    if (path == null) return null;
+    final file = File(path);
+    if (!await file.exists()) return null;
+    return file.readAsBytes();
   };
   PlayerProvider.registerOfflineAudioSource = (song, result) async {
     final metadata = song.copyWith(
@@ -133,21 +145,21 @@ void _configureOfflineCache() {
   PlayerProvider.resolveOfflineAudioProxyUrl = (song, quality, url) => proxy
       .proxyUrlFor(songId: song.id, quality: quality, expectedUpstreamUrl: url);
   PlayerProvider.onPlaybackSourceStarted = (song, quality, _) {
-    if (proxy.proxyUrlFor(
+    final usesProxy = proxy.proxyUrlFor(
           songId: song.id,
           quality: quality,
           expectedUpstreamUrl: song.url,
         ) !=
-        null) {
+        null;
+    if (usesProxy || song.isOnline) {
       unawaited(
-        store.markActive(song.id, quality).catchError((
-          Object error,
-          StackTrace stack,
-        ) {
-          DiagnosticLogger.instance.e(
-            '[OfflineCache] failed to mark active source: $error\n$stack',
-          );
-        }),
+        store
+            .markActive(song.id, quality, createIfMissing: usesProxy)
+            .catchError((Object error, StackTrace stack) {
+              DiagnosticLogger.instance.e(
+                '[OfflineCache] failed to mark active source: $error\n$stack',
+              );
+            }),
       );
     }
     final artworkUrl = song.artworkUri;
@@ -191,6 +203,8 @@ void _configureOfflineCache() {
   };
   unawaited(() async {
     try {
+      final limitBytes = await SettingsRepository().getOfflineCacheLimitBytes();
+      await store.configureDataLimit(limitBytes);
       await store.initialize();
       await proxy.start();
     } catch (error, stack) {

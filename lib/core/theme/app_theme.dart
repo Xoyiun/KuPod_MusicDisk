@@ -268,16 +268,22 @@ class AppTheme {
       dynamicSchemeVariant: schemeVariant,
     );
     if (useOledBlack) {
+      // 保留动态取色的色相与彩度，只重映射明度，对齐 One UI Focus Block 分层。
+      Color oledLayer(Color base, double lightness) =>
+          HSLColor.fromColor(base).withLightness(lightness).toColor();
+
       colorScheme = colorScheme.copyWith(
+        // 仅最底层保留纯黑：关闭 OLED 像素、与边框融合
         surface: Colors.black,
         surfaceContainerLowest: Colors.black,
-        surfaceContainerLow: Colors.black,
-        surfaceContainer: Colors.black,
-        // High/Highest 保留极深灰，让卡片/底栏仍有微妙层级感
-        surfaceContainerHigh: const Color(0xFF111111),
-        surfaceContainerHighest: const Color(0xFF1A1A1A),
-        // onSurface 等前景色保持不变，确保文字对比度
-        // inverseSurface 保持不变，确保 Snackbar 反色正常
+        surfaceContainerLow: oledLayer(colorScheme.surfaceContainerLow, 0.08),
+        surfaceContainer: oledLayer(colorScheme.surfaceContainer, 0.10),
+        surfaceContainerHigh: oledLayer(colorScheme.surfaceContainerHigh, 0.14),
+        surfaceContainerHighest:
+            oledLayer(colorScheme.surfaceContainerHighest, 0.18),
+        outlineVariant: oledLayer(colorScheme.outlineVariant, 0.24),
+        // 色相已直接写入各阶表面，关闭 elevation 自动二次混色
+        surfaceTint: Colors.transparent,
       );
     }
     if (textColor != null) {
@@ -294,6 +300,7 @@ class AppTheme {
       labelBehavior: labelBehavior,
       predictiveBack: predictiveBack,
       predictiveBackStyle: predictiveBackStyle,
+      useOledBlack: useOledBlack,
     );
   }
 
@@ -307,8 +314,15 @@ class AppTheme {
     bool predictiveBack = false,
     PredictiveBackAnimationStyle predictiveBackStyle =
         PredictiveBackAnimationStyle.classic,
+    bool useOledBlack = false,
   }) {
     final isLight = brightness == Brightness.light;
+    final tintColor = useOledBlack ? Colors.transparent : colorScheme.surfaceTint;
+    final sheetColor = useOledBlack
+        ? colorScheme.surfaceContainerHigh
+        : colorScheme.surfaceContainerLow;
+    final barrierColor =
+        useOledBlack ? Colors.black.withValues(alpha: 0.65) : Colors.black54;
 
     return ThemeData(
       useMaterial3: true,
@@ -332,17 +346,19 @@ class AppTheme {
       fontFamilyFallback: _cjkFontFallback,
       scaffoldBackgroundColor: colorScheme.surface,
       cardTheme: CardThemeData(
-        elevation: isLight ? 1 : 1,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        elevation: useOledBlack ? 0 : (isLight ? 1 : 1),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(useOledBlack ? 24 : 16),
+        ),
         color: colorScheme.surfaceContainer,
-        surfaceTintColor: colorScheme.surfaceTint,
+        surfaceTintColor: tintColor,
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: colorScheme.surface,
         foregroundColor: colorScheme.onSurface,
         elevation: 0,
-        scrolledUnderElevation: isLight ? 3 : 1,
-        surfaceTintColor: colorScheme.surfaceTint,
+        scrolledUnderElevation: useOledBlack ? 0 : (isLight ? 3 : 1),
+        surfaceTintColor: tintColor,
         centerTitle: true,
         // 显式设置状态栏样式，避免 ScrollAwareAppBar 透明背景时
         // Flutter 根据 Colors.transparent（luminance=0）误判为深色背景，
@@ -371,7 +387,7 @@ class AppTheme {
         // _CapsuleBounce 自定义绘制（外观与原一致），以支持点击后胶囊
         // 水平超出回弹动画；背景图模式下 _CapsuleBounce 隐藏胶囊。
         indicatorColor: Colors.transparent,
-        surfaceTintColor: colorScheme.surfaceTint,
+        surfaceTintColor: tintColor,
         elevation: 0,
         // 底栏文字行为：由用户设置控制（始终显示 / 仅当前页 / 始终不显示）。
         // NavigationDestination.label 仍需传（API 必填），作为无障碍朗读文本。
@@ -430,11 +446,12 @@ class AppTheme {
       ),
       drawerTheme: DrawerThemeData(
         backgroundColor: colorScheme.surface,
-        surfaceTintColor: colorScheme.surfaceTint,
+        surfaceTintColor: tintColor,
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: colorScheme.surfaceContainerLow,
-        surfaceTintColor: colorScheme.surfaceTint,
+        backgroundColor: sheetColor,
+        surfaceTintColor: tintColor,
+        modalBarrierColor: barrierColor,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
@@ -483,7 +500,7 @@ class AppTheme {
       ),
       dividerTheme: DividerThemeData(
         color: colorScheme.outlineVariant,
-        thickness: 1,
+        thickness: useOledBlack ? 0.5 : 1,
       ),
       // ===================== MD3E 组件主题（批次 2）=====================
       //
@@ -527,20 +544,20 @@ class AppTheme {
       // 主题强塞会覆盖掉字号偏好（受「显示大小」与自定义字体影响）。
       dialogTheme: DialogThemeData(
         backgroundColor: colorScheme.surfaceContainerHigh,
-        surfaceTintColor: colorScheme.surfaceTint,
-        elevation: isLight ? 3 : 6,
+        surfaceTintColor: tintColor,
+        elevation: useOledBlack ? 0 : (isLight ? 3 : 6),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppRadius.xl)),
         ),
         // 遮罩统一压暗：弹层在壁纸/玻璃背景上仍要有明确层级。
-        barrierColor: Colors.black54,
+        barrierColor: barrierColor,
       ),
       // 弹出菜单：与对话框同一 28dp 语汇；条目文字显式带 fontFamily，
       // 否则自定义字体下菜单文字不跟随（与 chipTheme 同一个坑）。
       popupMenuTheme: PopupMenuThemeData(
         color: colorScheme.surfaceContainerHigh,
-        surfaceTintColor: colorScheme.surfaceTint,
-        elevation: isLight ? 3 : 6,
+        surfaceTintColor: tintColor,
+        elevation: useOledBlack ? 0 : (isLight ? 3 : 6),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppRadius.lg)),
         ),
@@ -665,7 +682,7 @@ class AppTheme {
         backgroundColor: WidgetStatePropertyAll(
           colorScheme.surfaceContainerHigh,
         ),
-        surfaceTintColor: WidgetStatePropertyAll(colorScheme.surfaceTint),
+        surfaceTintColor: WidgetStatePropertyAll(tintColor),
         elevation: const WidgetStatePropertyAll(0),
         shape: const WidgetStatePropertyAll(StadiumBorder()),
         textStyle: WidgetStatePropertyAll(
@@ -753,7 +770,7 @@ class AppTheme {
       ),
       bottomAppBarTheme: BottomAppBarThemeData(
         color: colorScheme.surfaceContainer,
-        surfaceTintColor: colorScheme.surfaceTint,
+        surfaceTintColor: tintColor,
         elevation: 0,
       ),
       // 显式把 fontFamily 注入 textTheme：发现页"每日推荐"标题、搜索页"搜索历史"/"热门搜索"标题
@@ -775,7 +792,7 @@ class AppTheme {
       extensions: <ThemeExtension<dynamic>>[
         M3EBottomSheetThemeData(
           style: M3EBottomSheetStyle(
-            backgroundColor: colorScheme.surfaceContainerLow.withValues(
+            backgroundColor: sheetColor.withValues(
               alpha: 0.97,
             ),
             borderRadius: 28,

@@ -1,7 +1,7 @@
 name: kupod_musicdisk
 description: "KuPod_MusicDisk - Music player with Material Design 3"
 publish_to: 'none'
-version: 6.5.0+57
+version: 1.0.0+1
 
 environment:
   sdk: ^3.12.0

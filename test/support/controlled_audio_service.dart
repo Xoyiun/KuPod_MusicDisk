@@ -161,6 +161,8 @@ class ControlledAudioService {
     List<just_audio.UriAudioSource> _, {
     int startIndex = 0,
     Duration? initialPosition,
+    double? loudnessLufs,
+    double? loudnessPeakDb,
   }) {
     sourceInitialPositions.add(initialPosition);
     return _beginLoad();

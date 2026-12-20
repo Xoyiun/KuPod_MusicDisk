@@ -508,7 +508,7 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $version = if ($PackageVersion) { $PackageVersion } else { Get-PubspecVersion }
 if ($version -notmatch '^[0-9][0-9A-Za-z.+-]*$') { throw "无效打包版本号：$version" }
 $packageSuffix = if ($PackageLabel) { "-$PackageLabel" } else { '' }
-$zip = Join-Path $OutDir "md3music-windows-$version$packageSuffix.zip"
+$zip = Join-Path $OutDir "kupod_musicdisk-windows-$version$packageSuffix.zip"
 $stageRoot = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot 'tmp'))
 $stageDir = [System.IO.Path]::GetFullPath((Join-Path $stageRoot "md3music-portable-$version-$PID"))
 if (-not $stageDir.StartsWith($stageRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {

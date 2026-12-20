@@ -80,7 +80,7 @@ class WindowsUpdateService {
       '${tempDir.path}${Platform.pathSeparator}kupod_musicdisk-update-${release.version}',
     ).create(recursive: true);
     final archive = File(
-      '${updateDir.path}${Platform.pathSeparator}md3music-windows-${release.version}.zip',
+      '${updateDir.path}${Platform.pathSeparator}kupod_musicdisk-windows-${release.version}.zip',
     );
     Object? lastError;
     for (final uri in mirrorUris) {

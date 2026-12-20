@@ -165,8 +165,8 @@ void main() {
   test('更新下载按自动镜像和两个快速备用源顺序构造 URL', () {
     expect(
       WindowsUpdateService.mirrorDownloadUris(
-        'https://github.com/zzyoxml/md3Music/releases/download/v6.1.0/'
-        'md3music-windows-6.1.0.zip',
+        'https://github.com/Xoyiun/KuPod_MusicDisk/releases/download/v6.1.0/'
+        'kupod_musicdisk-windows-6.1.0.zip',
       ).map((uri) => uri.host),
       ['gh.monlor.com', 'gh-proxy.com', 'fastgit.cc'],
     );

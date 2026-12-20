@@ -314,7 +314,7 @@ jobs:
           rename_apk() {
             local src="$apk_dir/$1"
             test -f "$src"
-            mv "$src" "$apk_dir/MD3Music-${ver}-$2-$3.apk"
+            mv "$src" "$apk_dir/KuPod_MusicDisk-${ver}-$2-$3.apk"
           }
           rename_apk app-arm64-v8a-lite-release.apk       standard    arm64-v8a
           rename_apk app-apple-music-arm64-v8a-release.apk apple-music arm64-v8a
@@ -368,10 +368,10 @@ jobs:
 
           ver="${{ steps.version.outputs.version }}"
           # 产物已在上一步改为 ASCII 发布名（规则与本文件 Rename 步骤同步）
-          lite_apk="$apk_dir/MD3Music-${ver}-standard-arm64-v8a.apk"
-          am_apk="$apk_dir/MD3Music-${ver}-apple-music-arm64-v8a.apk"
-          tv64_apk="$apk_dir/MD3Music-${ver}-tv-arm64-v8a.apk"
-          tv32_apk="$apk_dir/MD3Music-${ver}-tv-armeabi-v7a.apk"
+          lite_apk="$apk_dir/KuPod_MusicDisk-${ver}-standard-arm64-v8a.apk"
+          am_apk="$apk_dir/KuPod_MusicDisk-${ver}-apple-music-arm64-v8a.apk"
+          tv64_apk="$apk_dir/KuPod_MusicDisk-${ver}-tv-arm64-v8a.apk"
+          tv32_apk="$apk_dir/KuPod_MusicDisk-${ver}-tv-armeabi-v7a.apk"
 
           apk_id() { "$aapt2" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
           native_code() { "$aapt2" dump badging "$1" | sed -n "s/^native-code: //p"; }
@@ -583,17 +583,17 @@ jobs:
           fi
 
           {
-            echo "## MD3Music v${VERSION}"
+            echo "## KuPod MusicDisk v${VERSION}"
             echo ""
             echo "_Built: $(date -u '+%Y-%m-%d %H:%M UTC')_"
             echo ""
             echo "### Downloads"
-            echo "- **MD3Music-${VERSION}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备"
-            echo "- **MD3Music-${VERSION}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 \`com.apple.android.music\`，不含 3D 封面）"
-            echo "- **MD3Music-${VERSION}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
-            echo "- **MD3Music-${VERSION}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
+            echo "- **KuPod_MusicDisk-${VERSION}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备"
+            echo "- **KuPod_MusicDisk-${VERSION}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 \`com.apple.android.music\`，不含 3D 封面）"
+            echo "- **KuPod_MusicDisk-${VERSION}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
+            echo "- **KuPod_MusicDisk-${VERSION}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
             echo "- **md3music-windows-${VERSION}.zip** — Windows 便携版：解压后运行 \`md3music.exe\` 即可（自带 VC++ 运行库）"
-            echo "- **MD3Music-${VERSION}-symbols.zip** — （普通用户无需下载）混淆符号表：仅供开发者用 \`flutter symbolize\` 还原崩溃堆栈，需与同版本 APK 配套"
+            echo "- **KuPod_MusicDisk-${VERSION}-symbols.zip** — （普通用户无需下载）混淆符号表：仅供开发者用 \`flutter symbolize\` 还原崩溃堆栈，需与同版本 APK 配套"
             echo ""
             echo "### 更新内容 (${RANGE:-最近 20 条})"
             echo ""
@@ -659,8 +659,8 @@ jobs:
             ls -lh build/symbols-pack/mapping/
           fi
           cd build
-          zip -qr "MD3Music-${{ steps.version.outputs.version }}-symbols.zip" symbols-pack
-          ls -lh "MD3Music-${{ steps.version.outputs.version }}-symbols.zip"
+          zip -qr "KuPod_MusicDisk-${{ steps.version.outputs.version }}-symbols.zip" symbols-pack
+          ls -lh "KuPod_MusicDisk-${{ steps.version.outputs.version }}-symbols.zip"
 
       # ============================================================
       # 8. 创建/更新 GitHub Release（仅在 tag 真实存在时执行）
@@ -671,7 +671,7 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: MD3Music v${{ steps.version.outputs.version }}
+          name: KuPod MusicDisk v${{ steps.version.outputs.version }}
           body: ${{ steps.changelog.outputs.body }}
           draft: false
           prerelease: false

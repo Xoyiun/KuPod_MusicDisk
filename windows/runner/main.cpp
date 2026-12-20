@@ -102,7 +102,7 @@ void EnsureStartMenuAumidShortcut() {
 
   const std::wstring shortcut_path =
       std::wstring(appdata) +
-      L"\\Microsoft\\Windows\\Start Menu\\Programs\\MD3Music.lnk";
+      L"\\Microsoft\\Windows\\Start Menu\\Programs\\KuPod MusicDisk.lnk";
 
   wchar_t exe_path[MAX_PATH] = {};
   const DWORD exe_len =
@@ -228,7 +228,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"md3Music", origin, size)) {
+  if (!window.Create(L"KuPod MusicDisk", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

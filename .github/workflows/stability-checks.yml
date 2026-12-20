@@ -2,9 +2,9 @@ name: Stability Checks
 
 on:
   push:
-    branches: [rust-local-two, rust-local-force]
+    branches: [KuPod, rust-local-force]
   pull_request:
-    branches: [rust-local-two, rust-local-force]
+    branches: [KuPod, rust-local-force]
   workflow_dispatch:
 
 permissions:

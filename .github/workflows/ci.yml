@@ -167,7 +167,7 @@ jobs:
           rename_apk() {
             local src="$apk_dir/$1"
             test -f "$src"
-            mv "$src" "$apk_dir/MD3Music-${ver}$2.apk"
+            mv "$src" "$apk_dir/KuPod_MusicDisk-${ver}$2.apk"
           }
           rename_apk app-arm64-v8a-lite-release.apk       "-standard-arm64-v8a"
           rename_apk app-apple-music-arm64-v8a-release.apk "-apple-music-arm64-v8a"
@@ -204,10 +204,10 @@ jobs:
             else echo "false"; fi
           }
           # 产物已在上一步改为 ASCII 发布名（规则与本文件 Rename 步骤同步）
-          lite_apk="$apk_dir/MD3Music-${VER}-standard-arm64-v8a.apk"
-          am_apk="$apk_dir/MD3Music-${VER}-apple-music-arm64-v8a.apk"
-          tv64_apk="$apk_dir/MD3Music-${VER}-tv-arm64-v8a.apk"
-          tv32_apk="$apk_dir/MD3Music-${VER}-tv-armeabi-v7a.apk"
+          lite_apk="$apk_dir/KuPod_MusicDisk-${VER}-standard-arm64-v8a.apk"
+          am_apk="$apk_dir/KuPod_MusicDisk-${VER}-apple-music-arm64-v8a.apk"
+          tv64_apk="$apk_dir/KuPod_MusicDisk-${VER}-tv-arm64-v8a.apk"
+          tv32_apk="$apk_dir/KuPod_MusicDisk-${VER}-tv-armeabi-v7a.apk"
 
           # 精简包必须零推理产物；全功能包必须四类资产齐全（与 android.ps1 自检同口径）
           no_infer_assets() {
@@ -286,31 +286,31 @@ jobs:
       - name: Upload standard APK (arm64-v8a, Impeller)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MD3音乐-标准版-64位
-          path: build/app/outputs/flutter-apk/MD3Music-${{ env.VER }}-standard-arm64-v8a.apk
+          name: 酷播音碟-標準版-64位
+          path: build/app/outputs/flutter-apk/KuPod_MusicDisk-${{ env.VER }}-standard-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 7
       - name: Upload Apple Music package arm64-v8a APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MD3音乐-随身听兼容版-64位
-          path: build/app/outputs/flutter-apk/MD3Music-${{ env.VER }}-apple-music-arm64-v8a.apk
+          name: 酷播音碟-隨身聽相容版-64位
+          path: build/app/outputs/flutter-apk/KuPod_MusicDisk-${{ env.VER }}-apple-music-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload TV arm64-v8a APK (Skia)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MD3音乐-TV版-64位
-          path: build/app/outputs/flutter-apk/MD3Music-${{ env.VER }}-tv-arm64-v8a.apk
+          name: 酷播音碟-TV版-64位
+          path: build/app/outputs/flutter-apk/KuPod_MusicDisk-${{ env.VER }}-tv-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload TV armeabi-v7a APK (Skia)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MD3音乐-TV版-32位
-          path: build/app/outputs/flutter-apk/MD3Music-${{ env.VER }}-tv-armeabi-v7a.apk
+          name: 酷播音碟-TV版-32位
+          path: build/app/outputs/flutter-apk/KuPod_MusicDisk-${{ env.VER }}-tv-armeabi-v7a.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -341,10 +341,10 @@ jobs:
             **时间:** ${{ github.event.head_commit.timestamp }}
 
             ### 下载
-            - **MD3Music-${{ env.VER }}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备（不含 3D 封面与端侧分离，Impeller 渲染引擎）
-            - **MD3Music-${{ env.VER }}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 `com.apple.android.music`，精简口径，Impeller）
-            - **MD3Music-${{ env.VER }}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
-            - **MD3Music-${{ env.VER }}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
+            - **KuPod_MusicDisk-${{ env.VER }}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备（不含 3D 封面与端侧分离，Impeller 渲染引擎）
+            - **KuPod_MusicDisk-${{ env.VER }}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 `com.apple.android.music`，精简口径，Impeller）
+            - **KuPod_MusicDisk-${{ env.VER }}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
+            - **KuPod_MusicDisk-${{ env.VER }}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
             - **md3music-windows-${{ env.VER }}.zip** — Windows 便携版：解压后运行 `md3music.exe` 即可（自带 VC++ 运行库，无需安装）
 
             > 此为 CI 自动构建，非正式发布版本。

@@ -1,0 +1,92 @@
+diff --git a/.github/workflows/build-windows.yml b/.github/workflows/build-windows.yml
+index 77b6010..b8a1f68 100644
+--- a/.github/workflows/build-windows.yml
++++ b/.github/workflows/build-windows.yml
+@@ -31,7 +31,7 @@ jobs:
+ 
+       # 3. Flutter（与现有 CI 一致）
+       - name: Set up Flutter
+-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        uses: subosito/flutter-action@v2.24.0
+         with:
+           channel: stable
+           cache: true
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 3657ef8..000267a 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -49,7 +49,7 @@ jobs:
+             "cmake;3.22.1"
+ 
+       - name: Set up Flutter
+-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        uses: subosito/flutter-action@v2.24.0
+         with:
+           channel: stable
+           cache: true
+@@ -375,7 +375,7 @@ jobs:
+         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+ 
+       - name: Set up Flutter
+-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        uses: subosito/flutter-action@v2.24.0
+         with:
+           channel: stable
+           cache: true
+diff --git a/.github/workflows/debug-build.yml b/.github/workflows/debug-build.yml
+index 996a6e1..c40515e 100644
+--- a/.github/workflows/debug-build.yml
++++ b/.github/workflows/debug-build.yml
+@@ -65,7 +65,7 @@ jobs:
+             "cmake;3.22.1"
+ 
+       - name: Set up Flutter
+-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        uses: subosito/flutter-action@v2.24.0
+         with:
+           channel: stable
+           cache: true
+diff --git a/.github/workflows/main.yml b/.github/workflows/main.yml
+index 42ff817..7d74b84 100644
+--- a/.github/workflows/main.yml
++++ b/.github/workflows/main.yml
+@@ -168,7 +168,7 @@ jobs:
+             "build-tools;36.0.0"
+ 
+       - name: Set up Flutter
+-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        uses: subosito/flutter-action@v2.24.0
+         with:
+           channel: stable
+           cache: true
+@@ -712,7 +712,7 @@ jobs:
+         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+ 
+       - name: Set up Flutter
+-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        uses: subosito/flutter-action@v2.24.0
+         with:
+           channel: stable
+           cache: true
+diff --git a/.github/workflows/stability-checks.yml b/.github/workflows/stability-checks.yml
+index 7c54fc2..dcf48bc 100644
+--- a/.github/workflows/stability-checks.yml
++++ b/.github/workflows/stability-checks.yml
+@@ -69,7 +69,7 @@ jobs:
+         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+ 
+       - name: Set up Flutter
+-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        uses: subosito/flutter-action@v2.24.0
+         with:
+           channel: stable
+           cache: true
+@@ -228,7 +228,7 @@ jobs:
+             "cmake;3.22.1"
+ 
+       - name: Set up Flutter
+-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
++        uses: subosito/flutter-action@v2.24.0
+         with:
+           channel: stable
+           cache: true

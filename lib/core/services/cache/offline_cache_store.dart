@@ -173,7 +173,8 @@ class OfflineCacheStore {
     await _backfillAssetSizes();
     await _deduplicateCompleteEntries();
     await reconcileTempCache();
-    await enforceCacheLimits();
+    await enforceDataCacheLimit(maxBytes: _dataLimitBytes);
+    await purgeExpiredTempCache();
   }
 
   /// Updates the finalized data limit (`0` = unlimited) and immediately enforces
@@ -879,7 +880,6 @@ class OfflineCacheStore {
   ///   quality in temp cache as `state = 'ephemeral'` and returns `false`.
   Future<bool> promoteIfComplete(String songId, String quality) async {
     bool runDataEnforce = false;
-    bool runTempPurge = false;
     final promoted = await _withSongLock(songId, () async {
     final entry = await getEntry(songId, quality, touch: false);
     if (entry == null || entry.totalBytes == null) {
@@ -943,7 +943,6 @@ class OfflineCacheStore {
         await _moveFile(File(ephemeralPath), part);
         rethrow;
       }
-      runTempPurge = true;
       return false;
     }
 
@@ -994,8 +993,6 @@ class OfflineCacheStore {
     });
     if (runDataEnforce) {
       await enforceCacheLimits();
-    } else if (runTempPurge) {
-      await purgeExpiredTempCache();
     }
     return promoted;
   }
@@ -1036,11 +1033,11 @@ class OfflineCacheStore {
     await enforceCacheLimits();
   }
 
-  /// Enforces finalized data limit (`L`, or unlimited when `0`) and purges
-  /// expired (> 7 days) non-finalized song data only while the device is charging.
+  /// Enforces finalized data limit (`L`, or unlimited when `0`).
+  /// Expired (> 7 days) non-finalized song data is purged on app startup
+  /// when the device is charging (see `_initialize()`).
   Future<void> enforceCacheLimits() async {
     await enforceDataCacheLimit(maxBytes: _dataLimitBytes);
-    await purgeExpiredTempCache();
   }
 
   /// Purges non-finalized song data (partial/ephemeral audio, ephemeral artwork,

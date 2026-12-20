@@ -1596,7 +1596,9 @@ class MainActivity : FlutterActivity() {
                             android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
                         )
                         val status = statusIntent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
-                        val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                        val plugged = statusIntent?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+                        val charging = plugged != 0 ||
+                            status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
                             status == android.os.BatteryManager.BATTERY_STATUS_FULL
                         result.success(charging)
                     } catch (e: Throwable) {

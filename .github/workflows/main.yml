@@ -34,10 +34,10 @@ jobs:
     # 供 build-windows job 复用同一个 tag / 版本号（两个 job 各自独立 checkout，
     # build-android 里对 pubspec 的版本覆写不会带到 Windows job）
     outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      version: ${{ steps.version.outputs.version }}
-      versionCode: ${{ steps.version.outputs.versionCode }}
-      tag_exists: ${{ steps.version.outputs.tag_exists }}
+        tag: ${{ steps.version.outputs.tag }}
+        version: ${{ steps.version.outputs.version }}
+        versionCode: ${{ steps.version.outputs.versionCode }}
+        tag_exists: ${{ steps.version.outputs.tag_exists }}
 
     steps:
       # ============================================================
@@ -196,33 +196,19 @@ jobs:
 
       # ============================================================
       # 5. 下载持久化 release keystore
-      #    从 'keystore' release 下载 release.keystore，
-      #    并生成 keystore.properties（密码用 GitHub Secrets）
       # ============================================================
-      - name: Download release keystore
+      - name: Decode release keystore from Secret
         id: keystore
-        continue-on-error: true
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -e
-          echo "Downloading release.keystore from 'keystore' release..."
-          if ! curl -fL --retry 3 -o /tmp/release.keystore \
-              "https://github.com/${GITHUB_REPOSITORY}/releases/download/keystore/release.keystore"; then
-            echo ""
-            echo "============================================================"
-            echo "WARN: keystore release 不存在，使用 debug keystore 兜底"
-            echo ""
-            echo "首次启用持久签名需要："
-            echo "  1. 在本地生成 release.keystore"
-            echo "  2. 创建一个名为 'keystore' 的 release："
-            echo "     https://github.com/${GITHUB_REPOSITORY}/releases/new?tag=keystore"
-            echo "  3. 把 release.keystore 作为资产上传"
-            echo "  4. 重新触发本 workflow"
-            echo "============================================================"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "WARN: ANDROID_KEYSTORE_BASE64 未設定，使用 debug keystore 兜底"
             echo "keystore_available=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          cp /tmp/release.keystore android/app/release.keystore
-          rm /tmp/release.keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
           ls -lh android/app/release.keystore
           echo "keystore_available=true" >> "$GITHUB_OUTPUT"
 

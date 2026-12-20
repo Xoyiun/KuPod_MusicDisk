@@ -1990,8 +1990,8 @@ class AudioService {
     double? loudnessPeakDb,
   }) async {
     abortCrossfade();
-    _vnLufs = loudnessLufs;
-    _vnPeakDb = loudnessPeakDb;
+    _vnActive.lufs = loudnessLufs;
+    _vnActive.peakDb = loudnessPeakDb;
     // 每次新建实例：一个 ConcatenatingAudioSource 不能同时 attach 到两个
     // 播放器上，而活动播放器会在交叉淡化时互换。
     final playlistSource = ConcatenatingAudioSource(children: []);

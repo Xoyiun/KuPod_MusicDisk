@@ -73,6 +73,7 @@ class MainActivity : FlutterActivity() {
     private val RECOGNITION_CHANNEL = "com.kupod.musicdisk/floating_recognition"
     private val PIP_CHANNEL = "com.kupod.musicdisk/pip"
     private val TASK_CHANNEL = "com.kupod.musicdisk/task"
+    private val STORAGE_CHANNEL = "com.kupod.musicdisk/storage"
     // MCP 调用结果系统通知：areEnabled / requestPermission / post 三方法。
     private val MCP_NOTIFY_CHANNEL = "kupod_musicdisk/mcp_notify"
     private var pendingNotifyPermissionResult: MethodChannel.Result? = null
@@ -1569,6 +1570,24 @@ class MainActivity : FlutterActivity() {
                     Log.i("MainActivity", "exitApp: playback services stopped, finishing task")
                     result.success(true)
                     finishAndRemoveTask()
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        val storageChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            STORAGE_CHANNEL
+        )
+        storageChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getTotalBytes" -> {
+                    try {
+                        val stat = android.os.StatFs(filesDir.path)
+                        result.success(stat.totalBytes)
+                    } catch (e: Throwable) {
+                        result.error("STORAGE_ERROR", e.message, null)
+                    }
                 }
                 else -> result.notImplemented()
             }

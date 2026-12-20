@@ -100,6 +100,8 @@ class SettingsRepository {
   static const String _keyQualityWifi = 'settings_default_quality_wifi';
   static const String _keyQualityMobile = 'settings_default_quality_mobile';
   static const String _keyCacheSize = 'settings_cache_size';
+  static const String _keyOfflineCacheLimitBytes =
+      'offline_cache_limit_bytes';
   // 「启动时自动播放」三件套：总开关 / 播放内容 / 是否连带推起播放页。
   // 默认总开关关（不改启动行为）、播放内容为「继续上次播放」、推页开
   // （一旦用户主动开了总开关，意图就是「进 App 就在听」，直接落在播放页
@@ -608,6 +610,17 @@ class SettingsRepository {
   Future<void> setCacheSize(int sizeMb) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_keyCacheSize, sizeMb);
+  }
+
+  /// 离线固化数据上限（十进制字节数；`0` 表示无上限，默认 2 GB）。
+  Future<int> getOfflineCacheLimitBytes() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_keyOfflineCacheLimitBytes) ?? 2000000000;
+  }
+
+  Future<void> setOfflineCacheLimitBytes(int limitBytes) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_keyOfflineCacheLimitBytes, limitBytes);
   }
 
   Future<bool> getAutoPlay() async {

@@ -111,6 +111,15 @@ void _configureOfflineCache() {
   if (kIsWeb) return;
   final store = OfflineCacheStore.instance;
   final proxy = AudioCacheProxyServer.instance;
+  unawaited(
+    SettingsRepository().getOfflineCacheLimitBytes().then((limitBytes) {
+      return store.configureDataLimit(limitBytes);
+    }).catchError((Object error, StackTrace stack) {
+      DiagnosticLogger.instance.e(
+        '[OfflineCache] failed to load cache limit: $error\n$stack',
+      );
+    }),
+  );
   PlayerProvider.resolveLocalAudioPath = store.findCompleteAudioSource;
   PlayerProvider.resolveLocalArtworkPath = (songId) async {
     final path = await store.findArtworkPath(songId);

@@ -151,6 +151,7 @@ class MainActivity : FlutterActivity() {
             "legacy" to "LauncherLegacyIcon",
             "minimal_red_note" to "LauncherMinimalRedNoteIcon",
             "ink_note" to "LauncherInkNoteIcon",
+            "minimal_green_note" to "LauncherMinimalGreenNoteIcon",
         )
 
         // 静态引用：让 Service 也能调用 MethodChannel（无 FlutterEngine 缓存时走这里）
@@ -960,6 +961,9 @@ class MainActivity : FlutterActivity() {
                         call.argument<Boolean>(FloatingLyricService.EXTRA_LOCKED)?.let {
                             putExtra(FloatingLyricService.EXTRA_LOCKED, it)
                         }
+                        call.argument<Boolean>(FloatingLyricService.EXTRA_ALLOW_HORIZONTAL_MOVE)?.let {
+                            putExtra(FloatingLyricService.EXTRA_ALLOW_HORIZONTAL_MOVE, it)
+                        }
                         call.intArg(FloatingLyricService.EXTRA_GRADIENT_START)?.let {
                             putExtra(FloatingLyricService.EXTRA_GRADIENT_START, it)
                         }
@@ -1427,9 +1431,11 @@ class MainActivity : FlutterActivity() {
         }
 
         // 注册背景图片选择器 MethodChannel
-        // 用 ACTION_OPEN_DOCUMENT 打开系统图片选择器，过滤常见图片 MIME
+        // 用 ACTION_OPEN_DOCUMENT 打开系统文件选择器；额外放开本地 MP4（视频壁纸），
+        // 通过 EXTRA_MIME_TYPES 让选择器同时列出图片与 video/mp4（type 仍是 image/*，
+        // 只有显式附加 MIME 才能列出视频，且不放开其它视频容器）。
         // 选中后原生端把 content URI 流拷贝到 filesDir/background/bg.<ext>
-        // 返回真实路径给 Dart 端用 Image.file 渲染 + PaletteGenerator 莫奈取色
+        // 返回真实路径给 Dart 端用；图片走 Image.file，.mp4 走 video_player。
         val backgroundPickerChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             BACKGROUND_PICKER_CHANNEL
@@ -1441,7 +1447,14 @@ class MainActivity : FlutterActivity() {
                     backgroundPickerResult = safe
                     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "image/*"
+                        type = "*/*"
+                        putExtra(
+                            Intent.EXTRA_MIME_TYPES,
+                            arrayOf(
+                                "image/*",
+                                "video/mp4"
+                            )
+                        )
                         addFlags(
                             Intent.FLAG_GRANT_READ_URI_PERMISSION or
                                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
@@ -2010,7 +2023,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /// 根据 content URI 推断图片扩展名（MIME → ext；取不到时用 URI 文件名后缀，再兜底 jpg）。
+    /// 根据 content URI 推断素材扩展名（MIME → ext；取不到时用 URI 文件名后缀，再兜底 jpg）。
+    ///
+    /// 视频壁纸只接受 `video/mp4` → `mp4`；其它 video/* 一律退成 jpg，
+    /// Dart 侧按图片处理时会自然回落默认壁纸，不会去起视频解码器。
     private fun guessImageExtension(uri: Uri): String {
         return try {
             val mime = contentResolver.getType(uri)
@@ -2021,10 +2037,13 @@ class MainActivity : FlutterActivity() {
                 "image/bmp" -> "bmp"
                 "image/heic", "image/heif" -> "heic"
                 "image/svg+xml" -> "svg"
+                "video/mp4" -> "mp4"
                 else -> {
-                    uri.lastPathSegment?.substringAfterLast('.', "")
+                    val suffix = uri.lastPathSegment?.substringAfterLast('.', "")
+                        ?.lowercase()
                         ?.takeIf { it.isNotBlank() && it.length <= 5 }
-                        ?: "jpg"
+                    // 文件名后缀兜底到 mp4 时仍按视频处理；其余保持既有行为。
+                    suffix ?: "jpg"
                 }
             }
         } catch (_: Exception) {

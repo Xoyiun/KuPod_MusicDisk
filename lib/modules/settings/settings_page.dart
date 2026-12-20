@@ -29,12 +29,15 @@ import '../../core/layout/page_layout.dart';
 import '../../core/layout/ui_density.dart';
 import '../../core/remote/remote_slider.dart';
 import '../../core/services/app_icon_service.dart';
+import '../../core/services/artwork_quality_gate.dart';
 import '../../core/services/audio_service_io.dart';
 import '../../core/services/audio_offload_service.dart';
 import '../../core/services/volume_normalization_service.dart';
 import '../../core/services/background_image_loader.dart';
+import '../../core/services/wallpaper_video.dart';
 import '../../core/services/car_with_service.dart';
-import '../../core/widgets/app_background.dart' show kDefaultWallpaperAsset;
+import '../../core/widgets/app_background.dart'
+    show kDefaultWallpaperAsset, WallpaperVideoHolder;
 import '../../core/services/custom_font_loader.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/app_haptics.dart';
@@ -77,6 +80,7 @@ import '../../data/repositories/song_match_repository.dart';
 import '../../providers/song_match_provider.dart';
 import '../coverflow/coverflow_source.dart';
 import '../onboarding/onboarding_page.dart';
+import '../onboarding/security_notice_page.dart';
 import '../onboarding/user_agreement_page.dart';
 import '../../providers/kugou_provider.dart';
 import '../../providers/player_provider.dart';
@@ -225,6 +229,9 @@ class _SettingsPageState extends State<SettingsPage>
   // 「听歌数据云同步」开关（默认开启：云端播放历史上传 + CSCC 真实播放上报
   // + 听歌等级累计，一个开关总控；显式关闭过的用户保持关闭）
   bool _uploadListeningDuration = true;
+  // 「播放历史上传通道」：concept = 酷狗概念版（默认）/ standard = 酷狗音乐
+  String _playHistoryUploadEdition = SettingsRepository
+      .playHistoryUploadEditionConcept;
   // 「听歌统计记录」开关（默认开启：本地听歌统计入库，与云端链路无关）
   bool _listenStatsRecordingEnabled = true;
   // 新版本提醒开关（默认开启，关闭后启动时不再查询 GitHub Release）
@@ -275,6 +282,9 @@ class _SettingsPageState extends State<SettingsPage>
   // 显示面剔除在线歌词头部的「作者 - 歌名」首行、作词/作曲等制作名单与
   // 版权声明行，只显示纯歌词。
   bool _hideLyricCredits = false;
+  // 注音（Ruby / 振假名）总开关：日语歌词汉字上方的小字读音。
+  // 与副行（翻译/罗马音，正文下方）是两条独立的带子，故单独一项。
+  bool _showRuby = LyricPreferences.defaultShowRuby;
   // 自定义过滤正则（空串 = 内置默认规则）
   String _lyricCreditPattern = '';
   String _appVersion = '';
@@ -987,6 +997,8 @@ class _SettingsPageState extends State<SettingsPage>
         .getSortCollectedByLatestClick();
     final uploadListeningDuration = await _settingsRepository
         .getUploadListeningDuration();
+    final playHistoryUploadEdition = await _settingsRepository
+        .getPlayHistoryUploadEdition();
     final listenStatsRecordingEnabled = await _settingsRepository
         .getListenStatsRecordingEnabled();
     final zenCoverLongPress = await _settingsRepository.getZenCoverLongPress();
@@ -1069,6 +1081,7 @@ class _SettingsPageState extends State<SettingsPage>
       _viperTapeQualityEnabled = viperTapeQualityEnabled;
       _autoReceiveVip = autoReceiveVip;
       _uploadListeningDuration = uploadListeningDuration;
+      _playHistoryUploadEdition = playHistoryUploadEdition;
       _listenStatsRecordingEnabled = listenStatsRecordingEnabled;
       _updateReminderEnabled = updateReminderEnabled;
       _appIcon = appIcon;
@@ -1124,6 +1137,7 @@ class _SettingsPageState extends State<SettingsPage>
       _lyricLineBalanceMd3 = Md3LyricPreferences.instance.lineBalance;
       _lyricAutoSpaceAm = LyricPreferences.instance.autoSpace;
       _hideLyricCredits = LyricPreferences.instance.hideLyricCredits;
+      _showRuby = LyricPreferences.instance.showRuby;
       _lyricCreditPattern = LyricPreferences.instance.creditPattern;
       _lyricAuxScope = LyricPreferences.instance.auxScope;
       _bluetoothLyricEnabled = bluetoothLyricEnabled;
@@ -2988,6 +3002,22 @@ class _SettingsPageState extends State<SettingsPage>
             ],
           ),
         ),
+        // 注音（Ruby / 振假名）总开关。日语歌词的汉字上方会挂一行小字读音，
+        // 它是**正文上方**的一条独立带子（副行翻译/罗马音在正文下方），
+        // 因此不能并进「副行显示范围」。此前没有入口能关掉它，只能靠歌词源
+        // 恰好不带假名；本项补上。关闭后注音带高度归零、行距同步收紧。
+        // search: 注音 振假名 ruby 假名 读音 关闭 隐藏 上方小字
+        AppSwitchTile(
+          title: const Text('注音（Ruby）'),
+          subtitle: const Text(
+            '日语歌词在汉字上方显示假名读音；关闭后不再显示，行距同步收紧',
+          ),
+          value: _showRuby,
+          onChanged: (v) {
+            setState(() => _showRuby = v);
+            LyricPreferences.instance.setShowRuby(v);
+          },
+        ),
         // 屏蔽歌词作者信息（参考 EchoMusic 歌词过滤）
         // search: 屏蔽 隐藏 过滤 制作名单 版权声明 作词 作曲 纯歌词
         AppSwitchTile(
@@ -4297,7 +4327,43 @@ class _SettingsPageState extends State<SettingsPage>
               // 立即生效：主布局订阅该判定源，重建 ResponsiveScaffold。
               kNavBarScrollCollapseEnabled.value = value;
               _settingsRepository.setNavBarScrollCollapseEnabled(value);
+              // 互斥：打开本项时关掉「播放条下沉为胶囊」（两者共用同一套导航栏
+              // 跟手收起，区别只在播放条是否变形）。
+              if (value && kMiniPlayerScrollSinkEnabled.value) {
+                kMiniPlayerScrollSinkEnabled.value = false;
+                _settingsRepository.setMiniPlayerScrollSinkEnabled(false);
+              }
             },
+          ),
+        ),
+        // search: 播放条下沉 胶囊 滚动 迷你播放条 miniplayer sink capsule
+        // **只在液态玻璃开启时可用**：玻璃关时整项置灰（onChanged=null 真正禁用），
+        // 免得「开了没反应」—— 该效果（胶囊下沉 / 左右内收 / 两端圆钮）只在玻璃
+        // 形态下存在。订阅玻璃开关，让置灰与文案即时跟随（与「悬浮迷你播放器」同款）。
+        ValueListenableBuilder<bool>(
+          valueListenable: kLiquidGlassEnabled,
+          builder: (context, glassEnabled, _) => ValueListenableBuilder<bool>(
+            valueListenable: kMiniPlayerScrollSinkEnabled,
+            builder: (context, sinkEnabled, _) => AppSwitchTile(
+              title: const Text('滚动时播放条下沉'),
+              subtitle: (kLiquidGlassSupported && glassEnabled)
+                  ? const Text('向上滑动时悬浮胶囊随 Dock 一起沉到屏幕底部，两端换成当前页与「我的」圆钮')
+                  : const Text('需先开启液态玻璃 UI'),
+              value: sinkEnabled,
+              onChanged: (kLiquidGlassSupported && glassEnabled)
+                  ? (value) {
+                      kMiniPlayerScrollSinkEnabled.value = value;
+                      _settingsRepository.setMiniPlayerScrollSinkEnabled(value);
+                      // 互斥：打开本项时关掉「滚动时收起导航栏」。
+                      if (value && kNavBarScrollCollapseEnabled.value) {
+                        kNavBarScrollCollapseEnabled.value = false;
+                        _settingsRepository.setNavBarScrollCollapseEnabled(
+                          false,
+                        );
+                      }
+                    }
+                  : null,
+            ),
           ),
         ),
         // ⑤ 桌面布局：侧栏外壳总开关（默认关，开启后横竖屏皆用）
@@ -4561,6 +4627,9 @@ class _SettingsPageState extends State<SettingsPage>
         _backgroundImagePath != null &&
         _backgroundImagePath!.isNotEmpty &&
         File(_backgroundImagePath!).existsSync();
+    // 视频壁纸（本地 MP4）：预览与全局层都走同一个共享控制器。
+    final isVideoPreview = hasImage &&
+        WallpaperVideo.isVideoPath(_backgroundImagePath);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -4575,8 +4644,9 @@ class _SettingsPageState extends State<SettingsPage>
             themeProvider.setUseBackgroundImage(v);
           },
         ),
-        // 图片本身：选图 → 预览 → 清除 → 模糊 → 透明度（先有图，再调图）
-        // 标题随是否已选图切换，索引固定按「选择背景图片」登记
+        // 素材本身：选择 → 预览 → 清除 → 模糊 → 透明度（先有素材，再调）
+        // 标题固定按「选择背景图片」登记；不在文案里宣传视频，仅是选择器本身
+        // 接受本地 mp4（不引导、不推荐）。
         // search-item: 选择背景图片 | 背景 图片 选择 更换
         ListTile(
           leading: const Icon(Icons.image_outlined),
@@ -4599,24 +4669,31 @@ class _SettingsPageState extends State<SettingsPage>
               width: double.infinity,
               child: Opacity(
                 opacity: _backgroundOpacity,
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(
-                    sigmaX: tvBlurSigma(_backgroundBlur),
-                    sigmaY: tvBlurSigma(_backgroundBlur),
-                  ),
-                  child: hasImage
-                      ? Image.file(
-                          File(_backgroundImagePath!),
-                          fit: BoxFit.cover,
-                          // 限制解码宽度，避免选高分辨率照片时全尺寸解码导致内存峰值闪退
-                          cacheWidth: 800,
-                        )
-                      : Image.asset(
-                          kDefaultWallpaperAsset,
-                          fit: BoxFit.cover,
-                          cacheWidth: 800,
+                // 视频壁纸不套高斯模糊：全屏外部纹理逐帧高斯是稳定掉帧源，
+                // 且 `ImageFiltered` 对 `Texture` 的采样在部分后端不生效。
+                child: isVideoPreview
+                    ? WallpaperVideoHolder(
+                        path: _backgroundImagePath!,
+                        cacheWidth: 800,
+                      )
+                    : ImageFiltered(
+                        imageFilter: ImageFilter.blur(
+                          sigmaX: tvBlurSigma(_backgroundBlur),
+                          sigmaY: tvBlurSigma(_backgroundBlur),
                         ),
-                ),
+                        child: hasImage
+                            ? Image.file(
+                                File(_backgroundImagePath!),
+                                fit: BoxFit.cover,
+                                // 限制解码宽度，避免选高分辨率照片时全尺寸解码导致内存峰值闪退
+                                cacheWidth: 800,
+                              )
+                            : Image.asset(
+                                kDefaultWallpaperAsset,
+                                fit: BoxFit.cover,
+                                cacheWidth: 800,
+                              ),
+                      ),
               ),
             ),
           ),
@@ -4844,7 +4921,10 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 打开系统图片选择器选择背景图；选中后应用路径（app.dart 桥接自动莫奈取色）。
+  /// 打开系统素材选择器选择背景图；选中后应用路径（app.dart 桥接自动莫奈取色）。
+  ///
+  /// 选择器顺带接受本地 mp4，但**不提示、不宣传**：视频壁纸只做被动支持，
+  /// 界面上不引导使用。
   Future<void> _pickBackgroundImage() async {
     final path = await BackgroundImageLoader.pickBackgroundImage();
     if (path == null || path.isEmpty || !mounted) return;
@@ -4853,7 +4933,10 @@ class _SettingsPageState extends State<SettingsPage>
     BackgroundImageLoader.cleanUpExcept(path);
     setState(() => _backgroundImagePath = path);
     await context.read<ThemeProvider>().setBackgroundImagePath(path);
-    showToast('背景图片已设置，已自动莫奈取色', long: true);
+    // 视频路径不弹任何「已设置」提示，避免变成对视频壁纸的引导。
+    if (!WallpaperVideo.isVideoPath(path)) {
+      showToast('背景图片已设置，已自动莫奈取色', long: true);
+    }
   }
 
   /// 清除背景图片：删除本地文件并回到内置默认壁纸（开关保持开启，
@@ -5239,6 +5322,23 @@ class _SettingsPageState extends State<SettingsPage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Gap(AppSpacing.sm),
+        // search: 降低封面画质 400 1440 高清 缩略图 省流 流量
+        ValueListenableBuilder<bool>(
+          valueListenable: artwork400OnlyEnabled,
+          builder: (context, value, _) {
+            return AppSwitchTile(
+              title: const Text('降低封面画质为400x400'),
+              subtitle: const Text('默认封面画质为1440x1440，缩略图400x400'),
+              value: value,
+              onChanged: (enabled) {
+                // ignore: discarded_futures
+                _settingsRepository.setReduceArtworkQualityTo400Enabled(
+                  enabled,
+                );
+              },
+            );
+          },
+        ),
         // 模拟预览卡已移除：封面阴影/3D 视差请用顶栏「预览真实播放页」查看。
         // search: 双击 跳转
         AppSwitchTile(
@@ -6787,6 +6887,58 @@ class _SettingsPageState extends State<SettingsPage>
             }
           },
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.xs,
+            AppSpacing.lg,
+            AppSpacing.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SettingsSubGroupLabel('播放历史上传通道'),
+              const Gap(AppSpacing.sm),
+              // 与主题模式（浅色/深色/跟随系统）同款 M3E 互斥单选择貌。
+              // 顺序显式映射：0=酷狗概念版（默认），1=酷狗音乐（非概念版）。
+              // search-item: 播放历史上传通道 | 播放历史 上传 通道 酷狗音乐 概念版 云同步
+              M3EToggleButtonGroup(
+                actions: const [
+                  M3EToggleButtonGroupAction(
+                    label: Text('酷狗概念版'),
+                    icon: Icon(Icons.auto_awesome),
+                  ),
+                  M3EToggleButtonGroupAction(
+                    label: Text('酷狗音乐'),
+                    icon: Icon(Icons.music_note),
+                  ),
+                ],
+                selectedIndex: _playHistoryUploadEdition ==
+                        SettingsRepository.playHistoryUploadEditionStandard
+                    ? 1
+                    : 0,
+                onSelectedIndexChanged: (index) {
+                  if (index == null) return;
+                  final edition = index == 1
+                      ? SettingsRepository.playHistoryUploadEditionStandard
+                      : SettingsRepository.playHistoryUploadEditionConcept;
+                  if (edition == _playHistoryUploadEdition) return;
+                  setState(() {
+                    _playHistoryUploadEdition = edition;
+                  });
+                  _settingsRepository.setPlayHistoryUploadEdition(edition);
+                },
+              ),
+              const Gap(AppSpacing.xs),
+              Text(
+                '仅影响云端播放历史上传通道，默认酷狗概念版；切换后下一次播放上报生效。',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
         // search: 听歌统计 记录 统计 本地 听歌时长 Last.fm 计数 口径
         AppSwitchTile(
           title: const Text('听歌统计记录'),
@@ -8084,7 +8236,7 @@ class _SettingsPageState extends State<SettingsPage>
           },
         ),
         if (Platform.isAndroid) ...[
-          // search: 图标 切换 桌面图标 图标列表 图标包 主题图标 单色 深色 红底 旧版
+          // search: 图标 切换 桌面图标 图标列表 图标包 主题图标 单色 深色 红底 墨绿 奶油 绿色 极简 旧版
           ListTile(
             title: const Text('切换图标'),
             subtitle: Text(
@@ -8207,8 +8359,25 @@ class _SettingsPageState extends State<SettingsPage>
           onTap: _showClearDiagnosticLogsDialog,
         ),
         _buildResetSettingsTile(),
-        // ③ 法律与许可：协议 → 免责 → 开源许可
+        // ③ 法律与许可：安全提示 → 协议 → 免责 → 开源许可
         _buildGroupLabel('法律与许可', colorScheme),
+        // search: 安全 安全提示 登录 密码 加密 下载 渠道 恶意 正版 官网 GitHub
+        ListTile(
+          title: const Text('安全提示'),
+          leading: const Icon(Icons.gpp_good_outlined),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => SecurityNoticePage(
+                  isFirstLaunch: false,
+                  isReview: true,
+                  onAgreed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            );
+          },
+        ),
         // search: 协议 条款
         ListTile(
           title: const Text('用户协议'),

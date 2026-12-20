@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/accompany/accompany_source.dart';
 import '../../core/services/app_icon_service.dart';
+import '../../core/services/artwork_quality_gate.dart';
 import '../../core/services/audio_service_io.dart';
 import '../../core/services/spectrum_service.dart';
 import '../../core/services/volume_normalization_service.dart';
@@ -83,6 +84,7 @@ class SettingsRepository {
         throw StateError('还原设置失败：$key');
       }
     }
+    artwork400OnlyEnabled.value = false;
     if (Platform.isWindows) windowsSettingsResetRevision.value++;
   }
 
@@ -157,6 +159,19 @@ class SettingsRepository {
   /// 播放上报与听歌等级累计（三个服务各自直读 prefs，兜底值需与此保持一致）。
   static const String _keyUploadListeningDuration =
       'settings_upload_listening_duration';
+  /// 「播放历史上传通道」：选酷狗音乐还是酷狗概念版的云端播放历史上传。
+  /// 取值 [playHistoryUploadEditionConcept] / [playHistoryUploadEditionStandard]，
+  /// 缺省或非法值回落到概念版。只影响 PlayHistorySyncService。
+  static const String _keyPlayHistoryUploadEdition =
+      'settings_play_history_upload_edition';
+  static const String playHistoryUploadEditionConcept = 'concept';
+  static const String playHistoryUploadEditionStandard = 'standard';
+  /// 「播放历史读取数据源」（独立于上传通道）：读取走酷狗音乐还是酷狗概念版。
+  /// 取值概念同上传通道，缺省或非法值回落概念版；由播放历史页右上角按钮切换。
+  static const String _keyPlayHistoryReadSource =
+      'settings_play_history_read_source';
+  static const String playHistoryReadSourceConcept = 'concept';
+  static const String playHistoryReadSourceStandard = 'standard';
   // 逐字歌词时间偏移（ms，默认 0；仅在线音乐生效，正值 = 歌词延后显示）
   static const String _keyLyricTimeOffset = 'lyric_time_offset_ms';
   // 伴唱功能开关（默认关闭；关闭时播放页不显示任何伴唱入口）
@@ -478,6 +493,24 @@ class SettingsRepository {
   Future<void> setNavBarScrollCollapseEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(navBarScrollCollapsePreferenceKey, enabled);
+  }
+
+  /// 主界面纵向滚动时播放条是否**下沉为悬浮胶囊**。**默认 true（开启）**。
+  ///
+  /// 与 [navBarScrollCollapsePreferenceKey] **互斥**：两者任一为真都会启用导航栏
+  /// 的滚动跟手收起，区别只在播放条是否变形为胶囊（见
+  /// `kMiniPlayerScrollSinkEnabled` 的说明）。
+  static const String miniPlayerScrollSinkPreferenceKey =
+      'settings_miniplayer_scroll_sink';
+
+  Future<bool> getMiniPlayerScrollSinkEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(miniPlayerScrollSinkPreferenceKey) ?? true;
+  }
+
+  Future<void> setMiniPlayerScrollSinkEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(miniPlayerScrollSinkPreferenceKey, enabled);
   }
 
   /// 悬浮播放器折叠态停靠位（'left' | 'center' | 'right'）。
@@ -928,7 +961,8 @@ class SettingsRepository {
   /// 「听歌数据云同步」总开关，默认开启。
   ///
   /// 语义（2026-10 由「上传听歌时长」扩展）：同时总控
-  /// 1. 云端播放历史上传（PlayHistorySyncService → /playhistory/upload）
+  /// 1. 云端播放历史上传（PlayHistorySyncService → `/playhistory/upload`
+  ///    或概念版 `/youth/playhistory/upload`，由「播放历史上传通道」二选一）
   /// 2. CSCC 真实播放事件上报（ListenReportService → /user/listen/report）
   /// 3. 听歌等级/时长差量上报（ListeningGradeService → /user/grade/info）
   /// 键名沿用旧键不改：显式关闭过的用户升级后保持关闭，未写过的默认开启。
@@ -940,6 +974,44 @@ class SettingsRepository {
   Future<void> setUploadListeningDuration(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyUploadListeningDuration, value);
+  }
+
+  /// 播放历史上传通道：默认概念版；只认已知两值，其余一律回落概念版。
+  Future<String> getPlayHistoryUploadEdition() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyPlayHistoryUploadEdition);
+    return raw == playHistoryUploadEditionStandard
+        ? playHistoryUploadEditionStandard
+        : playHistoryUploadEditionConcept;
+  }
+
+  Future<void> setPlayHistoryUploadEdition(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _keyPlayHistoryUploadEdition,
+      value == playHistoryUploadEditionStandard
+          ? playHistoryUploadEditionStandard
+          : playHistoryUploadEditionConcept,
+    );
+  }
+
+  /// 播放历史读取数据源：默认概念版；只认已知两值，其余一律回落概念版。
+  Future<String> getPlayHistoryReadSource() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyPlayHistoryReadSource);
+    return raw == playHistoryReadSourceStandard
+        ? playHistoryReadSourceStandard
+        : playHistoryReadSourceConcept;
+  }
+
+  Future<void> setPlayHistoryReadSource(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _keyPlayHistoryReadSource,
+      value == playHistoryReadSourceStandard
+          ? playHistoryReadSourceStandard
+          : playHistoryReadSourceConcept,
+    );
   }
 
   /// 「听歌统计记录」开关（本地听歌统计入库，默认开启）。
@@ -1107,7 +1179,9 @@ class SettingsRepository {
 
   Future<bool> getDesktopLyricAllowHorizontalMove() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool('settings_dl_allow_horizontal_move') ?? true;
+    // 安卓歌词窗默认居中且只允许纵向拖动；Windows 保留可自由横向摆放。
+    return prefs.getBool('settings_dl_allow_horizontal_move') ??
+        defaultTargetPlatform != TargetPlatform.android;
   }
 
   Future<void> setDesktopLyricAllowHorizontalMove(bool v) async {
@@ -2166,6 +2240,24 @@ class SettingsRepository {
     coverSwipeSwitchEnabled.value = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyCoverSwipeSwitch, value);
+  }
+
+  // ===== 播放页封面画质 =====
+  static const String _keyReduceArtworkQualityTo400 =
+      'settings_reduce_artwork_quality_400';
+
+  /// 是否把播放页高清封面降为 400x400；默认关闭（ready 后使用 1440 档）。
+  Future<bool> getReduceArtworkQualityTo400Enabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getBool(_keyReduceArtworkQualityTo400) ?? false;
+    artwork400OnlyEnabled.value = value;
+    return value;
+  }
+
+  Future<void> setReduceArtworkQualityTo400Enabled(bool value) async {
+    artwork400OnlyEnabled.value = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyReduceArtworkQualityTo400, value);
   }
 
   // ===== MiniPlayer 滑动切歌 =====

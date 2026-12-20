@@ -39,6 +39,7 @@ import 'layout/duet_layout.dart';
 import 'layout/lyric_aux_scope.dart';
 import 'layout/lyric_layout.dart';
 import 'layout/lyric_preferences.dart';
+import 'layout/lyric_ruby_layout.dart';
 import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import 'package:kupod_musicdisk/widgets/apple_lyrics/models/aux_text_image.dart';
 import 'renderers/emphasize_effect.dart';
@@ -643,10 +644,26 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   @visibleForTesting
   double interludeSlotTopForTest(int anchorIdx) => _interludeSlotTop(anchorIdx);
 
+  /// 第 i 行音译带伸出本行行盒底的可见高度。仅测试用：验证间奏占位正是按
+  /// 这个量整体下移（「带底 → 圆点」间距与关闭逐字罗马音时一致）。
+  @visibleForTesting
+  double pronProtrusionForTest(int i) => _pronProtrusionOf(i);
+
+  /// 第 i 行音译带给间奏占位带来的额外下移量。仅测试用。
+  @visibleForTesting
+  double interludePronClearanceForTest(int anchorIdx) =>
+      _interludePronClearance(anchorIdx);
+
   /// 第 i 行的副行预留高度（已含副行过长换行的行数）。仅测试用：
   /// 验证副行换行后行距预留随视觉行数增长（否则换行副行压到下一行）。
   @visibleForTesting
   double auxSubHeightForTest(int i) => _auxSubHeightOf(i);
+
+  /// 第 i 行的行高（纯主行 + 注音/音译带，不含副行动画增量）。仅测试用：
+  /// 验证音译带行高预留随副行总开关开/关变化（关闭后恰好少一条带高）。
+  @visibleForTesting
+  double lineHeightForTest(int i) =>
+      i >= 0 && i < _lineHeights.length ? _lineHeights[i] : 0;
 
   /// 第 i 行当前的形变 scale(与 painter `perLineScales` 同口径)。仅测试用:
   /// 验证 tick 窗口外的行被钉在稳态 inactive(滚动到远处不出现未缩小行)。
@@ -1606,6 +1623,54 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   Float64List _auxTransStartMs = Float64List(0);
   Float64List _auxTransDurMs = Float64List(0);
 
+  // ============== 逐字音译带（P2-2，只在当前行占位） ==============
+  //
+  // 音译带高度**不进静态几何**（_lineHeights 恒按纯主行测量）：非当前行
+  // 不预留，行距保持紧凑；只有当前行（渲染焦点）展开带高并逐行动画——
+  // 与翻译副行同款「动态叠加」模型，切行零瞬移。
+  //
+  // 且这里只放「带块超出本行行盒尾随留白」的**溢出量**（advance）：带锚在
+  // 正文 em 盒底、优先住进行盒自带的留白，默认行距下 advance ≈ 0——开逐字
+  // 罗马音不再撑行距、也不再顶下间奏占位与圆点（真机 2026-12-14 反馈）。
+
+  /// 第 i 行音译带为后续行**额外预留**的高度（溢出量，换行后逐行累加；
+  /// 受副行总开关门控）。仅测试用。
+  @visibleForTesting
+  double pronSubHeightForTest(int i) => _pronSubHeightOf(i);
+
+  /// 第 i 行音译带当前展开进度（0 = 收起，1 = 展开）。仅测试用。
+  @visibleForTesting
+  double pronProgressForTest(int i) => _pronProgressAt(i);
+
+  /// 第 i 行音译带带来的额外高度（与 [_transExtraHeightFor] 叠加）。
+  @visibleForTesting
+  double pronExtraForTest(int i) =>
+      _pronSubHeightOf(i) * _pronProgressAt(i);
+
+  /// 逐行音译带**额外预留高度**（几何重算时按换行后口径写一次；值为溢出量，
+  /// 带块装进行盒尾随留白时为 0）。
+  List<double> _pronSubHeights = <double>[];
+
+  /// 逐行音译带**伸出本行行盒底**的可见高度（末视觉行口径）。
+  ///
+  /// 只服务间奏占位/圆点：占位行是整块会画点的区域，带伸出行盒底多少就得整体
+  /// 下移多少；行距与相邻行位置不吃这一项（那是 [_pronSubHeights] 的事）。
+  List<double> _pronProtrusions = <double>[];
+
+  /// 逐行音译带展开进度（0 = 收起，1 = 展开）。
+  Float64List _pronProgress = Float64List(0);
+
+  /// 逐行音译带目标进度（当前行 = 1，其余 = 0）。
+  Float64List _pronTargets = Float64List(0);
+
+  /// 尚未到达目标的行索引队列（只推进这些行，稳态为空 → 零成本）。
+  final List<int> _pronAnimating = <int>[];
+
+  /// 逐行音译带过渡的起点进度 / 起始帧时钟 / 时长（与 [_pronProgress] 同长度）。
+  Float64List _pronTransFrom = Float64List(0);
+  Float64List _pronTransStartMs = Float64List(0);
+  Float64List _pronTransDurMs = Float64List(0);
+
   /// 间奏占位完全展开后的总高度（含上下 0.4em 边距，跟随 fontSize 缩放）。
   double _interludePlaceholderHeight = 0;
 
@@ -1628,7 +1693,13 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   int _cachedFontWeight = -1;
   // 副行布局缓存：displayMode 切换也需重算（虽副行高度不变，但需触发重绘）
   LyricDisplayMode _cachedDisplayMode = LyricDisplayMode.translation;
+  // 副行总开关缓存：音译带预留高度随它变化，切换必须重算几何（供动画取值）
+  bool _cachedShowTranslation = true;
   bool _cachedLineBalance = true;
+
+  /// 注音总开关的缓存值：关闭/开启会改变行高（注音带消失/出现），
+  /// 必须进几何缓存键，否则行高不重算、注音带位置残留空档。
+  bool _cachedShowRuby = true;
 
   /// 返回指定行索引上方所有激活间奏占位的累计高度。
   ///
@@ -1646,7 +1717,11 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     final int anchorIdx = _lastActiveAnchorIdx;
     // -1（首行之前）< 任何合法 lineIndex → 落到下面的通用分支返回占位高度
     if (anchorIdx == _noInterludeAnchor || anchorIdx >= lineIndex) return 0;
-    return _interludePlaceholderHeight * _interludeExpandProgress;
+    // 占位高度 + anchor 行音译带的伸出量：占位整体下移让开罗马音，占位之后
+    // 的行同步下移同样距离，于是「带底 → 圆点 → 下一行」的相对间距与关闭
+    // 逐字音译时完全一致（圆点不会被罗马音"顶上去"）。
+    return (_interludePlaceholderHeight + _interludePronClearance(anchorIdx)) *
+        _interludeExpandProgress;
   }
 
   /// 头部间奏（首行之前）是否正在占据「焦点槽位」。
@@ -1785,7 +1860,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   /// 间奏占位行在内容坐标里的顶部 y。
   ///
   /// - 头部间奏（anchor = -1，占位在所有行之前）：内容原点 0；
-  /// - 行间间奏：anchor 行底部（含 anchor 行上方的副行动画高度与间奏偏移）。
+  /// - 行间间奏：anchor 行底部（含 anchor 行上方的副行动画高度、anchor 行
+  ///   **自身**的副行/音译带**溢出量**与间奏偏移）。音译带主体已住在 anchor
+  ///   行自己的行盒留白里、不再向下生长，故这里只让出真正溢出的那截（默认
+  ///   行距下为 0）——真机「开启逐字罗马音后间奏点偏下」的修复点。
   ///
   /// 与 painter 画点的 `anchorBottomY` 同口径，保证"滚动目标对准的占位行"
   /// 与"圆点实际画进的那一行"是同一行。
@@ -1797,6 +1875,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     return _lineTops[anchorIdx] +
         anchorHeight +
         _transDeltaBefore(anchorIdx) +
+        // anchor 行自身的副行/音译带（行高预算口径的额外预留）
+        _transExtraHeightFor(anchorIdx) +
+        // 再加音译带的可见伸出量：占位整块都画圆点，带伸出行盒底多少都得让开
+        _interludePronClearance(anchorIdx) +
         _interludeOffsetBefore(anchorIdx);
   }
 
@@ -1828,6 +1910,36 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   double _auxProgressAt(int i) =>
       (i >= 0 && i < _auxProgress.length) ? _auxProgress[i] : 0.0;
 
+  /// 第 i 行的音译带预留高度（换行后总高；无逐字音译/越界 → 0）。
+  double _pronSubHeightOf(int i) =>
+      (i >= 0 && i < _pronSubHeights.length) ? _pronSubHeights[i] : 0.0;
+
+  /// 第 i 行音译带伸出本行行盒底的可见高度（无逐字音译/越界 → 0）。
+  double _pronProtrusionOf(int i) =>
+      (i >= 0 && i < _pronProtrusions.length) ? _pronProtrusions[i] : 0.0;
+
+  /// 间奏占位为让开 anchor 行的音译带而**整体下移**的高度。
+  ///
+  /// 与行高预算（[_pronSubHeightOf]，会扣掉下一行无墨区）不同：占位行整块都
+  /// 会画圆点，带伸出行盒底多少就让开多少，于是「带底 → 圆点」的间距恒等于
+  /// 「关闭逐字音译时行盒底 → 圆点」的间距（真机 2026-12-14 第二轮：
+  /// 让位归零后圆点紧贴罗马音、显得偏上）。
+  ///
+  /// 已经进 [_transExtraHeightFor] 的 advance（[_pronSubHeightOf]）要扣掉，
+  /// 否则紧行距下同一截伸出量会被算两遍；合计恰好是 `max(advance, 伸出量)`。
+  double _interludePronClearance(int anchorIdx) {
+    if (anchorIdx < 0) return 0;
+    final double progress = _pronProgressAt(anchorIdx);
+    if (progress <= 0) return 0;
+    final double delta =
+        _pronProtrusionOf(anchorIdx) - _pronSubHeightOf(anchorIdx);
+    return delta > 0 ? delta * progress : 0;
+  }
+
+  /// 第 i 行的音译带当前展开进度（越界 → 0）。
+  double _pronProgressAt(int i) =>
+      (i >= 0 && i < _pronProgress.length) ? _pronProgress[i] : 0.0;
+
   /// 第 i 行的副行目标进度（越界 → 0）。
   double _auxTargetAt(int i) =>
       (i >= 0 && i < _auxTargets.length) ? _auxTargets[i] : 0.0;
@@ -1855,8 +1967,13 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   ///
   /// **不读 showTranslation 做立即短路**：关闭副行时目标变 0、进度指数衰减到 0，
   /// 高度跟随动画平滑收起；若在此短路，关闭瞬间高度会直接塌缩。
+  ///
+  /// 音译带额外高度与翻译副行叠加（两者都只在当前行动画展开）。
+  /// 音译那一项是**溢出量**（[_pronSubHeightOf] 已是 `max(0, 带块 − 行盒留白)`），
+  /// 故默认行距下它恒 ≈ 0，不会把行距与间奏占位顶大。
   double _transExtraHeightFor(int i) {
-    return _auxSubHeightOf(i) * _auxProgressAt(i);
+    return _auxSubHeightOf(i) * _auxProgressAt(i) +
+        _pronSubHeightOf(i) * _pronProgressAt(i);
   }
 
   /// 第 i 行上方所有副行动画高度之和（行 top 消费点叠加）。
@@ -1872,6 +1989,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   }
 
   /// 惰性重建副行高度前缀和（O(N)，仅在进度/副行高度变化后首次查询时执行）。
+  ///
+  /// 音译带额外高度与翻译副行同口径累加（两者都只在当前行动画展开）。
   void _ensureAuxPrefix() {
     if (!_auxPrefixDirty) return;
     final int n = _auxSubHeights.length;
@@ -1881,7 +2000,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     double acc = 0;
     _auxTopsPrefix[0] = 0;
     for (int i = 0; i < n; i++) {
-      acc += _auxSubHeightOf(i) * _auxProgressAt(i);
+      acc += _auxSubHeightOf(i) * _auxProgressAt(i) +
+          _pronSubHeightOf(i) * _pronProgressAt(i);
       _auxTopsPrefix[i + 1] = acc;
     }
     _auxPrefixDirty = false;
@@ -1944,6 +2064,53 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
         _auxTargets = next;
       }
     }
+    // 音译带目标：只在当前行（渲染焦点）展开，其余行恒 0。音译带高度不进
+    // 静态几何，靠本进度逐行动画叠加——非当前行不占位，行距保持紧凑。
+    //
+    // **必须同时看 displayMode**：音译带是「音译」这一侧的副行，翻译模式下
+    // 它必须收起，否则会出现「中文译文 + 罗马音带」同时挂在一行上（真机
+    // 反馈「翻译会和音译同时显示」）。displayMode 已在
+    // [_auxTargetsSignatureNow] 的签名里，切模式会自动重算目标并走同一套
+    // 展开/收起过渡，无需额外的显隐动画。
+    final bool showPronBand =
+        enabled && prefs.displayMode == LyricDisplayMode.roma;
+    if (_pronTargets.length != n) _pronTargets = Float64List(n);
+    if (_pronProgress.length != n) {
+      final Float64List next = Float64List(n);
+      final int copy = math.min(n, _pronProgress.length);
+      for (int i = 0; i < copy; i++) {
+        next[i] = _pronProgress[i];
+      }
+      _pronProgress = next;
+    }
+    if (_pronTransFrom.length != n) _pronTransFrom = Float64List(n);
+    if (_pronTransStartMs.length != n) _pronTransStartMs = Float64List(n);
+    if (_pronTransDurMs.length != n) _pronTransDurMs = Float64List(n);
+    _pronAnimating.clear();
+    if (current >= 0 || _currentLineIndex >= 0) {
+      for (int i = 0; i < n; i++) {
+        final bool hasPron = i < _cleanedLines.length &&
+            _cleanedLines[i].hasWordPronunciation;
+        final double t = (showPronBand && hasPron && i == current) ? 1.0 : 0.0;
+        if ((t - _pronTargets[i]).abs() > 1e-6) {
+          _pronTransFrom[i] = _pronProgress[i];
+          _pronTransStartMs[i] = _frameClockMs;
+          if (t > _pronTransFrom[i]) {
+            // 展开（入场）：紧凑利落（副行的 50%，夹 [40, 500]ms）
+            _pronTransDurMs[i] =
+                (_auxSwitchDurationMs * 0.5).clamp(40.0, 500.0);
+          } else {
+            // 收起（退场）：与副行切换**同全长**——罗马音带随主行退场窗口
+            // 同步收起（高度塌缩 + 淡出贯穿整个过渡）。
+            _pronTransDurMs[i] = _auxSwitchDurationMs.clamp(40.0, 600.0);
+          }
+        }
+        _pronTargets[i] = t;
+        if ((t - _pronProgress[i]).abs() > _auxSettleEpsilon) {
+          _pronAnimating.add(i);
+        }
+      }
+    }
     // 记账本次重建所用的焦点：下一帧的相等比较基准（详见字段注释）。
     _lastAuxRebuildFocus = _focusLineIndex;
     _auxPrefixDirty = true;
@@ -1987,6 +2154,17 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     _auxTransStartMs = Float64List(n);
     _auxTransDurMs = Float64List(n);
     _auxAnimating.clear();
+    // 音译带进度缓冲同步重建（保留现有值）
+    final Float64List oldPron = _pronProgress;
+    _pronProgress = Float64List(n);
+    for (int i = 0; i < n && i < oldPron.length; i++) {
+      _pronProgress[i] = oldPron[i];
+    }
+    _pronTargets = Float64List(n);
+    _pronTransFrom = Float64List(n);
+    _pronTransStartMs = Float64List(n);
+    _pronTransDurMs = Float64List(n);
+    _pronAnimating.clear();
     _auxPrefixDirty = true;
     _auxTargetsSignature = 0;
     _rebuildAuxTargets();
@@ -1994,6 +2172,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     for (int i = 0; i < n; i++) {
       if ((_auxProgress[i] - _auxTargets[i]).abs() > _auxSettleEpsilon) {
         _auxAnimating.add(i);
+      }
+      if ((_pronProgress[i] - _pronTargets[i]).abs() > _auxSettleEpsilon) {
+        _pronAnimating.add(i);
       }
     }
     _auxPrefixDirty = true;
@@ -2069,6 +2250,68 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     }
   }
 
+  /// 推进逐行音译带展开进度（与 [_advanceAuxProgress] 同款 smoothstep 口径）。
+  ///
+  /// 目标重算复用副行的签名/焦点判定（[_rebuildAuxTargets] 同步重建音译带
+  /// 目标）：音译带只在当前行（渲染焦点）展开，切行时旧行 1→0、新行 0→1，
+  /// 与翻译副行共用「收起余量 + 展开量 ≡ 预留总量」的下方行零位移不变量。
+  void _advancePronProgress(double dt, {required bool fastLineSwitch}) {
+    final int sig = _auxTargetsSignatureNow();
+    if (sig != _auxTargetsSignature ||
+        _lastAuxRebuildFocus != _focusLineIndex) {
+      _auxTargetsSignature = sig;
+      _rebuildAuxTargets();
+    }
+    if (_pronAnimating.isEmpty) return;
+    if (fastLineSwitch) {
+      _snapPronProgressToTargets();
+      return;
+    }
+    final double now = _frameClockMs;
+    bool changed = false;
+    for (int k = _pronAnimating.length - 1; k >= 0; k--) {
+      final int i = _pronAnimating[k];
+      final double t = _pronTargets[i];
+      final double dur = _pronTransDurMs[i];
+      final double x = dur <= 0.001
+          ? 1.0
+          : ((now - _pronTransStartMs[i]) / dur).clamp(0.0, 1.0);
+      // smoothstep：3x²−2x³，两端一阶导为 0。
+      final double e = x * x * (3 - 2 * x);
+      final double p = _pronTransFrom[i] + (t - _pronTransFrom[i]) * e;
+      final double next = x >= 1.0 ? t : p;
+      if (x >= 1.0) {
+        _pronAnimating.removeAt(k);
+      }
+      final double old = _pronProgress[i];
+      if (next != old) {
+        _pronProgress[i] = next;
+        changed = true;
+      }
+    }
+    if (changed) {
+      _auxPrefixDirty = true;
+      _auxProgressGeneration++;
+    }
+  }
+
+  /// 把所有行的音译带进度直接吸附到目标（快速连切 / seek 大跳兜底）。
+  void _snapPronProgressToTargets() {
+    bool changed = false;
+    for (int i = 0; i < _pronProgress.length; i++) {
+      final double t = i < _pronTargets.length ? _pronTargets[i] : 0.0;
+      if (_pronProgress[i] != t) {
+        _pronProgress[i] = t;
+        changed = true;
+      }
+    }
+    _pronAnimating.clear();
+    if (changed) {
+      _auxPrefixDirty = true;
+      _auxProgressGeneration++;
+    }
+  }
+
   /// 副行收起/展开的过渡时长（ms）：行时长的 40%，夹在 [60, 1000]。
   double _auxTransitionMsForLine(int lineDurationMs) {
     double ms = lineDurationMs > 0 ? lineDurationMs * 0.4 : 1000.0;
@@ -2090,6 +2333,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     final currentFontWeight = LyricLayout.fontWeight.value;
     final currentLineHeight = LyricLayout.lineHeight;
     final currentDisplayMode = LyricPreferences.instance.displayMode;
+    final bool currentShowTranslation = LyricPreferences.instance.showTranslation;
+    final bool currentShowRuby = LyricPreferences.instance.showRuby;
     final currentLineBalance = LyricPreferences.instance.lineBalance;
     if (currentDisplayMode != _cachedDisplayMode) {
       debugPrint(
@@ -2105,6 +2350,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
         currentFontFamily == _cachedFontFamily &&
         currentFontWeight == _cachedFontWeight &&
         currentDisplayMode == _cachedDisplayMode &&
+        currentShowTranslation == _cachedShowTranslation &&
+        currentShowRuby == _cachedShowRuby &&
         currentLineBalance == _cachedLineBalance) {
       frameWorkCounters?.countGeometryCacheHit();
       return; // 缓存命中
@@ -2124,6 +2371,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     _cachedFontFamily = currentFontFamily;
     _cachedFontWeight = currentFontWeight;
     _cachedDisplayMode = currentDisplayMode;
+    _cachedShowTranslation = currentShowTranslation;
+    _cachedShowRuby = currentShowRuby;
     _cachedLineBalance = currentLineBalance;
 
     // v3 优化：列表内容变化时递增 generation counter。
@@ -2165,6 +2414,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     final List<LyricWrapPlan> plans = <LyricWrapPlan>[];
     final TextStyle mainStyle = LyricLayout.mainStyle(fontSize);
     double acc = 0;
+    final List<double> pronSubHeights = <double>[];
+    final List<double> pronProtrusions = <double>[];
     for (int i = 0; i < _cleanedLines.length; i++) {
       final line = _cleanedLines[i];
       // 行高恒按"纯主行"测量：翻译副行预留不再进静态缓存，改由
@@ -2185,8 +2436,43 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
       // 逐字排版实际高度可能大于系数公式（字号×1.5×折减），尤其首行在歌曲
       // 开头字体尚未完全预热时。只增不减保证不低估，行顶/滚动/副行全链路
       // 使用同一高度，不再错位。
+      final double rubyBand = LyricLayout.rubyBandHeight(
+        line,
+        fontSize,
+        rowStarts: plan.rowStarts,
+        rowCount: plan.rowCount,
+      );
+      // P2-2：逐字音译带高度**不进静态几何**——非当前行不占位，行距保持紧凑；
+      // 只在当前行（渲染焦点）展开，由 _pronProgress 逐行动画叠加（见
+      // [_transExtraHeightFor]）。这里只预算「带块超出本行行盒尾随留白」的
+      // 那截（advance）：默认行距下 ≈ 0，开逐字罗马音不再加行距、也不再顶下
+      // 间奏占位与圆点（真机「间奏点偏下、行距偏大」）；只有行距调得很紧、
+      // 留白装不下带时才补不足的部分。
+      // **不按 showTranslation 短路**：关闭开关时预算保留、高度随进度动画
+      // 收起（与翻译副行同口径；短路会让高度瞬间塌缩）。
+      final double pronSubHeight = LyricLayout.pronunciationAdvanceHeight(
+        line,
+        fontSize,
+        rowStarts: plan.rowStarts,
+        rowCount: plan.rowCount,
+        availableWidth: maxLineWidth,
+        mainLineHeight: mainLineHeight,
+      );
+      final double extraBands = rubyBand;
+      pronSubHeights.add(pronSubHeight);
+      pronProtrusions.add(
+        LyricLayout.pronunciationProtrusionHeight(
+          line,
+          fontSize,
+          rowStarts: plan.rowStarts,
+          rowCount: plan.rowCount,
+          availableWidth: maxLineWidth,
+          mainLineHeight: mainLineHeight,
+        ),
+      );
       final double hCoeff =
-          LyricLayout.lineHeightForRows(mainLineHeight, plan.rowCount);
+          LyricLayout.lineHeightForRows(mainLineHeight, plan.rowCount) +
+              extraBands;
       final TextPainter mainMeasurePainter = TextPainter(
         textDirection: TextDirection.ltr,
       )
@@ -2195,7 +2481,12 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
       final double hMeasured = mainMeasurePainter.computeLineMetrics()
           .fold<double>(0, (s, m) => s + m.height);
       mainMeasurePainter.dispose();
-      heights.add(hMeasured > hCoeff ? hMeasured : hCoeff);
+      // 注音/音译带必计入：实测高度只覆盖正文行盒，两条带是额外高度。
+      final double hMeasuredWithBands =
+          hMeasured > 0 ? hMeasured + extraBands : 0;
+      heights.add(
+        hMeasuredWithBands > hCoeff ? hMeasuredWithBands : hCoeff,
+      );
       tops.add(acc);
       acc += heights.last;
       // 检测当前行与下一行之间是否有间奏（最后一行后面无间奏）
@@ -2215,6 +2506,13 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     _lineHeights = heights;
     _lineTops = tops;
     _interludeAfterIndices = interludeIndices;
+    // 逐行音译带**额外预留高度**（溢出量，换行后逐行累加）：供当前行动画
+    // 叠加取值，非当前行不占位。带块装进行盒尾随留白时为 0。
+    _pronSubHeights = pronSubHeights;
+    // 逐行音译带**伸出量**（末视觉行口径）：只给间奏占位让位用。占位行是一整块
+    // 会画圆点的区域，带伸出行盒底多少就得整体下移多少，否则圆点会紧贴罗马音
+    // 而显得「偏上」（真机 2026-12-14 第二轮反馈）。行距不吃这一项。
+    _pronProtrusions = pronProtrusions;
     // 逐行副行预留高度（含过长换行）：按 displayMode 取翻译或罗马音，
     // 用实际视觉行数 × 副行行高 + 0.3em 间隙。仅在副行文本非空时测量，
     // 无翻译/罗马音的歌零额外开销。此值在动画中按进度逐行叠加（见
@@ -3180,7 +3478,6 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     // **真正限帧由 [_syncEcoDriver] 切换 Ticker/Timer 实现**：锁定 → 停 Ticker、
     // 用 60fps Timer 驱动 _onTick（限制实际帧生产）；解锁/关闭 eco → Ticker 满帧。
     if (LyricPreferences.instance.ecoMode) {
-      final bool wasUnlocked = _ecoUnlocked;
       _ecoUnlocked =
           _scrollController.isUserScrolling ||
           (_scrollController.isWaitingForAutoReturn &&
@@ -3559,6 +3856,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
         // 不受本 ±overscan 窗口限制），这里是 tick 阶段的口径对齐。
         renderer.translationExpand = _auxProgressAt(i);
         renderer.translationFade = _auxProgressAt(i);
+        // 音译带只在当前行展开（与行高动画叠加同口径）
+        renderer.pronProgress = _pronProgressAt(i);
         renderer.translationExiting = false;
         renderer.setLineState(
           isActive: true,
@@ -3609,11 +3908,16 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
         renderer.translationExpand = auxP;
         renderer.translationFade = auxP;
         renderer.translationExiting = _auxTargetAt(i) < auxP - 1e-4;
+        // 音译带进度（退场行反向淡出，与行高动画叠加同口径）
+        renderer.pronProgress = _pronProgressAt(i);
+        // 音译带收起期间让清晰层主行保持可见（与 paint 阶段同口径），
+        // 模糊图随 pronProgress 淡入，收完才接管。
+        final bool pronExitingTick = !isActive && _pronProgressAt(i) > 0.001;
         renderer.setLineState(
           isActive: isActive,
           scale: scale,
           blurFade: _clearLayerBlurFade,
-          blurActive: blurActive,
+          blurActive: blurActive && !pronExitingTick,
           activeColorValue: lineColorValue,
           // 仅当上方行确实拿到已播色时才提高清晰层 alpha：无覆盖色时保持
           // 原暗态层次，避免开关打开但没有可用颜色时整屏变亮。
@@ -3720,6 +4024,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     // 触发的 UI 过渡而非播放驱动；推进到收敛后 animConverged 成立、Ticker
     // 自然停止，不会造成持续重绘。
     _advanceAuxProgress(dt, fastLineSwitch: fastLineSwitch);
+    // 音译带进度与副行同帧推进（两者共用零位移不变量与时长锚）
+    _advancePronProgress(dt, fastLineSwitch: fastLineSwitch);
 
     // 8. 级联弹簧延迟：检测当前行切换，从限幅后的视口顶部行自上而下错峰牵引
     //
@@ -4028,7 +4334,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
       final double vw = _viewportWidth > 0 ? _viewportWidth : 900.0;
       final int cur =
           _currentLineIndex >= 0 ? _currentLineIndex : 0;
-      final bool ep = _auxAnimating.isNotEmpty || _interludeExpandProgress > 0.001;
+      final bool ep = _auxAnimating.isNotEmpty ||
+          _pronAnimating.isNotEmpty ||
+          _interludeExpandProgress > 0.001;
       if (ep || _frameClockMs - _dCtxMs >= 600) {
         _dCtxMs = _frameClockMs;
         final prefs = LyricPreferences.instance;
@@ -4082,13 +4390,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
               tops0 + posYNow2 + h0 +
               transFs * 0.3 +
               _auxSubHeightOf(cur) * (p0 - 1.0);
+          // 原值 aM = aBox[cur] ?? 0 恒非 null，故 `aM ?? model` 永远走 aM；
+          // 直接写 auxTop + aM 数值逐点等价，仅去掉 dead_null_aware 告警。
           final double aM = aBox[cur] ?? 0;
-          final double auxBottomAct =
-              auxTop + (aM ??
-                  (cur < _auxWrapPlans.length
-                      ? _auxWrapPlans[cur].rowCount * transFs *
-                          LyricLayout.translationLineHeight
-                      : 0));
+          final double auxBottomAct = auxTop + aM;
           final double tops1 =
               (cur + 1 < _lineTops.length ? _lineTops[cur + 1] : 0.0) +
               _interludeOffsetBefore(cur + 1) +
@@ -4104,17 +4409,17 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
               yTop1;
           print('[DGM] cur=$cur p=${p0.toStringAsFixed(3)} auxTop=${auxTop.toStringAsFixed(1)} '
               'y1=${yTop1.toStringAsFixed(1)} dAct=${dAct.toStringAsFixed(2)} '
-              'dMod=${dMod.toStringAsFixed(2)} aUse=${aM?.toStringAsFixed(1) ?? 'model'}');
+              'dMod=${dMod.toStringAsFixed(2)} aUse=${aM.toStringAsFixed(1)}');
           if (dAct > 0.5) {
             print('[DALARM] li=$cur auxBottomAct=${auxBottomAct.toStringAsFixed(1)} '
                 'exceeds y1=${yTop1.toStringAsFixed(1)} by ${dAct.toStringAsFixed(1)}px');
           }
         }
         if (prevPosY != null &&
-            (posYNow - prevPosY!).abs() > 8 &&
+            (posYNow - prevPosY).abs() > 8 &&
             !(_scrollController.isUserScrolling ||
                 _scrollController.isWaitingForAutoReturn)) {
-          print('[DJMP] dPosY=${(posYNow - prevPosY!).toStringAsFixed(1)} '
+          print('[DJMP] dPosY=${(posYNow - prevPosY).toStringAsFixed(1)} '
                 'cur=$_currentLineIndex');
         }
       }
@@ -4189,8 +4494,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
         _blurLevelFade >= 0.999 &&
         _entryBlurProgress >= 0.999 &&
         (_interludeExpandProgress - interludeTarget).abs() < 0.001 &&
-        // 逐行副行进度：没有任何行偏离目标即收敛（「所有行」稳态即为空）
-        _auxAnimating.isEmpty;
+        // 逐行副行进度：没有任何行偏离目标即收敛（「所有行」稳态即为空）。
+        // 音译带动画同样阻塞收敛：否则动画期间 Ticker 被停、进度冻结，
+        // 表现为「消失没有动画」（真机反馈）
+        _auxAnimating.isEmpty && _pronAnimating.isEmpty;
     // P1-G: perLine 弹簧 / renderer 的收敛检测（各 O(±10 行) 遍历）只在
     // 需要"停 Ticker 决策"时执行：逐字歌词播放中永远不会停（P0-A 排除），
     // 跳过这两个循环；非逐字播放中仅每 200ms 唤醒帧执行一次。
@@ -4283,10 +4590,12 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
             activeInterludeIdx: _activeInterludeIdx,
             lastActiveAnchorIdx: _lastActiveAnchorIdx,
             auxProgress: _auxProgress,
+            pronProgress: _pronProgress,
             auxTargets: _auxTargets,
             auxTopsPrefix: _auxTopsPrefix,
             auxProgressGeneration: _auxProgressGeneration,
             auxSubHeights: _auxSubHeights,
+            pronSubHeights: _pronSubHeights,
             perLineOffsets: offsets,
             perLineOffsetsGeneration: _perLineOffsetsGeneration,
             perLineScales: _reusedPerLineScales,
@@ -5494,10 +5803,13 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
       lastActiveAnchorIdx: _lastActiveAnchorIdx,
       interludeExpandProgress: _interludeExpandProgress,
       auxProgress: _auxProgress,
+      pronProgress: _pronProgress,
       auxTargets: _auxTargets,
       auxTopsPrefix: _auxTopsPrefix,
       auxProgressGeneration: _auxProgressGeneration,
       auxSubHeights: _auxSubHeights,
+      pronSubHeights: _pronSubHeights,
+      pronProtrusions: _pronProtrusions,
       wrapPlans: _wrapPlans,
       auxPlans: _auxWrapPlans,
       perLineOffsets: _buildPerLineOffsets(),
@@ -5557,10 +5869,13 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     p.lastActiveAnchorIdx = _lastActiveAnchorIdx;
     p.interludeExpandProgress = _interludeExpandProgress;
     p.auxProgress = _auxProgress;
+    p.pronProgress = _pronProgress;
     p.auxTargets = _auxTargets;
     p.auxTopsPrefix = _auxTopsPrefix;
     p.auxProgressGeneration = _auxProgressGeneration;
     p.auxSubHeights = _auxSubHeights;
+    p.pronSubHeights = _pronSubHeights;
+    p.pronProtrusions = _pronProtrusions;
     p.wrapPlans = _wrapPlans;
     p.auxPlans = _auxWrapPlans;
     p.perLineOffsets = perLineOffsets;
@@ -5636,12 +5951,20 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
       if (sigma < 0.1) continue;
       final cached = _lineBlurImages[i];
       if (cached == null) continue;
+      // 音译带收起中行高逐帧变化，而模糊图是稳态烘焙（续行不让位）。让
+      // **正在收起**的行（目标 0、进度>0）模糊图随 pronProgress 淡入：收起
+      // 瞬间≈0（清晰层独占动态行高），收完=1（接管稳态），与续行回位同步。
+      // 入场行（进度上升）与等待期下一行不受影响，模糊图始终参与绘制。
+      final double pronP = i < _pronProgress.length ? _pronProgress[i] : 0.0;
+      final bool pronCollapsing =
+          pronP > 0.001 && (i >= _pronTargets.length || _pronTargets[i] <= 0.0);
+      final double pronBlurFade = pronCollapsing ? 1.0 - pronP : 1.0;
 
-      final double blockHeight = i < _lineHeights.length
-          ? _lineHeights[i]
-          : mainLineHeight;
-      final double padding = sigma * 3;
-      final double imageHeight = blockHeight + padding * 2;
+      // 与主行模糊图烘焙侧同口径（_renderLineBlur → _blurGeometry）。
+      final geom = _blurGeometry(i, entry.value);
+      final double blockHeight = geom.blockHeight;
+      final double padding = geom.padding;
+      final double imageHeight = geom.imageHeight;
       final double lineTop =
           (i < _lineTops.length ? _lineTops[i] : i * mainLineHeight) +
           _interludeOffsetBefore(i) +
@@ -5744,6 +6067,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
         tint: tint,
         opacity: (_blurFade *
                 prefScale *
+                pronBlurFade *
                 (mainCrossfading ? _blurLevelFade : 1.0))
             .clamp(0.0, 1.0),
       );
@@ -5840,7 +6164,13 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
 
     // 入场模糊层：新当前行轨道成像后，其旧模糊图短暂保留并淡出（时长由
     // 「模糊等级渐变时长」滑块控制），同时跟随该行从 inactiveScale 放大到
-    // activeScale（与离场对称）。仅在渐变切换开关开启时启用。
+    // activeScale（与离场对称）。
+    //
+    // 该层**不按 `blurLevelCrossfade` 门控**：它同时承担「提前换行时旧图淡出」
+    // 的正确性职责（见 [_onEarlySwitchActivated]），关掉渐变切换的歌同样需要
+    // 它把旧模糊图撤走。门控只在 `_onTick` 决定**何时启动**（进度置 0），
+    // 不决定**是否绘制**；若在此处按开关短路，开关关闭时进度会停在 0、
+    // 旧模糊图永久叠在清晰层上（重影）。
     if (_entryBlurProgress < 0.999) {
       final int ci = _currentLineIndex;
       if (ci >= 0 &&
@@ -5865,6 +6195,11 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
             final double currentScale = ci < _reusedPerLineScales.length
                 ? _reusedPerLineScales[ci]
                 : LyricLayout.activeScale;
+            // k = current / bake：模糊图按 `bakeScale`（= inactiveScale）烘焙，
+            // 合成期要按该行**当前**的形变 scale 跟随时才与清晰层同步——
+            // 切行时这一步就是「旧模糊图跟着放大、再淡出」的观感来源。
+            // 不要把它钳到 1.0：钳了之后放大期被压住，模糊图静止不动，
+            // 真机表现为「切行后模糊图不跟随放大再淡出」。
             final double kentry = bakeScale > 0 && eImageHeight > 0
                 ? currentScale / bakeScale
                 : 1.0;
@@ -6441,6 +6776,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
         '|${LyricLayout.lineHeight.toStringAsFixed(4)}'
         '|${LyricLayout.fontFamily}|${LyricPreferences.instance.blurIntensity.toStringAsFixed(4)}'
         '|${LyricLayout.fontWeight.value}'
+        // 注音开关会改变模糊图内容与行盒（注音带消失/出现）：
+        // 不进签名则旧图继续带注音，与清晰层对不上。
+        '|${LyricPreferences.instance.showRuby}'
+        '|${LyricPreferences.instance.autoSpace}'
         '|${LyricPreferences.instance.displayMode.name}';
   }
 
@@ -6566,6 +6905,36 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
           ? _wrapPlans[lineIndex]
           : _emptyPlan;
       final bool isMultiLine = blurPlan.rowCount > 1;
+      // P2-1：注音带。模糊图高度取自 _lineHeights（已含注音带），故正文必须
+      // 下移同一高度、注音画在正文上方，模糊图里的行位置才与清晰层重合。
+      final List<LyricWord> blurWords = _cleanedLines[lineIndex].words;
+      final double rubyBand = LyricRubyLayout.bandHeightForLine(
+        _cleanedLines[lineIndex],
+        fontSize,
+      );
+      final bool hasRuby = rubyBand > 0;
+      final List<double> rubyBands = hasRuby
+          ? LyricRubyLayout.bandsPerRow(
+              words: blurWords,
+              rowStarts: blurPlan.rowStarts,
+              rowCount: blurPlan.rowCount,
+              mainFontSize: fontSize,
+            )
+          : const <double>[];
+      final double mainLineHeight = fontSize * LyricLayout.lineHeight;
+      final double wrapLineHeight =
+          mainLineHeight * LyricLayout.wrapLineHeightFactor;
+      // 模糊图烘焙成**收起后稳态**（续行不为音译带让位）：行高随
+      // pronProgress 动态变化，静态图追不上每一帧。故收起期间模糊图随进度
+      // 淡入（见 _paintBlurLayers 的 pronBlurFade），清晰层同步保持可见并
+      // 独占呈现动态行高；带收完、行高稳定后模糊图才满不透明接管。
+      final List<double> rubyBodyTops = hasRuby
+          ? LyricRubyLayout.rowBodyTops(
+              mainLineHeight: mainLineHeight,
+              wrapLineHeight: wrapLineHeight,
+              bands: rubyBands,
+            )
+          : const <double>[];
       if (!isMultiLine) {
         // 单行：用 _alignX 计算起始 x
         final double x = _blurAlignX(
@@ -6574,7 +6943,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
           textPainter.width,
           _viewportWidth,
         );
-        textPainter.paint(canvas, Offset(x, padding));
+        textPainter.paint(
+          canvas,
+          Offset(x, padding + (hasRuby ? rubyBand : 0)),
+        );
       } else {
         // 多行：按计划的视觉行拆分，每行独立 _blurAlignX 对齐绘制
         _paintBlurMultiLineAligned(
@@ -6586,6 +6958,20 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
           fontSize,
           _viewportWidth,
           blurPlan,
+          rubyBodyTops: hasRuby ? rubyBodyTops : null,
+        );
+      }
+      if (hasRuby) {
+        _bakeRubyBands(
+          canvas,
+          line: _cleanedLines[lineIndex],
+          plan: blurPlan,
+          alignment: alignment,
+          leftPadding: leftPadding,
+          top: padding,
+          fontSize: fontSize,
+          bands: rubyBands,
+          bodyTops: rubyBodyTops,
         );
       }
       canvas.restore();
@@ -6756,6 +7142,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
 
   /// 模糊层多行文本按视觉行拆分，每行独立对齐绘制。
   /// 与 LineRenderer._paintMultiLineAligned 逻辑一致。
+  ///
+  /// P2-1：传入 [rubyBodyTops] 时按逐视觉行注音带下移正文，与清晰层同式。
   void _paintBlurMultiLineAligned(
     Canvas canvas,
     TextPainter painter,
@@ -6764,8 +7152,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     double padding,
     double fontSize,
     double viewportWidth,
-    LyricWrapPlan plan,
-  ) {
+    LyricWrapPlan plan, {
+    List<double>? rubyBodyTops,
+  }) {
     final String text = painter.text?.toPlainText() ?? '';
     if (text.isEmpty) return;
     // 视觉行文本来自换行计划（与清晰层 LineRenderer 同源）
@@ -6795,9 +7184,104 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
       final double y = isFirstRow
           ? padding
           : padding + mainLineHeight + (i - 1) * wrapLineHeight;
-      lineMeasurer.paint(canvas, Offset(x, y));
+      // P2-1：有注音时该视觉行正文下移本行注音带高度
+      final double yWithRuby =
+          (rubyBodyTops != null && i < rubyBodyTops.length)
+              ? padding + rubyBodyTops[i]
+              : y;
+      lineMeasurer.paint(canvas, Offset(x, yWithRuby));
     }
     lineMeasurer.dispose();
+  }
+
+  /// 把注音带烘焙进模糊图（P2-1）。
+  ///
+  /// 与清晰层的注音绘制同源：落点按正文逐字 advance 累加算出，故模糊图里的
+  /// 注音也与字对齐。图内用烘焙 alpha（与正文同款），合成期的透明度由外部
+  /// 统一缩放。
+  ///
+  /// **不在此处叠加自动间距**：清晰层非当前行走的是
+  /// `LineRenderer._paintRubyBand` → `rubyRunsForRowMeasured`（纯 advance），
+  /// 两条路径必须同参数，否则模糊图里的注音会与清晰层错开。
+  void _bakeRubyBands(
+    Canvas canvas, {
+    required LyricLine line,
+    required LyricWrapPlan plan,
+    required DuetAlignment alignment,
+    required double leftPadding,
+    required double top,
+    required double fontSize,
+    required List<double> bands,
+    required List<double> bodyTops,
+  }) {
+    final double mainLineHeight = fontSize * LyricLayout.lineHeight;
+    final double wrapLineHeight =
+        mainLineHeight * LyricLayout.wrapLineHeightFactor;
+    final TextPainter painter = TextPainter(textDirection: TextDirection.ltr);
+    final TextStyle mainStyle = TextStyle(
+      fontSize: fontSize,
+      height: LyricLayout.lineHeight,
+      fontFamily: LyricLayout.fontFamily,
+      fontWeight: LyricLayout.fontWeight,
+    );
+    for (int r = 0; r < plan.rowCount; r++) {
+      final List<LyricWord> rowWords = rubyWordsForRow(
+        words: line.words,
+        rowStarts: plan.rowStarts,
+        rowIndex: r,
+      );
+      if (rowWords.isEmpty) continue;
+      if (r < bands.length && bands[r] <= 0) continue;
+      final String rowText = r < plan.rowTexts.length ? plan.rowTexts[r] : '';
+      final TextPainter measure = TextPainter(
+        text: TextSpan(text: rowText, style: mainStyle),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: double.infinity);
+      final double baseX = _blurAlignX(
+        alignment,
+        leftPadding,
+        measure.width,
+        _viewportWidth,
+      );
+      measure.dispose();
+      final double bodyTop = top + (r < bodyTops.length ? bodyTops[r] : 0);
+      for (final RubyRun run in rubyRunsForRowMeasured(
+        words: rowWords,
+        mainFontSize: fontSize,
+      )) {
+        if (run.text.isEmpty) continue;
+        painter.text = TextSpan(
+          text: run.text,
+          style: LyricRubyLayout.style(
+            fontSize,
+            color: Color.fromRGBO(
+              LyricLayout.textRed,
+              LyricLayout.textGreen,
+              LyricLayout.textBlue,
+              LyricLayout.blurBakedAlpha,
+            ),
+          ),
+        );
+        painter.layout();
+        final double bandHeight = LyricRubyLayout.fontSize(fontSize) *
+            LyricRubyLayout.rubyLineHeight;
+        // 与清晰层同式：墨迹锚到主行墨迹顶点上方（rubyInkShift 按行盒几何自适应；
+        // 每行行盒高 = 主行全高、换行行 0.8x，与该行正文绘制同源）
+        painter.paint(
+          canvas,
+          Offset(
+            baseX + run.left,
+            bodyTop -
+                bandHeight +
+                LyricRubyLayout.rubyInkShift(
+                  mainFontSize: fontSize,
+                  mainLineHeight: r == 0 ? mainLineHeight : wrapLineHeight,
+                ),
+          ),
+        );
+      }
+    }
+    painter.dispose();
   }
 }
 
@@ -6908,10 +7392,6 @@ class _LyricSelectionPainter extends CustomPainter {
 
   /// 未选中行块底色：白色 8%（恒深色歌词面上的一层淡框）。
   static const Color _unselectedBoxColor = Color(0x14FFFFFF);
-
-  /// 放大镜气泡底色与描边（深色半透明 + 白色发丝边，白字高对比）。
-  static const Color _loupeBgColor = Color(0x40000000);
-  static const Color _loupeBorderColor = Color(0x33FFFFFF);
 
   /// 取（或懒建）指定行的行文本 TextPainter 列表。
   List<TextPainter> _textCacheFor(int lineIndex, double fontSize) {
@@ -7260,12 +7740,21 @@ class _LyricsPainter extends CustomPainter {
   /// 语义必须与 `_LyricsPainter` 之外的 State 侧实现**逐字对应**：
   /// 高度模型、前缀和口径任一岔开都会让清晰层与模糊层错位（本仓重叠教训）。
   List<double> auxProgress;
+  /// 逐行音译带展开进度（与 State._pronProgress 同口径，live 同步）。
+  List<double> pronProgress;
   List<double> auxTargets;
   List<double> auxTopsPrefix;
   int auxProgressGeneration;
 
   /// 逐行副行预留高度（含过长换行，索引与 lines 对齐）。
   List<double> auxSubHeights;
+
+  /// 逐行音译带预留高度（换行后总高，与 State._pronSubHeights 同口径）。
+  List<double> pronSubHeights;
+
+  /// 逐行音译带伸出本行行盒底的可见高度
+  /// （与 State._pronProtrusions 同口径，服务间奏占位让位）。
+  List<double> pronProtrusions;
 
   /// 每行主歌词 / 副行的换行计划（由 State 统一生产，索引与 lines 对齐）。
   List<LyricWrapPlan> wrapPlans;
@@ -7329,10 +7818,13 @@ class _LyricsPainter extends CustomPainter {
     required this.lastActiveAnchorIdx,
     required this.interludeExpandProgress,
     required this.auxProgress,
+    required this.pronProgress,
     required this.auxTargets,
     required this.auxTopsPrefix,
     required this.auxProgressGeneration,
     required this.auxSubHeights,
+    required this.pronSubHeights,
+    required this.pronProtrusions,
     required this.wrapPlans,
     required this.auxPlans,
     required this.perLineOffsets,
@@ -7363,10 +7855,12 @@ class _LyricsPainter extends CustomPainter {
     required int activeInterludeIdx,
     required int lastActiveAnchorIdx,
     required List<double> auxProgress,
+    required List<double> pronProgress,
     required List<double> auxTargets,
     required List<double> auxTopsPrefix,
     required int auxProgressGeneration,
     required List<double> auxSubHeights,
+    required List<double> pronSubHeights,
     required List<double> perLineOffsets,
     required int perLineOffsetsGeneration,
     required List<double> perLineScales,
@@ -7380,10 +7874,12 @@ class _LyricsPainter extends CustomPainter {
     this.activeInterludeIdx = activeInterludeIdx;
     this.lastActiveAnchorIdx = lastActiveAnchorIdx;
     this.auxProgress = auxProgress;
+    this.pronProgress = pronProgress;
     this.auxTargets = auxTargets;
     this.auxTopsPrefix = auxTopsPrefix;
     this.auxProgressGeneration = auxProgressGeneration;
     this.auxSubHeights = auxSubHeights;
+    this.pronSubHeights = pronSubHeights;
     this.perLineOffsets = perLineOffsets;
     this.perLineOffsetsGeneration = perLineOffsetsGeneration;
     this.perLineScales = perLineScales;
@@ -7407,10 +7903,34 @@ class _LyricsPainter extends CustomPainter {
   double _auxProgressAt(int i) =>
       (i >= 0 && i < auxProgress.length) ? auxProgress[i] : 0.0;
 
+  /// 第 i 行的音译带预留高度（与 State._pronSubHeightOf 同口径）。
+  double _pronSubHeightOf(int i) =>
+      (i >= 0 && i < pronSubHeights.length) ? pronSubHeights[i] : 0;
+
+  /// 第 i 行的音译带当前进度（越界 → 0，与 State._pronProgressAt 同口径）。
+  double _pronProgressAt(int i) =>
+      (i >= 0 && i < pronProgress.length) ? pronProgress[i] : 0.0;
+
+  /// 第 i 行音译带伸出本行行盒底的可见高度（与 State._pronProtrusionOf 同口径）。
+  double _pronProtrusionOf(int i) =>
+      (i >= 0 && i < pronProtrusions.length) ? pronProtrusions[i] : 0.0;
+
+  /// 间奏占位为让开 anchor 行音译带而整体下移的高度
+  /// （与 State._interludePronClearance **逐字同式**）。
+  double _interludePronClearance(int anchorIdx) {
+    if (anchorIdx < 0) return 0;
+    final double progress = _pronProgressAt(anchorIdx);
+    if (progress <= 0) return 0;
+    final double delta =
+        _pronProtrusionOf(anchorIdx) - _pronSubHeightOf(anchorIdx);
+    return delta > 0 ? delta * progress : 0;
+  }
+
   /// 第 i 行副行动画额外高度（与 State._transExtraHeightFor **逐字同式**）：
-  /// 该行自身的副行预留高度（含换行行数）× 该行当前进度。
+  /// 该行自身的副行预留高度（含换行行数）× 该行当前进度，音译带额外高度同式叠加。
   /// 不读 showTranslation 短路（关闭副行时进度衰减到 0，高度平滑收起）。
-  double _transExtra(int i) => _auxSubHeightOf(i) * _auxProgressAt(i);
+  double _transExtra(int i) => _auxSubHeightOf(i) * _auxProgressAt(i) +
+      _pronSubHeightOf(i) * _pronProgressAt(i);
 
   /// 第 i 行上方副行动画高度之和（与 State._transDeltaBefore 同口径），
   /// 叠加到行 top 消费点（主绘制循环 / 二分查找 / 间奏锚点）。
@@ -7440,7 +7960,10 @@ class _LyricsPainter extends CustomPainter {
         anchorIdx >= lineIndex) {
       return 0;
     }
-    return interludePlaceholderHeight * interludeExpandProgress;
+    // 占位高度 + anchor 行音译带伸出量（与 State 同口径）：占位整体下移让开
+    // 罗马音，占位之后的行同步下移，圆点与带底/下一行的相对间距保持不变。
+    return (interludePlaceholderHeight + _interludePronClearance(anchorIdx)) *
+        interludeExpandProgress;
   }
 
   /// 与上下 24px 渐隐带相交时返回该行的离屏遮罩区域（裁剪到视口内）。
@@ -7537,9 +8060,16 @@ class _LyricsPainter extends CustomPainter {
       //   清晰层，否则退场副行会整段消失。
       final bool auxExiting =
           i < auxTargets.length && auxTargets[i] < _auxProgressAt(i) - 1e-4;
+      // 音译带收起中（非当前行且带未收完）：清晰层必须继续画（带子随进度
+      // 塌缩），否则退场行被模糊层接管时带子直接消失（真机「切下一行
+      // 罗马音没有收起动画」）。
+      final bool pronExiting =
+          !isActive && _pronProgressAt(i) > 0.001;
       final bool auxBlurReady =
           _auxProgressAt(i) <= 0.001 ||
-          (auxBlurReadyLineIndices.contains(i) && !auxExiting);
+          (auxBlurReadyLineIndices.contains(i) &&
+              !auxExiting &&
+              !pronExiting);
       if (blurActive &&
           blurFade > 0.99 &&
           !isActive &&
@@ -7548,6 +8078,13 @@ class _LyricsPainter extends CustomPainter {
           !(lineRenderers[i]?.isExitFading ?? false)) {
         continue;
       }
+
+      // 音译带的清晰层可见系数：当前行与退场行（带还在收起）恒为 1——
+      // 带的淡出完全由 pronProgress 独占驱动，不再被主行 blurFade 吞掉
+      // （真机「切下一行罗马音直接消失、没有收起动画」）；其余非当前行
+      // 维持旧口径，交由模糊层覆盖。
+      final double pronClearFade =
+          isActive || pronExiting ? 1.0 : (1.0 - blurFade);
 
       // 形变 scale 与 alpha scale 分开取：
       // - 形变（canvas.scale）用弹簧值，切行时产生 0.850→1.0 的弹性放大；
@@ -7631,6 +8168,8 @@ class _LyricsPainter extends CustomPainter {
         renderer.translationExpand = auxP;
         renderer.translationFade = auxP * auxClearFade;
         renderer.translationExiting = false;
+        // 音译带进度（当前行展开；painter 侧按绘制行号注入）
+        renderer.pronProgress = _pronProgressAt(i);
         renderer.setLineState(
           isActive: true,
           scale: alphaScale,
@@ -7667,14 +8206,19 @@ class _LyricsPainter extends CustomPainter {
           isActive: isActive,
           scale: alphaScale,
           blurFade: blurFade,
-          blurActive: blurActive,
+          // 音译带收起期间模糊图随 pronProgress 淡入（此时近乎透明），清晰层
+          // 主行必须保持可见、走正常退场淡出——不能再被 blurFade 压到 0，
+          // 否则旧行文字会空窗。收完 progress=0 后恢复常态由模糊图接管。
+          blurActive: blurActive && !pronExiting,
           activeColorValue: lineColorValue,
           // 与 _onTick 同一口径：仅上方行且确有已播色时提高清晰层 alpha。
           isAboveCurrent: aboveLineColorValue != null && i < focusLineIndex,
         );
+        final double pronP = _pronProgressAt(i);
         final bool staticPainted =
             !isActive &&
             auxP <= 0.001 &&
+            pronP <= 0.001 &&
             renderer.tryPaintLineStatic(
               canvas,
               Offset(startX, y),
@@ -7687,6 +8231,11 @@ class _LyricsPainter extends CustomPainter {
               colorValue: lineColorValue,
             );
         if (!staticPainted) {
+          // 音译带进度（退场行反向淡出，与行高动画叠加同口径）。
+          // pronClearFade 让退场行的带不受主行 blurFade 吞掉，由进度独占驱动
+          // 淡出，避免「切下一行罗马音直接消失」。
+          renderer.pronProgress = pronP;
+          renderer.pronClearFade = pronClearFade;
           renderer.paintLine(
             canvas,
             Offset(startX, y),
@@ -7732,11 +8281,17 @@ class _LyricsPainter extends CustomPainter {
         // 首行自身也带了占位偏移，所以内容坐标 0 就是占位的上沿。
         anchorBottomY = _topOf(0) + _transDeltaBefore(0) + posY;
       } else {
-        // anchor 行底部 y（含 anchor 行上方的间奏偏移 + 副行动画高度）
+        // anchor 行底部 y（含 anchor 行上方的间奏偏移 + 副行动画高度 +
+        // anchor 行**自身**的副行/音译带**溢出量**）。音译带主体已住在 anchor
+        // 行自己的行盒留白里，不再向下生长；这里只让出真正溢出的那截（默认
+        // 行距下为 0），否则圆点会被整条带高顶下去（真机 2026-12-14 反馈
+        // 「开启逐字罗马音后间奏点偏下」）。
         anchorBottomY =
             _topOf(anchorIdx) +
             _heightOf(anchorIdx) +
             _transDeltaBefore(anchorIdx) +
+            _transExtra(anchorIdx) +
+            _interludePronClearance(anchorIdx) +
             _interludeOffsetBefore(anchorIdx) +
             posY;
       }

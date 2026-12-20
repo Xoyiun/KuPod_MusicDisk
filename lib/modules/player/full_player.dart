@@ -42,6 +42,7 @@ import '../../widgets/player_dock/tv_player_edge_action.dart';
 import '../../widgets/player_top_bar_actions.dart';
 import '../../widgets/player_top_bar_tab_dots.dart';
 import '../../core/utils/local_lyric_loader.dart';
+import '../../core/utils/lyric_identity.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../core/utils/app_toast.dart';
 import '../../widgets/add_to_playlist_dialog.dart';
@@ -71,6 +72,7 @@ import '../../providers/favorites_provider.dart';
 import '../../data/repositories/song_match_repository.dart';
 import '../../providers/song_match_provider.dart';
 import '../../providers/kugou_provider.dart';
+import '../../providers/lyric_selection_controller.dart';
 import '../../providers/local_favorites_provider.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/theme_provider.dart';
@@ -81,6 +83,7 @@ import '../../services/kugou_api/comment_reply_target.dart';
 import 'comment_compose_sheet.dart';
 import 'comments_view.dart';
 import 'lyrics_view.dart';
+import 'lyric_source_sheet.dart';
 import 'player_tab_layout.dart';
 import 'player_tab_pager.dart';
 import 'player_volume_state.dart';
@@ -214,6 +217,9 @@ class _FullPlayerState extends State<FullPlayer>
   String _derivedFilterPattern = '';
   bool _hasTranslation = false;
   bool _hasRoma = false;
+  /// 副行模式自动校正已应用的键（歌曲身份 + 翻译/罗马音能力）：只在换歌或
+  /// 能力变化时重算，同一首歌内用户长按选定的模式不被重新解析覆盖。
+  String _subLineModeSyncKey = '';
   bool _isLoadingLyrics = false;
 
   /// 歌词类提交的转场排队器：转场窗口内排队、落位后一次性应用（见 [LyricFlightBatcher]）。
@@ -928,6 +934,8 @@ class _FullPlayerState extends State<FullPlayer>
     // [_onCreditFilterPrefsChanged]）。AM 歌词偏好是全局真值源，MD3 播放页
     // 同样订阅它做内容过滤（样式仍走 Md3LyricPreferences，互不干扰）。
     LyricPreferences.instance.addListener(_onCreditFilterPrefsChanged);
+    // 歌词源面板切换版本后，当前歌曲要丢缓存重取（见 [_onLyricSelectionChanged]）
+    LyricSelectionController.instance.addListener(_onLyricSelectionChanged);
     _artworkFadeController = AnimationController(
       duration: const Duration(milliseconds: 1000),
       vsync: this,
@@ -1430,6 +1438,7 @@ class _FullPlayerState extends State<FullPlayer>
     } catch (_) {}
     DesktopLyricService.instance.removeListener(_onDesktopLyricChanged);
     LyricPreferences.instance.removeListener(_onCreditFilterPrefsChanged);
+    LyricSelectionController.instance.removeListener(_onLyricSelectionChanged);
     kLandscapeDetachedControlsEnabled.removeListener(
       _onDetachedControlsSettingChanged,
     );
@@ -2047,10 +2056,17 @@ class _FullPlayerState extends State<FullPlayer>
           _hasTranslation = parsedLyrics.any(
             (line) => line.translation != null && line.translation!.isNotEmpty,
           );
+          // 音译可用性同 AM 页口径：逐字音译存在时整行 roma 已被置空，
+          // 需按 hasWordPronunciation 兜底，否则这类歌的罗马音按钮整颗不显示。
           _hasRoma = parsedLyrics.any(
-            (line) => line.roma != null && line.roma!.isNotEmpty,
+            (line) =>
+                (line.roma != null && line.roma!.isNotEmpty) ||
+                line.hasWordPronunciation,
           );
         });
+        // 副行能力刷新后按当前歌曲校正显示模式：换歌、或翻译/罗马音的有无
+        // 发生变化时，按钮图标与副行内容自动跟随，不必用户再长按切换。
+        _syncSubLineModeToCapability(songId);
       });
     }
 
@@ -2066,6 +2082,11 @@ class _FullPlayerState extends State<FullPlayer>
       }
       final matchInfo = song is Song ? matchInfoForSong(song) : null;
       final preferOnlineLyrics = matchInfo?.preferOnlineLyrics == true;
+      // 歌词身份（hash / 本地标识 / 检索词）统一由 LyricIdentity 派生：
+      // 手动选版以同一身份为键，各处各算会导致「选了不生效」。
+      final identity = song is Song
+          ? resolveLyricIdentity(song, match: matchInfo)
+          : null;
 
       // 本地歌曲优先读取内嵌歌词（ID3 USLT / SYLT / Vorbis LYRICS / MP4 ©lyr）；
       // 单曲偏好开启时跳过，直接走在线。云盘歌曲无本地文件，跳过内嵌读取。
@@ -2083,15 +2104,12 @@ class _FullPlayerState extends State<FullPlayer>
         final kugouProvider = context.read<KugouProvider>();
         // 本地/云盘歌曲：命中匹配记忆时用在线 hash 精确检索；未命中传空 hash
         // 让酷狗 API 完全基于 songName 搜索歌词
-        final matchedHash =
-            (matchInfo != null && matchInfo.isMatched) ? matchInfo.hash : null;
-        final lyricHash = matchedHash ??
-            ((song is Song && !song.isOnline) ? '' : songId);
-        // 搜索关键词用"歌名 艺术家"提高匹配准确度
-        final searchName = (song is Song && song.artist != '未知艺术家')
-            ? '${song.title} ${song.artist}'
-            : song.title;
-        final lyric = await kugouProvider.getLyric(lyricHash, songName: searchName,
+        final lyric = await kugouProvider.getLyric(
+          identity?.hash ?? '',
+          songName: identity?.searchName ?? song.displayName,
+          durationMs: identity?.durationMs,
+          albumAudioId: identity?.albumAudioId,
+          localIdentity: identity?.localIdentity,
           onProgress: (partial) => showLyrics(
             partial.displayKrcLyric ?? partial.displayLrcLyric ?? partial.displayLyric ?? '',
             translationText: partial.translatedContent, romaText: partial.romaContent,
@@ -2202,6 +2220,34 @@ class _FullPlayerState extends State<FullPlayer>
             : _toLyricsViewText(_lyricRawText);
       });
     });
+  }
+
+  /// 歌词源面板应用/恢复版本后的回调。
+  ///
+  /// 只重取「被改动的那首歌」：先确认广播身份与当前歌曲一致（本地歌曲要靠
+  /// 匹配记忆才能算出同一个身份键，故先等仓库就绪），再清掉元数据去重键并
+  /// 重跑 [_fetchLyrics]，让歌词立刻换成新版本。
+  void _onLyricSelectionChanged() {
+    if (!mounted) return;
+    final song = context.read<PlayerProvider>().currentSong;
+    if (song == null) return;
+    final changed = LyricSelectionController.instance.identity;
+    if (changed == null || changed.isEmpty) return;
+    unawaited(() async {
+      try {
+        await SongMatchRepository().ensureLoaded();
+      } catch (_) {
+        // 匹配记忆不可用时按无匹配口径继续比对，不阻断刷新。
+      }
+      if (!mounted) return;
+      final identity = resolveLyricIdentity(
+        song,
+        match: matchInfoForSong(song),
+      );
+      if (identity.key != changed) return;
+      _lastLyricMetadataKey = '';
+      await _fetchLyrics(song);
+    }());
   }
 
   /// 封面淡入淡出：旧封面淡出 + 新封面淡入，400ms easeInOut。
@@ -4500,6 +4546,8 @@ class _FullPlayerState extends State<FullPlayer>
     final song = playerProvider.currentSong;
     // 根据歌曲来源（本地/在线）选择对应的收藏 Provider
     final isOnline = song is Song && song.isOnline;
+    // 云盘歌曲不显示红心（Song.supportsLibraryWrite：云盘 hash 写不进「我喜欢」）。
+    final canFavorite = song is Song && song.supportsLibraryWrite;
     final isFavorited =
         song != null &&
         (isOnline
@@ -4521,6 +4569,7 @@ class _FullPlayerState extends State<FullPlayer>
               icon: _playModeIcon(
                 playerProvider.shuffleEnabled,
                 playerProvider.loopMode,
+                playerProvider.heartbeatEnabled,
               ),
               color: _isDefaultPlayMode(playerProvider)
                   ? colorScheme.onSurfaceVariant
@@ -4557,19 +4606,18 @@ class _FullPlayerState extends State<FullPlayer>
             playerProvider.next();
           },
         ),
-        // 右端：收藏
+        // 右端：收藏（云盘歌曲不出现——云盘 hash 写不进「我喜欢」）
         Expanded(
           child: Align(
             alignment: Alignment.centerRight,
-            child: _buildEdgeAction(
-              debugLabel: 'tv/favorite',
-              icon: isFavorited ? Icons.favorite : Icons.favorite_border,
-              color: isFavorited
-                  ? colorScheme.error
-                  : colorScheme.onSurfaceVariant,
-              onTap: song == null
-                  ? null
-                  : () {
+            child: canFavorite
+                ? _buildEdgeAction(
+                    debugLabel: 'tv/favorite',
+                    icon: isFavorited ? Icons.favorite : Icons.favorite_border,
+                    color: isFavorited
+                        ? colorScheme.error
+                        : colorScheme.onSurfaceVariant,
+                    onTap: () {
                       if (isFavorited) {
                         AppHaptics.click(HapticCategory.transport);
                       } else {
@@ -4578,16 +4626,18 @@ class _FullPlayerState extends State<FullPlayer>
                       if (isOnline) {
                         context.read<FavoritesProvider>().toggleFavorite(song);
                       } else {
-                        context.read<LocalFavoritesProvider>().toggleFavorite(
-                          song.id,
-                        );
+                        context
+                            .read<LocalFavoritesProvider>()
+                            .toggleFavorite(song.id);
                       }
                     },
-              // 长按：在线歌曲弹出 AI 推荐歌曲面板
-              onLongPress: song != null && isOnline
-                  ? () => showAiRecommendSheet(context, song)
-                  : null,
-            ),
+                    // 长按：在线歌曲弹出 AI 推荐歌曲面板
+                    onLongPress: isOnline
+                        ? () => showAiRecommendSheet(context, song)
+                        : null,
+                  )
+                // 占位保持左右对称：中央传输行仍居中，不留一处空缺口。
+                : const SizedBox(width: 48, height: 48),
           ),
         ),
         ],
@@ -4630,8 +4680,13 @@ class _FullPlayerState extends State<FullPlayer>
     );
   }
 
-  /// 合并后的播放模式图标：随机优先，其次看循环模式。
-  IconData _playModeIcon(bool shuffleEnabled, AppLoopMode loopMode) {
+  /// 合并后的播放模式图标：心动优先，其次随机，再看循环模式。
+  IconData _playModeIcon(
+    bool shuffleEnabled,
+    AppLoopMode loopMode,
+    bool heartbeatEnabled,
+  ) {
+    if (heartbeatEnabled) return Icons.favorite;
     if (shuffleEnabled) return Icons.shuffle;
     switch (loopMode) {
       case AppLoopMode.off:
@@ -4646,9 +4701,10 @@ class _FullPlayerState extends State<FullPlayer>
     }
   }
 
-  /// 默认模式（不循环、不随机）时按钮不着色，避免常态就有一处高亮。
+  /// 默认模式（不循环、不随机、非心动）时按钮不着色，避免常态就有一处高亮。
   bool _isDefaultPlayMode(PlayerProvider playerProvider) =>
       !playerProvider.shuffleEnabled &&
+      !playerProvider.heartbeatEnabled &&
       playerProvider.loopMode == AppLoopMode.off;
 
   /// 底部导航条 —— 只做页面切换这一件事（原先与倍速/收藏混装在一条胶囊里）。
@@ -5046,7 +5102,9 @@ class _FullPlayerState extends State<FullPlayer>
                       showSongMatchSheet(rootContext, song);
                     },
                   ),
-                if (song.isOnline)
+                // 云盘歌曲不给「添加到歌单」：云盘 hash 不是官方曲库 hash，
+                // 加进去的歌单里也刷不出这条记录（见 Song.supportsLibraryWrite）。
+                if (song.isOnline && song.supportsLibraryWrite)
                   ListTile(
                     leading: const Icon(Icons.playlist_add),
                     title: const Text('添加到歌单'),
@@ -5139,6 +5197,20 @@ class _FullPlayerState extends State<FullPlayer>
                                 showSongSheetSheet(rootContext, song);
                               },
                             ),
+                          // 歌词源：手动挑一个歌词版本（智能推荐 / 手动记忆）。
+                          // 手动选了版本时高亮，提示「这首歌不是默认歌词」。
+                          MenuActionCell(
+                            icon: Icons.lyrics_outlined,
+                            label: '歌词',
+                            active: context
+                                    .read<KugouProvider>()
+                                    .currentLyricCandidateKey !=
+                                null,
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              showLyricSourceSheet(rootContext, song);
+                            },
+                          ),
                         ],
                       ),
                       // 两行之间的分割线（与容器左右内边距对齐）
@@ -5703,7 +5775,12 @@ class _FullPlayerState extends State<FullPlayer>
               final mode = _effectiveMd3DisplayMode(prefs);
               final on = prefs.showAuxiliary;
               return InkWell(
-                onTap: () => prefs.setShowAuxiliary(!on),
+                onTap: () {
+                  // 短按只切"显不显示"，**不动显示模式**：逐字罗马下关掉再打开
+                  // 仍是逐字罗马。模式与歌曲能力的对齐只在换歌/歌词加载完成时
+                  // 做一次（见 _syncSubLineModeToCapability），长按才是手动切换。
+                  prefs.setShowAuxiliary(!on);
+                },
                 onLongPress: _switchMd3LyricSubLineMode,
                 customBorder: const CircleBorder(),
                 child: SizedBox(
@@ -5730,6 +5807,20 @@ class _FullPlayerState extends State<FullPlayer>
     );
   }
 
+  /// 按当前歌曲的副行能力自动校正显示模式（翻译 / 罗马音）。
+  ///
+  /// 只在「换歌」或「翻译 / 罗马音有无变化」时执行一次：同一首歌内用户长按
+  /// 选定的模式保持不动，后续补包重新解析不会把用户的选择顶掉。
+  void _syncSubLineModeToCapability(String songId) {
+    final key = '$songId|$_hasTranslation|$_hasRoma';
+    if (key == _subLineModeSyncKey) return;
+    _subLineModeSyncKey = key;
+    Md3LyricPreferences.instance.syncDisplayModeToCapability(
+      hasTranslation: _hasTranslation,
+      hasRoma: _hasRoma,
+    );
+  }
+
   Md3LyricDisplayMode _effectiveMd3DisplayMode(Md3LyricPreferences prefs) {
     final preferred = prefs.displayMode;
     if (preferred == Md3LyricDisplayMode.translation && _hasTranslation) {
@@ -5738,9 +5829,11 @@ class _FullPlayerState extends State<FullPlayer>
     if (preferred == Md3LyricDisplayMode.roma && _hasRoma) {
       return preferred;
     }
-    return _hasTranslation
-        ? Md3LyricDisplayMode.translation
-        : Md3LyricDisplayMode.roma;
+    // 兜底：模式与当前歌曲能力不符时的安全值（两者都没有 → 翻译）。
+    return prefs.resolveDisplayMode(
+      hasTranslation: _hasTranslation,
+      hasRoma: _hasRoma,
+    );
   }
 
   void _switchMd3LyricSubLineMode() {

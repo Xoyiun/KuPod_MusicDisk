@@ -15,11 +15,14 @@ import '../../providers/favorites_provider.dart';
 import '../../providers/kugou_provider.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/lyric_request_lifecycle.dart';
+import '../../providers/lyric_selection_controller.dart';
 import '../../providers/theme_provider.dart';
 import '../../core/layout/ui_density.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/artwork_color_extractor.dart';
 import '../../core/utils/local_lyric_loader.dart';
+import '../../core/utils/lyric_identity.dart';
+import '../../core/utils/lyric_pronunciation.dart';
 import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import '../../widgets/apple_lyrics/layout/lyric_preferences.dart';
 import '../../widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
@@ -54,6 +57,17 @@ List<LyricLine> _parseInIsolate((String, String?, String?) input) {
     translationText: input.$2,
     romaText: input.$3,
   );
+}
+
+/// 桌面歌词双行模式的第二行：优先当前句翻译；没有翻译时保留下一句原文。
+String desktopLyricSecondaryText({
+  required bool doubleLine,
+  required String currentTranslation,
+  required String nextLine,
+}) {
+  if (!doubleLine) return '';
+  final translation = currentTranslation.trim();
+  return translation.isNotEmpty ? translation : nextLine;
 }
 
 /// 锁屏歌词轻量进度节流：整包推送会重置基线；播放状态变化立即推送，
@@ -326,6 +340,8 @@ class DesktopLyricService {
   Timer? _lineTimer;
   bool _awaitingLyric = false;
   int _lyricFetchToken = 0;
+  // 歌词源变更广播只挂一次（服务是单例、无 dispose 生命周期）
+  bool _lyricSelectionBound = false;
   // 原生 AudioPlaybackService 可能比 FlutterEngine 活得更久，不能在 Dart
   // engine 重建后从 0 开始，否则原生端会把新会话误判为旧 generation 并丢弃。
   // Unix 秒级时间戳在 Android Int 范围内（至 2038 年），随后仍按切歌递增。
@@ -347,7 +363,8 @@ class DesktopLyricService {
   int _gradientEnd = 0xFFFF00FF;
   int _unplayedColor = 0xFFFFFFFF;
   bool _locked = false;
-  bool _allowHorizontalMove = true;
+  bool _allowHorizontalMove =
+      defaultTargetPlatform != TargetPlatform.android;
 
   /// 配色模式：0 = 预设配色，1 = 自调颜色。持久化，重启后保持。
   int _colorMode = kColorModePreset;
@@ -452,12 +469,22 @@ class DesktopLyricService {
     _notify();
   }
 
-  /// 设置是否同时显示下一行。
+  /// 双行模式：第二行优先当前句翻译，无翻译时显示下一句原文。
   Future<void> setDoubleLine(bool v, {bool persist = true}) async {
+    if (_doubleLine == v) return;
     _doubleLine = v;
     if (persist) await _settings.setDesktopLyricDoubleLine(v);
     await _pushConfig();
+    _repushCurrentLine();
     _notify();
+  }
+
+  /// 同一句播放中切换双行后立即重推，不必等下一句切行。
+  void _repushCurrentLine() {
+    if (!_enabled || _lines.isEmpty) return;
+    _currentLineIndex = -2;
+    _lastLineSwitchAt = null;
+    _onTick();
   }
 
   /// 设置悬浮窗黑色圆角底的不透明度（0–100）。
@@ -777,6 +804,7 @@ class DesktopLyricService {
       _fontSize = fontSize;
       await _settings.setDesktopLyricFontSize(fontSize);
     }
+    final doubleLineChanged = doubleLine != null && _doubleLine != doubleLine;
     if (doubleLine != null) {
       _doubleLine = doubleLine;
       await _settings.setDesktopLyricDoubleLine(doubleLine);
@@ -823,6 +851,8 @@ class DesktopLyricService {
       _customUnplayed = customUnplayed;
       await _settings.setDesktopLyricCustomUnplayed(customUnplayed);
     }
+    // 原生面板切换行式后，第二行也要立刻按新口径重算。
+    if (doubleLineChanged) _repushCurrentLine();
     _notify();
   }
 
@@ -1279,7 +1309,11 @@ class DesktopLyricService {
           'words': line.words.map((w) => w.text).toList(),
           'wordStarts': line.words.map((w) => w.startTime).toList(),
           'wordDurations': line.words.map((w) => w.duration).toList(),
-          'sub': displayRoma ? line.roma : line.translation,
+          // 音译取「整行读音」：逐字音译歌的 roma 已置空（去重），直接读
+          // line.roma 会让锁屏/桌面歌词的罗马音模式整行空白。
+          'sub': displayRoma
+              ? LyricPronunciation.lineReading(line)
+              : line.translation,
         },
     ];
     final favorited = _isCurrentSongFavorited(song?.id);
@@ -1569,6 +1603,14 @@ class DesktopLyricService {
   void _bindProvidersFromContext() {
     final ctx = appNavigatorKey.currentContext;
     if (ctx == null) return;
+    // 歌词源面板切换版本 → 桌面/锁屏/车机/状态栏 Lyrics 全部要跟着换版本。
+    // 只挂一次（单例服务无 dispose 生命周期，重绑会重复收到通知）。
+    if (!_lyricSelectionBound) {
+      _lyricSelectionBound = true;
+      LyricSelectionController.instance.addListener(
+        _onLyricSelectionChanged,
+      );
+    }
     try {
       // 玩家监听：仅换实例时重绑，避免每次绑定都重复 addListener
       final player = ctx.read<PlayerProvider>();
@@ -1866,9 +1908,13 @@ class DesktopLyricService {
         _currentLineIndex = newIndex;
         final line = newIndex >= 0 ? _lines[newIndex] : null;
         final current = line?.text ?? '';
-        final next = (_doubleLine && newIndex + 1 < _lines.length)
-            ? _lines[newIndex + 1].text
-            : '';
+        final next = desktopLyricSecondaryText(
+          doubleLine: _doubleLine,
+          currentTranslation: line?.translation ?? '',
+          nextLine: newIndex + 1 < _lines.length
+              ? _lines[newIndex + 1].text
+              : '',
+        );
         // KRC 逐字：行切换时一次推送整行字级时间戳 + 当时的播放位置，
         // 原生按本地时钟自驱动逐字推进（每字边界一次 invalidate），
         // Dart 不再做 100ms 高频推送；LRC/纯文本行 words 为空走整行渐变色
@@ -1898,6 +1944,37 @@ class DesktopLyricService {
 
     // 锁屏歌词：每 tick 入口（全量脏 → 整包重推；否则 500ms 节流轻量进度）
     _pushLockScreenTick();
+  }
+
+  /// 歌词源面板切换了当前歌曲的版本：作废在途请求、清空展示行后重取。
+  ///
+  /// 只在被改动的就是当前歌曲时动作；本地歌曲要先等匹配记忆就绪才能算出
+  /// 同一个身份键，故走异步确认。
+  void _onLyricSelectionChanged() {
+    final song = _player?.currentSong;
+    if (song == null) return;
+    final changed = LyricSelectionController.instance.identity;
+    if (changed == null || changed.isEmpty) return;
+    unawaited(() async {
+      try {
+        await SongMatchRepository().ensureLoaded();
+      } catch (_) {
+        // 匹配记忆不可用时按无匹配口径比对
+      }
+      final identity = resolveLyricIdentity(
+        song,
+        match: matchInfoForSong(song),
+      );
+      if (identity.key != changed) return;
+      _lyricFetchToken++;
+      _awaitingLyric = false;
+      _lyricFailedKey = null;
+      _lyricFailCount = 0;
+      _lyricNextRetryAt = null;
+      _setParsedLines(const []);
+      _currentLineIndex = -1;
+      await _fetchLyricFor(song);
+    }());
   }
 
   Future<void> _fetchLyricFor(Song song) async {
@@ -1944,23 +2021,17 @@ class DesktopLyricService {
         }
       }
 
-      // 用 isUnknownArtist 而非比较单一字面量：一起听跟随端的占位值是
-      // 「未知歌手」、本地侧是「未知艺术家」，只比一个会漏判，
-      // 导致把「未知歌曲 未知歌手」当检索词去搜。
-      final searchName = !isUnknownArtist(song.artist)
-          ? '${song.title} ${song.artist}'
-          : song.title;
-      // 本地/云盘歌曲：命中匹配记忆时用在线 hash 精确检索；未命中退化为按歌名搜索
-      final matchedHash = (matchInfo != null && matchInfo.isMatched)
-          ? matchInfo.hash
-          : null;
+      // 歌词身份统一派生（手动选版以同一身份为键）
+      final identity = resolveLyricIdentity(song, match: matchInfo);
       // 首份 LRC 先显示，不等待补充逐字歌词；串行解析防止迟到的初稿覆盖终稿。
       Future<void> progressCommit = Future<void>.value();
       final result = await _kugou!.getLyricResult(
-        matchedHash ?? (song.isOnline ? song.id : ''),
-        songName: searchName,
+        identity.hash,
+        songName: identity.searchName,
         fmt: 'lrc',
-        localIdentity: song.isOnline ? null : song.localPath,
+        localIdentity: identity.localIdentity,
+        durationMs: identity.durationMs,
+        albumAudioId: identity.albumAudioId,
         onProgress: (lyric) {
           if (!_isCurrentLyricRequest(token, requestedSongId) ||
               lyric.displayLyric.isEmpty) {

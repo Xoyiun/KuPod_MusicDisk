@@ -24,7 +24,8 @@ const M3ESliderDecoration _panelSliderDecoration = M3ESliderDecoration(
   hapticConfig: M3EHapticConfig.discrete(),
 );
 
-/// 桌面歌词悬浮窗的**外观设置**：字号 / 行式 / 不透明度 / 已唱渐变 / 未唱色 / 锁定。
+/// 桌面歌词悬浮窗的**外观设置**：字号 / 行式（翻译优先，无翻译显示下一句）/
+/// 不透明度 / 已唱渐变 / 未唱色 / 锁定。
 ///
 /// 嵌入在「设置 → 歌词 → 设备歌词」三级子页里（见 settings_page.dart 的
 /// `_buildDeviceLyricSubpage`），替换原先只有「解锁桌面歌词」一行的局面。
@@ -1096,12 +1097,16 @@ class _DesktopLyricSettingsPanelState
                   ),
           ),
         ),
-        if (Platform.isWindows) ...[
+        if (Platform.isWindows || (Platform.isAndroid && !kTvBuild)) ...[
           const SizedBox(height: AppSpacing.xs),
           SwitchListTile.adaptive(
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
             title: const Text('允许左右移动'),
-            subtitle: const Text('关闭后拖动桌面歌词时只上下移动'),
+            subtitle: Text(
+              Platform.isWindows
+                  ? '关闭后拖动桌面歌词时只上下移动'
+                  : '关闭后拖动桌面歌词时只上下移动；歌词宽度随内容自适应',
+            ),
             value: _svc.allowHorizontalMove,
             onChanged: (value) {
               AppHaptics.lightImpact(HapticCategory.control);

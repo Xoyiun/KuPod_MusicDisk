@@ -86,6 +86,16 @@ class FlutterWindow : public Win32Window {
   // 事件」两套状态错位（本地高亮被 Tooltip 撤掉、事件源却不再产生）。
   void NotifyCaptionMaxTakeover();
 
+  // 窗口可见性上报（onWindowVisibility，DPI 无关的布尔）。
+  //
+  // 视频壁纸的帧循环是 vblank 驱动的，窗口最小化 / 收进托盘时**不会自己停**，
+  // 会让软解线程持续空转（2026-12-15 实测最小化后仍稳定占用 489% 单核）。
+  // Dart 侧据此释放控制器，可见后重建；只在可见性真正变化时发送。
+  void NotifyWindowVisibility();
+
+  // 最近一次已上报的可见性，避免重复 InvokeMethod。
+  bool window_visible_reported_ = true;
+
   // The project to run.
   flutter::DartProject project_;
 

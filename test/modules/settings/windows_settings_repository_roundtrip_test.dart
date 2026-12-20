@@ -83,6 +83,7 @@ void main() {
     ('AutoMatchOnlineInfo', repo.getAutoMatchOnlineInfo, repo.setAutoMatchOnlineInfo),
     ('DynamicAlbumCover', repo.getDynamicAlbumCover, repo.setDynamicAlbumCover),
     ('DynamicAlbumCoverOnMobile', repo.getDynamicAlbumCoverOnMobile, repo.setDynamicAlbumCoverOnMobile),
+    ('ReduceArtworkQualityTo400', repo.getReduceArtworkQualityTo400Enabled, repo.setReduceArtworkQualityTo400Enabled),
     ('CarModeEnabled', repo.getCarModeEnabled, repo.setCarModeEnabled),
     ('CarModeAutoScreenEnabled', repo.getCarModeAutoScreenEnabled, repo.setCarModeAutoScreenEnabled),
     ('McpEnabled', repo.getMcpEnabled, repo.setMcpEnabled),
@@ -108,6 +109,11 @@ void main() {
       expect(prefs.getString('kugou_token'), 'keep-login');
     }, skip: !Platform.isWindows);
   }
+  test('播放页封面降低为 400 的开关默认关闭', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect(await repo.getReduceArtworkQualityTo400Enabled(), isFalse);
+  });
+
   test('Windows 窗口关闭行为默认「缩到状态栏」', () async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});

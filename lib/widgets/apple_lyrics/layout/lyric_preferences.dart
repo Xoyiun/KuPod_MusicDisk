@@ -306,6 +306,37 @@ class LyricPreferences extends ChangeNotifier {
   /// 原 `factor*0.8+0.2` / `factor*0.2+0.2`，升级后视觉不变。
   static const double defaultUnplayedOpacity = 0.4;
 
+  // ============== 副行（翻译/罗马音/注音）亮度 ==============
+  //
+  // 副行此前 alpha 恒为「主行档位 alpha × 0.5」，用户无法单独调节。
+  // 这里给它自己的已播/未播档位，默认值取历史的 0.5 倍关系，升级后视觉不变。
+  // 支持「跟随主行」开关：关闭时才用这里的绝对值，开启时保持旧行为
+  //（副行 = 主行 × [auxOpacityScale]）。
+
+  /// 副行 alpha 相对主行的倍率（历史行为，也是「跟随主行」时的口径）。
+  static const double auxOpacityScale = 0.5;
+
+  /// 副行「跟随主行亮度」默认开启（= 升级前行为）。
+  static const bool defaultAuxFollowsMain = true;
+
+  /// 副行已播亮度下限。
+  static const double minAuxPlayedOpacity = 0.0;
+
+  /// 副行已播亮度上限。
+  static const double maxAuxPlayedOpacity = 1.0;
+
+  /// 副行已播亮度默认值：主行已播 1.0 × 0.5 = 0.5（与历史观感一致）。
+  static const double defaultAuxPlayedOpacity = 0.5;
+
+  /// 副行未播亮度下限。
+  static const double minAuxUnplayedOpacity = 0.0;
+
+  /// 副行未播亮度上限。
+  static const double maxAuxUnplayedOpacity = 1.0;
+
+  /// 副行未播亮度默认值：主行未播 0.4 × 0.5 = 0.2（与历史观感一致）。
+  static const double defaultAuxUnplayedOpacity = 0.2;
+
   // ============== Windows 便携版歌词动画参数（用户实调值即默认/中轴） ======
   //
   // 用户把便携版「歌词动画」页调到了自己满意的手感，这里把这些值固化为
@@ -695,6 +726,17 @@ class LyricPreferences extends ChangeNotifier {
   static const String _keyCustomTextColor = 'lyric_custom_text_color';
   static const String _keyShowTranslation = 'lyric_show_translation';
   static const String _keyDisplayMode = 'lyric_display_mode';
+
+  /// 注音（Ruby / 振假名）总开关。
+  ///
+  /// 日语歌词的汉字上方会挂一行小字读音。它是**独立于副行**的一条带子：
+  /// 副行（翻译/罗马音）在正文下方，注音在正文上方，因此不能复用
+  /// [_keyShowTranslation]。此前没有任何入口能关掉它，只能靠歌词源恰好不带
+  /// 假名；本键补上这个开关。
+  static const String _keyShowRuby = 'lyric_show_ruby';
+
+  /// 注音默认值：**开启**（= 引入本开关前的行为，升级后观感不变）。
+  static const bool defaultShowRuby = true;
   static const String _keyUseDuetLayout = 'lyric_use_duet_layout';
   static const String _keyLyricPosition = 'lyric_position';
   static const String _keyLineBalance = 'lyric_line_balance';
@@ -736,6 +778,10 @@ class LyricPreferences extends ChangeNotifier {
   static const String _keyPlayedOpacity = 'lyric_played_opacity';
   static const String _keyUnplayedOpacity = 'lyric_unplayed_opacity';
   static const String _keyAuxScope = 'lyric_aux_scope';
+  // 副行亮度（P2-1/P2-2 后副行含翻译/罗马音/注音三类，统一走这两个键）
+  static const String _keyAuxFollowsMain = 'lyric_aux_follows_main';
+  static const String _keyAuxPlayedOpacity = 'lyric_aux_played_opacity';
+  static const String _keyAuxUnplayedOpacity = 'lyric_aux_unplayed_opacity';
 
   // ============== 当前值 ==============
 
@@ -771,6 +817,8 @@ class LyricPreferences extends ChangeNotifier {
   // 中英文自动间距（P2-3，默认开启：纯排版修正，不改断行策略）
   bool _autoSpace = defaultAutoSpace;
   bool _showTranslation = true;
+  // 注音（Ruby / 振假名）总开关，默认开启 = 引入本开关前的行为。
+  bool _showRuby = defaultShowRuby;
   LyricDisplayMode _displayMode = LyricDisplayMode.translation;
   LyricFontSource _fontSource = LyricFontSource.system;
   String? _customFontPath;
@@ -836,6 +884,10 @@ class LyricPreferences extends ChangeNotifier {
   // 已播 / 未播歌词透明度（满 factor 时的目标 alpha，默认复刻历史观感）
   double _playedOpacity = defaultPlayedOpacityForCurrentPlatform;
   double _unplayedOpacity = defaultUnplayedOpacityForCurrentPlatform;
+  // 副行亮度：默认跟随主行（= 历史行为：副行 = 主行 × 0.5）
+  bool _auxFollowsMain = defaultAuxFollowsMain;
+  double _auxPlayedOpacity = defaultAuxPlayedOpacity;
+  double _auxUnplayedOpacity = defaultAuxUnplayedOpacity;
   // 副行（翻译 / 罗马音）显示范围（默认仅当前行 = 引入本设置前的观感）
   LyricAuxScope _auxScope = LyricAuxScope.currentLine;
   // 运行时加载成功后填充的 family（仅 custom 模式且加载成功时非 null）
@@ -941,6 +993,10 @@ class LyricPreferences extends ChangeNotifier {
   /// 只在行文本生成层生效，测宽与绘制同源，**不改变源歌词文本**。
   bool get autoSpace => _autoSpace;
   bool get showTranslation => _showTranslation;
+
+  /// 注音（Ruby / 振假名）总开关。关闭后注音带高度为 0、不绘制注音，
+  /// 行距同步收紧；正文逐像素不变。
+  bool get showRuby => _showRuby;
   LyricDisplayMode get displayMode => _displayMode;
 
   /// 副行（翻译 / 罗马音）显示范围，AM 与 MD3 两张播放页共用。
@@ -1070,6 +1126,30 @@ class LyricPreferences extends ChangeNotifier {
   /// [unplayedOpacity] 推导，保留随行缩放的 factor 联动。
   double get playedOpacity => _playedOpacity;
 
+  /// 副行是否**跟随主行亮度**（默认 true = 历史行为，副行 = 主行 × 0.5）。
+  ///
+  /// 关闭后改用 [auxPlayedOpacity] / [auxUnplayedOpacity] 的绝对值，
+  /// 于是翻译、罗马音、注音这三类副行都能单独调节明暗。
+  bool get auxFollowsMain => _auxFollowsMain;
+
+  /// 副行已播亮度（仅 [auxFollowsMain] 为 false 时生效，范围
+  /// [minAuxPlayedOpacity]~[maxAuxPlayedOpacity]）。
+  double get auxPlayedOpacity => _auxPlayedOpacity;
+
+  /// 副行未播亮度（仅 [auxFollowsMain] 为 false 时生效，范围
+  /// [minAuxUnplayedOpacity]~[maxAuxUnplayedOpacity]）。
+  double get auxUnplayedOpacity => _auxUnplayedOpacity;
+
+  /// 副行实际使用的已播 / 未播 alpha（渲染侧唯一入口）。
+  ///
+  /// - 跟随主行 → 主行档位 × [auxOpacityScale]（历史行为）；
+  /// - 不跟随 → 直接用副行自己的绝对值。
+  double get effectiveAuxPlayedAlpha =>
+      _auxFollowsMain ? playedOpacity * auxOpacityScale : _auxPlayedOpacity;
+
+  double get effectiveAuxUnplayedAlpha =>
+      _auxFollowsMain ? unplayedOpacity * auxOpacityScale : _auxUnplayedOpacity;
+
   /// 未播歌词透明度（满 factor 时的暗态 alpha，范围
   /// [minUnplayedOpacity]~[maxUnplayedOpacity]）。
   ///
@@ -1163,6 +1243,7 @@ class LyricPreferences extends ChangeNotifier {
     _lineBalance = prefs.getBool(_keyLineBalance) ?? false;
     _autoSpace = prefs.getBool(_keyAutoSpace) ?? defaultAutoSpace;
     _showTranslation = prefs.getBool(_keyShowTranslation) ?? true;
+    _showRuby = prefs.getBool(_keyShowRuby) ?? defaultShowRuby;
     _displayMode = _displayModeFromName(prefs.getString(_keyDisplayMode));
     _auxScope = auxScopeFromName(prefs.getString(_keyAuxScope));
     _fontSource = _fontSourceFromName(prefs.getString(_keyFontSource));
@@ -1259,6 +1340,14 @@ class LyricPreferences extends ChangeNotifier {
                 defaultUnplayedOpacityForCurrentPlatform)
             .clamp(minUnplayedOpacityForCurrentPlatform,
                 maxUnplayedOpacityForCurrentPlatform);
+    // 副行亮度（默认跟随主行；关闭后才用绝对值）
+    _auxFollowsMain = prefs.getBool(_keyAuxFollowsMain) ?? defaultAuxFollowsMain;
+    _auxPlayedOpacity = (prefs.getDouble(_keyAuxPlayedOpacity) ??
+            defaultAuxPlayedOpacity)
+        .clamp(minAuxPlayedOpacity, maxAuxPlayedOpacity);
+    _auxUnplayedOpacity = (prefs.getDouble(_keyAuxUnplayedOpacity) ??
+            defaultAuxUnplayedOpacity)
+        .clamp(minAuxUnplayedOpacity, maxAuxUnplayedOpacity);
     _loaded = true;
     notifyListeners();
     // 若已配置自定义字体，立即尝试加载（Fire-and-forget，加载完成后会 notifyListeners）
@@ -1666,6 +1755,37 @@ class LyricPreferences extends ChangeNotifier {
     await prefs.setDouble(_keyUnplayedOpacity, _unplayedOpacity);
   }
 
+  /// 设置副行是否跟随主行亮度并持久化。
+  Future<void> setAuxFollowsMain(bool value) async {
+    if (_auxFollowsMain == value) return;
+    _auxFollowsMain = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyAuxFollowsMain, value);
+  }
+
+  /// 设置副行已播亮度并持久化。
+  Future<void> setAuxPlayedOpacity(double value) async {
+    final clamped =
+        value.clamp(minAuxPlayedOpacity, maxAuxPlayedOpacity);
+    if (clamped == _auxPlayedOpacity) return;
+    _auxPlayedOpacity = clamped;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_keyAuxPlayedOpacity, _auxPlayedOpacity);
+  }
+
+  /// 设置副行未播亮度并持久化。
+  Future<void> setAuxUnplayedOpacity(double value) async {
+    final clamped =
+        value.clamp(minAuxUnplayedOpacity, maxAuxUnplayedOpacity);
+    if (clamped == _auxUnplayedOpacity) return;
+    _auxUnplayedOpacity = clamped;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_keyAuxUnplayedOpacity, _auxUnplayedOpacity);
+  }
+
   /// 设置级联错峰起点（从当前行开始）并持久化。
   Future<void> setStaggerFromCurrentLine(bool enabled) async {
     if (_staggerFromCurrentLine == enabled) return;
@@ -1725,6 +1845,19 @@ class LyricPreferences extends ChangeNotifier {
     await prefs.setBool(_keyShowTranslation, enabled);
   }
 
+  /// 设置注音（Ruby / 振假名）总开关并持久化。
+  ///
+  /// 与 [setShowTranslation] 同款：只落值 + 通知，渲染侧由
+  /// `LyricRubyLayout` 的唯一闸口消费。关闭后注音带高度归零、行高随之收紧，
+  /// 视图侧会重算行高并作废模糊图（见 `_onPreferencesChanged`）。
+  Future<void> setShowRuby(bool enabled) async {
+    if (_showRuby == enabled) return;
+    _showRuby = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyShowRuby, enabled);
+  }
+
   /// 设置辅助行显示模式（翻译/罗马音）并持久化。
   Future<void> setDisplayMode(LyricDisplayMode mode) async {
     if (_displayMode == mode) return;
@@ -1732,6 +1865,38 @@ class LyricPreferences extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyDisplayMode, mode.name);
+  }
+
+  /// 按当前歌曲的副行数据能力解析「应当显示哪一种」。口径与播放页按钮一致：
+  ///
+  /// - 翻译、罗马音都有 → 翻译（默认）
+  /// - 只有罗马音（粤语/纯音译歌常见）→ 罗马音
+  /// - 只有翻译，或两者都没有 → 翻译
+  LyricDisplayMode resolveDisplayMode({
+    required bool hasTranslation,
+    required bool hasRoma,
+  }) {
+    if (hasTranslation) return LyricDisplayMode.translation;
+    if (hasRoma) return LyricDisplayMode.roma;
+    return LyricDisplayMode.translation;
+  }
+
+  /// 切歌/歌词加载完成后，按当前歌曲能力自动校正 [displayMode]。
+  ///
+  /// 只校正「显示哪一种」，**不动** [showTranslation] 开关态：模式始终对齐
+  /// 这首歌实际有的副行数据——只有音译就保持音译，两者都有才用默认翻译。
+  /// 开关关着也不强行改成翻译，否则音译-only 的歌关闭后图标会指向不存在的
+  /// 翻译；用户之后打开开关时直接按这个已校正的模式显示。
+  Future<void> syncDisplayModeToCapability({
+    required bool hasTranslation,
+    required bool hasRoma,
+  }) async {
+    final target = resolveDisplayMode(
+      hasTranslation: hasTranslation,
+      hasRoma: hasRoma,
+    );
+    if (_displayMode == target) return;
+    await setDisplayMode(target);
   }
 
   /// 设置副行显示范围并持久化。
@@ -2107,6 +2272,7 @@ class LyricPreferences extends ChangeNotifier {
     _lyricPosition = LyricPosition.left;
     _lineBalance = false;
     _showTranslation = true;
+    _showRuby = defaultShowRuby;
     _displayMode = LyricDisplayMode.translation;
     _fontSource = LyricFontSource.system;
     _customFontPath = null;
@@ -2140,6 +2306,9 @@ class LyricPreferences extends ChangeNotifier {
     _interludeDotSpacing = defaultInterludeDotSpacingForCurrentPlatform;
     _playedOpacity = defaultPlayedOpacityForCurrentPlatform;
     _unplayedOpacity = defaultUnplayedOpacityForCurrentPlatform;
+    _auxFollowsMain = defaultAuxFollowsMain;
+    _auxPlayedOpacity = defaultAuxPlayedOpacity;
+    _auxUnplayedOpacity = defaultAuxUnplayedOpacity;
     _auxScope = LyricAuxScope.currentLine;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
@@ -2158,6 +2327,7 @@ class LyricPreferences extends ChangeNotifier {
     await prefs.remove(_keyLyricPosition);
     await prefs.setBool(_keyLineBalance, _lineBalance);
     await prefs.setBool(_keyShowTranslation, _showTranslation);
+    await prefs.setBool(_keyShowRuby, _showRuby);
     await prefs.setString(_keyDisplayMode, _displayMode.name);
     await prefs.remove(_keyEcoMode);
     await prefs.remove(_keyUseDynamicLyricColor);
@@ -2187,6 +2357,9 @@ class LyricPreferences extends ChangeNotifier {
     await prefs.remove(_keyInterludeDotSpacing);
     await prefs.remove(_keyPlayedOpacity);
     await prefs.remove(_keyUnplayedOpacity);
+    await prefs.remove(_keyAuxFollowsMain);
+    await prefs.remove(_keyAuxPlayedOpacity);
+    await prefs.remove(_keyAuxUnplayedOpacity);
     await prefs.remove(_keyAuxScope);
     await prefs.remove(_keyFontSource);
     await prefs.remove(_keyCustomFontPath);

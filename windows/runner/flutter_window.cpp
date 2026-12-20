@@ -23,6 +23,7 @@
 #include "window_corner.h"
 #include "window_placement.h"
 #include "native_startup_probe.h"
+#include "video_hardware_decoder.h"
 
 namespace {
 using Arguments = flutter::EncodableMap;
@@ -645,6 +646,13 @@ bool FlutterWindow::OnCreate() {
         } else if (method == "isFullscreen") {
           result->Success(flutter::EncodableValue(fullscreen_));
           return;
+        } else if (method == "queryHardwareVideoDecoders") {
+          // 视频壁纸门禁：问系统要「本机真正具备硬解的编码清单」。
+          // 返回 "avc1,hvc1|av01" 形式（'|' 前为支持，后为不支持）。
+          const std::string codecs = StringArg(args, "codecs");
+          result->Success(flutter::EncodableValue(
+              md3::QueryHardwareVideoDecoders(codecs)));
+          return;
         } else if (method == "closeWindow") {
           // 复用 WM_CLOSE：托盘可用时隐藏，不绕过既有退出/托盘逻辑。
           PostMessageW(GetHandle(), WM_CLOSE, 0, 0);
@@ -1165,6 +1173,21 @@ void FlutterWindow::HandleSpectrumFrame() {
       "onFft", std::make_unique<flutter::EncodableValue>(payload));
 }
 
+void FlutterWindow::NotifyWindowVisibility() {
+  if (!tray_channel_) return;
+  const HWND hwnd = GetHandle();
+  if (hwnd == nullptr) return;
+  // 最小化（IsIconic）与隐藏（托盘收起）都算「不可见」。
+  const bool visible = IsWindowVisible(hwnd) != 0 && !IsIconic(hwnd);
+  if (visible == window_visible_reported_) return;
+  window_visible_reported_ = visible;
+  tray_channel_->InvokeMethod(
+      "onWindowVisibility",
+      std::make_unique<flutter::EncodableValue>(
+          flutter::EncodableMap{{flutter::EncodableValue("visible"),
+                                 flutter::EncodableValue(visible)}}));
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
@@ -1325,6 +1348,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       last_maximized_ = maximized_now;
       ApplyWindowCornerPreference();
     }
+    // 最小化 / 还原：上报窗口可见性，让 Dart 侧释放 / 重建视频壁纸。
+    // 视频壁纸的帧循环是 vblank 驱动的，窗口不可见时**不会自己停**，
+    // 最小化挂机会让软解线程把半个 CPU 空转掉（2026-12-15 实测 489%）。
+    NotifyWindowVisibility();
+  }
+  if (message == WM_SHOWWINDOW) {
+    // 「关闭时缩到托盘」走的是 SW_HIDE，只发 WM_SHOWWINDOW 不发 WM_SIZE。
+    NotifyWindowVisibility();
   }
   if (message == WM_CLOSE) {
     SaveWindowPlacement();

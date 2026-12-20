@@ -165,6 +165,44 @@ class _LyricAnimationSettingsPageState extends State<LyricAnimationSettingsPage>
                     LyricPreferences.defaultUnplayedOpacityForCurrentPlatform,
                 onChanged: (v) => prefs.setUnplayedOpacity(v),
               ),
+              // ============== 副行（翻译 / 罗马音 / 注音）亮度 ==============
+              // 默认「跟随主行」= 升级前行为（副行 = 主行 × 50%），
+              // 关闭后才用下面两个滑块单独调。
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                title: const Text('副行亮度跟随主行'),
+                subtitle: const Text('开启时翻译 / 罗马音 / 注音的亮度 = 主行 × 50%'
+                    '（与旧版一致）；关闭后可单独调节'),
+                value: prefs.auxFollowsMain,
+                onChanged: (v) => prefs.setAuxFollowsMain(v),
+              ),
+              if (!prefs.auxFollowsMain) ...<Widget>[
+                _buildSliderTile<double>(
+                  prefs: prefs,
+                  title: '副行已播亮度',
+                  subtitle: '当前行副行（翻译 / 罗马音 / 注音）唱过部分的亮度',
+                  value: prefs.auxPlayedOpacity,
+                  min: LyricPreferences.minAuxPlayedOpacity,
+                  max: LyricPreferences.maxAuxPlayedOpacity,
+                  label: '${(prefs.auxPlayedOpacity * 100).round()}%',
+                  formatLabel: (v) => '${(v * 100).round()}%',
+                  defaultValue: LyricPreferences.defaultAuxPlayedOpacity,
+                  onChanged: (v) => prefs.setAuxPlayedOpacity(v),
+                ),
+                _buildSliderTile<double>(
+                  prefs: prefs,
+                  title: '副行未播亮度',
+                  subtitle: '未唱部分与下方行的副行亮度'
+                      '（0% = 完全隐藏，默认 20%）',
+                  value: prefs.auxUnplayedOpacity,
+                  min: LyricPreferences.minAuxUnplayedOpacity,
+                  max: LyricPreferences.maxAuxUnplayedOpacity,
+                  label: '${(prefs.auxUnplayedOpacity * 100).round()}%',
+                  formatLabel: (v) => '${(v * 100).round()}%',
+                  defaultValue: LyricPreferences.defaultAuxUnplayedOpacity,
+                  onChanged: (v) => prefs.setAuxUnplayedOpacity(v),
+                ),
+              ],
               const Divider(height: 24),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),

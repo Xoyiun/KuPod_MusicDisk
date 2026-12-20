@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/build_flags.dart';
+import '../core/services/artwork_quality_gate.dart';
 import '../core/services/audio_offload_service.dart';
 import '../core/services/accompany/accompany_source.dart';
 import '../core/services/accompany_mix.dart';
@@ -56,6 +57,7 @@ import '../modules/player/mv_player_page.dart';
 import '../core/utils/app_toast.dart';
 import '../core/utils/audio_format_utils.dart';
 import '../core/utils/local_lyric_loader.dart';
+import '../core/utils/lyric_identity.dart';
 import '../utils/live_filter.dart';
 import '../data/repositories/history_repository.dart';
 import '../data/repositories/player_state_repository.dart';
@@ -68,6 +70,7 @@ import 'package:kupod_musicdisk/widgets/apple_lyrics/models/lyric_line.dart';
 import '../widgets/apple_lyrics/parsers/lyric_parser_chain.dart';
 import 'favorites_provider.dart';
 import 'kugou_provider.dart';
+import 'lyric_selection_controller.dart';
 import 'crossfade_preparation_ticket.dart';
 import 'playback_request_gate.dart';
 import 'playback_progress_gate.dart';
@@ -238,6 +241,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     required Song? song,
     String entry = 'player_provider',
   }) async {
+    // 新音源装载/缓冲期间，播放页封面只保留 400 档；ready 后再允许高清升级。
+    artworkHighResolutionAllowed.value = false;
     final timer = Stopwatch()..start();
     _logPlaybackEvent('load.begin', request: request, song: song, entry: entry);
     try {
@@ -420,6 +425,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   int _currentIndex = -1;
   AppLoopMode _loopMode = AppLoopMode.off;
   bool _shuffleEnabled = false;
+  /// 心动模式（对齐 NeriPlayer）：下一首不看队列，以当前歌为种子向酷狗私人 FM 推荐要一首接着放。
+  bool _heartbeatEnabled = false;
+
+  /// 进入心动模式前的原队列：退出时还原，避免把用户挑好的歌单换成推荐列表。
+  List<Song>? _heartbeatRestoredPlaylist;
+  int _heartbeatRestoredIndex = 0;
   double _volume = 1.0;
   double _speed = 1.0;
   bool _isResolvingUrl = false;
@@ -1310,6 +1321,103 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// 音频引擎就绪信号：初始化失败也会完成，不会永久挂起调用方。
   Future<void> get audioReady => _audioReadyCompleter.future;
   Future<void> Function()? onPlaylistEnd;
+
+  /// 心动模式开关（UI 在播放页的模式键进入）。开启时按推荐重建队列（当前歌留在
+  /// 队首，其后全部换成推荐，与私人 FM 起播口径一致），退出时还原用户原来的队列。
+  bool get heartbeatEnabled => _heartbeatEnabled;
+
+  Future<void> setHeartbeat(bool enabled) async {
+    if (enabled == _heartbeatEnabled) return;
+    _resetCrossfadePrepared();
+    if (enabled) {
+      _heartbeatRestoredPlaylist = List.of(_playlist);
+      _heartbeatRestoredIndex = _currentIndex < 0 ? 0 : _currentIndex;
+      _heartbeatEnabled = true;
+      onPlaylistEnd = _heartbeatPlaylistEnd;
+      await _heartbeatRefill(resetQueue: true);
+      // 没在放歌时开心动：按推荐直接起播（整表替换入口会自己走登录检查）
+      if (_currentSong == null && _playlist.isNotEmpty) {
+        await playOnlinePlaylist(List.of(_playlist), 0);
+      }
+    } else {
+      _heartbeatEnabled = false;
+      if (onPlaylistEnd == _heartbeatPlaylistEnd) onPlaylistEnd = null;
+      await _restoreHeartbeatQueue();
+    }
+    notifyListeners();
+  }
+
+  /// 退出心动模式时还原进入前的队列（队列已被推荐替换过的情况）。
+  Future<void> _restoreHeartbeatQueue() async {
+    final restored = _heartbeatRestoredPlaylist;
+    _heartbeatRestoredPlaylist = null;
+    if (restored == null) return;
+    _playlist = restored;
+    _originalPlaylist = List.from(restored);
+    _currentIndex = _heartbeatRestoredIndex.clamp(0, _playlist.length - 1);
+    _savePlaylistIfChanged();
+  }
+
+  /// 队列自然播完：补货后接着播下一首。补货失败按 600ms 退避重试，与私人 FM 页
+  /// 同一条兜底口径（PlayerProvider 只 await 一次 onPlaylistEnd，不重试就彻底静止）。
+  Future<void> _heartbeatPlaylistEnd() async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      await _heartbeatRefill();
+      if (_currentIndex < 0 || _playlist.length > _currentIndex) break;
+      await Future.delayed(const Duration(milliseconds: 600));
+    }
+    if (_heartbeatEnabled) await next();
+  }
+
+  /// 剩余队列不足时按推荐补货（next() 与队列到底都会先过这里）。
+  Future<void> _heartbeatMaybeRefill() async {
+    if (!_heartbeatEnabled) return;
+    if (_currentIndex < 0 || _playlist.length - _currentIndex <= 2) {
+      await _heartbeatRefill();
+    }
+  }
+
+  /// 拉一批酷狗私人 FM 推荐接进队列。默认接到尾巴（不重复入队、当前歌剔除）；
+  /// [resetQueue] 为 true 时整队列替换成「当前歌 + 推荐」，即心动起播口径。
+  Future<void> _heartbeatRefill({bool resetQueue = false}) async {
+    final kugou = _readKugouProvider();
+    if (kugou == null) return;
+    List<KugouSongDetail> candidates;
+    if (kugou.personalFmSongs.isNotEmpty) {
+      final extra = await kugou.fetchMorePersonalFm(
+        mode: 'normal',
+        songPoolId: 0,
+      );
+      candidates = extra ?? kugou.personalFmSongs;
+    } else {
+      await kugou.getPersonalFm(mode: 'normal', songPoolId: 0);
+      candidates = kugou.personalFmSongs;
+    }
+    if (candidates.isEmpty) return;
+    final songs = candidates.map((e) => e.toSong()).toList();
+    final currentId = _currentSong?.id;
+    if (currentId != null) songs.removeWhere((s) => s.id == currentId);
+    if (songs.isEmpty) return;
+    if (resetQueue) {
+      _playlist = [if (_currentSong != null) _currentSong!, ...songs];
+      _originalPlaylist = List.from(_playlist);
+      _currentIndex = 0;
+      _savePlaylistIfChanged();
+      return;
+    }
+    _playlist.removeWhere((s) => songs.any((n) => n.id == s.id));
+    _playlist.addAll(songs);
+    _originalPlaylist = List.from(_playlist);
+    _savePlaylistIfChanged();
+  }
+
+  /// 从导航上下文取酷狗提供者（与歌词推送同一取法，避免引入新的装配入口）。
+  KugouProvider? _readKugouProvider() {
+    final ctx = appNavigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return null;
+    return ctx.read<KugouProvider>();
+  }
+
   // 未登录时尝试播放需联网歌曲,通知 UI 弹窗
   void Function()? onLoginRequired;
 
@@ -1551,6 +1659,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _initAudioService();
     // 监听自身变化检测切歌 → 推送 Lyricon（仅 enabled 时实际推送）
     addListener(_handleLyriconSongChange);
+    // 切歌通知到达 UI 前先关闭上一首的高清封面门控，防止新封面抢跑。
+    addListener(_resetArtworkGateOnSongChange);
     // 同步「是否正在播放在线歌曲」到听歌等级服务（累计本地听歌时长用）
     addListener(_syncListeningGradeOnline);
     // CSCC 真实播放事件上报（/user/listen/report）：切歌 → 补发前一首 end + 发新 start。
@@ -1565,6 +1675,19 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // 事件到达时可能晚于状态恢复的 notifyListeners，这里补推当前歌曲，
     // 否则词幕不会自动连接显示（PlayerProvider 自己监听自己无法感知 Lyricon 启用）。
     LyriconProviderService.instance.addListener(_handleLyriconEnabledChanged);
+    // 歌词源面板切换版本后，词幕（Lyricon）推送也要换成新版本
+    LyricSelectionController.instance.addListener(
+      _handleLyricSelectionChanged,
+    );
+  }
+
+  String? _artworkGateSongId;
+
+  void _resetArtworkGateOnSongChange() {
+    final songId = _currentSong?.id;
+    if (songId == _artworkGateSongId) return;
+    _artworkGateSongId = songId;
+    artworkHighResolutionAllowed.value = false;
   }
 
   /// 推送当前「在线歌曲播放中」状态到听歌等级服务。
@@ -2802,6 +2925,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
               _processingState == just_audio.ProcessingState.buffering;
           final bool notReady =
               playerState.processingState != just_audio.ProcessingState.ready;
+          if (playerState.processingState == just_audio.ProcessingState.ready) {
+            artworkHighResolutionAllowed.value = true;
+          } else if (playerState.processingState ==
+                  just_audio.ProcessingState.loading ||
+              playerState.processingState ==
+                  just_audio.ProcessingState.buffering) {
+            // 已升级的组件不会因此降回 400；新挂载/切歌组件在缓冲结束前不抢高清。
+            artworkHighResolutionAllowed.value = false;
+          }
           // 「缓冲中」提示要区分 loading/buffering 与 idle/completed（后两者也算
           // notReady）；进出装载/缓冲时必须各通知一次，否则提示会停在旧状态。
           // loading↔buffering 两者提示文案相同，不必为此再通知。
@@ -6403,6 +6535,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       PlayerProvider.onPlaybackSourceStopped?.call(_currentSong!.id);
     }
 
+    // 心动模式：剩余队列不足时先按推荐补货，避免走「已是最后一首」的停播分支。
+    await _heartbeatMaybeRefill();
+
     // 已到末尾且非列表循环,停止播放(不静默跳到下一首)。
     // 单曲循环例外：手动"下一首"必须能切歌（自动重播由 _handlePlaybackCompleted
     // 负责，这里不再拦截）——多首歌时经下方循环绕回队首，仅一首时重播当前曲，
@@ -7158,15 +7293,23 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// 合并后的播放模式循环（播放器底部只有一个模式按钮）：
-  /// 不循环 → 列表循环 → 单曲循环 → 随机播放 → 不循环。
+  /// 不循环 → 列表循环 → 单曲循环 → 随机播放 → 心动 → 列表循环。
   ///
   /// 随机播放视作「列表循环 + 打乱顺序」，因此进入随机时同时把 loopMode
-  /// 置为 all，退出随机时恢复原始列表顺序并回到不循环。
+  /// 置为 all，退出随机时恢复原始列表顺序。随机之后是心动（推荐接管队列），
+  /// 心动再按一次回到列表循环并还原进入前的歌单。
   Future<void> cyclePlayMode() async {
+    if (_heartbeatEnabled) {
+      // 心动 → 列表循环：交还补货槽位、还原歌单，再回到列表循环
+      await setHeartbeat(false);
+      await _applyLoopMode(AppLoopMode.all);
+      return;
+    }
     if (_shuffleEnabled) {
-      // 随机 → 不循环：先恢复原始顺序，再关掉循环
+      // 随机 → 心动：先恢复原始顺序并关掉循环，再接管队列按推荐续播
       await toggleShuffle();
       await _applyLoopMode(AppLoopMode.off);
+      await setHeartbeat(true);
       return;
     }
     switch (_loopMode) {
@@ -8246,6 +8389,31 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   // 避免断开/超时等保持 enabled 的事件反复触发歌词重推
   bool _lyriconWasEnabled = false;
 
+  /// 歌词源面板应用/恢复版本后：清掉推送去重键，让词幕重取新版本歌词。
+  ///
+  /// 身份比对放在异步块里（本地歌曲要先等匹配记忆就绪），不一致时不打扰。
+  void _handleLyricSelectionChanged() {
+    final song = _currentSong;
+    if (song == null) return;
+    final changed = LyricSelectionController.instance.identity;
+    if (changed == null || changed.isEmpty) return;
+    unawaited(() async {
+      try {
+        await SongMatchRepository().ensureLoaded();
+      } catch (_) {
+        // 匹配记忆不可用时按无匹配口径比对
+      }
+      if (_isDisposed) return;
+      final identity = resolveLyricIdentity(
+        song,
+        match: matchInfoForSong(song),
+      );
+      if (identity.key != changed) return;
+      _lastLyriconSongSig = null;
+      _handleLyriconSongChange();
+    }());
+  }
+
   /// 上次 Lyricon 连接状态（用于检测「断开 → 重连成功」边界，重推当前歌曲）。
   LyriconConnectionState _lastLyriconState = LyriconConnectionState.disabled;
 
@@ -8294,6 +8462,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         await SongMatchRepository().ensureLoaded();
         final matchInfo = matchInfoForSong(song);
         final preferOnlineLyrics = matchInfo?.preferOnlineLyrics == true;
+        // 歌词身份统一派生（手动选版以同一身份为键，与播放页/桌面歌词同源）
+        final identity = resolveLyricIdentity(song, match: matchInfo);
 
         // 本地歌曲优先读取内嵌歌词；单曲偏好开启时跳过，直接走在线。
         // 云盘歌曲无本地文件，跳过内嵌读取。
@@ -8319,24 +8489,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           if (ctx != null && ctx.mounted) {
             try {
               final kugou = ctx.read<KugouProvider>();
-              // 本地/云盘歌曲：命中匹配记忆时用在线 hash 精确检索；未命中传空 hash +
-              // "歌名 艺术家" 关键词搜索。搜索词与播放器页面 full_player 保持一致，
-              // 确保 Lyricon 推送与播放器页面命中同一版本歌词。
-              final matchedHash = (matchInfo != null && matchInfo.isMatched)
-                  ? matchInfo.hash
-                  : null;
-              final lyricHash = matchedHash ?? (song.isOnline ? song.id : '');
-              // 用 isUnknownArtist 而非比较单一字面量：一起听跟随端的占位值是
-              // 「未知歌手」、本地侧是「未知艺术家」，只比一个会漏判，
-              // 导致把「未知歌曲 未知歌手」当检索词去搜。
-              final searchName = !isUnknownArtist(song.artist)
-                  ? '${song.title} ${song.artist}'
-                  : song.title;
+              // 歌词身份由 LyricIdentity 统一派生：与播放页/桌面歌词同源，
+              // 用户手动选的版本才对 Lyricon 推送同样生效。
               final lyric = await kugou.getLyric(
-                lyricHash,
-                songName: searchName,
+                identity.hash,
+                songName: identity.searchName,
                 fmt: 'lrc',
-                localIdentity: song.isOnline ? null : song.localPath,
+                localIdentity: identity.localIdentity,
+                durationMs: identity.durationMs,
+                albumAudioId: identity.albumAudioId,
               );
               if (token != _lyriconFetchToken) return;
               final text = lyric?.displayLyric;
@@ -8505,6 +8666,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     removeListener(_handleListenReportSongChange);
     LyriconProviderService.instance.removeListener(
       _handleLyriconEnabledChanged,
+    );
+    LyricSelectionController.instance.removeListener(
+      _handleLyricSelectionChanged,
     );
     if (_outputModeListener != null) {
       OutputModeCoordinator.instance.removeListener(_outputModeListener!);

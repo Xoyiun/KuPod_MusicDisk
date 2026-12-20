@@ -2807,21 +2807,87 @@ class KugouFmInfo {
   final String? coverUrl;
   final String? desc;
 
+  /// /fm/class 的父子层级：parentId=0 为大类下的主频道，其余为子风格。
+  final String parentId;
+  final String classId;
+  final String className;
+  final int fmtype;
+
   const KugouFmInfo({
     required this.id,
     required this.name,
     this.coverUrl,
     this.desc,
+    this.parentId = '0',
+    this.classId = '',
+    this.className = '',
+    this.fmtype = 2,
   });
+
+  bool get hasParent => parentId.isNotEmpty && parentId != '0';
 
   factory KugouFmInfo.fromJson(Map<String, dynamic> json) {
     return KugouFmInfo(
-      id: _str(json['id'] ?? json['fm_id'] ?? ''),
-      name: _str(json['name'] ?? json['fm_name'] ?? ''),
+      id: _str(json['fmid'] ?? json['id'] ?? json['fm_id'] ?? ''),
+      name: _str(json['fmname'] ?? json['name'] ?? json['fm_name'] ?? ''),
       coverUrl: _resolveArtworkUri(
-        json['img'] ?? json['imgurl'] ?? json['cover'],
+        json['imgurl'] ??
+            json['img'] ??
+            json['cover'] ??
+            json['banner'],
       ),
-      desc: _strNull(json['desc'] ?? json['description']),
+      desc: _strNull(
+        json['description'] ?? json['desc'] ?? json['intro'],
+      ),
+      parentId: _str(json['parentId'] ?? json['parent_id'] ?? '0'),
+      classId: _str(json['classid'] ?? json['class_id'] ?? ''),
+      className: _str(json['classname'] ?? json['class_name'] ?? ''),
+      fmtype: _parseInt(json['fmtype'] ?? 2),
+    );
+  }
+}
+
+/// 电台大类（/fm/class 的 data.class_list 项）。
+class KugouFmClass {
+  final String id;
+  final String name;
+  final int sort;
+  final List<KugouFmInfo> stations;
+
+  const KugouFmClass({
+    required this.id,
+    required this.name,
+    this.sort = 0,
+    this.stations = const [],
+  });
+
+  List<KugouFmInfo> get roots =>
+      stations.where((station) => !station.hasParent).toList();
+
+  List<KugouFmInfo> childrenOf(String parentId) => stations
+      .where((station) => station.parentId == parentId)
+      .toList(growable: false);
+
+  factory KugouFmClass.fromJson(Map<String, dynamic> json) {
+    final raw = json['fmlist'] ?? json['list'] ?? json['info'];
+    final stations = <KugouFmInfo>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final station = KugouFmInfo.fromJson(
+          item.map((key, value) => MapEntry(key.toString(), value)),
+        );
+        if (station.id.isEmpty || station.name.isEmpty) continue;
+        stations.add(station);
+      }
+    }
+    final id = _str(json['classid'] ?? json['id'] ?? '');
+    final name = _str(json['classname'] ?? json['name'] ?? '');
+    return KugouFmClass(
+      id: id,
+      name: name,
+      sort: _parseInt(json['sort_app'] ?? json['sort'] ?? 0),
+      stations: stations,
     );
   }
 }
@@ -3964,7 +4030,8 @@ class KugouHistorySnapshot {
         // 单条解析失败跳过，不影响整页
       }
     }
-    // 翻页游标：响应未文档化，多候选防御式提取（实调确认后可收窄）
+    // 翻页游标：旧接口 `/user/history` 响应未文档化，多候选防御式提取；
+    // 概念版 `/youth/playhistory/get` 明确有 data.bp（实调后可收窄候选）。
     String? nextBp;
     for (final scope in <Map<String, dynamic>>[dataMap, json]) {
       for (final key in const ['bp', 'next_bp', 'nextBp', 'cursor']) {
@@ -3978,6 +4045,23 @@ class KugouHistorySnapshot {
       }
       if (nextBp != null) break;
     }
+    // `has_more` 明确为 0/false 时不再把 bp 当下一页游标（概念版可能始终回传 bp）。
+    // 旧接口该字段为 1/缺失；缺失时维持原有「有 bp 即认为还有更多」的行为。
+    bool? hasMore;
+    for (final scope in <Map<String, dynamic>>[dataMap, json]) {
+      final v = scope['has_more'];
+      if (v == null) continue;
+      if (v is bool) {
+        hasMore = v;
+        break;
+      }
+      final n = v is num ? v.toInt() : int.tryParse('$v');
+      if (n != null) {
+        hasMore = n != 0;
+        break;
+      }
+    }
+    if (hasMore == false) nextBp = null;
     return KugouHistorySnapshot(entries: entries, nextBp: nextBp, ok: ok);
   }
 }

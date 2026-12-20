@@ -25,6 +25,7 @@ import 'package:kupod_musicdisk/providers/local_favorites_provider.dart';
 import 'package:kupod_musicdisk/providers/player_provider.dart';
 import 'package:kupod_musicdisk/providers/theme_provider.dart';
 import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/services/kugou_api/lyric_candidate.dart';
 import 'package:kupod_musicdisk/widgets/player_tab_strip.dart';
 import 'package:kupod_musicdisk/widgets/md3e_transport_row.dart';
 import 'package:kupod_musicdisk/widgets/playback_status_feedback.dart';
@@ -127,6 +128,9 @@ class _ThrowingLyricProvider extends KugouProvider {
     String fmt = 'lrc',
     String? localIdentity,
     bool forceRefresh = false,
+    int? durationMs,
+    String? albumAudioId,
+    LyricCandidate? candidate,
     void Function(KugouLyric lyric)? onProgress,
   }) async {
     requestCount++;
@@ -141,6 +145,7 @@ class _DelayedLyricProvider extends KugouProvider {
   @override
   Future<KugouLyric?> getLyric(String hash, {String? songName,
     String fmt = 'lrc', String? localIdentity, bool forceRefresh = false,
+    int? durationMs, String? albumAudioId, LyricCandidate? candidate,
     void Function(KugouLyric lyric)? onProgress}) {
     final request = Completer<KugouLyric?>();
     requests.add(request);

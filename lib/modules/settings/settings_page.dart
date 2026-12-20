@@ -8844,10 +8844,18 @@ class _SettingsPageState extends State<SettingsPage>
           ),
         ],
         // search: 更新
-        const ListTile(
-          title: Text('更新最新版本'),
-          subtitle: Text('開發中'),
-          leading: Icon(Icons.system_update_outlined),
+        ListTile(
+          title: const Text('更新最新版本'),
+          subtitle: Text(
+            pendingVersion.isNotEmpty
+                ? '發現新版本 v$pendingVersion（點擊查看）'
+                : (Platform.isWindows ? '點擊檢查 Windows 最新版本' : '前往 GitHub Releases 下載'),
+          ),
+          leading: const Icon(Icons.system_update_outlined),
+          trailing: const Icon(Icons.open_in_new, size: 18),
+          onTap: Platform.isWindows
+              ? _checkWindowsUpdateManually
+              : _openReleasesUrl,
         ),
         // search: 基於 md3Music commit 版本 編號 上游 github
         ListTile(
@@ -8993,13 +9001,8 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  Future<void> _openReleasesUrl() async {
-    const url = 'https://github.com/zzyoxml/md3Music/releases';
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
+  Future<void> _openReleasesUrl() =>
+      openUpdateWebPage('$updateProjectUrl/releases');
 
   Future<void> _checkWindowsUpdateManually() async {
     if (_isCheckingWindowsUpdate) return;

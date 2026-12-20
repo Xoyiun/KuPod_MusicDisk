@@ -42,11 +42,11 @@ class GithubReleaseClient implements ReleaseSource {
           );
 
   /// 检测目标（唯一来源；换仓库只改这两行）
-  static const String owner = 'zzyoxml';
-  static const String repo = 'md3Music';
+  static const String owner = 'Xoyiun';
+  static const String repo = 'KuPod_MusicDisk';
 
   /// GitHub 要求 User-Agent 非空，显式声明产品标识避免被拒。
-  static const String userAgent = 'MD3Music';
+  static const String userAgent = 'KuPod_MusicDisk';
 
   static final Uri apiLatestUri = Uri.parse(
     'https://api.github.com/repos/$owner/$repo/releases/latest',
@@ -97,7 +97,7 @@ class GithubReleaseClient implements ReleaseSource {
       final htmlUrl = (response.data!['html_url'] as String?)?.trim();
       final body = (response.data!['body'] as String?) ?? '';
       final bareVersion = tagName.replaceFirst(RegExp(r'^[vV]'), '');
-      final assetName = 'md3music-windows-$bareVersion.zip';
+      final assetName = 'kupod_musicdisk-windows-$bareVersion.zip';
       final assets = response.data!['assets'];
       Map<String, dynamic>? windowsAsset;
       if (assets is List) {

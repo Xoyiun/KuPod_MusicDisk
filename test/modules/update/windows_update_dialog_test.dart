@@ -89,8 +89,8 @@ void main() {
     await tester.tap(find.text('官网'));
     await tester.pumpAndSettle();
     expect(launcher.urls, [
-      'https://github.com/zzyoxml/md3Music',
-      'https://md3music.ccwu.cc/',
+      'https://github.com/Xoyiun/KuPod_MusicDisk',
+      'https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest',
     ]);
     expect(launcher.modes, everyElement(PreferredLaunchMode.externalApplication));
     expect(find.text('下载更新'), findsOneWidget);
@@ -99,7 +99,7 @@ void main() {
     expect(find.text('立即更新'), findsOneWidget);
     await tester.tap(find.text('官网'));
     await tester.pumpAndSettle();
-    expect(launcher.urls.last, 'https://md3music.ccwu.cc/');
+    expect(launcher.urls.last, 'https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest');
   });
 
   for (final failed in [false, true]) {

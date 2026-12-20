@@ -6,7 +6,7 @@ import 'github_release_client.dart';
 
 const updateProjectUrl =
     'https://github.com/${GithubReleaseClient.owner}/${GithubReleaseClient.repo}';
-const updateOfficialWebsiteUrl = 'https://md3music.ccwu.cc/';
+const updateOfficialWebsiteUrl = '$updateProjectUrl/releases/latest';
 
 /// 网页下载是应用内更新之外的备用入口，优先交给系统默认浏览器处理。
 /// 部分 Android 11+ 机型对 externalApplication 解析较严格，失败时回退
@@ -16,6 +16,7 @@ Future<void> openUpdateWebPage(String url) async {
   for (final mode in const [
     LaunchMode.externalApplication,
     LaunchMode.platformDefault,
+    LaunchMode.inAppBrowserView,
   ]) {
     try {
       if (await launchUrl(uri, mode: mode)) {

@@ -1,0 +1,162 @@
+diff --git a/lib/modules/settings/settings_page.dart b/lib/modules/settings/settings_page.dart
+index 99c6515..1fef3be 100644
+--- a/lib/modules/settings/settings_page.dart
++++ b/lib/modules/settings/settings_page.dart
+@@ -8844,10 +8844,18 @@ class _SettingsPageState extends State<SettingsPage>
+           ),
+         ],
+         // search: 更新
+-        const ListTile(
+-          title: Text('更新最新版本'),
+-          subtitle: Text('開發中'),
+-          leading: Icon(Icons.system_update_outlined),
++        ListTile(
++          title: const Text('更新最新版本'),
++          subtitle: Text(
++            pendingVersion.isNotEmpty
++                ? '發現新版本 v$pendingVersion（點擊查看）'
++                : (Platform.isWindows ? '點擊檢查 Windows 最新版本' : '前往 GitHub Releases 下載'),
++          ),
++          leading: const Icon(Icons.system_update_outlined),
++          trailing: const Icon(Icons.open_in_new, size: 18),
++          onTap: Platform.isWindows
++              ? _checkWindowsUpdateManually
++              : _openReleasesUrl,
+         ),
+         // search: 基於 md3Music commit 版本 編號 上游 github
+         ListTile(
+@@ -8993,13 +9001,8 @@ class _SettingsPageState extends State<SettingsPage>
+     );
+   }
+ 
+-  Future<void> _openReleasesUrl() async {
+-    const url = 'https://github.com/zzyoxml/md3Music/releases';
+-    final uri = Uri.parse(url);
+-    if (await canLaunchUrl(uri)) {
+-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+-    }
+-  }
++  Future<void> _openReleasesUrl() =>
++      openUpdateWebPage('$updateProjectUrl/releases');
+ 
+   Future<void> _checkWindowsUpdateManually() async {
+     if (_isCheckingWindowsUpdate) return;
+diff --git a/lib/modules/update/github_release_client.dart b/lib/modules/update/github_release_client.dart
+index 49653c7..56fc377 100644
+--- a/lib/modules/update/github_release_client.dart
++++ b/lib/modules/update/github_release_client.dart
+@@ -42,11 +42,11 @@ class GithubReleaseClient implements ReleaseSource {
+           );
+ 
+   /// 检测目标（唯一来源；换仓库只改这两行）
+-  static const String owner = 'zzyoxml';
+-  static const String repo = 'md3Music';
++  static const String owner = 'Xoyiun';
++  static const String repo = 'KuPod_MusicDisk';
+ 
+   /// GitHub 要求 User-Agent 非空，显式声明产品标识避免被拒。
+-  static const String userAgent = 'MD3Music';
++  static const String userAgent = 'KuPod_MusicDisk';
+ 
+   static final Uri apiLatestUri = Uri.parse(
+     'https://api.github.com/repos/$owner/$repo/releases/latest',
+@@ -97,7 +97,7 @@ class GithubReleaseClient implements ReleaseSource {
+       final htmlUrl = (response.data!['html_url'] as String?)?.trim();
+       final body = (response.data!['body'] as String?) ?? '';
+       final bareVersion = tagName.replaceFirst(RegExp(r'^[vV]'), '');
+-      final assetName = 'md3music-windows-$bareVersion.zip';
++      final assetName = 'kupod_musicdisk-windows-$bareVersion.zip';
+       final assets = response.data!['assets'];
+       Map<String, dynamic>? windowsAsset;
+       if (assets is List) {
+diff --git a/lib/modules/update/update_web_links.dart b/lib/modules/update/update_web_links.dart
+index 1f9681a..d1c5b0b 100644
+--- a/lib/modules/update/update_web_links.dart
++++ b/lib/modules/update/update_web_links.dart
+@@ -6,7 +6,7 @@ import 'github_release_client.dart';
+ 
+ const updateProjectUrl =
+     'https://github.com/${GithubReleaseClient.owner}/${GithubReleaseClient.repo}';
+-const updateOfficialWebsiteUrl = 'https://md3music.ccwu.cc/';
++const updateOfficialWebsiteUrl = '$updateProjectUrl/releases/latest';
+ 
+ /// 网页下载是应用内更新之外的备用入口，优先交给系统默认浏览器处理。
+ /// 部分 Android 11+ 机型对 externalApplication 解析较严格，失败时回退
+@@ -16,6 +16,7 @@ Future<void> openUpdateWebPage(String url) async {
+   for (final mode in const [
+     LaunchMode.externalApplication,
+     LaunchMode.platformDefault,
++    LaunchMode.inAppBrowserView,
+   ]) {
+     try {
+       if (await launchUrl(uri, mode: mode)) {
+diff --git a/lib/modules/update/windows_update_service.dart b/lib/modules/update/windows_update_service.dart
+index 6733e80..5e5b6b0 100644
+--- a/lib/modules/update/windows_update_service.dart
++++ b/lib/modules/update/windows_update_service.dart
+@@ -80,7 +80,7 @@ class WindowsUpdateService {
+       '${tempDir.path}${Platform.pathSeparator}kupod_musicdisk-update-${release.version}',
+     ).create(recursive: true);
+     final archive = File(
+-      '${updateDir.path}${Platform.pathSeparator}md3music-windows-${release.version}.zip',
++      '${updateDir.path}${Platform.pathSeparator}kupod_musicdisk-windows-${release.version}.zip',
+     );
+     Object? lastError;
+     for (final uri in mirrorUris) {
+diff --git a/test/modules/update/github_release_client_test.dart b/test/modules/update/github_release_client_test.dart
+index c6b365a..de861a5 100644
+--- a/test/modules/update/github_release_client_test.dart
++++ b/test/modules/update/github_release_client_test.dart
+@@ -6,11 +6,11 @@ void main() {
+   test('仓库地址为唯一来源常量', () {
+     expect(
+       GithubReleaseClient.apiLatestUri.toString(),
+-      'https://api.github.com/repos/zzyoxml/md3Music/releases/latest',
++      'https://api.github.com/repos/Xoyiun/KuPod_MusicDisk/releases/latest',
+     );
+     expect(
+       GithubReleaseClient.htmlLatestUri.toString(),
+-      'https://github.com/zzyoxml/md3Music/releases/latest',
++      'https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest',
+     );
+     expect(GithubReleaseClient.userAgent, isNotEmpty);
+   });
+diff --git a/test/modules/update/windows_update_dialog_test.dart b/test/modules/update/windows_update_dialog_test.dart
+index 4f08bfb..30fa805 100644
+--- a/test/modules/update/windows_update_dialog_test.dart
++++ b/test/modules/update/windows_update_dialog_test.dart
+@@ -89,8 +89,8 @@ void main() {
+     await tester.tap(find.text('官网'));
+     await tester.pumpAndSettle();
+     expect(launcher.urls, [
+-      'https://github.com/zzyoxml/md3Music',
+-      'https://md3music.ccwu.cc/',
++      'https://github.com/Xoyiun/KuPod_MusicDisk',
++      'https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest',
+     ]);
+     expect(launcher.modes, everyElement(PreferredLaunchMode.externalApplication));
+     expect(find.text('下载更新'), findsOneWidget);
+@@ -99,7 +99,7 @@ void main() {
+     expect(find.text('立即更新'), findsOneWidget);
+     await tester.tap(find.text('官网'));
+     await tester.pumpAndSettle();
+-    expect(launcher.urls.last, 'https://md3music.ccwu.cc/');
++    expect(launcher.urls.last, 'https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest');
+   });
+ 
+   for (final failed in [false, true]) {
+diff --git a/test/modules/update/windows_update_service_test.dart b/test/modules/update/windows_update_service_test.dart
+index 6a1b0c0..90f6af2 100644
+--- a/test/modules/update/windows_update_service_test.dart
++++ b/test/modules/update/windows_update_service_test.dart
+@@ -165,8 +165,8 @@ void main() {
+   test('更新下载按自动镜像和两个快速备用源顺序构造 URL', () {
+     expect(
+       WindowsUpdateService.mirrorDownloadUris(
+-        'https://github.com/zzyoxml/md3Music/releases/download/v6.1.0/'
+-        'md3music-windows-6.1.0.zip',
++        'https://github.com/Xoyiun/KuPod_MusicDisk/releases/download/v6.1.0/'
++        'kupod_musicdisk-windows-6.1.0.zip',
+       ).map((uri) => uri.host),
+       ['gh.monlor.com', 'gh-proxy.com', 'fastgit.cc'],
+     );

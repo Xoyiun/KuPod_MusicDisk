@@ -1672,6 +1672,22 @@ public interface ExoPlayer extends Player {
   @UnstableApi
   boolean hasAudioFocus();
 
+  /**
+   * MD3Music fork（D2b）：仅向系统重新申请焦点，**不改变 playWhenReady**。
+   *
+   * 交叉淡化后 active 可能是 aux（不申请焦点）；失焦后再次播放时由焦点 owner
+   * 代发一次焦点请求，避免把已暂停的旧歌放响。
+   */
+  @UnstableApi
+  void requestAudioFocusOnly();
+
+  /**
+   * MD3Music fork（D1）：配置变更后一次性 apply 焦点请求（合并去重的一轮
+   * abandon→request）。
+   */
+  @UnstableApi
+  void applyFocusConfig();
+
   /** Sets information on an auxiliary audio effect to attach to the underlying audio track. */
   @UnstableApi
   void setAuxEffectInfo(AuxEffectInfo auxEffectInfo);

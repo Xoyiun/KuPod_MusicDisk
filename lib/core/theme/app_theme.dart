@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/theme_provider.dart';
+import '../navigation/predictive_back_style.dart';
+import '../navigation/predictive_back_transition_builder.dart';
 import '../services/windows_default_font.dart';
 import 'app_dimens.dart';
 
@@ -55,8 +57,15 @@ class _BgSafeFadeForwardsBuilder extends PageTransitionsBuilder {
 }
 
 /// 保留 Android 的预测性返回，普通返回同样共享唯一全局壁纸。
+///
+/// 只做视觉：预测手势由全局 `BackCoordinator` 统一仲裁并驱动目标路由，
+/// 这里不再使用会挂每路由 observer 的 stock `PredictiveBackPageTransitionsBuilder`。
 class BgSafePredictiveBackBuilder extends PageTransitionsBuilder {
-  const BgSafePredictiveBackBuilder();
+  const BgSafePredictiveBackBuilder({
+    this.style = PredictiveBackAnimationStyle.classic,
+  });
+
+  final PredictiveBackAnimationStyle style;
 
   @override
   Widget buildTransitions<T>(
@@ -67,7 +76,7 @@ class BgSafePredictiveBackBuilder extends PageTransitionsBuilder {
     Widget child,
   ) => _wallpaperSafeTransition(
     context, route, secondaryAnimation,
-    const PredictiveBackPageTransitionsBuilder().buildTransitions(
+    AppPredictiveBackPageTransitionsBuilder(style: style).buildTransitions(
       route, context, animation, secondaryAnimation, child,
     ),
   );
@@ -206,6 +215,8 @@ class AppTheme {
     NavigationDestinationLabelBehavior labelBehavior =
         NavigationDestinationLabelBehavior.alwaysHide,
     bool predictiveBack = false,
+    PredictiveBackAnimationStyle predictiveBackStyle =
+        PredictiveBackAnimationStyle.classic,
     DynamicSchemeVariant schemeVariant = defaultSchemeVariant,
   }) {
     var colorScheme = ColorScheme.fromSeed(
@@ -226,6 +237,7 @@ class AppTheme {
       emphasized: emphasized,
       labelBehavior: labelBehavior,
       predictiveBack: predictiveBack,
+      predictiveBackStyle: predictiveBackStyle,
     );
   }
 
@@ -246,6 +258,8 @@ class AppTheme {
     NavigationDestinationLabelBehavior labelBehavior =
         NavigationDestinationLabelBehavior.alwaysHide,
     bool predictiveBack = false,
+    PredictiveBackAnimationStyle predictiveBackStyle =
+        PredictiveBackAnimationStyle.classic,
     DynamicSchemeVariant schemeVariant = defaultSchemeVariant,
   }) {
     var colorScheme = ColorScheme.fromSeed(
@@ -279,6 +293,7 @@ class AppTheme {
       emphasized: emphasized,
       labelBehavior: labelBehavior,
       predictiveBack: predictiveBack,
+      predictiveBackStyle: predictiveBackStyle,
     );
   }
 
@@ -290,6 +305,8 @@ class AppTheme {
     NavigationDestinationLabelBehavior labelBehavior =
         NavigationDestinationLabelBehavior.alwaysHide,
     bool predictiveBack = false,
+    PredictiveBackAnimationStyle predictiveBackStyle =
+        PredictiveBackAnimationStyle.classic,
   }) {
     final isLight = brightness == Brightness.light;
 
@@ -302,7 +319,7 @@ class AppTheme {
       pageTransitionsTheme: PageTransitionsTheme(
         builders: {
           TargetPlatform.android: predictiveBack
-              ? const BgSafePredictiveBackBuilder()
+              ? BgSafePredictiveBackBuilder(style: predictiveBackStyle)
               : const _BgSafeFadeForwardsBuilder(),
           TargetPlatform.windows: const _BgSafeDesktopBuilder(),
           TargetPlatform.linux: const _BgSafeDesktopBuilder(),

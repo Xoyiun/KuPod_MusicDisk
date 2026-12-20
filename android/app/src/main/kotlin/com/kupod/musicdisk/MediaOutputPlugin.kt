@@ -1,22 +1,17 @@
 package com.kupod.musicdisk
 
 import android.content.Context
-import android.media.MediaRouter2
-import android.os.Build
 import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * 系统输出切换通道。
+ * 系统播控面板（输出切换器）通道。
  *
- * 「更多设备」要唤起的是**系统**的输出面板：小米 HyperOS / MIUI 把它做成了
- * 「妙播」（`miui.systemui`），所以这里只需要调
- * [MediaRouter2.showSystemOutputSwitcher] —— 不猜私有 Intent，也不跳蓝牙设置
- * （那是"配对"的入口，回答不了"现在从哪放"）。
- *
- * 该 API 是 **API 34** 引入的（Android 14）。低于此版本没有等价能力，一律返回
- * false，由 Dart 侧隐藏入口：宁可少一个按钮，也不留"点了没反应"的假入口。
+ * 真正的 ROM 适配与唤起逻辑在 [SystemMediaControlResolver]：
+ * 小米走妙播详情页、三星走 MediaActivity，其余 ROM 按 SDK 分档走 AOSP
+ * 输出切换器 / SystemUI 弹窗 / 设置面板，厂商入口失败时自动回退。
+ * 这里只做 MethodChannel 转发与异常兜底。
  *
  * **不提供"当前输出设备名"**：`AudioManager.getDevices` 只给可用列表（不说明
  * 选中哪个、顺序也不保证），`MediaRouter2` 的系统路由在部分 ROM 上又滞后，
@@ -36,28 +31,25 @@ class MediaOutputPlugin(private val context: Context) {
         ).also { ch ->
             ch.setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "isSwitcherSupported" -> result.success(Build.VERSION.SDK_INT >= 34)
-                    "showSystemOutputSwitcher" -> result.success(showSwitcher())
+                    // 当前 ROM / 系统版本下是否存在可用的系统播控入口（false 时 Dart 隐藏入口）。
+                    "isSwitcherSupported" -> result.success(
+                        runCatching { SystemMediaControlResolver.isSupported(context) }
+                            .getOrElse {
+                                Log.w(TAG, "isSupported 失败：$it")
+                                false
+                            }
+                    )
+                    // 唤起系统播控面板；false = 不可用 / 系统拒绝 / 不在前台，Dart 侧给用户提示。
+                    "showSystemOutputSwitcher" -> result.success(
+                        runCatching { SystemMediaControlResolver.open(context) }
+                            .getOrElse {
+                                Log.w(TAG, "open 失败：$it")
+                                false
+                            }
+                    )
                     else -> result.notImplemented()
                 }
             }
-        }
-    }
-
-    /**
-     * 弹出系统输出切换器。
-     *
-     * 返回 false 的两种真实原因：系统版本 < 14（没有该 API）；或 App 不在前台
-     * （系统明确忽略这次调用，官方文档写明只在前台有效）。两者都不该静默，
-     * Dart 侧会据此提示。
-     */
-    private fun showSwitcher(): Boolean {
-        if (Build.VERSION.SDK_INT < 34) return false
-        return try {
-            MediaRouter2.getInstance(context).showSystemOutputSwitcher()
-        } catch (e: Exception) {
-            Log.w(TAG, "showSystemOutputSwitcher 失败：$e")
-            false
         }
     }
 

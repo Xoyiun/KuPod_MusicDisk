@@ -9,6 +9,7 @@ import '../../modules/search/search_page.dart';
 import '../../providers/tab_config_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../widgets/resizable_splitter.dart';
+import '../navigation/back_target_registry.dart';
 import '../utils/app_text_context_menu.dart';
 import 'adaptive_navigator.dart';
 import 'page_layout.dart';
@@ -98,6 +99,10 @@ class DesktopShellState extends State<DesktopShell> {
 
   /// 双栏 Tab 的右侧详情面板 Navigator（按 tabId 保存），供返回键驱动。
   final Map<String, GlobalKey<NavigatorState>> _detailKeys = {};
+
+  /// 各 tab 中央栈 / 详情栈的只读栈顶跟踪（预测性返回解析器读取）。
+  final Map<String, RouteStackObserver> _tabStackObservers = {};
+  final Map<String, RouteStackObserver> _detailStackObservers = {};
 
   /// 双栏 Tab 详情面板的前进历史（按 tabId 保存），供工具栏「前进」。
   final Map<String, ForwardHistory> _forwardHistories = {};
@@ -214,6 +219,23 @@ class DesktopShellState extends State<DesktopShell> {
     final idx = widget.selectedIndex;
     if (idx < 0 || idx >= widget.visibleTabs.length) return null;
     return widget.visibleTabs[idx].id;
+  }
+
+  NavigatorState? get activeDetailNavigator {
+    final tabId = _currentTabId();
+    return tabId == null ? null : _detailKeys[tabId]?.currentState;
+  }
+
+  Route<dynamic>? get activeDetailTopRoute {
+    final tabId = _currentTabId();
+    return tabId == null ? null : _detailStackObservers[tabId]?.topRoute;
+  }
+
+  NavigatorState? get activeCentralNavigator => _activeNav();
+
+  Route<dynamic>? get activeCentralTopRoute {
+    final tabId = _currentTabId();
+    return tabId == null ? null : _tabStackObservers[tabId]?.topRoute;
   }
 
   /// 供根 [PopScope] 调用与工具栏返回键：优先回退当前 Tab 的详情面板栈
@@ -386,7 +408,10 @@ class DesktopShellState extends State<DesktopShell> {
       ),
       child: Navigator(
         key: _navKey(tabId),
-        observers: [ForwardHistoryObserver(onChanged: _onNavChanged)],
+        observers: [
+          ForwardHistoryObserver(onChanged: _onNavChanged),
+          _tabStackObservers.putIfAbsent(tabId, RouteStackObserver.new),
+        ],
         onGenerateRoute: (settings) => MaterialPageRoute(
           settings: settings,
           builder: (_) => _kTwoPaneTabs.contains(tabId)
@@ -406,6 +431,10 @@ class DesktopShellState extends State<DesktopShell> {
                     ForwardHistoryObserver(
                       onChanged: _onNavChanged,
                       history: _forwardHistory(tabId),
+                    ),
+                    _detailStackObservers.putIfAbsent(
+                      tabId,
+                      RouteStackObserver.new,
                     ),
                   ],
                 )

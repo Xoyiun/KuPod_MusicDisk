@@ -57,6 +57,7 @@ class PersonalFmSection extends StatefulWidget {
     super.key,
     this.coverShape = DiscoverCardShape.rounded,
     this.coverRotation = 0,
+    this.horizontalInset = 16,
   });
 
   /// 歌曲封面外形（发现页「私人 FM → 歌曲封面外形」设置）；默认圆角。
@@ -65,6 +66,10 @@ class PersonalFmSection extends StatefulWidget {
 
   /// 歌曲封面外形的旋转角度（0/90/180/270，顺时针）；内容不旋转。
   final int coverRotation;
+
+  /// 区块自带左右内边距。独立使用保持 16；发现页整行槽位已带 16dp 页边距，
+  /// 安卓端传 0 让 FM 卡片与四个矩形网格总宽度对齐。
+  final double horizontalInset;
 
   @override
   State<PersonalFmSection> createState() => _PersonalFmSectionState();
@@ -385,7 +390,7 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
 
   Widget _buildLoginPrompt(ColorScheme cs, TextTheme textTheme) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: widget.horizontalInset),
       child: Material(
         color: _containerColor(cs),
         borderRadius: BorderRadius.circular(_kCardRadius),
@@ -454,7 +459,7 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
     bool isPlaying,
   ) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: widget.horizontalInset),
       child: Material(
         color: _drawerColor(cs),
         borderRadius: BorderRadius.circular(_kCardRadius),

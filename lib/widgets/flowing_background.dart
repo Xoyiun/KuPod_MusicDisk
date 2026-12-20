@@ -8,9 +8,13 @@ import '../core/services/player_frame_driver.dart';
 import '../core/services/rhythm_motion.dart';
 import '../core/services/spectrum_service.dart';
 import 'flowing_background_palette.dart';
+import 'flowing_background_style.dart';
 import 'flowing_background_uniforms.dart';
 import 'flowing_gradient_painter.dart';
 import 'flowing_palette_transition.dart';
+import 'pear_mesh_background.dart';
+import 'pear_mesh_background_uniforms.dart';
+import 'pear_mesh_field.dart';
 
 /// 动态流光背景效果。
 ///
@@ -52,11 +56,19 @@ class FlowingBackground extends StatefulWidget {
   /// 不再依赖宿主重建；`null` 时退回纯 [isPlaying] 行为（测试/预览不受影响）。
   final Stream<bool>? playingStream;
 
+  /// 流光样式（默认 [FlowingBackgroundStyle.classic]，现状行为不变）。
+  final FlowingBackgroundStyle style;
+
+  /// 梨形网格模糊强度倍率（相对基准 σ；见 [kPearMeshDefaultBlurScale]）。
+  final double pearMeshBlurScale;
+
   const FlowingBackground({
     super.key,
     this.artworkUrl,
     this.isPlaying = true,
     this.playingStream,
+    this.style = FlowingBackgroundStyle.classic,
+    this.pearMeshBlurScale = kPearMeshDefaultBlurScale,
   });
 
   /// shader 资产路径（与 `pubspec.yaml` 的 `shaders:` 段、文件头对齐）。
@@ -64,40 +76,61 @@ class FlowingBackground extends StatefulWidget {
 
   // ── FragmentProgram 静态缓存（进程级，加载一次，永不释放）─────────────────
 
-  /// 在途/已完成的 program 请求（保证并发 State 只加载一次）。
-  static Future<ui.FragmentProgram>? _programRequest;
+  /// 已加载成功的 program（按 asset 名分桶的静态缓存；program 不释放，
+  /// 各 State 只持有自己的 [ui.FragmentShader]）。
+  static final Map<String, ui.FragmentProgram> _programs =
+      <String, ui.FragmentProgram>{};
 
-  /// 已加载成功的 program（静态缓存；program 不释放，各 State 只持有自己的
-  /// [ui.FragmentShader]）。
-  static ui.FragmentProgram? _program;
+  /// 在途 program 请求（按 asset 名分桶；保证并发 State 只加载一次）。
+  static final Map<String, Future<ui.FragmentProgram>> _programRequests =
+      <String, Future<ui.FragmentProgram>>{};
 
-  /// shader 是否已确定不可用（加载失败/平台不支持）：一旦为 true 永久回退，
+  /// 已确定不可用的 asset（加载失败/平台不支持）：一旦置入该 asset 永久回退，
   /// 不再重试，避免每进一次播放器就重新尝试加载 + 打日志。
-  static bool _shaderUnavailable = false;
+  /// 经典与梨形 shader 各自独立记录，互不污染。
+  static final Set<String> _unavailableAssets = <String>{};
 
   /// 测试注入点：替换 `ui.FragmentProgram.fromAsset`（测试环境无 GPU，真实
   /// 加载必然失败，用它验证"加载失败 → 回退"分支）。
   @visibleForTesting
   static Future<ui.FragmentProgram> Function(String assetName)? debugProgramLoader;
 
-  /// 测试观测点：shader 是否已被判定不可用。
+  /// 测试观测点：经典流光 shader 是否已被判定不可用。
   @visibleForTesting
-  static bool get debugShaderUnavailable => _shaderUnavailable;
+  static bool get debugShaderUnavailable =>
+      _unavailableAssets.contains(shaderAsset);
+
+  /// 测试观测点：梨形网格 shader 是否已被判定不可用。
+  @visibleForTesting
+  static bool get debugPearShaderUnavailable =>
+      _unavailableAssets.contains(pearMeshShaderAsset);
 
   /// 测试用：重置静态 shader 缓存（每个用例之间必须调用，避免互相污染）。
   @visibleForTesting
   static void debugResetShaderState() {
-    _program = null;
-    _programRequest = null;
-    _shaderUnavailable = false;
+    _programs.clear();
+    _programRequests.clear();
+    _unavailableAssets.clear();
     debugProgramLoader = null;
+    debugArtworkImageCache = null;
+    PearMeshFieldCache.instance.debugReset();
   }
 
-  /// 测试用：直接置"shader 不可用"（等价于从失败态进入页面的路径）。
+  /// 测试用：直接置"经典流光 shader 不可用"（等价于从失败态进入页面的路径）。
   @visibleForTesting
   static void debugMarkShaderUnavailable() {
-    _shaderUnavailable = true;
+    _unavailableAssets.add(shaderAsset);
   }
+
+  /// 测试用：直接置"梨形网格 shader 不可用"。
+  @visibleForTesting
+  static void debugMarkPearShaderUnavailable() {
+    _unavailableAssets.add(pearMeshShaderAsset);
+  }
+
+  /// 测试注入点：替换封面图缓存（默认 [PearArtworkImageCache.instance]）。
+  @visibleForTesting
+  static PearArtworkImageCache? debugArtworkImageCache;
 
   /// 测试注入点：替换频谱数据流（默认 [SpectrumService.instance.spectrumStream]）。
   ///
@@ -266,6 +299,55 @@ class _FlowingBackgroundState extends State<FlowingBackground>
       Float32List(FlowingUniforms.uniformFloatCount);
   final FlowingUniformState _uniformState = FlowingUniformState();
 
+  // ── 梨形网格（Pear Wall 风格，style == pearMesh 时生效）───────────────────
+  //
+  // 与经典流光的调色板/回退链并行存在：
+  // 梨形就绪（shader + 位移场 + 封面快照都可用）时 build 用 `_pearPainter`；
+  // 任一未就绪/失败则自动回退到经典 `_shaderPainter`，再不行回退径向光斑。
+
+  /// 本 State 持有的梨形 shader（program 是静态缓存，shader 实例 dispose 释放）。
+  ui.FragmentShader? _pearShader;
+  PearMeshShaderPainter? _pearPainter;
+  final Float32List _pearUniformValues =
+      Float32List(PearMeshUniforms.uniformFloatCount);
+  final PearMeshUniformState _pearUniformState = PearMeshUniformState();
+
+  /// 当前画幅方向对应的位移场查找纹理（图像归 [PearMeshFieldCache] 所有，不 dispose）。
+  ui.Image? _pearField;
+  bool? _pearFieldLandscape;
+
+  /// 当前展示的模糊封面拼贴快照（下一拍替换后再 dispose 旧的）。
+  ui.Image? _pearSnapshot;
+
+  /// 最近一次布局的逻辑尺寸（梨形快照比例 / 位移场方向依据）。
+  ui.Size _pearViewSize = ui.Size.zero;
+
+  /// 当前展示的封面 url 与正在淡出的上一张 url（0.5s 交叉淡化）。
+  String? _pearCurrentUrl;
+  String? _pearPreviousUrl;
+  double _pearTransitionMix = 1.0;
+
+  /// `_timeNotifier`（0.5 秒/秒）→ 上游真实秒的换算（与经典 `_wallClockScale` 同义）。
+  static const double _pearWallClockScale = 2.0;
+
+  /// 单拍（32ms）推进的换歌过渡进度（0.5s 过渡 = 16 拍）。
+  static final double _pearTransitionStep =
+      _beatStepSeconds * _beatsPerAdvance / pearArtworkTransitionSeconds;
+
+  bool get _pearActive => widget.style == FlowingBackgroundStyle.pearMesh;
+
+  bool get _pearTransitioning =>
+      _pearActive && _pearPreviousUrl != null && _pearTransitionMix < 1.0;
+
+  bool get _pearPrepared =>
+      _pearActive &&
+      _pearShader != null &&
+      _pearField != null &&
+      _pearCurrentUrl != null;
+
+  PearArtworkImageCache get _pearCache =>
+      FlowingBackground.debugArtworkImageCache ?? PearArtworkImageCache.instance;
+
   // ── 频谱律动（uMotion）──────────────────────────────────────────────────
   //
   // 只**消费**既有的 [SpectrumService] 广播流：不主动 start 采集、不新建帧源。
@@ -315,8 +397,8 @@ class _FlowingBackgroundState extends State<FlowingBackground>
         !_lifecycleSuspended &&
         _initialDelayElapsed &&
         !_disposed;
-    final bool shouldRun =
-        visible && (_playing || _paletteCrossfade.isAnimating);
+    final bool shouldRun = visible &&
+        (_playing || _paletteCrossfade.isAnimating || _pearTransitioning);
     final bool wantSpectrum = visible && _playing;
     if (wantSpectrum) {
       _startSpectrumSub();
@@ -425,6 +507,10 @@ class _FlowingBackgroundState extends State<FlowingBackground>
       if (!mounted || _disposed) return;
       _loadShader();
       _extractColors();
+      if (_pearActive) {
+        _loadPearField();
+        _loadPearArtwork();
+      }
     });
   }
 
@@ -459,6 +545,14 @@ class _FlowingBackgroundState extends State<FlowingBackground>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.artworkUrl != widget.artworkUrl) {
       _extractColors();
+      if (_pearActive) _loadPearArtwork();
+    }
+    if (oldWidget.style != widget.style) {
+      _onStyleChanged();
+    }
+    if (oldWidget.pearMeshBlurScale != widget.pearMeshBlurScale &&
+        _pearActive) {
+      if (_refreshPearSnapshot(force: true)) _repaint.notify();
     }
     // 宿主换了一份播放态流（极少见）：重新订阅，避免留着旧订阅
     if (oldWidget.playingStream != widget.playingStream) {
@@ -553,15 +647,26 @@ class _FlowingBackgroundState extends State<FlowingBackground>
       }
       _timeNotifier.value += _advanceSeconds;
     }
+    // 梨形网格：封面切换 0.5s 交叉淡化（暂停态切歌也会推进，复用共享节拍）
+    final bool pearWasTransitioning = _pearTransitioning;
+    if (pearWasTransitioning) {
+      final double next = _pearTransitionMix + _pearTransitionStep;
+      _pearTransitionMix = next >= 1.0 ? 1.0 : next;
+      if (_pearTransitionMix >= 1.0) _pearPreviousUrl = null;
+    }
     final bool wasAnimating = _paletteCrossfade.isAnimating;
     final bool stillAnimating = _paletteCrossfade.advance(_crossfadeStep);
     if (wasAnimating) {
       // 混合快照变了（含收敛到目标的那一拍）：回退路径靠它重建基底/光斑配色
       _paletteRevision.value++;
     }
-    if (!stillAnimating && !_playing) {
+    if (!stillAnimating && !_pearTransitioning && !_playing) {
       // 暂停态只是为了这次过渡才挂的节拍：收敛后立刻解绑，恢复零帧源。
       _syncDriver();
+    }
+    // 梨形模式：每拍重建一次「模糊封面拼贴」快照（仅播放中或切歌过渡中才需要）。
+    if (_pearPrepared && (_playing || pearWasTransitioning)) {
+      _refreshPearSnapshot();
     }
     // 时间推进与颜色变化都通过同一重绘信号通知 painter（不用 Listenable.merge）。
     _repaint.notify();
@@ -572,38 +677,69 @@ class _FlowingBackgroundState extends State<FlowingBackground>
   /// 触发（幂等）shader 加载：已加载/已判定不可用/已持有 shader 时直接返回。
   ///
   /// 同步部分只有一次静态缓存查询；真正的 `fromAsset` 通过 [Future] 完成，
-  /// 不阻塞首帧。
+  /// 不阻塞首帧。梨形样式下同时加载梨形与经典两个 program（经典作为降级底座）。
   void _loadShader() {
-    if (_disposed || _shader != null || FlowingBackground._shaderUnavailable) {
+    if (_disposed) return;
+    if (_pearActive) {
+      _loadPearShader();
+      _loadClassicShader();
+    } else {
+      _loadClassicShader();
+    }
+  }
+
+  void _loadClassicShader() {
+    if (_disposed ||
+        _shader != null ||
+        FlowingBackground._unavailableAssets
+            .contains(FlowingBackground.shaderAsset)) {
       return;
     }
-    final program = FlowingBackground._program;
+    final program = FlowingBackground._programs[FlowingBackground.shaderAsset];
     if (program != null) {
       _attachShader(program);
       return;
     }
-    unawaited(_loadProgram().then((program) {
+    unawaited(
+        _loadProgramFor(FlowingBackground.shaderAsset).then((program) {
       if (program == null || _disposed || !mounted) return;
       _attachShader(program);
     }));
   }
 
-  /// 加载（或复用）静态 [ui.FragmentProgram]；失败置 `_shaderUnavailable` 永久回退。
-  static Future<ui.FragmentProgram?> _loadProgram() async {
-    if (FlowingBackground._shaderUnavailable) return null;
-    final cached = FlowingBackground._program;
+  void _loadPearShader() {
+    if (_disposed ||
+        _pearShader != null ||
+        FlowingBackground._unavailableAssets.contains(pearMeshShaderAsset)) {
+      return;
+    }
+    final program = FlowingBackground._programs[pearMeshShaderAsset];
+    if (program != null) {
+      _attachPearProgram(program);
+      return;
+    }
+    unawaited(_loadProgramFor(pearMeshShaderAsset).then((program) {
+      if (program == null || _disposed || !mounted) return;
+      _attachPearProgram(program);
+    }));
+  }
+
+  /// 加载（或复用）静态 [ui.FragmentProgram]；失败把该 asset 置为永久不可用。
+  static Future<ui.FragmentProgram?> _loadProgramFor(String assetName) async {
+    if (FlowingBackground._unavailableAssets.contains(assetName)) return null;
+    final cached = FlowingBackground._programs[assetName];
     if (cached != null) return cached;
     try {
-      final request = FlowingBackground._programRequest ??=
-          _requestProgram(FlowingBackground.shaderAsset);
+      final request = FlowingBackground._programRequests[assetName] ??=
+          _requestProgram(assetName);
       final program = await request;
-      FlowingBackground._program = program;
+      FlowingBackground._programs[assetName] = program;
       return program;
     } catch (e) {
       // 不弹错、不崩溃：测试环境（无 GPU）与部分平台不支持 fragment shader 时
-      // 都会走到这里，永久回退到径向光斑 painter。
-      debugPrint('[FlowingBackground] shader 不可用，回退径向光斑：$e');
-      FlowingBackground._shaderUnavailable = true;
+      // 都会走到这里——经典回退径向光斑，梨形回退经典流光。
+      debugPrint('[FlowingBackground] shader 不可用（$assetName）：$e');
+      FlowingBackground._unavailableAssets.add(assetName);
       return null;
     }
   }
@@ -615,7 +751,7 @@ class _FlowingBackgroundState extends State<FlowingBackground>
     return ui.FragmentProgram.fromAsset(assetName);
   }
 
-  /// 为当前 State 创建 shader + painter（每个 State 一个 FragmentShader）。
+  /// 为当前 State 创建经典 shader + painter（每个 State 一个 FragmentShader）。
   void _attachShader(ui.FragmentProgram program) {
     if (_disposed || !mounted) return;
     final ui.FragmentShader shader;
@@ -624,13 +760,32 @@ class _FlowingBackgroundState extends State<FlowingBackground>
     } catch (e) {
       // program 加载成功但实例化失败（极端平台/驱动）同样按永久不可用处理。
       debugPrint('[FlowingBackground] FragmentShader 实例化失败，回退径向光斑：$e');
-      FlowingBackground._shaderUnavailable = true;
+      FlowingBackground._unavailableAssets.add(FlowingBackground.shaderAsset);
       return;
     }
     setState(() {
       _shader = shader;
       _rebuildShaderPainter();
     });
+  }
+
+  /// 为当前 State 创建梨形 shader + painter；实例化失败按该 asset 永久不可用处理。
+  void _attachPearProgram(ui.FragmentProgram program) {
+    if (_disposed || !mounted) return;
+    final ui.FragmentShader shader;
+    try {
+      shader = program.fragmentShader();
+    } catch (e) {
+      debugPrint('[FlowingBackground] 梨形 shader 实例化失败，回退经典流光：$e');
+      FlowingBackground._unavailableAssets.add(pearMeshShaderAsset);
+      return;
+    }
+    _pearShader?.dispose();
+    _pearShader = shader;
+    _rebuildPearPainter();
+    _loadPearField();
+    _refreshPearSnapshot(force: true);
+    if (mounted && !_disposed) setState(() {});
   }
 
   /// 重建 shader painter（**只在 shader 实例变化时**，调色板变化不再重建它）。
@@ -654,6 +809,168 @@ class _FlowingBackgroundState extends State<FlowingBackground>
       motionOf: () => _motion,
       repaint: _repaint,
     );
+  }
+
+  // ── 梨形网格（Pear Wall 风格）───────────────────────────────────────────
+
+  void _rebuildPearPainter() {
+    final shader = _pearShader;
+    if (shader == null) {
+      _pearPainter = null;
+      return;
+    }
+    _pearPainter = PearMeshShaderPainter(
+      shader: shader,
+      backdropOf: () => _pearSnapshot,
+      fieldOf: () => _pearField,
+      timeOf: () => _timeNotifier.value * _pearWallClockScale,
+      scrimAlpha: pearDefaultScrimAlpha,
+      values: _pearUniformValues,
+      uniformState: _pearUniformState,
+      repaint: _repaint,
+    );
+  }
+
+  /// 样式切换（`didUpdateWidget`）：进入梨形时按需加载资源；离开时释放快照与显示态。
+  void _onStyleChanged() {
+    if (_pearActive) {
+      _loadShader();
+      _loadPearField();
+      _loadPearArtwork();
+      _rebuildPearPainter();
+      _refreshPearSnapshot(force: true);
+      _repaint.notify();
+    } else {
+      _pearSnapshot?.dispose();
+      _pearSnapshot = null;
+      _pearCurrentUrl = null;
+      _pearPreviousUrl = null;
+      _pearTransitionMix = 1.0;
+    }
+    if (mounted && !_disposed) setState(() {});
+  }
+
+  /// 布局尺寸变化（首次布局 / 横竖屏切换 / 窗口缩放）：按新画幅重取位移场并重建快照。
+  void _onPearLayoutSizeChanged() {
+    if (_disposed || !mounted || !_pearActive) return;
+    if (_pearViewSize.isEmpty) return;
+    _loadPearField();
+    _loadPearArtwork();
+    if (_refreshPearSnapshot(force: true) && mounted && !_disposed) {
+      setState(() {});
+    }
+  }
+
+  /// 取当前画幅方向对应的位移场查找纹理（未就绪时发起异步生成）。
+  void _loadPearField() {
+    if (_disposed || !_pearActive || _pearViewSize.isEmpty) return;
+    final landscape = _pearViewSize.width > _pearViewSize.height;
+    final cached = PearMeshFieldCache.instance.peek(landscape: landscape);
+    if (cached != null) {
+      _pearField = cached;
+      _pearFieldLandscape = landscape;
+      return;
+    }
+    unawaited(PearMeshFieldCache.instance
+        .fieldFor(landscape: landscape)
+        .then((image) {
+      if (image == null || _disposed || !mounted || !_pearActive) return;
+      final nowLandscape = _pearViewSize.width > _pearViewSize.height;
+      if (nowLandscape != landscape) {
+        _loadPearField();
+        return;
+      }
+      _pearField = image;
+      _pearFieldLandscape = landscape;
+      _rebuildPearPainter();
+      _refreshPearSnapshot(force: true);
+      if (mounted && !_disposed) setState(() {});
+    }));
+  }
+
+  /// 加载当前歌曲封面图（梨形专用 `ui.Image` 缓存）。
+  void _loadPearArtwork() {
+    if (_disposed || !_pearActive) return;
+    final url = widget.artworkUrl;
+    if (url == null || url.isEmpty) {
+      _pearCurrentUrl = null;
+      _pearPreviousUrl = null;
+      _pearTransitionMix = 1.0;
+      _pearSnapshot?.dispose();
+      _pearSnapshot = null;
+      return;
+    }
+    if (url == _pearCurrentUrl) return;
+    final cache = _pearCache;
+    final hit = cache.peek(url);
+    if (hit != null) {
+      _applyPearArtwork(url);
+      return;
+    }
+    unawaited(cache.imageFor(url).then((image) {
+      if (image == null || _disposed || !mounted) return;
+      if (widget.artworkUrl != url) return;
+      _applyPearArtwork(url);
+    }));
+  }
+
+  /// 封面图就绪：首次直接落位；之后 prev→cur 走 0.5s 交叉淡化（与调色板过渡同款）。
+  void _applyPearArtwork(String url) {
+    if (url == _pearCurrentUrl) return;
+    if (_pearCurrentUrl == null) {
+      _pearCurrentUrl = url;
+      _pearPreviousUrl = null;
+      _pearTransitionMix = 1.0;
+    } else {
+      _pearPreviousUrl = _pearCurrentUrl;
+      _pearCurrentUrl = url;
+      _pearTransitionMix = 0.0;
+    }
+    _refreshPearSnapshot(force: true);
+    if (mounted && !_disposed) setState(() {});
+    _repaint.notify();
+    // 过渡进行中：即使暂停也临时挂拍（收敛后由 _onSharedTick 解绑）。
+    if (_pearTransitioning) _syncDriver();
+  }
+
+  /// 重建一拍用的「模糊封面拼贴」快照（同步、小图）。失败返回 false（保留旧快照）。
+  bool _refreshPearSnapshot({bool force = false}) {
+    if (_disposed || !_pearActive || _pearViewSize.isEmpty) return false;
+    final currentUrl = _pearCurrentUrl;
+    if (currentUrl == null) return false;
+    final cache = _pearCache;
+    final current = cache.peek(currentUrl);
+    if (current == null) return false;
+    final landscape = _pearViewSize.width > _pearViewSize.height;
+    final field = PearMeshFieldCache.instance.peek(landscape: landscape);
+    if (field == null) return false;
+    if (!identical(_pearField, field) || _pearFieldLandscape != landscape) {
+      _pearField = field;
+      _pearFieldLandscape = landscape;
+      _rebuildPearPainter();
+    }
+    final previous =
+        _pearPreviousUrl == null ? null : cache.peek(_pearPreviousUrl!);
+    final ui.Image? snapshot;
+    try {
+      snapshot = buildPearMeshSnapshot(
+        snapshotSize: pearCollageSnapshotSize(_pearViewSize),
+        current: current,
+        previous: previous,
+        transitionMix: previous == null ? 1.0 : _pearTransitionMix,
+        timeSeconds: _timeNotifier.value * _pearWallClockScale,
+        pulseScale: pearPulseScale(_motion),
+        blurScale: widget.pearMeshBlurScale,
+      );
+    } catch (_) {
+      return false;
+    }
+    if (snapshot == null) return false;
+    final old = _pearSnapshot;
+    _pearSnapshot = snapshot;
+    old?.dispose();
+    if (!force) _repaint.notify();
+    return true;
   }
 
   // ── 取色 ────────────────────────────────────────────────────────────────
@@ -770,10 +1087,15 @@ class _FlowingBackgroundState extends State<FlowingBackground>
     _unbindDriver(); // 幂等解绑（deactivate 已解绑过则直接 return）
     _playingSub?.cancel();
     _playingSub = null;
-    // shader 必须释放；program 是进程级静态缓存，不释放。
+    // shader 必须释放；program 与封面/位移场缓存是进程级资源，不在这里 dispose。
     _shader?.dispose();
     _shader = null;
     _shaderPainter = null;
+    _pearShader?.dispose();
+    _pearShader = null;
+    _pearPainter = null;
+    _pearSnapshot?.dispose();
+    _pearSnapshot = null;
     _timeNotifier.dispose();
     _paletteRevision.dispose();
     _repaint.dispose();
@@ -782,6 +1104,42 @@ class _FlowingBackgroundState extends State<FlowingBackground>
 
   @override
   Widget build(BuildContext context) {
+    final Widget content = _buildBackgroundContent();
+    if (!_pearActive) return content;
+    // 梨形模式需要知道画幅尺寸（快照比例 / 位移场方向），用 LayoutBuilder 记录。
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final size = constraints.biggest;
+        if (size.width.isFinite &&
+            size.height.isFinite &&
+            size.width > 0 &&
+            size.height > 0 &&
+            size != _pearViewSize) {
+          _pearViewSize = size;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _onPearLayoutSizeChanged();
+          });
+        }
+        return content;
+      },
+    );
+  }
+
+  Widget _buildBackgroundContent() {
+    final pearPainter = _pearPainter;
+    if (_pearActive &&
+        pearPainter != null &&
+        _pearField != null &&
+        _pearSnapshot != null &&
+        _pearCurrentUrl != null) {
+      // 梨形网格就绪：单次全屏 fragment pass（形变/调色/抖动在 shader 内完成）。
+      return RepaintBoundary(
+        child: CustomPaint(
+          painter: pearPainter,
+          size: Size.infinite,
+        ),
+      );
+    }
     final shaderPainter = _shaderPainter;
     if (shaderPainter != null) {
       // shader 可用：整屏一次 drawRect（单次全屏 fragment pass）。

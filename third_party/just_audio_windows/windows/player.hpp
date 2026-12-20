@@ -206,6 +206,27 @@ public:
 
   // 音效开关：默认关闭，MediaPlayer 行为保持不变；Task 3 起由 DspState 广播置位。
   bool dsp_active_ = false;
+
+  // ── 音量均衡（逐轨 PCM 线性增益）───────────────────────────────
+  // 与 Android NormalizationGainAudioSink 同一套语义：dB → 10^(dB/20)，
+  // 钳位 [-40, +9.54]dB，>1 放大、<1 衰减。
+  //
+  // 为什么必须走 AudioGraph：MediaPlayer.Volume 的区间是 0..1（只能衰减），
+  // androidLoudnessEnhancerSetTargetGain 在 Windows 是空实现旁路。正增益只能落在
+  // PCM 出口——这里用输入节点的 OutgoingGain（线性乘子，支持 >1），限幅挂在输出节点。
+  //
+  // 关键取舍：gain > 0 时强制走 DSP 通路（dsp_active_ = viper || 有正增益），
+  // 增益归零且 viper 关闭时退回 MediaPlayer，避免长期双解码。
+  std::atomic<double> norm_gain_db_{0.0};      // 目标增益（Dart 下发）
+  std::atomic<double> norm_applied_db_{0.0};   // 已下发到图的增益
+  std::atomic<int> norm_ramp_gen_{0};          // 斜坡代次：新请求抢占旧斜坡
+  std::atomic<bool> norm_gain_warned_{false};  // OutgoingGain 不可用只告警一次
+  std::atomic<double> media_volume_{1.0};      // 用户音量（DSP 通路要落到输出节点）
+
+  // 正增益判定阈值：0.05dB 以下视为「不需要 PCM 通路」，避免抖动反复切通路。
+  static constexpr double kNormGainActiveDb = 0.05;
+
+  bool WantsPcmGain() const { return norm_gain_db_.load() > kNormGainActiveDb; }
   // 图代次：DspState.release 递增时释放旧图，避免残留 AudioGraph。
   std::uint64_t dsp_epoch_ = 0;
   // AudioGraph 的构建涉及 IAsyncOperation::get()，禁止在 STA 平台线程阻塞，
@@ -383,9 +404,11 @@ public:
     if (disposed_) return;
     auto state = md3music::dsp::DspState::Instance().Read();
     const bool was_active = dsp_active_;
-    dsp_active_ = state.enabled;
+    // 走 AudioGraph 的两个理由：① 蝰蛇母带/EQ 开启；② 有正归一增益（PCM 才能 >1）。
+    const bool want = state.enabled || WantsPcmGain();
+    dsp_active_ = want;
 
-    if (state.enabled != was_active) {
+    if (want != was_active) {
       bool was_playing = false;
       // 切换前的进度快照：接管/交还都用它续播，避免从头播放。
       int64_t resume_pos_us = 0;
@@ -399,7 +422,7 @@ public:
         resume_pos_us = TO_MICROSECONDS(mediaPlayer.PlaybackSession().Position());
       }
 
-      if (!state.enabled) {
+      if (!want) {
         // DSP→正常：同 URI 重建 MediaPlayer 音源并接续进度与播放意图。
         try {
           mediaPlaybackList.Items().Clear();
@@ -438,6 +461,8 @@ public:
           dsp_graph_.emplace();
           dsp_graph_->Create(uri, nullptr);
           if (!dsp_graph_->graph) return;
+          // 建图后立刻下发当前归一增益（OutgoingGain 是逐节点的，新节点默认 1.0）。
+          ApplyNormGainNow();
           try {
             dsp_probe.Source(Playback::MediaPlaybackItem(MediaSource::CreateFromUri(
                 winrt::Windows::Foundation::Uri(winrt::hstring(uri)))));
@@ -489,6 +514,71 @@ public:
       }
       if (dsp_graph_) dsp_graph_->ApplyDspStateToEffects();
     });
+  }
+
+  // ── 音量均衡：逐播放器下发归一增益（Dart 侧 setNormalizationGain）────────
+  // 可正可负；正增益会把输出通路切到 AudioGraph（PCM 出口），负增益仍走
+  // MediaPlayer.Volume 的兼容路径（Dart 侧自己折进音量，不重复衰减）。
+  void SetNormalizationGain(double gain_db, int ramp_ms) {
+    if (disposed_) return;
+    const double target = md3music::dsp::ClampNormGainDb(gain_db);
+    const double prev = norm_gain_db_.exchange(target);
+    std::fprintf(stderr, "[DSPTRACE] NormGain target=%.2fdB ramp=%dms prev=%.2fdB\n",
+                 target, ramp_ms, prev);
+    const bool was_pcm = prev > kNormGainActiveDb;
+    const bool now_pcm = target > kNormGainActiveDb;
+    if (was_pcm != now_pcm) {
+      // 需要切输出通路（MediaPlayer ↔ AudioGraph）：走完整的接管/交还逻辑，
+      // 新图建成时会由 ApplyNormGainNow() 带上目标增益，这里不必再 ramp。
+      ApplyDspState();
+      return;
+    }
+    if (!dsp_active_) {
+      // 仍在 MediaPlayer 通路：只可能是不需要放大的情况，无需下发。
+      norm_applied_db_.store(target);
+      return;
+    }
+    const int gen = ++norm_ramp_gen_;
+    DspPost([this, target, ramp_ms, gen]() {
+      if (disposed_ || !dsp_graph_) return;
+      const double from = norm_applied_db_.load();
+      if (ramp_ms <= 0 || std::abs(target - from) < 0.05) {
+        if (gen != norm_ramp_gen_.load()) return;
+        ApplyNormGainNow();
+        return;
+      }
+      // 10 步线性斜坡（默认 150ms → 每步 15ms）。OutgoingGain 只能整块下发，
+      // 阶梯够密，听感上平滑；被新请求抢占时立即放弃，避免两段斜坡打架。
+      constexpr int kSteps = 10;
+      // 注意：windows.h 把 max 定义成宏，std::max 必须加括号才不会被展开。
+      const int step_ms = (std::max)(1, ramp_ms / kSteps);
+      for (int i = 1; i <= kSteps; i++) {
+        if (disposed_ || gen != norm_ramp_gen_.load()) return;
+        Sleep(step_ms);
+        if (!dsp_graph_ || !dsp_graph_->input) return;
+        const double db = from + (target - from) * i / kSteps;
+        if (dsp_graph_->SetNormalizationGainDb(db)) {
+          norm_applied_db_.store(db);
+        } else if (!norm_gain_warned_.exchange(true)) {
+          std::fprintf(stderr,
+                       "[DSPTRACE] NormGain: OutgoingGain 不可用，正增益降级\n");
+        }
+      }
+    });
+  }
+
+  // 立即把目标增益刷到当前图。必须在 DSP 工作线程调用（建图/换节点之后）。
+  void ApplyNormGainNow() {
+    if (!dsp_graph_) return;
+    const double target = norm_gain_db_.load();
+    if (dsp_graph_->SetNormalizationGainDb(target)) {
+      norm_applied_db_.store(target);
+    } else if (!norm_gain_warned_.exchange(true)) {
+      std::fprintf(stderr,
+                   "[DSPTRACE] NormGain: OutgoingGain 不可用（平台/设备不支持）\n");
+    }
+    // 用户音量也必须落到输出节点：DSP 通路下 MediaPlayer 已被切走。
+    dsp_graph_->SetOutputVolume(media_volume_.load());
   }
 
   void SetAudioDevice(
@@ -598,9 +688,37 @@ public:
         return result->Error("volume_error", "volume argument missing");
       }
       float volumeFloat = (float)*volume;
+      media_volume_.store(volumeFloat);
       if (!disposed_) {
         mediaPlayer.Volume(volumeFloat);
+        // 走 AudioGraph（音效或正归一增益）时 MediaPlayer 已被切走，音量要落到输出节点，
+        // 否则「开了音效/音量均衡后音量条失灵」。
+        if (dsp_active_) {
+          DspPost([this, volumeFloat]() {
+            if (disposed_ || !dsp_graph_) return;
+            dsp_graph_->SetOutputVolume(volumeFloat);
+          });
+        }
       }
+      result->Success(flutter::EncodableMap());
+    } else if (method_call.method_name().compare("setNormalizationGain") == 0) {
+      // 音量均衡：逐轨 PCM 归一增益（dB），正增益会切到 AudioGraph 通路。
+      // 与 Android AudioPlayer 的 "setNormalizationGain" 同参数、同语义。
+      double gainDb = 0.0;
+      int rampMs = 0;
+      if (const auto* g = std::get_if<double>(ValueOrNull(*args, "gainDb"))) {
+        gainDb = *g;
+      } else if (const auto* gi = std::get_if<int32_t>(ValueOrNull(*args, "gainDb"))) {
+        gainDb = static_cast<double>(*gi);
+      } else if (const auto* gl = std::get_if<int64_t>(ValueOrNull(*args, "gainDb"))) {
+        gainDb = static_cast<double>(*gl);
+      }
+      if (const auto* r = std::get_if<int32_t>(ValueOrNull(*args, "rampMs"))) {
+        rampMs = *r;
+      } else if (const auto* rl = std::get_if<int64_t>(ValueOrNull(*args, "rampMs"))) {
+        rampMs = static_cast<int>(*rl);
+      }
+      SetNormalizationGain(gainDb, rampMs);
       result->Success(flutter::EncodableMap());
     } else if (method_call.method_name().compare("setSpeed") == 0) {
       const auto* speed = std::get_if<double>(ValueOrNull(*args, "speed"));

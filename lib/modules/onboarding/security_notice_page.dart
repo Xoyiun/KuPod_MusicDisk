@@ -134,8 +134,9 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
                           title: '账号与登录安全',
                           lines: const [
                             '应用登录遵循 KUGOU 官方登录接口规范，密码将在本地加盐、加密后传输至官方。',
-                            '盐与公钥均由官方方法加密获取。',
-                            '账号密码仅用于该登录接口，不予保存；本地仅存储登录凭证。',
+                            '盐与公钥均由官方相同方法加密获取。',
+                            '账号密码仅用于该登录接口，不予保存本地仅存储登录凭证',
+                            'app 不会在线存储账号密码和任何用户个人信息，也不会上传到任何服务器存储。'
                           ],
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -147,7 +148,7 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
                             '请勿下载非可信渠道版本，切勿到第三方下载，避免下载到恶意程序。',
                           ],
                           // 骗子话术单独强调：这是本页唯一需要"看错就吃亏"的一条。
-                          footnote: '如果你是付费下载的，那你被骗了！',
+                          footnote: '如果你是付费下载的，那你被骗了，不要支付任何费用！',
                         ),
                         const SizedBox(height: AppSpacing.xl),
                       ],

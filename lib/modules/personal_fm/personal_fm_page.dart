@@ -302,12 +302,14 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
           hash: lastSong?.hash,
           songId: lastSong?.songId,
           action: 'play',
+          hashLikeList: kugou.fmHashLikeHashes,
         );
       } catch (_) {
         result = await kugou.apiClient.getPersonalFm(
           mode: _selectedMode,
           songPoolId: _selectedSongPoolId,
           action: 'play',
+          hashLikeList: kugou.fmHashLikeHashes,
         );
       }
       if (!mounted) return;

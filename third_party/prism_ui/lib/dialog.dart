@@ -140,7 +140,13 @@ mixin AlertMotionRouteMixin<T> on PopupRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return _AlertTransition(animation: _spring, child: child);
+    return _AlertTransition(
+      animation: _spring,
+      // 预测性返回提交时 userGestureInProgress 仍为 true：此时不能冻结缩放，
+      // 否则弹窗会在淡出途中停在半程缩放。普通 pop 保持原有 heldScale 语义。
+      canFreezeOnReverse: () => !(navigator?.userGestureInProgress ?? false),
+      child: child,
+    );
   }
 
   @override
@@ -151,10 +157,15 @@ mixin AlertMotionRouteMixin<T> on PopupRoute<T> {
 }
 
 class _AlertTransition extends StatefulWidget {
-  const _AlertTransition({required this.animation, required this.child});
+  const _AlertTransition({
+    required this.animation,
+    required this.child,
+    this.canFreezeOnReverse,
+  });
 
   final Animation<double> animation;
   final Widget child;
+  final bool Function()? canFreezeOnReverse;
 
   @override
   State<_AlertTransition> createState() => _AlertTransitionState();
@@ -189,7 +200,12 @@ class _AlertTransitionState extends State<_AlertTransition> {
   }
 
   void _handleStatus(AnimationStatus status) {
-    _heldScale = status == AnimationStatus.reverse ? _scale : null;
+    if (status == AnimationStatus.reverse &&
+        (widget.canFreezeOnReverse?.call() ?? true)) {
+      _heldScale = _scale;
+    } else {
+      _heldScale = null;
+    }
   }
 
   @override

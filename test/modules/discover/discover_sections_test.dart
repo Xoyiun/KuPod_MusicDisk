@@ -257,6 +257,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('编辑态页尾「恢复默认」提交当前平台默认布局', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    DiscoverSectionConfig? committed;
+    final shown = DiscoverSectionConfig(
+      hidden: DiscoverSection.values
+          .where((s) => s != DiscoverSection.personalFm && s != DiscoverSection.daily)
+          .toSet(),
+    ).withSize(DiscoverSection.daily, DiscoverSectionSize.compact);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CustomScrollView(slivers: [
+      DiscoverSectionsSliver(
+        config: shown,
+        editing: true,
+        onEdit: () {},
+        onConfigChanged: (next) => committed = next,
+        sectionBuilder: (section) => const SizedBox(height: 40),
+      ),
+    ]))));
+    await tester.pumpAndSettle();
+    final reset = find.byKey(const ValueKey('discover-reset-default'));
+    expect(reset, findsOneWidget);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(committed, isNotNull);
+    expect(committed!.sizeOf(DiscoverSection.daily), DiscoverSectionSize.wide);
+    expect(committed!.visible, DiscoverSectionConfig.platformDefaults().visible);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('全部关闭或加载失败仍能进入编辑，不会锁死布局', (tester) async {
     // 视口给足高度，确保页尾编辑按钮在屏内（懒加载 sliver 不会挂载屏外项）。
     tester.view.physicalSize = const Size(800, 1800);

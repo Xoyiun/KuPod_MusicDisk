@@ -868,7 +868,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_isDisposed) return -1;
     _lastNonZeroPlatformPosition = Duration.zero;
     _lastNonZeroPositionSongId = null;
-    // 新的显式播放意图（包括用户手动重试）重新允许本次会话自动恢复。
+    // 新请求＝新的播放意图：旧的重载淡入已被抢占，先撤销其音量保护，
+    // 避免旧重载的收尾/失败还原把新请求刚写入的音量覆盖掉。
+    _clearReloadFadeGuard();
+    _resumeReloadFadeToken++;
+    // 新显式播放意图（包括用户手动重试）重新允许本次会话自动恢复。
     _lastRequestCancellationSource = null;
     // 新的播放意图接管后，「上次装载被取消」不再影响后续的恢复判定。
     _sourceLoadCanceled = false;
@@ -1846,6 +1850,16 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       final audioServiceModule = await _loadAudioService();
       _ensureNotDisposed();
       _audioService = audioServiceModule;
+      // 焦点 GAIN / 通话挂断的自动恢复也回到 provider 的 resume()，复用暂停淡入
+      // （0.01 起步 → playCommand → 500ms 斜坡）；否则 AudioService 直调
+      // playCommand() 会按暂停时已还原的满音量直接起播，听感「恢复没有淡入」。
+      // 测试替身不是真实 AudioService 且用 noSuchMethod 兜底，故按真实类型注册。
+      if (_audioService is AudioService) {
+        _audioService.autoResumeRequest = () {
+          if (_isDisposed) return Future<void>.value();
+          return resume();
+        };
+      }
       _audioInitialized = true;
       await _audioService.init();
       _ensureNotDisposed();
@@ -3926,17 +3940,20 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// 因此这里必须先替它把地址解析出来 —— 否则下一首永远分析不出来，
   /// AutoMix 会永远降级为 fallback（真机实测：`plan fallback ... in=-`）。
   Future<void> _ensureAutomixAnalysis() async {
-    if (!_automixEnabled) return;
+    // 音量均衡的数据源就是这份实测响度/峰值，因此**AutoMix 关掉也要跑**
+    // （只跑当前曲：下一曲的预热分析是 AutoMix 专属开销，按开关决定）。
+    final wantLoudness = _audioService?.volumeNormalizationEnabled ?? false;
+    if (!_automixEnabled && !wantLoudness) return;
     final analyzer = await _automixAnalyzerFor();
     final current = _currentSong;
     if (current == null) return;
-    final nextIndex = _nextIndexForCrossfade();
+    final nextIndex = _automixEnabled ? _nextIndexForCrossfade() : null;
     final next = nextIndex == null ? null : _playlist[nextIndex];
 
     final currentUrl = await _resolveAutomixUrl(current);
     final nextUrl = next == null ? null : await _resolveAutomixUrl(next);
     // 解析期间用户可能关掉了开关
-    if (!_automixEnabled) return;
+    if (!_automixEnabled && !wantLoudness) return;
     // ignore: avoid_print
     print(
       '[Automix] 预热分析 current=${current.id}'
@@ -3985,7 +4002,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (analysis == null) return;
     if (_currentSong?.id != song.id) return;
     if (song.loudnessLufs != null) return;
-    await _audioService?.applyMeasuredLoudness(analysis.loudnessDbfs);
+    // 响度定「想给多少」，峰值定「最多能给多少」：峰值缺失时音频侧不会放大。
+    await _audioService?.applyMeasuredLoudness(
+      analysis.loudnessDbfs,
+      peakDb: analysis.peakDbfs,
+    );
   }
 
   /// 取一首歌的播放地址；队列里尚未解析过的歌会在此处解析一次。
@@ -4346,6 +4367,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // 作废可能仍在跑的暂停淡入/淡出循环：它们会往播放器写音量，
       // 和淡化斜坡抢同一个 setVolume 通道
       _fadeToken++;
+      _clearReloadFadeGuard();
       final prevSong = _currentSong;
       // 「当前歌曲」的账目推迟到交叉点（淡化中点）再切：一开始就切会让
       // 界面/歌词/通知栏写着下一首，而这几秒听到的主体还是正在淡出的上一首。
@@ -5382,7 +5404,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// 返回 true 表示已接管播放 —— 调用方不得再置失败态。
   /// MV 音轨从头播放（position 0），且不改写 [Song.url]（与原曲播放地址解耦，
   /// 不污染后续解析/队列身份/历史记录）。
-  Future<bool> _tryMvAudioFallback(Song? song, {int? request}) async {
+  Future<bool> _tryMvAudioFallback(
+    Song? song, {
+    int? request,
+    bool fadeInOnPlay = false,
+  }) async {
     final req = request ?? _diagnosticPlaybackRequest;
     if (req == null || !_canAttemptMvAudioFallback(song, req)) return false;
     final target = song!;
@@ -5437,6 +5463,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         seekTo: Duration.zero,
         playAfter: true,
         playbackRequest: req,
+        fadeInOnPlay: fadeInOnPlay,
       );
       if (ok && isCurrent()) {
         _updatePosition(Duration.zero);
@@ -5500,6 +5527,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     Duration? seekTo,
     bool playAfter = true,
     int? playbackRequest,
+    bool fadeInOnPlay = false,
   }) async {
     final request = playbackRequest ?? _issuePlaybackRequest();
     final song = _currentSong;
@@ -5613,6 +5641,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (playAfter) {
         if (!_isPlaybackRequestCurrent(request)) return false;
+        if (fadeInOnPlay) {
+          // 冷启动恢复/completed 重播/装载被取消/idle 的 resume 重载淡入：
+          // setUrl 尾部 _applyNormalizationGainActive 会把音量写回正常值，
+          // 因此低音量必须在它之后、playCommand 之前落地，避免起播瞬间满音量。
+          try {
+            await _audioService!.player.setVolume(0.01);
+          } catch (_) {}
+          if (!_isPlaybackRequestCurrent(request)) return false;
+        }
         _logPlaybackEvent(
           'play.command.sent',
           request: request,
@@ -5713,6 +5750,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   // 淡入淡出竞态 token：每次新的 fade 操作自增，旧 fade 循环检测到过期则中止
   int _fadeToken = 0;
+  // resume→重载淡入专用代次：任何新播放请求自增，旧重载取消后不得再还原音量
+  int _resumeReloadFadeToken = 0;
+  // 是否处于重载淡入窗口（装载/起播/斜坡期间保护播放器低音量不被写满）
+  bool _fadeReload = false;
   int _seekSessionGeneration = 0;
   int _seekPlaybackIntentGeneration = 0;
   int _seekSessionIntentGeneration = 0;
@@ -5744,6 +5785,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     );
     // 取消正在进行的淡入
     final fadeToken = ++_fadeToken;
+    _clearReloadFadeGuard();
     // 交叉淡化进行中被暂停：先收掉正在淡出的那一路，否则下面的暂停淡出
     // 只作用于活动播放器，旧歌会继续响。
     // keepVolume：本方法后面一定会走到 pause，恢复音量只会让淡入中的新歌
@@ -5852,6 +5894,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       source: _PlaybackRequestCancellationSource.seekGesturePause,
     );
     _fadeToken++;
+    _clearReloadFadeGuard();
     _audioService?.abortCrossfade();
     _resetCrossfadePrepared();
     _seekPauseFuture = _audioService?.pause() ?? Future<void>.value();
@@ -5978,6 +6021,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
                 sourceCompleted));
     final progressBaseline = _lastPlatformPosition;
     final playbackRequest = _issuePlaybackRequest();
+    final reloadFadeToken = _resumeReloadFadeToken;
     _playbackProgressGate.begin(playbackRequest, baseline: progressBaseline);
     _logPlaybackEvent(
       'action.resume',
@@ -6022,17 +6066,78 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // 重载既然以暂停位置为锚，就不能再在 [_setUrlAndPlay] 里把它二次落地。
       _pendingSeek = null;
       _pendingSeekSongId = null;
+      // 重载路径（冷启动恢复还没装载好 / completed 重播 / 上次装载被取消 /
+      // idle）此前直接满音量起播，绕过了下方暂停淡入的 0.01 起步与 500ms 斜坡。
+      // 这里在同一开关下按相同轨迹淡入；交叉淡化进行中不抢 setVolume 通道。
+      final fadeEnabled = await SettingsRepository().getPauseFadeEnabled();
+      if (!_isPlaybackRequestCurrent(playbackRequest) || _isDisposed) return;
+      final fadeReload = fadeEnabled &&
+          _audioService != null &&
+          !_crossfadeStarting &&
+          _audioService?.isCrossfading != true;
+      final fadeTargetVolume = _originalTrackVolume;
+      int? fadeToken;
+      if (fadeReload) {
+        // 与正常恢复一致：先同步清中断/通话/duck 标记并取消在途 duck 斜坡；
+        // 打开音量保护，阻止 setUrl 收尾/晚到响度在装载与斜坡期间写满音量。
+        _audioService!.prepareUserResumeFade();
+        _audioService!.setUserResumeFadeVolumeGuard(true);
+        _fadeReload = true;
+        fadeToken = ++_fadeToken;
+      }
       final result = await _resolveAndPlayCurrentSong(
         seekTo: reloadSeekTo,
         playbackRequest: playbackRequest,
+        fadeInOnPlay: fadeReload,
       );
-      if (!_isPlaybackRequestCurrent(playbackRequest) || _isDisposed) return;
+      if (fadeReload) {
+        // 解析失败/被抢占时先解除保护，再按需还原低音量；成功则保持保护到
+        // 斜坡结束（避免 AutoMix 实测响度等路径在斜坡窗口内把音量写回满值）。
+        // 带代次清理：旧重载收尾不能误清新重载已建立的保护。
+        if (!result.succeeded ||
+            !_isPlaybackRequestCurrent(playbackRequest) ||
+            _isDisposed) {
+          _clearReloadFadeGuard(reloadToken: reloadFadeToken);
+        }
+      }
+      if (!_isPlaybackRequestCurrent(playbackRequest) || _isDisposed) {
+        if (fadeReload &&
+            fadeToken != null &&
+            fadeToken == _fadeToken &&
+            reloadFadeToken == _resumeReloadFadeToken) {
+          await _restoreReloadFadeVolume();
+        }
+        return;
+      }
       if (!result.succeeded) {
+        if (fadeReload &&
+            fadeToken != null &&
+            fadeToken == _fadeToken &&
+            reloadFadeToken == _resumeReloadFadeToken) {
+          await _restoreReloadFadeVolume();
+        }
+        if (!_isPlaybackRequestCurrent(playbackRequest) || _isDisposed) return;
         _isPlaying = false;
         // 网络/API 类失败同样转自愈会话（恢复播放被中断时静默重试）。
         _failResolution(_currentSong, _resolveErrorText(_currentSong));
         notifyListeners();
         _updateNotification();
+      } else if (fadeReload && fadeToken != null) {
+        await _runResumeFadeInRamp(
+          target: _audioService!.player,
+          token: fadeToken,
+          playbackRequest: playbackRequest,
+          targetVolume: fadeTargetVolume,
+          label: '重载淡入收尾',
+        );
+        _clearReloadFadeGuard(reloadToken: reloadFadeToken);
+        if (!_isPlaybackRequestCurrent(playbackRequest) || _isDisposed) {
+          if (fadeToken == _fadeToken &&
+              reloadFadeToken == _resumeReloadFadeToken) {
+            await _restoreReloadFadeVolume();
+          }
+          return;
+        }
       }
       _saveState();
       if (notifyRoom && result.succeeded) {
@@ -6061,44 +6166,39 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final fadeEnabled = await SettingsRepository().getPauseFadeEnabled();
     if (!_isPlaybackRequestCurrent(playbackRequest) || _isDisposed) return;
     if (fadeEnabled && _audioService != null) {
+      // v3 修复：先同步清中断/通话/duck 标记并取消在途 duck 斜坡，再读目标音量。
+      // 否则：1) focusDuckFactor 仍为 0.5 时淡入终点只有半音量；2) 随后
+      // playCommand() 的 _clearInterruptionFlags 会启动 150ms 还原斜坡把刚设的
+      // 0.01 拉回满值，听感「恢复播放没有淡入」。
+      _audioService!.prepareUserResumeFade();
       // 伴唱开启时原曲要让出部分音量给伴奏，淡入目标必须按原曲占比折减，
       // 否则淡入收尾会把原曲拉回满值、伴唱比例丢失。
       final targetVolume = _originalTrackVolume;
       final token = ++_fadeToken;
       // 同 pause()：捕获实例，避免循环中途活动播放器被交叉淡化换掉
       final target = _audioService!.player;
-      // 先设置低音量再播放，避免突然出声
-      target.setVolume(0.01);
+      // 先设置低音量再播放，避免突然出声。
+      // 必须 await：just_audio 的 setVolume 内部先 await _platform 才发平台调用，
+      // 若不等待，紧随其后的原生 setVolumeRamp（直接走 MethodChannel）会先到，
+      // 迟到的 setVolume(0.01) 在原生 cancelVolumeRamp() 把斜坡取消，音量停在
+      // 0.01 → 播放无声；Dart 本地却继续升到 1.0 → 再暂停时首步 setVolume 突然出声。
+      await target.setVolume(0.01);
+      if (token != _fadeToken ||
+          !_isPlaybackRequestCurrent(playbackRequest) ||
+          _isDisposed) {
+        return;
+      }
       // 不 await play()：避免 play() 的 Future 阻塞导致淡入代码不执行
       _audioService!.playCommand();
       _completionReadyRequest = playbackRequest;
-      // 淡入：逐步提升音量到目标值
-      const steps = 10;
-      const stepMs = 50; // 10步 x 50ms = 500ms
-      var superseded = false;
-      for (int i = 1; i <= steps; i++) {
-        await Future.delayed(const Duration(milliseconds: stepMs));
-        // 被更新的 fade / 暂停抢占：停止淡入，但**不能连房间通告一起吞掉**。
-        // pause() 无论淡出是否被抢占都会走到末尾的上报，resume() 原先直接
-        // return，房主的「恢复播放」在淡入被抢占时对房间不可见 → 听众永远停在
-        // 暂停（上报不对称；见 RoomSession._reconcileOwnerPlaybackState）。
-        if (token != _fadeToken ||
-            !_isPlaybackRequestCurrent(playbackRequest) ||
-            _isDisposed) {
-          superseded = true;
-          break;
-        }
-        target.setVolume(targetVolume * i / steps);
-      }
-      // 取证：暂停淡入收尾同样会把音量一次性拉到 targetVolume。
-      // ignore: avoid_print
-      print(
-        '[VolAudit] 暂停淡入收尾 superseded=$superseded '
-        'tokenOk=${token == _fadeToken} '
-        '目标=${targetVolume.toStringAsFixed(3)} '
-        '播放器当前=${target.volume.toStringAsFixed(3)}',
+      // 淡入：逐步提升音量到目标值（与重载恢复共用同一斜坡与守卫）
+      await _runResumeFadeInRamp(
+        target: target,
+        token: token,
+        playbackRequest: playbackRequest,
+        targetVolume: targetVolume,
+        label: '暂停淡入收尾',
       );
-      if (!superseded && token == _fadeToken) target.setVolume(targetVolume);
     } else {
       await _audioService?.playCommand();
       _completionReadyRequest = playbackRequest;
@@ -6109,6 +6209,114 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (notifyRoom) {
       _notifyPlaybackStateToRoom(true);
     }
+  }
+
+  /// 恢复淡入斜坡：10 步 × 50ms 从淡入起点升到 [targetVolume]。
+  ///
+  /// 正常恢复与「resume → 重载」共用；每步检查 token、请求代次与销毁态，
+  /// 被 pause()/新淡入/新请求/切歌抢占时立即停手。返回 true 表示跑完并落目标。
+  Future<bool> _runResumeFadeInRamp({
+    required dynamic target,
+    required int token,
+    required int playbackRequest,
+    required double targetVolume,
+    required String label,
+  }) async {
+    const steps = 10;
+    const stepMs = 50; // 10步 x 50ms = 500ms
+    final service = _audioService;
+    // Android 原生斜坡：起播瞬间用 1 次平台调用交给原生 Handler 分步写
+    // ExoPlayer 音量，避免 10 次 setVolume 平台往返在封面放大动画窗口抢帧；
+    // 不支持的平台（Windows/Web/测试默认）仍走逐帧 Dart 写，行为与既有测试一致。
+    var nativeRamp = false;
+    final fromVolume = (target.volume as num).toDouble();
+    if (service != null && service.supportsNativeResumeVolumeRamp == true) {
+      try {
+        nativeRamp = await service.startNativeResumeVolumeRamp(
+              fromVolume: fromVolume,
+              toVolume: targetVolume,
+              steps: steps,
+              durationMs: steps * stepMs,
+            ) ==
+            true;
+      } catch (_) {
+        nativeRamp = false;
+      }
+      if (nativeRamp &&
+          (token != _fadeToken ||
+              !_isPlaybackRequestCurrent(playbackRequest) ||
+              _isDisposed)) {
+        service.cancelNativeResumeVolumeRamp();
+        return false;
+      }
+      if (nativeRamp) {
+        // 原生已接管真实音量；Dart 侧仅同步可读音量供暂停/抢占读取。
+        service.setResumeFadeVolumeLocal(fromVolume);
+      }
+    }
+    var superseded = false;
+    for (int i = 1; i <= steps; i++) {
+      await Future.delayed(const Duration(milliseconds: stepMs));
+      // 被更新的 fade / 暂停抢占：停止淡入，但**不能连房间通告一起吞掉**。
+      // pause() 无论淡出是否被抢占都会走到末尾的上报，resume() 原先直接
+      // return，房主的「恢复播放」在淡入被抢占时对房间不可见 → 听众永远停在
+      // 暂停（上报不对称；见 RoomSession._reconcileOwnerPlaybackState）。
+      if (token != _fadeToken ||
+          !_isPlaybackRequestCurrent(playbackRequest) ||
+          _isDisposed) {
+        superseded = true;
+        break;
+      }
+      if (nativeRamp) {
+        service!.setResumeFadeVolumeLocal(targetVolume * i / steps);
+      } else {
+        target.setVolume(targetVolume * i / steps);
+      }
+    }
+    // 仅因请求失效/销毁而中止且本次淡入 token 仍有效时，才由本协程取消
+    // 原生斜坡；token 已变说明 pause()/新淡入/新请求已接管并会取消旧斜坡，
+    // 这里再发 cancel 会误杀新淡入刚启动的原生斜坡。
+    if (nativeRamp &&
+        !_isDisposed &&
+        token == _fadeToken &&
+        (superseded || !_isPlaybackRequestCurrent(playbackRequest))) {
+      service!.cancelNativeResumeVolumeRamp();
+    }
+    // 取证：淡入收尾会把音量一次性拉到 targetVolume。
+    // ignore: avoid_print
+    print('[VolAudit] $label superseded=$superseded '
+        'tokenOk=${token == _fadeToken} '
+        '目标=${targetVolume.toStringAsFixed(3)} '
+        '播放器当前=${target.volume.toStringAsFixed(3)}');
+    if (!superseded && token == _fadeToken) {
+      if (nativeRamp) {
+        service!.setResumeFadeVolumeLocal(targetVolume);
+      } else {
+        target.setVolume(targetVolume);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /// 解除重载淡入的音量保护。
+  ///
+  /// [reloadToken] 非空表示调用方是某次重载淡入的收尾协程，只能清自己的；
+  /// 不传表示新请求/暂停/切歌/交叉淡化等抢占者强制清理。
+  void _clearReloadFadeGuard({int? reloadToken}) {
+    if (!_fadeReload) return;
+    if (reloadToken != null && reloadToken != _resumeReloadFadeToken) return;
+    _fadeReload = false;
+    try {
+      _audioService?.setUserResumeFadeVolumeGuard(false);
+    } catch (_) {}
+  }
+
+  /// 重载解析失败/被取消时低音量可能留在播放器上，还原到当前用户音量。
+  Future<void> _restoreReloadFadeVolume() async {
+    try {
+      await _audioService?.setVolume(_volume);
+    } catch (_) {}
   }
 
   Future<void> seek(Duration position, {bool forceNotify = false}) async {
@@ -6174,6 +6382,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     Duration? seekTo,
     bool play = true,
     int? playbackRequest,
+    bool fadeInOnPlay = false,
   }) async {
     final request = playbackRequest ?? _issuePlaybackRequest();
     final song = _currentSong;
@@ -6189,6 +6398,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         seekTo: seekTo,
         play: play,
         playbackRequest: request,
+        fadeInOnPlay: fadeInOnPlay,
       );
       final result = !_isPlaybackRequestCurrent(request)
           ? _PlaybackRequestResult.canceled
@@ -6225,6 +6435,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     Duration? seekTo,
     bool play = true,
     required int playbackRequest,
+    bool fadeInOnPlay = false,
   }) async {
     final request = playbackRequest;
     if (_currentSong == null) return false;
@@ -6251,6 +6462,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           seekTo: seekTo,
           playAfter: play,
           playbackRequest: request,
+          fadeInOnPlay: fadeInOnPlay,
         );
         if (!loaded || !_isPlaybackRequestCurrent(request)) return false;
         // 异步获取高潮时间（不阻塞播放）
@@ -6359,7 +6571,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             _isResolvingUrl = false;
             notifyListeners();
             // 拿不到播放地址：先尝试曲库 MV 音轨兜底（成功即已接管播放）
-            if (await _tryMvAudioFallback(_currentSong, request: request)) {
+            if (await _tryMvAudioFallback(_currentSong,
+                request: request, fadeInOnPlay: fadeInOnPlay)) {
               return true;
             }
             return false;
@@ -6375,7 +6588,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           );
           _isResolvingUrl = false;
           notifyListeners();
-          if (await _tryMvAudioFallback(_currentSong, request: request)) {
+          if (await _tryMvAudioFallback(_currentSong,
+              request: request, fadeInOnPlay: fadeInOnPlay)) {
             return true;
           }
           return false;
@@ -6424,6 +6638,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           seekTo: seekTo,
           playAfter: play,
           playbackRequest: request,
+          fadeInOnPlay: fadeInOnPlay,
         );
         if (!loaded || !_isPlaybackRequestCurrent(request)) return false;
       } else {
@@ -7439,8 +7654,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// 伴唱开启时原曲要让出一部分听感音量给伴奏（比例见 [AccompanyMix]），
   /// 因此上层直写播放器音量的地方（暂停淡出收尾、恢复淡入目标）必须用这个值，
   /// 否则会把原曲音量拉回满值、伴唱比例就丢了。
-  double get _originalTrackVolume =>
-      _volume * (_audioService?.originalVolumeScale ?? 1.0);
+  double get _originalTrackVolume => _volume *
+      (_audioService?.originalVolumeScale ?? 1.0) *
+      (_audioService?.focusDuckFactor ?? 1.0);
 
   /// 切换伴唱模式：开启（按当前伴奏来源）或关闭。
   ///
@@ -8695,6 +8911,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     crossfadeActiveNotifier.dispose();
     accompanyActiveNotifier.dispose();
     accompanyLoadingNotifier.dispose();
+    // 摘掉注册到 AudioService 的自动恢复回调，避免销毁后的 provider 被闭包钉住。
+    final service = _audioService;
+    if (service is AudioService && service.autoResumeRequest != null) {
+      service.autoResumeRequest = null;
+    }
     super.dispose();
   }
 }

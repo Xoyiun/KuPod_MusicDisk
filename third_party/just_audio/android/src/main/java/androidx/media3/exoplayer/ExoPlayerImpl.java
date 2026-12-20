@@ -862,6 +862,20 @@ import java.util.concurrent.TimeoutException;
     return audioFocusManager.hasAudioFocus();
   }
 
+  // MD3Music fork（D2b）：只申请焦点、不改 pwr；内部直走 AudioFocusManager 账本。
+  @Override
+  public void requestAudioFocusOnly() {
+    verifyApplicationThread();
+    audioFocusManager.requestAudioFocus();
+  }
+
+  // MD3Music fork（D1）：配置变更后一次性 apply。
+  @Override
+  public void applyFocusConfig() {
+    verifyApplicationThread();
+    audioFocusManager.applyFocusConfig();
+  }
+
   @Override
   public void setRepeatMode(@RepeatMode int repeatMode) {
     verifyApplicationThread();

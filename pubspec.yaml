@@ -132,3 +132,4 @@ flutter:
     - shaders/flowing_background.frag
     - shaders/distortion_wave_lens.frag
     - shaders/distortion_wave_band.frag
+    - shaders/pear_mesh_background.frag

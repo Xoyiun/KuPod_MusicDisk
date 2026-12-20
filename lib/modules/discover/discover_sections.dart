@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRoundin
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/build_flags.dart';
+import '../../core/platform_capabilities.dart';
 import '../../core/remote/tv_card_focus.dart';
 import '../../core/remote/tv_reorder.dart';
 import '../../core/utils/app_toast.dart';
@@ -248,6 +249,13 @@ class DiscoverSectionConfig {
         hidden: {
           DiscoverSection.conceptNewSong,
         },
+        // 安卓四个默认 2×1 矩形使用圆角外形（恢复默认后同样回落圆角）。
+        shapes: {
+          DiscoverSection.daily: DiscoverCardShape.rounded,
+          DiscoverSection.newSongs: DiscoverCardShape.rounded,
+          DiscoverSection.newAlbums: DiscoverCardShape.rounded,
+          DiscoverSection.homeDiscover: DiscoverCardShape.rounded,
+        },
       );
 
   /// 整组概念卡片是否开启：作为组开关，隐藏时所有槽位不参与布局、不请求数据。
@@ -333,9 +341,14 @@ class DiscoverSectionConfig {
   DiscoverCardShape displayShapeFor(DiscoverSection section) =>
       shapeSelectableFor(section) ? shapeOf(section) : DiscoverCardShape.rounded;
 
+  /// 平台默认档位：Windows 便携版默认全部整行列表，其余平台沿用模块默认档
+  /// （安卓为私人 FM 整行 + 四个 2×1 矩形两两一行）。
+  static DiscoverSectionSize platformDefaultSizeOf(DiscoverSection section) =>
+      isWindowsDesktop ? DiscoverSectionSize.full : section.defaultSize;
+
   /// 某模块的档位（永远落在 allowedSizes 内）。
-  DiscoverSectionSize sizeOf(DiscoverSection section) =>
-      section.normalizeSize(sizes[section] ?? section.defaultSize);
+  DiscoverSectionSize sizeOf(DiscoverSection section) => section
+      .normalizeSize(sizes[section] ?? platformDefaultSizeOf(section));
 
   /// 某模块是否开启卡片 UI。
   bool cardUiFor(DiscoverSection section) => cardUiSections.contains(section);
@@ -421,6 +434,7 @@ class DiscoverSectionConfig {
     try {
       final data = jsonDecode(saved);
       if (data is! Map<String, dynamic>) return platformDefaults();
+      final savedVersion = data['v'] is num ? (data['v'] as num).toInt() : 1;
       final byId = {for (final section in DiscoverSection.values) section.name: section};
       final order = <DiscoverSection>[];
       for (final id in (data['order'] is List ? data['order'] as List : const [])) {
@@ -447,6 +461,16 @@ class DiscoverSectionConfig {
           if (section == null) continue;
           final parsed = DiscoverSectionSize.values.where((s) => s.name == entry.value);
           sizes[section] = parsed.isEmpty ? section.defaultSize : parsed.first;
+        }
+      }
+      // Windows 便携版默认布局从四宫格宽档改为全整行列表：旧存档里仍是旧默认
+      // 宽档的模块一次性迁移为整行，保留用户显式选过的其它档位。
+      if (isWindowsDesktop && savedVersion < 3) {
+        for (final entry in sizes.entries) {
+          if (entry.key.defaultSize == DiscoverSectionSize.wide &&
+              entry.value == DiscoverSectionSize.wide) {
+            sizes[entry.key] = DiscoverSectionSize.full;
+          }
         }
       }
       final cardUiSections = <DiscoverSection>{};
@@ -492,7 +516,7 @@ class DiscoverSectionConfig {
       }
       for (final section in DiscoverSection.values) {
         if (section == DiscoverSection.personalFm) continue;
-        final size = section.normalizeSize(sizes[section] ?? section.defaultSize);
+        final size = section.normalizeSize(sizes[section] ?? platformDefaultSizeOf(section));
         if (size == DiscoverSectionSize.full) {
           if (shapes[section] != DiscoverCardShape.rounded) {
             shapes[section] = DiscoverCardShape.rounded;
@@ -528,7 +552,7 @@ class DiscoverSectionConfig {
   Future<void> save() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = await prefs.setString(preferenceKey, jsonEncode({
-      'v': 2,
+      'v': 3,
       'order': order.map((section) => section.name).toList(),
       'hidden': hidden.map((section) => section.name).toList(),
       'sizes': {

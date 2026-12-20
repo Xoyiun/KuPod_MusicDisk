@@ -24,6 +24,37 @@ inline double ClampDb(double db) {
   return std::clamp(db, -kMaxGainDb, kMaxGainDb);
 }
 
+// ── 音量均衡（响度归一）增益语义 ────────────────────────────────
+// 与 Android NormalizationGainAudioSink 完全同一套参数，两边必须一起改：
+//   dB → 线性 = 10^(dB/20)，钳位 [-40, +9.54]dB，软限幅阈值 -1 dBFS。
+inline constexpr double kNormMinGainDb = -40.0;
+// 20*log10(3) ≈ +9.54dB（线性 3×），与 EchoMusic MAX_NORMALIZATION_GAIN_DB 一致
+inline constexpr double kNormMaxGainDb = 9.542425094393248;
+// 软限幅起始电平 0.891 ≈ -1.0 dBFS，比 Dart 侧 peakCeilingDb=-0.5 再留 0.5dB 余量
+inline constexpr double kNormSoftLimitThreshold = 0.8912509381337456;
+
+inline double ClampNormGainDb(double db) {
+  if (!std::isfinite(db)) return 0.0;
+  return std::clamp(db, kNormMinGainDb, kNormMaxGainDb);
+}
+
+inline double NormGainDbToLinear(double db) {
+  return DbToLinear(ClampNormGainDb(db));
+}
+
+// 软限幅：|x| ≤ 阈值线性通过，超出部分用 tanh 压进 [阈值, 1.0)，保证恒不越满幅。
+// 与 Android 的 softLimit() 等价（Windows 侧交给 AudioGraph 的 LimiterEffectDefinition，
+// 这里仅用于测试/兜底计算）。
+inline double SoftLimitSample(double x) {
+  const double a = std::abs(x);
+  if (!std::isfinite(x)) return 0.0;
+  if (a <= kNormSoftLimitThreshold) return x;
+  const double range = 1.0 - kNormSoftLimitThreshold;
+  const double y = kNormSoftLimitThreshold +
+                   range * std::tanh((a - kNormSoftLimitThreshold) / range);
+  return x < 0 ? -y : y;
+}
+
 // 对频率取对数后按段中心均分，取落在各区间的增益最大值（保留预设特征）
 inline std::array<double, 4> Downsample10To4(
     const std::array<double, 10>& gains10) {

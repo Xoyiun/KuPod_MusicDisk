@@ -1122,6 +1122,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     return PersonalFmSection(
       coverShape: _sectionConfig.shapeOf(DiscoverSection.personalFm),
       coverRotation: _sectionConfig.rotationOf(DiscoverSection.personalFm),
+      // 网格整行槽位已带 16dp 页边距：安卓端去掉区块自带内边距，
+      // 让 FM 卡片与四个矩形网格总宽度对齐；Windows 便携版保持原样。
+      horizontalInset: isAndroidPlatform ? 0 : 16,
     );
   }
 

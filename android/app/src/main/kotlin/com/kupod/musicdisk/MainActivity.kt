@@ -1,5 +1,6 @@
 package com.kupod.musicdisk
 
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PictureInPictureParams
@@ -16,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -74,6 +76,8 @@ class MainActivity : FlutterActivity() {
     private val PIP_CHANNEL = "com.kupod.musicdisk/pip"
     private val TASK_CHANNEL = "com.kupod.musicdisk/task"
     private val STORAGE_CHANNEL = "com.kupod.musicdisk/storage"
+    // P0-6: 后台播放可靠性面板：查询通知/电池优化状态，跳转对应系统设置页。
+    private val BACKGROUND_GUARD_CHANNEL = "com.kupod.musicdisk/background_guard"
     // MCP 调用结果系统通知：areEnabled / requestPermission / post 三方法。
     private val MCP_NOTIFY_CHANNEL = "kupod_musicdisk/mcp_notify"
     private var pendingNotifyPermissionResult: MethodChannel.Result? = null
@@ -1622,6 +1626,47 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // P0-6: 后台播放可靠性 MethodChannel——查询通知/电池优化状态，跳转系统设置页。
+        // 与 wakelock/task 通道同风格：只读查询 + 直达系统页，不做后台动作。
+        val backgroundGuardChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            BACKGROUND_GUARD_CHANNEL
+        )
+        backgroundGuardChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "check" -> {
+                    val notificationsEnabled = checkMcpNotifyEnabled()
+                    val ignoringBattery = runCatching {
+                        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                        pm.isIgnoringBatteryOptimizations(packageName)
+                    }.getOrDefault(false)
+                    // 小米系（MIUI / HyperOS）的「省电策略」由 PowerKeeper 管控：
+                    // 官方文档说明受限（非「无限制」）时 isBackgroundRestricted()
+                    // 返回 true，选「无限制」即取消限制。AOSP 的电池优化白名单
+                    // 不一定与厂商策略同步，故两者任一受限都算未放开。
+                    val backgroundRestricted = runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                            am.isBackgroundRestricted
+                        } else {
+                            false
+                        }
+                    }.getOrDefault(false)
+                    result.success(mapOf(
+                        "notificationsEnabled" to notificationsEnabled,
+                        "ignoringBatteryOptimizations" to ignoringBattery,
+                        "powerPolicyRestricted" to (!ignoringBattery || backgroundRestricted),
+                        "sdkInt" to Build.VERSION.SDK_INT,
+                    ))
+                }
+                "openNotificationSettings" -> result.success(openNotificationSettings())
+                "openBatteryOptimizationSettings" ->
+                    result.success(openBatteryOptimizationSettings())
+                "openAppDetails" -> result.success(openAppDetailsSettings())
+                else -> result.notImplemented()
+            }
+        }
+
         // 注册 MV 画中画 MethodChannel：Dart 端进入画中画 / 标记视频播放中
         // （API 26+ 才支持，低版本由 Dart 端隐藏入口）
         val pipChannel = MethodChannel(
@@ -1976,6 +2021,49 @@ class MainActivity : FlutterActivity() {
             nm?.areNotificationsEnabled() ?: true
         }.getOrDefault(true)
     }
+
+    /// 打开本应用通知设置页（低版本回退到系统通知总览）。跳转失败返回 false。
+    private fun openNotificationSettings(): Boolean = runCatching {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            Intent("android.settings.ACTION_NOTIFICATION_SETTINGS")
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        true
+    }.getOrDefault(false)
+
+    /// 打开电池优化豁免：优先本应用豁免申请页，ROM 不支持时回退电池优化总览。
+    private fun openBatteryOptimizationSettings(): Boolean = runCatching {
+        val request = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.fromParts("package", packageName, null)
+        )
+        request.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(request)
+            true
+        } catch (_: Throwable) {
+            val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(fallback)
+            true
+        }
+    }.getOrDefault(false)
+
+    /// 打开本应用详情页（部分 ROM 的自启动 / 后台限制项挂在应用详情下）。
+    private fun openAppDetailsSettings(): Boolean = runCatching {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        )
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        true
+    }.getOrDefault(false)
 
     /// MCP 调用结果系统通知：投递到独立渠道 `mcp_calls`。
     ///

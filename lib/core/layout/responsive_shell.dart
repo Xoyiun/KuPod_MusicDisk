@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../providers/tab_config_provider.dart';
 import '../build_flags.dart';
+import '../navigation/back_target_registry.dart';
 import '../platform_capabilities.dart';
 import '../remote/tv_edge_nested_handoff.dart';
 import '../remote/tv_focus_debug.dart';
@@ -92,6 +93,11 @@ class ResponsiveShellState extends State<ResponsiveShell> {
   final Map<String, GlobalKey<NavigatorState>> _detailKeys = {};
   final Set<String> _visited = {};
   final Map<String, _TabRouteDepthObserver> _depths = {};
+
+  /// 各 tab 中央栈 / 详情栈的只读栈顶跟踪，供预测性返回解析器读取。
+  /// 每个 tab 各一个实例（NavigatorObserver 不能被多个 Navigator 共用）。
+  final Map<String, RouteStackObserver> _tabStackObservers = {};
+  final Map<String, RouteStackObserver> _detailStackObservers = {};
 
   /// 各 tab 被切到的次数（issue #279）：每次切到该 tab 递增，作为
   /// `ContentEntrance.replayToken` 传入 pageBuilder —— IndexedStack 保活让已
@@ -684,6 +690,36 @@ class ResponsiveShellState extends State<ResponsiveShell> {
     return _depths[tabs[index].id]?.hasPushedRoute ?? false;
   }
 
+  /// 当前选中 tab 的中央栈 Navigator 与栈顶路由（解析器只读）。
+  NavigatorState? get activeTabNavigator {
+    final tabs = widget.visibleTabs;
+    if (tabs.isEmpty) return null;
+    final index = widget.selectedIndex.clamp(0, tabs.length - 1);
+    return _navKeys[tabs[index].id]?.currentState;
+  }
+
+  Route<dynamic>? get activeTabTopRoute {
+    final tabs = widget.visibleTabs;
+    if (tabs.isEmpty) return null;
+    final index = widget.selectedIndex.clamp(0, tabs.length - 1);
+    return _tabStackObservers[tabs[index].id]?.topRoute;
+  }
+
+  /// 当前选中 tab 的双栏详情栈 Navigator 与栈顶路由（解析器只读）。
+  NavigatorState? get activeDetailNavigator {
+    final tabs = widget.visibleTabs;
+    if (tabs.isEmpty) return null;
+    final index = widget.selectedIndex.clamp(0, tabs.length - 1);
+    return _detailKeys[tabs[index].id]?.currentState;
+  }
+
+  Route<dynamic>? get activeDetailTopRoute {
+    final tabs = widget.visibleTabs;
+    if (tabs.isEmpty) return null;
+    final index = widget.selectedIndex.clamp(0, tabs.length - 1);
+    return _detailStackObservers[tabs[index].id]?.topRoute;
+  }
+
   /// 详情栈先返回，再返回中央栈；交还主布局处理沉浸及双击退出。
   Future<bool> maybePop() async {
     if (widget.visibleTabs.isEmpty) return false;
@@ -812,6 +848,7 @@ class ResponsiveShellState extends State<ResponsiveShell> {
         id,
         () => _TvFocusRecheckObserver(_ensureFocusNotStuck),
       ),
+      _detailStackObservers.putIfAbsent(id, RouteStackObserver.new),
     ];
     return ColoredBox(
       // 壁纸模式沿用透明 Scaffold 底色，不能再用 surface 挡住主列表与详情。
@@ -842,6 +879,7 @@ class ResponsiveShellState extends State<ResponsiveShell> {
             onPageRouteEvent: (route) => _onPageRouteEventForTab(id, route),
           ),
         ),
+        _tabStackObservers.putIfAbsent(id, RouteStackObserver.new),
       ],
       onGenerateRoute: (settings) => MaterialPageRoute<void>(
         settings: settings,
@@ -900,6 +938,7 @@ class ResponsiveShellState extends State<ResponsiveShell> {
             final history = _forwardHistoryFor(id);
             final detailObservers = <NavigatorObserver>[
               if (history != null) ForwardHistoryObserver(history: history),
+              _detailStackObservers.putIfAbsent(id, RouteStackObserver.new),
             ];
             return DesktopTwoPane(
               responsive: true,

@@ -928,6 +928,11 @@ class LineRenderer {
             height: LyricLayout.translationLineHeight,
           ),
         );
+        // textAlign 必须在 layout 前写入：setter 会 markNeedsLayout，
+        // 在 layout 后改成非 start（居中/置右）会让紧接着的 paint 抛
+        // 「几何未计算」并中断整层后续行绘制（副行「所有行」+ 歌词居中时
+        // 上下文行消失/错乱的根因）。
+        _translationPainter.textAlign = _duetToTextAlign(alignment);
         _translationPainter.layout(
           maxWidth: maxWidth == double.infinity ? double.infinity : maxWidth,
         );
@@ -965,11 +970,6 @@ class LineRenderer {
         sublineWidth,
         viewportWidth,
       );
-      // 多行翻译副行需设置 textAlign 让每条视觉行独立对齐到 transX
-      // （仅文字路径消费；图像已在烘焙时按同一 textAlign 排版）。
-      if (flipImage == null) {
-        _translationPainter.textAlign = _duetToTextAlign(alignment);
-      }
       _paintTranslation(
         canvas,
         Offset(transX, transY),

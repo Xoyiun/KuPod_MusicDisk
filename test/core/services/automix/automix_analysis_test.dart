@@ -29,4 +29,28 @@ void main() {
     expect(AutomixAnalysis.fromJson({'bpm': 120}), isNull);
     expect(AutomixAnalysis.fromJson(<String, dynamic>{}), isNull);
   });
+
+  test('peakDbfs 往返一致', () {
+    final a = AutomixAnalysis(
+      key: 'k', bpm: 124.5, confidence: 0.61, firstBeatSec: 0.12,
+      rhythmDensity: 0.5, loudnessDbfs: -12.25, windowMs: 25000,
+      analyzedAtMs: 1700000000000, peakDbfs: -0.8,
+    );
+    final b = AutomixAnalysis.fromJson(a.toJson())!;
+    expect(b.peakDbfs, closeTo(-0.8, 1e-9));
+  });
+
+  test('旧缓存没有 peakDbfs 字段：按 null 兼容，不判为损坏', () {
+    // 升级前落盘的 JSON 长这样（没有 peakDbfs 键）。
+    final legacy = <String, dynamic>{
+      'key': 'k', 'bpm': 124.5, 'confidence': 0.61, 'firstBeatSec': 0.12,
+      'rhythmDensity': 0.5, 'loudnessDbfs': -12.25, 'windowMs': 25000,
+      'analyzedAtMs': 1700000000000,
+    };
+    final a = AutomixAnalysis.fromJson(legacy);
+    expect(a, isNotNull);
+    expect(a!.peakDbfs, isNull);
+    // 未知峰值 → 音量均衡不会给正增益（见 calcGainDb 的单测）。
+    expect(a.toJson().containsKey('peakDbfs'), isFalse);
+  });
 }

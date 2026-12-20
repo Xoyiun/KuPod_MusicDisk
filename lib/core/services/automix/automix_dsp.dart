@@ -239,3 +239,22 @@ double _toDb(double rms) {
   if (rms <= 0) return -120;
   return (20 * math.log(rms) / math.log(10)).clamp(-120.0, 0.0);
 }
+
+/// 窗口内**采样峰值**（dBFS，≤0）。
+///
+/// 与 [loudnessDbfs] 配对使用：响度决定「想给多少增益」，峰值决定「最多能给多少」。
+/// 没有峰值就只能保守地不放大（否则安静歌抬起来会削波），所以音量均衡的正增益
+/// 完全依赖这一项。
+///
+/// 口径：逐样本绝对值最大，**不是** true peak（未做插值上采样）。跨采样峰值可能
+/// 比采样峰值高 0.5~1.5dB，因此调用方还要留 `peakCeilingDb`（-0.5dB）的余量。
+double peakDbfsOf(List<int> pcm) {
+  if (pcm.isEmpty) return -120;
+  var peak = 0;
+  for (final v in pcm) {
+    final a = v.abs();
+    if (a > peak) peak = a;
+  }
+  if (peak <= 0) return -120;
+  return _toDb(peak / 32768.0);
+}

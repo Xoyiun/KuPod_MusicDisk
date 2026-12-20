@@ -1,4 +1,23 @@
 import '../../data/models/song.dart';
+import '../../services/kugou_api/kugou_models.dart';
+
+/// 把歌手页接口返回的歌曲转成页面 [Song]，并修正多歌手合唱曲的归属：
+/// 新版 `/artist/audios/new` 每首带 `authors`，当前页歌手确实在署名里时
+/// 把 `artistId` 归给它（旧口径「沿用首位作者」在合唱曲里可能落到别的歌手
+/// 身上，让多歌手菜单/歌手跳转指错人）；没有署名数据时保持原口径。
+List<Song> buildArtistPageSongs(
+  List<KugouSongDetail> fetched,
+  String artistId,
+) {
+  return fetched.map((s) {
+    final song = s.toSong();
+    final creditedHere = artistId.isNotEmpty &&
+        s.artistCredits.any((c) => c.id.isNotEmpty && c.id == artistId);
+    return song.copyWith(
+      artistId: creditedHere ? artistId : (song.artistId ?? artistId),
+    );
+  }).toList();
+}
 
 /// 歌手详情页列表的排序字段。
 enum ArtistSongSortField {

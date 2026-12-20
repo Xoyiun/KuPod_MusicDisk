@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/accompany/accompany_source.dart';
+import '../../core/navigation/predictive_back_style.dart';
 import '../../core/services/app_icon_service.dart';
 import '../../core/services/artwork_quality_gate.dart';
 import '../../core/services/audio_service_io.dart';
@@ -363,6 +364,25 @@ class SettingsRepository {
   Future<void> setPredictiveBackEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(predictiveBackEnabledPreferenceKey, enabled);
+  }
+
+  /// 预测性返回手势跟手动画风格。
+  static const String predictiveBackAnimationPreferenceKey =
+      'settings_predictive_back_animation';
+
+  /// 读取预测性返回动画风格；未设置或未知值回落到经典轻移缩放。
+  Future<PredictiveBackAnimationStyle> getPredictiveBackAnimation() async {
+    final prefs = await SharedPreferences.getInstance();
+    return PredictiveBackAnimationStyle.fromStorage(
+      prefs.getString(predictiveBackAnimationPreferenceKey),
+    );
+  }
+
+  Future<void> setPredictiveBackAnimation(
+    PredictiveBackAnimationStyle style,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(predictiveBackAnimationPreferenceKey, style.name);
   }
 
   /// 定时关闭「结束后减少待机耗电」开关（定时关闭弹层内切换）。
@@ -2454,7 +2474,8 @@ class SettingsRepository {
     await prefs.setBool(_keyIgnoreAudioFocus, value);
   }
 
-  /// 短暂失去音频焦点时的处理策略，默认「保持播放」。
+  /// 短暂失去音频焦点时的处理策略，默认「暂停后恢复」。
+  /// 已显式选过「保持播放」的用户 key 有值（index=0），行为保持不变，无需数据迁移。
   Future<AudioFocusInterruptionMode> getAudioFocusInterruptionMode() async {
     final prefs = await SharedPreferences.getInstance();
     final index = prefs.getInt(_keyAudioFocusInterruptionMode);
@@ -2463,7 +2484,7 @@ class SettingsRepository {
         index < AudioFocusInterruptionMode.values.length) {
       return AudioFocusInterruptionMode.values[index];
     }
-    return AudioFocusInterruptionMode.keepPlaying;
+    return AudioFocusInterruptionMode.pauseAndResume;
   }
 
   Future<void> setAudioFocusInterruptionMode(
@@ -2527,16 +2548,18 @@ class SettingsRepository {
   static const String _keySwipeExitOnTaskRemoved =
       'settings_swipe_exit_on_task_removed';
 
-  /// 「划掉后台自动退出」开关，默认 **开启**。
+  /// 「划掉后台自动退出」开关，默认 **关闭**。
   ///
   /// 开启时，所有 Android 手机从最近任务划掉应用 = 停止播放并退出进程
-  /// （原生 stopWithTask 任务移除监听与 onTaskRemoved 双路径执行，不等系统回收）。
+  /// （原生 stopWithTask 任务移除监听与 onTaskRemoved 双路径执行，不等系统回收）；
+  /// 且原生侧另有「播放中永不退出」闸门，开启开关也不会在出声时杀进程。
   /// 背景：部分 ROM 会在移除任务时立即杀进程，但 offload 硬解仍可能在
   /// 进程死亡后继续输出尾音，因此本开关开启时硬解必须让路给普通 PCM 输出。
+  /// 默认关闭后**不放开**该 offload 约束；尾音问题单独立项验证后再调整。
   /// 关闭后走现状逻辑（划掉不停播，由系统决定是否回收）。
   Future<bool> getSwipeExitOnTaskRemoved() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keySwipeExitOnTaskRemoved) ?? true;
+    return prefs.getBool(_keySwipeExitOnTaskRemoved) ?? false;
   }
 
   Future<void> setSwipeExitOnTaskRemoved(bool value) async {

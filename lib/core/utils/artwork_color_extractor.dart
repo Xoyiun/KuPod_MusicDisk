@@ -80,7 +80,7 @@ class ArtworkColorExtractor {
         );
       }
       // 本地封面：统一「读字节 → ResizeImage(MemoryImage) → PaletteGenerator」
-      final bytes = await _loadLocalBytes(url);
+      final bytes = await loadArtworkBytes(url);
       if (bytes == null) return null;
       return await PaletteGenerator.fromImageProvider(
         ResizeImage(MemoryImage(bytes), width: 480),
@@ -92,7 +92,9 @@ class ArtworkColorExtractor {
   }
 
   /// 读取本地封面字节；无法解析 / 文件不存在 / 无内嵌封面时返回 null。
-  static Future<Uint8List?> _loadLocalBytes(String url) async {
+  ///
+  /// 供梨形网格背景（[PearArtworkImageCache]）复用同一套本地封面取图口径。
+  static Future<Uint8List?> loadArtworkBytes(String url) async {
     if (url.startsWith('local://')) {
       // local://<filePath>：音频文件内嵌封面
       final path = url.substring('local://'.length);

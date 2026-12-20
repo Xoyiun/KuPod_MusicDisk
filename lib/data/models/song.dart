@@ -56,6 +56,51 @@ List<String> splitSongArtistNames(String? artist) {
       .toList();
 }
 
+/// 歌曲的一位署名歌手（接口 `authors[]` / `singerinfo[]` / `Singers[]` 的单条）。
+///
+/// 多歌手合唱曲靠它做两件旧字段做不到的事：
+/// - 按名字查歌手 id 直达歌手页（不必走「按名搜索」兜底，归属更准）；
+/// - 歌手页把歌曲的 `artistId` 归给当前页歌手，而不是硬取第一位作者。
+class SongArtistCredit {
+  final String id;
+  final String name;
+
+  const SongArtistCredit({this.id = '', required this.name});
+
+  factory SongArtistCredit.fromJson(Map<String, dynamic> json) =>
+      SongArtistCredit(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SongArtistCredit &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
+
+  @override
+  int get hashCode => Object.hash(id, name);
+}
+
+/// 按歌手名在 [Song.artistCredits] 中查歌手 id（忽略首尾空白与大小写）。
+///
+/// 查不到（或署名为空）返回 null，调用方回落原有的「按名搜索歌手」路径。
+String? findSongArtistIdByName(Song song, String name) {
+  final want = name.trim().toLowerCase();
+  if (want.isEmpty) return null;
+  for (final credit in song.artistCredits) {
+    if (credit.id.isNotEmpty && credit.name.trim().toLowerCase() == want) {
+      return credit.id;
+    }
+  }
+  return null;
+}
+
 /// 播放页长按复制的完整信息文本（格式：`歌名 歌手-专辑`，如 `晴天 周杰伦-叶惠美`）。
 ///
 /// 与列表菜单的 `formatSongCopyText`（仅 `歌名 - 歌手`）区分：这里带上专辑。
@@ -97,6 +142,9 @@ class Song {
   final bool isOnline;
   final String? albumId;
   final String? artistId;
+  /// 多歌手署名（接口 `authors[]`/`singerinfo[]`/`Singers[]`）。
+  /// 与 [artistId]（首位歌手 id）互补：这里保留每位歌手的 id + 名。
+  final List<SongArtistCredit> artistCredits;
   final String? quality;
   final String? albumAudioId;
   final int? fileId;
@@ -147,6 +195,7 @@ class Song {
     this.isOnline = false,
     this.albumId,
     this.artistId,
+    this.artistCredits = const [],
     this.quality,
     this.albumAudioId,
     this.fileId,
@@ -209,6 +258,11 @@ class Song {
       isOnline: (json['isOnline'] as bool?) ?? false,
       albumId: json['albumId'] as String?,
       artistId: json['artistId'] as String?,
+      artistCredits: [
+        for (final raw in (json['artistCredits'] as List<dynamic>? ?? const []))
+          if (raw is Map)
+            SongArtistCredit.fromJson(Map<String, dynamic>.from(raw)),
+      ],
       quality: json['quality'] as String?,
       albumAudioId: json['albumAudioId'] as String?,
       fileId: json['fileId'] as int?,
@@ -241,6 +295,7 @@ class Song {
       'isOnline': isOnline,
       'albumId': albumId,
       'artistId': artistId,
+      'artistCredits': [for (final c in artistCredits) c.toJson()],
       'quality': quality,
       'albumAudioId': albumAudioId,
       'fileId': fileId,
@@ -272,6 +327,7 @@ class Song {
     bool? isOnline,
     String? albumId,
     String? artistId,
+    List<SongArtistCredit>? artistCredits,
     String? quality,
     String? albumAudioId,
     int? fileId,
@@ -302,6 +358,7 @@ class Song {
       isOnline: isOnline ?? this.isOnline,
       albumId: albumId ?? this.albumId,
       artistId: artistId ?? this.artistId,
+      artistCredits: artistCredits ?? this.artistCredits,
       quality: quality ?? this.quality,
       albumAudioId: albumAudioId ?? this.albumAudioId,
       fileId: fileId ?? this.fileId,

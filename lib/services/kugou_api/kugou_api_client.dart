@@ -254,8 +254,16 @@ class KugouApiClient {
     // server_android 的 apicache 中间件认 x-apicache-bypass / x-apicache-force-fetch 头
     // （util/apicache.js L596-597）。这样"我的收藏"新增/取消后下拉刷新能立刻拿到新数据，
     // 不必等 2 分钟过期。
+    //
+    // 有状态端点兜底：/newsong/recommend（批次流，语义在 body 的 since_id/session/history）
+    // 与 /youth/playhistory/upload（写操作，语义在 body 的播放记录）在 Rust 侧已有 apicache
+    // 旁路，但 Dart 侧也不允许任何调用方把它们缓存下来（缓存必丢上报/永远同一批），
+    // 因此即使 extra['noCache'] 未置真也强制 bypass，且不依赖未来新增的共享缓存层。
     final extra = options.extra;
-    if (extra['noCache'] == true) {
+    final statefulNoCache =
+        options.path == KugouEndpoints.newsongRecommend ||
+        options.path == KugouEndpoints.youthPlayhistoryUpload;
+    if (extra['noCache'] == true || statefulNoCache) {
       options.headers['x-apicache-bypass'] = '1';
       options.headers['Cache-Control'] = 'no-cache';
       // 同时给查询参数加 t= 戳，避免部分路径在 cache 命中时跳过参数比对
@@ -3110,6 +3118,10 @@ class KugouApiClient {
   /// 要带已播秒数 [playtime] 和 [isOverplay]。三者为 null 时**完全不进 query**，
   /// 与不传等价，老调用方不受影响。
   /// `remain_songcnt` 刻意不上送：上游文档写该值大于 4 时服务端不再返回推荐。
+  ///
+  /// [hashLikeList] 为当前会话已红心歌曲的 hash 列表（最近红心在前）；非空时
+  /// 序列化为 JSON 数组放进 `hash_like_list`（Rust `fm.rs` 的 `json_param` 会
+  /// 解析数组并按 `-` 拼接后上报上游），供服务端校正推荐与「不喜欢」反馈。
   Future<List<KugouSongDetail>?> getPersonalFm({
     String? mode,
     int? songPoolId,
@@ -3119,6 +3131,7 @@ class KugouApiClient {
     String? curMark,
     int? playtime,
     bool? isOverplay,
+    List<String>? hashLikeList,
     bool noCache = false,
   }) async {
     final params = <String, dynamic>{};
@@ -3130,6 +3143,9 @@ class KugouApiClient {
     if (curMark != null) params['cur_mark'] = curMark;
     if (playtime != null) params['playtime'] = playtime.toString();
     if (isOverplay != null) params['is_overplay'] = isOverplay ? '1' : '0';
+    if (hashLikeList != null && hashLikeList.isNotEmpty) {
+      params['hash_like_list'] = jsonEncode(hashLikeList);
+    }
 
     final json = await _get(
       KugouEndpoints.personalFm,
@@ -3171,6 +3187,7 @@ class KugouApiClient {
     String? curMark,
     int? playtime,
     bool isOverplay = false,
+    List<String>? hashLikeList,
   }) {
     return getPersonalFm(
       mode: mode,
@@ -3181,6 +3198,7 @@ class KugouApiClient {
       curMark: curMark,
       playtime: playtime,
       isOverplay: isOverplay,
+      hashLikeList: hashLikeList,
       noCache: true,
     );
   }
@@ -3268,6 +3286,12 @@ class KugouApiClient {
       return song.copyWith(
         albumId: missing(song.albumId) ? detail.albumId : null,
         artistId: missing(song.artistId) ? detail.artistId : null,
+        // 刷歌推荐只给歌手名：krm 详情里的 authors.base 带齐每位歌手的
+        // id + 名，必须一并带回，否则多歌手菜单的第二/三位歌手只能退回
+        // 同名搜索（如 Chevy 的搜索首位是 "chevy rockets"，会跳错歌手）。
+        artistCredits: detail.artistCredits.isNotEmpty
+            ? detail.artistCredits
+            : null,
       );
     }).toList();
   }
@@ -5669,14 +5693,17 @@ class KugouApiClient {
     );
   }
 
-  /// 歌手单曲（新版，每条带作者列表，支持多歌手；`pageSize` 上限 100）。
-  Future<Map<String, dynamic>?> getArtistAudiosNew({
+  /// 歌手单曲（新版，每条带 `authors` 作者列表，支持多歌手合唱曲；`pageSize` 上限 100）。
+  ///
+  /// 上游 `openapi/kmr/v2/audio_group/author`（Rust `/artist/audios/new`）：
+  /// 返回结构与旧版同属 kmr 播放组，统一解析为 [KugouArtistAudios]。
+  Future<KugouArtistAudios?> getArtistAudiosNew({
     required String id,
     String sort = 'new',
     int page = 1,
     int pageSize = 30,
   }) async {
-    return await _get(
+    final json = await _get(
       KugouEndpoints.artistAudiosNew,
       queryParameters: {
         'id': id,
@@ -5685,6 +5712,13 @@ class KugouApiClient {
         'pagesize': pageSize,
       },
     );
+    if (json == null) return null;
+    try {
+      return KugouArtistAudios.fromJson(json);
+    } catch (e) {
+      debugPrint('[ArtistAudiosNew] parse error: $e');
+      return null;
+    }
   }
 
   /// 听书搜索（标准版综合搜索，按 `data.lists` 返回章节，可按 AlbumID 聚合专辑）。
@@ -5978,6 +6012,48 @@ class KugouApiClient {
 
   Future<Map<String, dynamic>?> getKrmAudio(String hash) async {
     return await _get(KugouEndpoints.krmAudio, queryParameters: {'hash': hash});
+  }
+
+  /// 按 `album_audio_id` 拉取歌曲的歌手署名（id + 名，`authors.base`）。
+  ///
+  /// 上游 `/krm/audio?fields=base,authors.base`：`authors[].base` 带
+  /// `author_id`/`author_name`（注意按 hash 查拿不到作者，必须传
+  /// `album_audio_id`）。用于缺失 `artistCredits` 的旧缓存 / 本地匹配等场景
+  /// 精确解析歌手 id，避免退回同名搜索误配。
+  Future<List<SongArtistCredit>> getKrmAudioAuthorCredits(
+    String albumAudioId,
+  ) async {
+    if (albumAudioId.isEmpty) return const [];
+    final json = await _get(
+      KugouEndpoints.krmAudio,
+      queryParameters: {
+        'album_audio_id': albumAudioId,
+        'fields': 'base,authors.base',
+      },
+    );
+    try {
+      final data = json?['data'];
+      if (data is! List) return const [];
+      for (final entry in data) {
+        if (entry is! Map) continue;
+        final authors = entry['authors'];
+        if (authors is! List) continue;
+        final credits = <SongArtistCredit>[];
+        for (final author in authors) {
+          if (author is! Map) continue;
+          final base = author['base'];
+          final map = base is Map ? base : author;
+          final id = (map['author_id'] ?? '').toString().trim();
+          final name = (map['author_name'] ?? '').toString().trim();
+          if (id.isEmpty && name.isEmpty) continue;
+          credits.add(SongArtistCredit(id: id, name: name));
+        }
+        if (credits.isNotEmpty) return credits;
+      }
+    } catch (_) {
+      // 单条脏数据按无署名处理，交给上层兜底。
+    }
+    return const [];
   }
 
   Future<Map<String, dynamic>?> getKmrAudioMv(String hash) async {

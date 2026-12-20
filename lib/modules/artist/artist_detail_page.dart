@@ -464,11 +464,14 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     // late：onComplete 闭包内引用自身（闭包执行时已赋值）
     late final ArtistSongPager<KugouSongDetail> pager;
     pager = ArtistSongPager<KugouSongDetail>(
+      // 新版 /artist/audios/new（每条带 authors，合唱曲的多歌手署名更准）：
+      // 上游 pagesize 上限 100，超过直接报 20010，故不能沿用默认的 500。
+      pageSize: 100,
       fetch: (page, pagesize) async {
-        final res = await api.getArtistAudios(
-          artistId,
+        final res = await api.getArtistAudiosNew(
+          id: artistId,
           page: page,
-          pagesize: pagesize,
+          pageSize: pagesize,
           sort: currentSort,
         );
         return (
@@ -570,10 +573,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
   void _applySongs(List<KugouSongDetail> fetched) {
     if (!mounted) return;
     setState(() {
-      _songs = fetched.map((s) {
-        final song = s.toSong();
-        return song.copyWith(artistId: song.artistId ?? widget.artistId);
-      }).toList();
+      _songs = buildArtistPageSongs(fetched, widget.artistId);
       // 写真取图键：优先「本歌手独唱曲」。热门曲常是多歌手合作曲，上游
       // `/images/audio` 按歌曲返回该曲**全部歌手**的写真，直接用第一首 hash
       // 会让别人的照片混进本页轮播（缺陷修复）。

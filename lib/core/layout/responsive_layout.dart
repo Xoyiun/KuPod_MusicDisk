@@ -17,6 +17,7 @@ import 'bottom_chrome_sink.dart';
 import '../glass/glass_mode.dart';
 import '../glass/glass_style.dart';
 import '../glass/glass_tab_glyphs.dart';
+import '../navigation/predictive_back_style.dart';
 import '../theme/motion_constants.dart';
 import 'glass_dock_raise.dart';
 import 'glass_sink_row.dart';
@@ -204,6 +205,15 @@ final ValueNotifier<bool> kSecondaryPlayerEnabled = ValueNotifier<bool>(false);
 /// pageTransitionsTheme 的 Android builder。
 /// 与 [kDesktopModeEnabled] / [kSecondaryPlayerEnabled] 同放一处便于查找。
 final ValueNotifier<bool> kPredictiveBackEnabled = ValueNotifier<bool>(false);
+
+/// 预测性返回手势跟手动画风格判定源。
+///
+/// 与 [kPredictiveBackEnabled] 同生命周期：冷启动由 `lib/app.dart` 载入持久化值，
+/// 设置页运行时写回；主题据此构建 Android 预测性返回转场 builder。
+final ValueNotifier<PredictiveBackAnimationStyle> kPredictiveBackAnimationStyle =
+    ValueNotifier<PredictiveBackAnimationStyle>(
+      PredictiveBackAnimationStyle.classic,
+    );
 
 /// 歌单封面连贯过渡（列表卡片封面 → 歌单详情页头封面的共享元素飞行）总开关。
 ///

@@ -8,7 +8,6 @@ import 'package:audio_session/audio_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'diagnostic_logger.dart';
-import '../../data/repositories/settings_repository.dart';
 import '../../services/kugou_api/kugou_models.dart'
     show loudnessForUrl, warmLoudnessCache;
 import 'accompany_mix.dart';
@@ -28,36 +27,97 @@ enum AudioFocusInterruptionMode {
   duckAndRestore,
 }
 
-/// 音频焦点中断的决策动作（纯逻辑层，便于单测）。
-sealed class AudioFocusAction {
-  const AudioFocusAction();
+/// 原生进程级焦点策略（与 AudioFocusManager.FocusPolicy 一一对应，P1-1 收敛）。
+enum FocusPolicy {
+  /// Media3 默认行为（保留备查；当前用户模式不再映射到它）。
+  native,
+
+  /// 只转发原始焦点事件、原生只记账本，不执行 player command、不 abandon；
+  /// 暂停 / 保持 / 恢复全部由 Dart 层唯一执行者完成。
+  dartManaged,
+
+  /// 不申请焦点（原「忽略音频焦点」：不 request、不持有、不响应内置处理）。
+  ignore,
+}
+
+/// 纯函数：按「是否忽略焦点 + 中断模式」映射原生进程级焦点策略。
+///
+/// 无副作用、不触碰播放器，便于单测；与原生 `FocusRegistry`/`AudioFocusManager`
+/// 的策略口径保持一致。三模式统一 `dartManaged`（原生只记账本 + 转发，决策由
+/// Dart 唯一执行）；忽略开关映射 `ignore`。
+@visibleForTesting
+FocusPolicy mapFocusPolicy({
+  required bool ignoreAudioFocus,
+  required AudioFocusInterruptionMode mode,
+}) {
+  if (ignoreAudioFocus) return FocusPolicy.ignore;
+  return FocusPolicy.dartManaged;
+}
+
+/// 焦点 / 通话事件分类（D6 纯函数输入）。
+enum FocusEventKind {
+  /// 通话开始（蜂窝接通 / VoIP 进入通话态）。
+  callStart,
+
+  /// 通话结束（音频模式回到 NORMAL）。
+  callEnd,
+
+  /// 永久抢占（另开音乐 App / 视频通话等，focusChange=-1）。
+  loss,
+
+  /// 短暂中断（导航播报 / 提示音 / 微信语音，-2 / -3）。
+  transient,
+
+  /// 短暂中断结束（focusChange=+1）。
+  gain,
+
+  /// 无事件。
+  none,
+}
+
+/// 焦点决策动作（纯逻辑层，便于单测）；副作用由服务层翻译执行。
+sealed class FocusAction {
+  const FocusAction();
 }
 
 /// 不做任何响应：保持当前音量与播放状态。
-class KeepPlayingAction extends AudioFocusAction {
-  const KeepPlayingAction();
+class FocusNone extends FocusAction {
+  const FocusNone();
 }
 
-/// 降低音量到 [targetVolume]（相对当前音量的 [kDuckVolumeRatio] 倍）。
-class DuckVolumeAction extends AudioFocusAction {
-  const DuckVolumeAction(this.targetVolume);
-  final double targetVolume;
+/// 永久丢失后暂停：清中断标记，不自动恢复。
+class FocusPausePermanent extends FocusAction {
+  const FocusPausePermanent();
 }
 
-/// 恢复 [targetVolume]（中断前记录的原始音量）。
-class RestoreVolumeAction extends AudioFocusAction {
-  const RestoreVolumeAction(this.targetVolume);
-  final double targetVolume;
+/// 短暂中断暂停：置 `_pausedByInterruption`，GAIN 时可自动恢复。
+class FocusPauseForInterruption extends FocusAction {
+  const FocusPauseForInterruption();
 }
 
-/// 暂停播放（调用方仅在正在播放时执行）。
-class PausePlaybackAction extends AudioFocusAction {
-  const PausePlaybackAction();
+/// 通话暂停：置 `_pausedByCall`，挂断（且用户未手动操作）后自动恢复。
+class FocusPauseForCall extends FocusAction {
+  const FocusPauseForCall();
 }
 
-/// 尝试恢复播放（调用方内部校验「中断暂停」标志与播放器就绪态）。
-class ResumePlaybackAction extends AudioFocusAction {
-  const ResumePlaybackAction();
+/// 短暂中断结束，恢复被中断暂停的播放（走 playCommand 自愈链）。
+class FocusResume extends FocusAction {
+  const FocusResume();
+}
+
+/// 通话结束，恢复通话暂停的播放（走 playCommand 自愈链）。
+class FocusResumeAfterCall extends FocusAction {
+  const FocusResumeAfterCall();
+}
+
+/// duck：把输出目标乘 [kDuckVolumeRatio]（150ms 短斜坡，Dart 统一音量）。
+class FocusDuck extends FocusAction {
+  const FocusDuck();
+}
+
+/// duck 结束：还原中断前记录的目标音量。
+class FocusRestoreVolume extends FocusAction {
+  const FocusRestoreVolume();
 }
 
 /// duck 降音量的相对比例（当前音量的 0.5 倍）。
@@ -77,78 +137,74 @@ const double kDuckVolumeRatio = 0.5;
 @visibleForTesting
 bool canRestoreVolumeAfterSilence({required bool crossfading}) => !crossfading;
 
-/// 决策函数：按 [mode] 策略与中断事件，返回应执行的动作。
+/// 纯函数：按事件分类、三模式与当前中断标记，返回应执行的动作。
 ///
-/// 纯函数（无副作用、不触碰播放器），由 AudioService 的
-/// interruptionEventStream 监听器调用并执行返回的动作，
-/// 使三模式策略逻辑可独立单测。
-AudioFocusAction decideInterruptionAction({
+/// 无副作用、不触碰播放器；服务层只负责把返回的动作翻译为播放器调用，
+/// 使三模式矩阵可独立单测。
+///
+/// 通话级中断（[FocusEventKind.callStart]/[callEnd]）独立于三模式：忽略开关
+/// 不豁免通话；其余事件在忽略模式下一律不响应。
+@visibleForTesting
+FocusAction classifyFocusAction({
+  required FocusEventKind kind,
   required AudioFocusInterruptionMode mode,
-  required bool begin,
-  required AudioInterruptionType type,
-  required bool isPlaying,
-  required double currentVolume,
-  double? volumeBeforeDuck,
+  required bool ignore,
+  required bool playing,
+  required bool pausedByInterruption,
+  required bool duckedByInterruption,
+  required bool pausedByCall,
 }) {
-  if (!begin) {
-    // —— 中断结束 ——
-    if (type == AudioInterruptionType.duck) {
+  if (ignore && kind != FocusEventKind.callStart && kind != FocusEventKind.callEnd) {
+    return const FocusNone();
+  }
+  switch (kind) {
+    case FocusEventKind.callStart:
+      return playing ? const FocusPauseForCall() : const FocusNone();
+    case FocusEventKind.callEnd:
+      return (pausedByCall && !playing)
+          ? const FocusResumeAfterCall()
+          : const FocusNone();
+    case FocusEventKind.none:
+      return const FocusNone();
+    case FocusEventKind.loss:
+      // 永久抢占：三模式都暂停，且不置可自动恢复标记。即便当前未播放，
+      // 只要此前是被中断/通话暂停（TRANSIENT→暂停后又收到 LOSS）也返回 PausePermanent：
+      // 执行层在 !playing 时只清标不放音，避免残留标记在之后 GAIN 误恢复（矩阵 #8）。
+      return playing ||
+              pausedByInterruption ||
+              duckedByInterruption ||
+              pausedByCall
+          ? const FocusPausePermanent()
+          : const FocusNone();
+    case FocusEventKind.transient:
+      if (!playing) return const FocusNone();
       switch (mode) {
         case AudioFocusInterruptionMode.keepPlaying:
-          return const KeepPlayingAction();
+          return const FocusNone();
         case AudioFocusInterruptionMode.pauseAndResume:
-          // duck 型中断（如导航提示）结束时同样尝试恢复被中断的播放
-          return const ResumePlaybackAction();
+          return const FocusPauseForInterruption();
         case AudioFocusInterruptionMode.duckAndRestore:
-          return RestoreVolumeAction(volumeBeforeDuck ?? currentVolume);
+          return const FocusDuck();
       }
-    }
-    switch (mode) {
-      case AudioFocusInterruptionMode.keepPlaying:
-        return const KeepPlayingAction();
-      case AudioFocusInterruptionMode.pauseAndResume:
-        return const ResumePlaybackAction();
-      case AudioFocusInterruptionMode.duckAndRestore:
-        return RestoreVolumeAction(volumeBeforeDuck ?? currentVolume);
-    }
-  }
-
-  // —— 中断开始 ——
-  if (type == AudioInterruptionType.duck) {
-    switch (mode) {
-      case AudioFocusInterruptionMode.keepPlaying:
-        // 保持播放、保持音量
-        return const KeepPlayingAction();
-      case AudioFocusInterruptionMode.pauseAndResume:
-        // 「暂停后自动恢复」对 duck 型中断（导航提示音等）同样暂停，
-        // 中断结束后自动恢复（用户明确预期：选了暂停就暂停）
-        return isPlaying
-            ? const PausePlaybackAction()
-            : const KeepPlayingAction();
-      case AudioFocusInterruptionMode.duckAndRestore:
-        return isPlaying
-            ? DuckVolumeAction(currentVolume * kDuckVolumeRatio)
-            : const KeepPlayingAction();
-    }
-  }
-  // pause / unknown 开始
-  switch (mode) {
-    case AudioFocusInterruptionMode.keepPlaying:
-      return const KeepPlayingAction(); // 保持播放、保持音量
-    case AudioFocusInterruptionMode.pauseAndResume:
-      return isPlaying
-          ? const PausePlaybackAction()
-          : const KeepPlayingAction();
-    case AudioFocusInterruptionMode.duckAndRestore:
-      // 暂停型中断也改为降音量处理：播放不中断，仅压低音量
-      return isPlaying
-          ? DuckVolumeAction(currentVolume * kDuckVolumeRatio)
-          : const KeepPlayingAction();
+    case FocusEventKind.gain:
+      switch (mode) {
+        case AudioFocusInterruptionMode.keepPlaying:
+          return const FocusNone();
+        case AudioFocusInterruptionMode.pauseAndResume:
+          // 通话优先：仍处于通话暂停态时不因中断 GAIN 自动恢复。
+          return pausedByInterruption && !playing && !pausedByCall
+              ? const FocusResume()
+              : const FocusNone();
+        case AudioFocusInterruptionMode.duckAndRestore:
+          // 通话暂停态不因中断 GAIN 还原 duck 音量（恢复走通话结束链路）。
+          return duckedByInterruption && !pausedByCall
+              ? const FocusRestoreVolume()
+              : const FocusNone();
+      }
   }
 }
 
 /// —— 交叉淡化（crossfade）纯逻辑层 ——
-/// 与 [decideInterruptionAction] 同风格：无副作用、不触碰播放器，便于单测。
 
 /// 交叉淡化的等功率（equal-power）增益。[t] 为淡化进度（0 = 刚开始，1 = 完成）。
 ///
@@ -217,6 +273,30 @@ CrossfadePhase decideCrossfadePhase({
   return CrossfadePhase.idle;
 }
 
+/// 单个播放器的音量均衡（响度归一）状态。
+///
+/// 每个 AudioPlayer 各一份：交叉淡化/伴唱时同时有多路在出声，响度与增益必须
+/// 各算各的，不能共用一个字段。
+class _VnState {
+  /// 曲目响度（口径见 [AudioService.applyMeasuredLoudness]：实测为未加权 RMS 窗口值）。
+  double? lufs;
+
+  /// 采样峰值（dBFS），null = 未知。
+  double? peakDb;
+
+  /// 最近一次算出的目标增益（dB，正=放大、负=衰减）。
+  double gainDb = 0.0;
+
+  /// 需要折进 setVolume 的衰减倍率（只在 gainDb<0 时 ≠1）。
+  double get attenLinear =>
+      gainDb < 0 ? math.pow(10, gainDb / 20).toDouble() : 1.0;
+
+  /// 需要交给 PCM 增益的放大值（只在 gainDb>0 时 ≠0）。
+  ///
+  /// 放大**不能**折进音量：ExoPlayer / MediaPlayer 的音量上限是 1。
+  double get boostDb => gainDb > 0 ? gainDb : 0.0;
+}
+
 /// 音频焦点 / 音频会话管理。
 ///
 /// 关键设计：
@@ -234,7 +314,7 @@ class AudioService {
   factory AudioService() => _instance;
 
   AudioService._internal() {
-    _mainPlayer = _createPlayer(enhancer: _mainEnhancer);
+    _mainPlayer = _createPlayer();
     _activePlayer = _mainPlayer;
     _bindActiveStreams();
     _watchSessionIds(_mainPlayer);
@@ -260,7 +340,6 @@ class AudioService {
   /// 创建播放器实例。[aux] 为交叉淡化用的辅播放器。
   static AudioPlayer _createPlayer({
     bool aux = false,
-    AndroidLoudnessEnhancer? enhancer,
   }) => AudioPlayer(
     // 关闭 just_audio 内置的中断处理（handleInterruptions=false）：
     // 所有音频焦点策略统一由本服务按 AudioFocusInterruptionMode 处理，
@@ -280,10 +359,11 @@ class AudioService {
     // 每个播放器各自生成 audioSessionId（伴唱轨需要时由 Dart 侧显式共享，
     // 见 setSharedAudioSessionId）。
     androidAuxPlayer: aux,
-    // 音量均衡：挂一个 LoudnessEnhancer 用于放大安静歌（跨引擎、Dart 侧可靠）。
-    audioPipeline: enhancer != null
-        ? AudioPipeline(androidAudioEffects: [enhancer])
-        : null,
+    // 音量均衡：**不再注入 AndroidLoudnessEnhancer**。
+    // 它本质是「受控抬升 + 动态压缩」的平台效果，参数/可用性随 ROM 变，无法表达
+    // 精确线性增益，还会污染音色；而 setVolume 上限是 1，做不到放大。
+    // 现在正负增益统一由各播放器自己的 PCM 增益（AudioSink 装饰器 / Windows
+    // AudioGraph 出口）施加，见 _applyNormalizationGainTo。
     // Hi-Res 码率可达 ~4600kbps，30s 缓冲区（~17MB）在高码率下极易耗尽，
     // 导致播放到 ~60s 时反复进入 rebuffer 死循环（进度条在 1:00~1:01 弹跳、
     // 无声音）。恢复 maxBuffer 到 60s 并加大 rebuffer 恢复窗口到 5s，
@@ -300,8 +380,6 @@ class AudioService {
   );
 
   /// 主播放器：始终存在，是音频焦点与 MediaSession 的持有者。
-  // 音量均衡放大用 LoudnessEnhancer（先声明，供主播放器创建时注入）。
-  final AndroidLoudnessEnhancer _mainEnhancer = AndroidLoudnessEnhancer();
   late final AudioPlayer _mainPlayer;
 
   /// 辅播放器：首次交叉淡化时才创建（未开启该功能的用户零开销）。
@@ -350,6 +428,9 @@ class AudioService {
   double get originalVolumeScale =>
       _accompanyMix == null ? 1.0 : 0.0;
 
+  /// 焦点中断 duck 因子（duck 中为 0.5，否则 1.0）；上层直写播放器音量时一并乘。
+  double get focusDuckFactor => _duckFactor;
+
   /// 当前承担"当前歌曲"的播放器，对外 stream / position / duration 的来源。
   late AudioPlayer _activePlayer;
 
@@ -361,11 +442,28 @@ class AudioService {
   double _userVolume = 1.0;
 
   // ── 音量均衡（响度归一）状态与增益应用 ──
-  /// 当前曲目集总响度（LUFS），无则 null。
-  double? _vnLufs;
 
-  /// 当前曲目真峰值（dBTP/dBFS），无则 null。
-  double? _vnPeakDb;
+  /// 逐播放器的归一状态（main / aux / accompany 各一份）。
+  ///
+  /// **为什么必须逐播放器**：交叉淡化期间两路是**两首不同的歌**、响度不同。
+  /// 旧实现把响度/衰减/增强器都放成单份字段 + 全局广播给所有 AudioSink，
+  /// 结果新歌的增益会盖到正在淡出的旧歌上；更致命的是正增益只挂在主播放器的
+  /// AndroidLoudnessEnhancer 上——辅播放器出声时根本没有放大通路，
+  /// 这就是「只能压低、安静歌抬不起来」的直接原因。
+  final Map<AudioPlayer, _VnState> _vnStates = {};
+
+  _VnState _vnStateOf(AudioPlayer p) =>
+      _vnStates.putIfAbsent(p, () => _VnState());
+
+  /// 当前活动播放器的归一状态。
+  _VnState get _vnActive => _vnStateOf(_activePlayer);
+
+  /// 非活动的那个播放器（main ↔ aux），没有辅播放器时为 null。
+  AudioPlayer? get _standbyPlayerOrNull {
+    final aux = _auxPlayer;
+    if (aux == null) return null;
+    return identical(_activePlayer, _mainPlayer) ? aux : _mainPlayer;
+  }
 
   /// 音量均衡开关。
   bool _vnEnabled = false;
@@ -374,10 +472,14 @@ class AudioService {
   double _vnReferenceLufs = VolumeNormalizationService.defaultReferenceLufs;
 
   /// 设置当前曲目的响度元数据并重新计算增益。
+  ///
+  /// [immediate] 只在「刚换好声源、还没出声」时为 true（起播头几十毫秒就该是目标
+  /// 增益）；运行中（异步实测晚到）走 150ms 斜坡，避免突然变响。
   Future<void> setTrackLoudness({double? lufs, double? peakDb}) async {
-    _vnLufs = lufs;
-    _vnPeakDb = peakDb;
-    await _applyNormalizationGainActive();
+    final st = _vnActive;
+    st.lufs = lufs;
+    st.peakDb = peakDb;
+    await _applyNormalizationGainActive(immediate: true);
   }
 
   /// 音量均衡开关/参考响度变化时，对当前曲目重新计算并应用增益。
@@ -396,76 +498,137 @@ class AudioService {
   /// 的「逐字节直通解码器」互斥，开启时必须让硬解让路。
   bool get volumeNormalizationEnabled => _vnEnabled;
 
-  /// 用 AutoMix 实测响度补上缺失的上游响度。
+  /// 用 AutoMix 实测响度（+ 采样峰值）补上缺失的上游响度。
   ///
-  /// **为什么需要**：真机上酷狗 `/song/url` 不返回响度字段，`_vnLufs` 恒为 null，
+  /// **为什么需要**：真机上酷狗 `/song/url` 不返回响度字段，响度恒为 null，
   /// 「音量均衡」拿不到任何数据 → 相邻曲目的原始响度差原样透出，实测可达 13.7 dB
-  /// （用户报的「切歌时音量突然变大」）。AutoMix 分析每首歌时会实测响度，
+  /// （用户报的「切歌时音量突然变大」）。AutoMix 分析每首歌时会实测响度与峰值，
   /// 在分析完成时（起播后几秒）回调这里补上。
   ///
-  /// **是否真的施加补偿由「音量均衡」开关决定**（[_currentNormalizationGainDb] 判
-  /// `_vnEnabled`），本方法只负责提供数据，不改变开关语义。
+  /// **口径说明（重要）**：AutoMix 的 `loudnessDbfs` 是「曲首窗口、未加权 RMS 的
+  /// 90 分位」，**不是** BS.1770 的 LUFS（两者通常差 1~3 dB，且窗口不代表整曲）。
+  /// 这里沿用它是因为本地链路没有更好的测量源；K 加权改造未做，不要把它当作
+  /// 严格的 LUFS 等价物。
+  ///
+  /// **peakDb** 是同一窗口内的采样峰值（dBFS），用于 `calcGainDb` 的峰值钳位：
+  /// 只有拿到 peak 才允许 >0 dB 的正增益（防止放大削波）。
   ///
   /// 上游已提供权威响度时不覆盖；[measuredDbfs] 非法或不合理时静默忽略。
-  Future<void> applyMeasuredLoudness(double? measuredDbfs) async {
-    if (_vnLufs != null) return;
+  Future<void> applyMeasuredLoudness(double? measuredDbfs,
+      {double? peakDb}) async {
+    // 交叉淡化期间新歌在 standby 上（活动播放器还是正在淡出的旧歌）。
+    final target = _crossfading ? _standbyPlayerOrNull : _activePlayer;
+    if (target == null) return;
+    final st = _vnStateOf(target);
+    if (st.lufs != null) return;
     final lufs = VolumeNormalizationService.loudnessFromMeasuredDbfs(
       measuredDbfs,
     );
     if (lufs == null) return;
-    _vnLufs = lufs;
-    // 只测了响度、没测真峰值 → 不做峰值钳制（calcGainDb 的 peakDb 传 null）
-    _vnPeakDb = null;
+    st.lufs = lufs;
+    st.peakDb = peakDb;
     // ignore: avoid_print
     print(
-      '[音量均衡] 采用 AutoMix 实测响度 ${lufs.toStringAsFixed(1)}dBFS '
-      '（上游未提供，参考 ${_vnReferenceLufs.toStringAsFixed(1)}）',
+      '[音量均衡] 采用 AutoMix 实测响度 ${lufs.toStringAsFixed(1)}dBFS'
+      '（未加权 RMS 窗口值，非 LUFS）'
+      ' peak=${peakDb == null ? '未知（不放大）' : '${peakDb.toStringAsFixed(1)}dBFS'}'
+      ' 参考 ${_vnReferenceLufs.toStringAsFixed(1)}',
     );
     // 淡化中不会落音量（_applyNormalizationGainActive 自带 _crossfading 保护），
     // 因此不会打断正在跑的交叉淡化斜坡。
-    await _applyNormalizationGainActive();
+    await _applyNormalizationGainTo(target);
   }
 
-  /// 计算当前应生效的归一增益（dB）；未开启或无响度时为 0（旁路）。
-  double _currentNormalizationGainDb() => _vnEnabled
-      ? VolumeNormalizationService.calcGainDb(
-          lufs: _vnLufs,
-          peakDb: _vnPeakDb,
-          referenceLufs: _vnReferenceLufs,
-        )
-      : 0;
-
-  /// 音量均衡衰减倍率（gainDb<0 时折进音量，ExoPlayer 只能衰减；>0 留给 enhancer 放大）。
-  double _vnAttenLinear = 1.0;
+  /// 音量均衡对**活动播放器**的衰减倍率（gainDb<0 时折进音量）。
+  ///
+  /// 正增益不在这里：ExoPlayer / MediaPlayer 的音量上限是 1，放大只能走 PCM 增益。
+  double get _vnAttenLinear => _vnActive.attenLinear;
 
   /// **备用（淡入方）**播放器的衰减倍率。
   ///
-  /// 必须与 [_vnAttenLinear] 分开：交叉淡化期间两路是**不同的歌**、响度不同，
-  /// `prepareCrossfade` 会为 standby 算出一份新衰减。若共用一个字段，
-  /// 正在播放的旧歌会被新歌的衰减值改写音量 —— 这正是「切歌时音量突然变大」
-  /// 的一类成因。降级路径：两者都只在「音量均衡」开启且该曲需要衰减时才 ≠ 1.0。
-  double _vnAttenLinearStandby = 1.0;
+  /// 与 [_vnAttenLinear] 天然分开：各自读自己播放器的状态，交叉淡化时两路是
+  /// 不同的歌、响度不同，不会再互相覆盖。
+  double get _vnAttenLinearStandby {
+    final standby = _standbyPlayerOrNull;
+    return standby == null ? 1.0 : _vnStateOf(standby).attenLinear;
+  }
 
-  /// 应用增益：正增益（放大）走 native LoudnessEnhancer，负增益（衰减）折进音量。
-  /// 只用一个 enhancer：主/辅播放器共享同一 audio session，一个 LoudnessEnhancer
-  /// 作用于该 session 即可覆盖两路音频（避免同 session 创建第二个 enhancer 冲突）。
-  Future<void> _applyGain(double gainDb) async {
-    final boost = gainDb > 0 ? gainDb : 0.0;
-    _vnAttenLinear = gainDb < 0 ? math.pow(10, gainDb / 20).toDouble() : 1.0;
-    // 没有正增益时不需要 LoudnessEnhancer。始终启用 0 dB enhancer 会让
-    // 小米等 ROM 把它加入音效链；反复切歌时可能与系统/用户均衡器叠加，
-    // 表现为音量突然变大。负增益已经折进播放器音量，同样保持 enhancer 关闭。
+  /// 计算 [p] 当前应生效的归一增益（dB）；未开启或无响度时为 0（旁路）。
+  double _normalizationGainDbFor(AudioPlayer p) {
+    if (!_vnEnabled) return 0;
+    final st = _vnStateOf(p);
+    return VolumeNormalizationService.calcGainDb(
+      lufs: st.lufs,
+      peakDb: st.peakDb,
+      referenceLufs: _vnReferenceLufs,
+    );
+  }
+
+  /// 把增益下发给 [p]：负增益折进音量（兼容路径），正增益走该播放器自己的 PCM 增益。
+  ///
+  /// [immediate] = 起播前/换曲时用，PCM 侧不建斜坡（否则头几十毫秒偏轻）；
+  /// 运行中（异步响度晚到、开关切换）用 150ms 斜坡，避免突然变响/爆音。
+  Future<void> _applyNormalizationGainTo(
+    AudioPlayer p, {
+    bool immediate = false,
+  }) async {
+    final st = _vnStateOf(p);
+    final gainDb = _normalizationGainDbFor(p);
+    final prev = st.gainDb;
+    st.gainDb = gainDb;
+    // 只把正增益交给 PCM：衰减仍折进 setVolume，避免「音量衰减 × PCM 衰减」双压。
+    final boost = st.boostDb;
     try {
-      await _mainEnhancer.setTargetGain(boost);
-      await _mainEnhancer.setEnabled(_vnEnabled && boost > 0);
+      await p.setNormalizationGain(boost, rampMs: immediate ? 0 : 150);
     } catch (e) {
       // ignore: avoid_print
-      print('[音量均衡] enhancer apply failed: $e');
+      print('[音量均衡] PCM 增益下发失败: $e');
+    }
+    if ((gainDb - prev).abs() >= 0.3) {
+      // ignore: avoid_print
+      print(
+        '[音量均衡] ${identical(p, _mainPlayer) ? 'main' : (identical(p, _auxPlayer) ? 'aux' : 'accompany')} '
+        'lufs=${st.lufs?.toStringAsFixed(1) ?? '--'} '
+        'peak=${st.peakDb?.toStringAsFixed(1) ?? '--'} '
+        'gain=${gainDb.toStringAsFixed(2)}dB '
+        '（PCM ${boost.toStringAsFixed(2)}dB + 音量衰减 ${st.attenLinear.toStringAsFixed(3)}）',
+      );
+    }
+    // 活动播放器的增益变了，伴唱轨要跟着变（见 [_syncAccompanyPcmGain]）。
+    if (identical(p, _activePlayer)) await _syncAccompanyPcmGain();
+  }
+
+  /// 把活动播放器的**放大**部分同步给伴唱轨。
+  ///
+  /// 旧的 LoudnessEnhancer 挂在共享 audioSession 上，伴唱轨（[setSharedAudioSessionId]
+  /// 共享同一 session）被动地一起被放大；改成逐播放器 PCM 增益后没人替它放大，
+  /// 结果是「主轨抬了 X dB、伴奏还是原样」→ 歌词轨与伴奏轨比例失衡。
+  /// 衰减仍走音量（[_applyVolumes] 里两边都用 `_vnAttenLinear`），这里只同步放大。
+  Future<void> _syncAccompanyPcmGain({bool immediate = false}) async {
+    final accompany = _accompanyPlayer;
+    if (accompany == null || _accompanyMix == null) return;
+    try {
+      await accompany.setNormalizationGain(
+        _vnActive.boostDb,
+        rampMs: immediate ? 0 : 150,
+      );
+    } catch (e) {
+      // ignore: avoid_print
+      print('[音量均衡] 伴唱轨 PCM 增益下发失败: $e');
     }
   }
 
-  Future<void> _applyNormalizationGainActive() async {
-    await _applyGain(_currentNormalizationGainDb());
+  Future<void> _applyNormalizationGainActive({bool immediate = false}) async {
+    if (_crossfading) {
+      // 淡化期间晚到的实测值属于「刚起播的新歌」，只落 standby 槽；
+      // 不改写正在淡出的活动播放器（两路各读自己的状态，这里只是不发新值）。
+      return;
+    }
+    await _applyNormalizationGainTo(_activePlayer, immediate: immediate);
+    // 重载恢复淡入窗口（装载→起播→10×50ms 斜坡）内禁止任何路径把音量写回
+    // 正常值：低音量由 _setUrlAndPlay 在 setUrl 之后、playCommand 之前落下，
+    // 后续由 PlayerProvider 的斜坡统一升到目标。
+    if (_userResumeFadeVolumeGuard) return;
     // 伴唱开启时由 _applyVolumes 统一下发两路（音量要按比例折减）。
     if (_accompanyMix != null) {
       await _applyVolumes();
@@ -475,10 +638,6 @@ class AudioService {
     if (!_crossfading) {
       await _activePlayer.setVolume(_userVolume * _vnAttenLinear);
     }
-  }
-
-  Future<void> _applyNormalizationGainTo(AudioPlayer p) async {
-    await _applyGain(_currentNormalizationGainDb());
   }
 
   AudioPlayer get player => _activePlayer;
@@ -591,52 +750,53 @@ class AudioService {
     );
   }
 
-  /// 是否完全忽略音频焦点：开启后不响应任何中断事件
-  /// （来电 / 导航 / 拔耳机等），保持音量与播放状态不变。
+  /// 是否完全忽略音频焦点：开启后不响应焦点事件（导航 / 另开播放器等），
+  /// 但**不豁免通话级中断**（接通电话仍暂停，见 [FocusEventKind.callStart]）。
   bool _ignoreAudioFocus = false;
   bool get ignoreAudioFocus => _ignoreAudioFocus;
   void setIgnoreAudioFocus(bool value) {
     _ignoreAudioFocus = value;
-    // native：忽略模式彻底退出焦点体系——Media3 AudioFocusManager 入口拦截，
-    // 不 request / 不持有 / 不 duck / 不暂停 / 不 abandon。此前仅跳过内置响应，
-    // 切歌的 IDLE abandon + play request(GAIN) 照发，把 B 站等其它持有者踢成
-    // LOSS 并暂停（issue #229）。播放与音量完全由 Dart 层保持。
-    // ignore: discarded_futures
-    _mainPlayer.setIgnoreAudioFocus(value);
-    // 同步 forced / keepPlaying 标志（忽略时强制不自动 duck）
+    // 切开关：清中断 / 通话暂停标记（duck 中先还原音量再清标记），不自动恢复播放。
+    _clearInterruptionFlags(restoreDuckVolume: true);
+    debugPrint('[AudioFocus] mode switched ignore=$value '
+        'mode=${_interruptionMode.name}');
     _syncNativeFocusFlags();
   }
 
-  /// 短暂失去音频焦点时的处理策略（默认：保持播放）。
+  /// 短暂失去音频焦点时的处理策略（默认：暂停后恢复）。
   AudioFocusInterruptionMode _interruptionMode =
-      AudioFocusInterruptionMode.keepPlaying;
+      AudioFocusInterruptionMode.pauseAndResume;
   AudioFocusInterruptionMode get interruptionMode => _interruptionMode;
   void setInterruptionMode(AudioFocusInterruptionMode mode) {
     _interruptionMode = mode;
+    // 切模式：清中断 / 通话暂停标记（duck 中先还原音量再清标记），不自动恢复播放；
+    // 通话中切模式不清 [_pausedByCall]（用户通话状态优先）。
+    _clearInterruptionFlags(restoreDuckVolume: true, keepCallFlag: true);
+    debugPrint('[AudioFocus] mode switched mode=${mode.name} '
+        'ignore=$_ignoreAudioFocus');
     _syncNativeFocusFlags();
   }
 
-  /// 同步 native 焦点处理标志（Media3 AudioFocusManager）。
+  /// 同步 native 进程级焦点策略（Media3 AudioFocusManager，P1-1 / D1 收敛）。
   ///
-  /// 只发给主播放器：fork 的 Java 侧这两个标志是全进程 static，
+  /// 只发给主播放器：fork 的 Java 侧策略是全进程单点持有，
   /// 辅播放器本身也不请求焦点，重复下发没有意义。
   ///
-  /// - [AudioFocusInterruptionMode.keepPlaying]（非忽略时）：skip Media3 内置处理，
-  ///   播放与进度完全保持——避免 suppression 无声导致 MediaSession 进度错开
-  /// - forced willPauseWhenDucked：忽略 / keepPlaying / pauseAndResume → true
-  ///   （系统派发 LOSS_TRANSIENT 事件而非自动 duck 音量）；duckAndRestore → false
-  ///   （系统级自动 duck 0.2 → 自动恢复）
+  /// 三模式统一 `dartManaged`：原生只记账本 + 转发事件，决策由 Dart 唯一执行；
+  /// 忽略开关映射 `ignore`。
+  ///
+  /// forced willPauseWhenDucked：所有非 ignore 模式都传 true——系统对 MAY_DUCK
+  /// 请求派发 LOSS_TRANSIENT 事件（而非系统级自动 duck 音量），duck 由 Dart 统一
+  /// 用音量目标乘 0.5 实现。
   void _syncNativeFocusFlags() {
-    final keepPlayingActive =
-        !_ignoreAudioFocus &&
-        _interruptionMode == AudioFocusInterruptionMode.keepPlaying;
-    // ignore: discarded_futures
-    _mainPlayer.setForceKeepPlaying(keepPlayingActive);
-    // ignore: discarded_futures
-    _mainPlayer.setForceWillPauseWhenDucked(
-      _ignoreAudioFocus ||
-          _interruptionMode != AudioFocusInterruptionMode.duckAndRestore,
+    final policy = mapFocusPolicy(
+      ignoreAudioFocus: _ignoreAudioFocus,
+      mode: _interruptionMode,
     );
+    // D1：合并配置单次下发（policy + forceWpd），原生只走一轮脏标记合并，
+    // 避免两轮 abandon→request。
+    // ignore: discarded_futures
+    _mainPlayer.setFocusConfig(policy.name, !_ignoreAudioFocus);
   }
 
   /// Media3 AudioFocusManager 原始焦点事件订阅（真实系统事件，先于 Media3
@@ -646,6 +806,12 @@ class AudioService {
   /// 不请求焦点），所以事件源固定是主播放器，不随角色互换改变。
   StreamSubscription<int>? _media3FocusSub;
 
+  /// 通话模式监听（D8）：API 31+ 走原生 OnModeChangedListener；低版本或监听不可用
+  /// 时由 2s 轮询兜底（仅播放中或通话暂停态轮询）。
+  StreamSubscription<int>? _callModeSub;
+  Timer? _callModePollTimer;
+  int _lastCallMode = 0; // AudioManager.MODE_NORMAL
+
   Future<void> init() async {
     await _mainPlayer.setLoopMode(LoopMode.off);
     await _configureAudioSession();
@@ -654,80 +820,409 @@ class AudioService {
     _media3FocusSub = _mainPlayer.audioFocusChangeStream.listen(
       _handleMedia3FocusChange,
     );
+    await _startCallModeWatch();
   }
 
-  /// 是否因为音频焦点中断而暂停（pauseAndResume 模式）。
-  /// 仅中断引起的暂停在 GAIN 时自动恢复；用户主动暂停会清除该标记。
+  /// AudioManager 模式值：2=MODE_IN_CALL, 3=MODE_IN_COMMUNICATION（同等暂停）。
+  bool _isCallMode(int mode) => mode == 2 || mode == 3;
+
+  Future<void> _startCallModeWatch() async {
+    try {
+      // ignore: discarded_futures
+      _mainPlayer.setCallModeWatch(true);
+      _callModeSub = _mainPlayer.callModeChangeStream.listen(_onCallModeEvent);
+    } catch (_) {
+      // 通道不可用：仅靠轮询兜底。
+    }
+    _callModePollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      // 仅播放中或通话暂停态轮询；其余时刻空转，避免无谓通道调用。
+      if (!_activePlayer.playing && !_pausedByCall) return;
+      // ignore: discarded_futures
+      _pollCallMode();
+    });
+  }
+
+  Future<void> _pollCallMode() async {
+    try {
+      final mode = await _mainPlayer.getAudioMode();
+      if (mode != null) _onCallModeEvent(mode);
+    } catch (_) {}
+  }
+
+  void _onCallModeEvent(int mode) {
+    if (mode == _lastCallMode) return;
+    final wasCall = _isCallMode(_lastCallMode);
+    _lastCallMode = mode;
+    final isCall = _isCallMode(mode);
+    if (isCall && !wasCall) {
+      debugPrint('[CallMode] mode=$mode → callStart');
+      // 统一走纯函数决策：未播放 / 原本暂停时 no-op（不置 _pausedByCall）。
+      final action = classifyFocusAction(
+        kind: FocusEventKind.callStart,
+        mode: _interruptionMode,
+        ignore: _ignoreAudioFocus,
+        playing: _activePlayer.playing,
+        pausedByInterruption: _pausedByInterruption,
+        duckedByInterruption: _duckedByInterruption,
+        pausedByCall: _pausedByCall,
+      );
+      _executeFocusAction(action);
+    } else if (!isCall && wasCall && mode == 0) {
+      // callEnd 仅在音频模式回到 NORMAL(0) 时判定；其它非通话 mode 不误触发恢复。
+      debugPrint('[CallMode] mode=$mode → callEnd');
+      final action = classifyFocusAction(
+        kind: FocusEventKind.callEnd,
+        mode: _interruptionMode,
+        ignore: _ignoreAudioFocus,
+        playing: _activePlayer.playing,
+        pausedByInterruption: _pausedByInterruption,
+        duckedByInterruption: _duckedByInterruption,
+        pausedByCall: _pausedByCall,
+      );
+      _executeFocusAction(action);
+    }
+  }
+
+  /// 是否因为短暂中断而暂停（pauseAndResume 模式）。GAIN 时可自动恢复。
   bool _pausedByInterruption = false;
+
+  /// 是否处于 duck（被短暂压低音量）状态；目标音量由 [_duckFactor] 乘到各音量计算点。
+  bool _duckedByInterruption = false;
+
+  /// 是否因为通话（蜂窝接通 / VoIP）而暂停。挂断且用户未手动操作时自动恢复。
+  bool _pausedByCall = false;
+
+  /// duck 因子：duck 中为 [kDuckVolumeRatio]，否则 1.0。
+  double get _duckFactor =>
+      _duckedByInterruption ? kDuckVolumeRatio : 1.0;
+
+  /// 上层注册的「焦点 GAIN / 通话挂断自动恢复」回调。
+  ///
+  /// PlayerProvider 启动时注册为自己的 `resume()`，让自动恢复复用暂停淡入
+  /// （低音量起步 → playCommand → 500ms 斜坡）。未注册时退回 [playCommand]
+  /// 直接满音量起播（旧行为）。
+  Future<void> Function()? autoResumeRequest;
+
+  /// 用户主动恢复淡入前调用：同步清掉全部中断/通话/duck 标记并取消在途 duck
+  /// 斜坡，但不写音量。这样：
+  /// 1) 上层紧接着读 [focusDuckFactor] 得到 1.0，不会把 duck 目标 0.5 当作淡入终点；
+  /// 2) 随后 [playCommand] 里的 [_clearInterruptionFlags] 不会再启动 150ms 还原
+  ///    斜坡，与 500ms 淡入抢同一个 setVolume 通道。
+  void prepareUserResumeFade() {
+    _cancelDuckRampAndClearFlags();
+  }
+
+  /// 当前活动播放器是否支持原生音量斜坡（仅 Android just_audio fork）。
+  bool get supportsNativeResumeVolumeRamp =>
+      _activePlayer.supportsNativeVolumeRamp;
+
+  /// 启动恢复淡入的原生斜坡（单次平台调用，原生 Handler 按步写 ExoPlayer 音量）。
+  /// 不支持的平台/环境返回 false，由上层回退到 Dart 逐步 setVolume。
+  Future<bool> startNativeResumeVolumeRamp({
+    required double fromVolume,
+    required double toVolume,
+    required int steps,
+    required int durationMs,
+  }) async {
+    if (!supportsNativeResumeVolumeRamp) return false;
+    try {
+      return await _activePlayer.startVolumeRamp(
+        from: fromVolume,
+        to: toVolume,
+        steps: steps,
+        durationMs: durationMs,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 淡入斜坡逻辑步进：原生斜坡接管真实音量后，这里只同步 Dart 侧可读音量
+  /// （供暂停/抢占读取当前斜坡值），不发起平台通道调用。
+  void setResumeFadeVolumeLocal(double volume) {
+    _activePlayer.setVolumeLocal(volume);
+  }
+
+  /// 取消原生斜坡（被暂停/新淡入/新请求抢占时）。
+  void cancelNativeResumeVolumeRamp() {
+    // ignore: discarded_futures
+    _activePlayer.cancelVolumeRamp();
+  }
+
+  /// 重载恢复淡入窗口音量保护：为 true 时 [_applyNormalizationGainActive]
+  /// 不再把活动播放器写回正常音量，避免覆盖 0.01 起点或斜坡中途的采样值。
+  bool _userResumeFadeVolumeGuard = false;
+
+  void setUserResumeFadeVolumeGuard(bool active) {
+    _userResumeFadeVolumeGuard = active;
+  }
+
+  /// 取消在途 duck 斜坡并清掉全部中断 / 通话标记（不写音量）。
+  ///
+  /// 用于暂停 / 停止：紧跟着就会静音或进入暂停态，`_restoreVolumeAfterSilence()`
+  /// 会在静音态写回目标音量；这里若再起 150ms 斜坡，用户快速点恢复时旧斜坡会
+  /// 延续进淡入窗口把音量拉到满值（听感「恢复播放没有淡入」）。
+  void _cancelDuckRampAndClearFlags({bool keepCallFlag = false}) {
+    _duckRampToken++;
+    _pausedByInterruption = false;
+    _duckedByInterruption = false;
+    if (!keepCallFlag) _pausedByCall = false;
+  }
+
+  /// 清中断标记；duck 中先还原音量再清。[keepCallFlag] 为 true 时保留通话暂停标记。
+  void _clearInterruptionFlags({
+    required bool restoreDuckVolume,
+    bool keepCallFlag = false,
+  }) {
+    if (restoreDuckVolume && _duckedByInterruption) {
+      // ignore: discarded_futures
+      _restoreDuckVolume();
+    }
+    _pausedByInterruption = false;
+    _duckedByInterruption = false;
+    if (!keepCallFlag) _pausedByCall = false;
+  }
 
   /// Media3 焦点事件入口（Android AudioManager 原始 focusChange 值）：
   /// 1=GAIN, -1=LOSS, -2=LOSS_TRANSIENT, -3=LOSS_TRANSIENT_CAN_DUCK。
   ///
-  /// 三模式行为（Android 15 机制）：
-  /// - keepPlaying：Media3 抑制播放（playbackSuppressionReason，音量不变），
-  ///   Dart 不干预（playWhenReady 保持），GAIN 自动恢复。
-  /// - pauseAndResume：主动 pause() 让 UI 正确显示暂停并标记「中断暂停」，
-  ///   GAIN 时恢复播放（不覆盖用户主动暂停）。
-  /// - duckAndRestore：forced=false → 系统级自动 duck（VolumeShaper 0.2→恢复），无需干预。
-  ///
+  /// 本方法只做翻译：事件到来时异步查一次当前音频模式（计划第二保险，失败回退缓存），
+  /// 先消化 mode 变化（进通话→callStart；回 NORMAL→callEnd），再按模式分类事件，
+  /// 交 [classifyFocusAction] 纯函数决策，最后由 [_executeFocusAction] 执行副作用。
   /// 暂停/恢复一律作用于 [_activePlayer]：交叉淡化后活动播放器可能是辅播放器，
-  /// 而焦点事件仍从主播放器来，作用于主播放器只会暂停一路已静音的音频。
-  /// 中断时先 [abortCrossfade]，否则被淡出的那一路会继续响。
-  void _handleMedia3FocusChange(int focusChange) {
-    // 忽略模式：native 已跳过 Media3 内置处理（不 duck/不暂停/不 abandon），
-    // 播放与音量完全保持，此处不干预。独占型中断（B 站等）的系统级强制
-    // interruptMusicPlayback 依赖「播放器与 MediaSession 关联」（audioSessionId
-    // 固定已由 fork 处理）；不在此对抗 play()——实测会与对方 app 反复抢焦点
-    // 导致音频叠加错乱。
-    if (_ignoreAudioFocus) return;
-    // 取证：logcat 显示 MIUI 侧频繁处理焦点丢失
-    // （plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime）。
-    // 若焦点事件落在交叉淡化期间，pauseAndResume 模式会走 abortCrossfade() + pause()，
-    // 而 abort 会把**已 promote 成活动播放器**的 incoming 音量从斜坡中的低值
-    // 一次性拉到 _userVolume —— 听感正是「切歌时音量突然变大」。
-    // 这条日志是坐实/排除该路径的唯一判据（abort 自身只打 crossed=…，看不出触发原因）。
-    if (_crossfading) {
-      debugPrint('[VolAudit] 淡化中收到焦点变化 focusChange=$focusChange '
-          'mode=${_interruptionMode.name} playing=${_activePlayer.playing}');
+  /// 而焦点事件仍从主播放器来。
+  Future<void> _handleMedia3FocusChange(int focusChange) async {
+    int mode = _lastCallMode;
+    try {
+      final queried = await _mainPlayer.getAudioMode();
+      if (queried != null) mode = queried;
+    } catch (_) {
+      // 查询失败：回退缓存模式。
     }
-    if (_interruptionMode == AudioFocusInterruptionMode.keepPlaying) {
-      // keepPlaying：短暂中断（导航等 transient/duck）native 已 skip（保持播放
-      // 有声、进度一致）。独占型 LOSS（B 站视频 / 来电等）主动暂停让路——
-      // native 对 LOSS 正常走 Media3 DO_NOT_PLAY；此处同步 Dart 状态并留痕，
-      // 确认独占中断事件是否可达（小米可能直接 interrupt AudioTrack 不派发事件）。
-      if (focusChange == -1) {
-        debugPrint(
-          '[AudioFocus] keepPlaying LOSS, playing=${_activePlayer.playing}',
-        );
-        abortCrossfade();
-        if (_activePlayer.playing) {
-          // 实测「起播后 1~2 秒自动转 paused 且无 action.pause」需要这条留痕才能
-          // 归因（DiagnosticLogger 只重定向 debugPrint，print 不进 app.log）。
-          debugPrint('[AudioFocus] pause by focus LOSS (mode=keepPlaying)');
-          // ignore: discarded_futures
-          _activePlayer.pause();
-        }
-      }
-      return;
+    if (mode != _lastCallMode) {
+      // 分类前先消化 mode 变化：进入通话 / 离开通话。
+      _onCallModeEvent(mode);
     }
-    if (_interruptionMode == AudioFocusInterruptionMode.pauseAndResume) {
-      if (focusChange != 1) {
-        abortCrossfade();
-        if (_activePlayer.playing) {
-          _pausedByInterruption = true;
-          debugPrint(
-            '[AudioFocus] pause by focusChange=$focusChange '
-            '(mode=pauseAndResume)',
-          );
-          // ignore: discarded_futures
-          _activePlayer.pause();
-        }
-      } else if (_pausedByInterruption) {
-        _pausedByInterruption = false;
+    final kind = _classifyFocusEvent(focusChange, mode);
+    final action = classifyFocusAction(
+      kind: kind,
+      mode: _interruptionMode,
+      ignore: _ignoreAudioFocus,
+      playing: _activePlayer.playing,
+      pausedByInterruption: _pausedByInterruption,
+      duckedByInterruption: _duckedByInterruption,
+      pausedByCall: _pausedByCall,
+    );
+    // D7：结构化日志，分支与状态一并留痕。
+    debugPrint('[AudioFocus] event=$focusChange callMode=$mode '
+        'mode=${_interruptionMode.name} '
+        'policy=${mapFocusPolicy(ignoreAudioFocus: _ignoreAudioFocus, mode: _interruptionMode).name} '
+        'playing=${_activePlayer.playing} pausedByInt=$_pausedByInterruption '
+        'ducked=$_duckedByInterruption pausedByCall=$_pausedByCall '
+        'action=${action.runtimeType}');
+    _executeFocusAction(action);
+  }
+
+  /// 焦点事件分类：通话态优先归 callStart；其余按 focusChange 值映射。
+  FocusEventKind _classifyFocusEvent(int focusChange, int callMode) {
+    if (_isCallMode(callMode)) {
+      // 通话态到达的 GAIN(+1) 只记 none（不动作）：通话中点播成功后收到的
+      // 系统 GAIN 不能再被当成 callStart 二次暂停；其余通话事件仍归 callStart。
+      return focusChange == 1 ? FocusEventKind.none : FocusEventKind.callStart;
+    }
+    switch (focusChange) {
+      case 1:
+        return FocusEventKind.gain;
+      case -1:
+        return FocusEventKind.loss;
+      case -2:
+      case -3:
+        return FocusEventKind.transient;
+      default:
+        return FocusEventKind.none;
+    }
+  }
+
+  /// 执行焦点决策动作（副作用翻译层）。
+  void _executeFocusAction(FocusAction action) {
+    switch (action) {
+      case FocusNone():
+        return;
+      case FocusPausePermanent():
+        // 永久抢占：暂停 + 清全部自动恢复标记，不自动恢复。
         // ignore: discarded_futures
-        _activePlayer.play();
+        _pauseForFocus(clearFlags: true);
+        return;
+      case FocusPauseForInterruption():
+        // ignore: discarded_futures
+        _pauseForFocus(clearFlags: false);
+        _pausedByInterruption = true;
+        return;
+      case FocusPauseForCall():
+        // ignore: discarded_futures
+        _pauseForFocus(clearFlags: false);
+        _pausedByInterruption = false;
+        // 通话暂停前若在 duck，先还原音量再置通话标记。
+        _restoreDuckVolumeIfDucked();
+        _pausedByCall = true;
+        return;
+      case FocusResume():
+        _pausedByInterruption = false;
+        // 恢复走 playCommand() 自愈链（含命令派发错误归属与伴唱轨跟随），
+        // 不再裸调 _activePlayer.play()。
+        // ignore: discarded_futures
+        _resumeActiveAfterInterruption();
+        return;
+      case FocusResumeAfterCall():
+        _pausedByCall = false;
+        // ignore: discarded_futures
+        _resumeActiveAfterInterruption();
+        return;
+      case FocusDuck():
+        // ignore: discarded_futures
+        _enterDuck();
+        return;
+      case FocusRestoreVolume():
+        // ignore: discarded_futures
+        _restoreDuckVolume();
+        return;
+    }
+  }
+
+  /// 焦点 / 通话路径暂停：先收淡化（keepVolume），暂停后做不可闻音量还原。
+  Future<void> _pauseForFocus({required bool clearFlags}) async {
+    // 任何动作前先 abortCrossfade(keepVolume:true)，避免被淡出的那一路继续响；
+    // 不立即拉满 incoming，防止「切歌时音量突然变大」。
+    abortCrossfade(keepVolume: true);
+    if (_activePlayer.playing) {
+      // ignore: discarded_futures
+      await _activePlayer.pause();
+    }
+    // 伴唱轨同步暂停：否则伴奏继续响，表现为「暂停后还有伴奏声」。
+    final accompany = _accompanyPlayer;
+    if (accompany != null && _accompanyMix != null) {
+      try {
+        await accompany.pause();
+      } catch (_) {}
+    }
+    if (clearFlags) {
+      // LOSS 永久抢占：先还原 duck 满音量（清 duck 标记前），再清全部自动恢复标记；
+      // 否则 _restoreVolumeAfterSilence 仍按 duckFactor=0.5 写，清标后没人写回 → 永久 0.5。
+      if (_duckedByInterruption) {
+        await _restoreDuckVolume();
+      }
+      _pausedByInterruption = false;
+      _duckedByInterruption = false;
+      _pausedByCall = false;
+    }
+    // 暂停已生效：不可闻时把音量放回目标值（issue #254 残留态修复）。
+    await _restoreVolumeAfterSilence();
+  }
+
+  /// duck 独立斜坡 token：避免与交叉淡化斜坡 / abort 补偿斜坡抢占同一音量通道。
+  int _duckRampToken = 0;
+
+  /// 进入 duck：150ms 短斜坡把主路 + 伴唱路压到 [kDuckVolumeRatio]。
+  Future<void> _enterDuck() async {
+    if (_duckedByInterruption) return; // 嵌套 TRANSIENT 幂等
+    _duckedByInterruption = true;
+    await _rampDuckVolumes();
+  }
+
+  /// 退出 duck：150ms 短斜坡还原目标音量。
+  Future<void> _restoreDuckVolume() async {
+    if (!_duckedByInterruption) return;
+    _duckedByInterruption = false;
+    await _rampDuckVolumes();
+  }
+
+  /// 按当前 [_duckFactor] 把主路 + 伴唱路平滑到目标音量（150ms / 6 步）。
+  ///
+  /// 独立 token 与交叉淡化斜坡互斥：淡化推进中活动播放器音量由 crossfade 斜坡持有，
+  /// 这里只跟随伴唱路；淡化结束后由 [_applyVolumes] / 收尾斜坡对齐活动路。
+  Future<void> _rampDuckVolumes() async {
+    final token = ++_duckRampToken;
+    final mix = _accompanyMix;
+    final originalTarget = (mix == null
+            ? _userVolume * _vnAttenLinear
+            : mix.volumes(
+                userVolume: _userVolume,
+                attenuation: _vnAttenLinear,
+              ).original) *
+        _duckFactor;
+    final accompanyTarget = (mix == null
+            ? 0.0
+            : mix.volumes(
+                userVolume: _userVolume,
+                attenuation: 1.0,
+              ).accompany) *
+        _duckFactor;
+    final active = _crossfading ? null : _activePlayer;
+    final accompany = _accompanyPlayer;
+    // 每路初始音量与目标在循环前捕获一次：绝对插值不能每步再从当前值折返，
+    // 否则 6 步只走到目标约 66%（duck 压不到 50%、还原也回不满）。
+    final ramps = <({AudioPlayer p, double from, double target})>[
+      if (active != null) (p: active, from: active.volume, target: originalTarget),
+      if (accompany != null) (
+        p: accompany,
+        from: accompany.volume,
+        target: accompanyTarget,
+      ),
+    ];
+    const steps = 6;
+    const ms = 150;
+    final stepMs = (ms / steps).round();
+    for (var i = 1; i <= steps; i++) {
+      if (token != _duckRampToken) return;
+      final k = i / steps;
+      for (final r in ramps) {
+        try {
+          // 最后一步精确写入目标，避免浮点残留。
+          final v = i == steps
+              ? r.target
+              : r.from + (r.target - r.from) * k;
+          await r.p.setVolume(v);
+        } catch (_) {}
+      }
+      await Future<void>.delayed(Duration(milliseconds: stepMs));
+    }
+  }
+
+  /// duck 中先还原音量（清标记前调用）；非 duck 空操作。
+  void _restoreDuckVolumeIfDucked() {
+    if (_duckedByInterruption) {
+      // ignore: discarded_futures
+      _restoreDuckVolume();
+    }
+  }
+
+  /// 中断结束后恢复当前活动播放器：内部走 [playCommand] 自愈链，
+  /// 避免绕过命令派发 / 错误归属 / 伴唱轨跟随；恢复后由 owner 重新申请焦点。
+  /// D2b：由焦点 owner（主播放器）代发一次「只申请焦点、不改播放状态」的请求；
+  /// owner 已持有焦点时原生为空操作。点播 / 恢复 / 起播兜底统一走这里。
+  void _reacquireOwnerFocus() {
+    // ignore: discarded_futures
+    _mainPlayer.reacquireOwnerFocus();
+  }
+
+  Future<void> _resumeActiveAfterInterruption() async {
+    final handler = autoResumeRequest;
+    if (handler != null) {
+      try {
+        // 焦点 GAIN / 通话挂断的自动恢复也必须走上层 resume()：那里才有
+        // 「暂停淡入淡出」的 0.01 起步 + 500ms 斜坡；此前直调 playCommand()
+        // 会以暂停时已还原的满音量直接起播，听感是恢复没有淡入。
+        await handler();
+        return;
+      } catch (e) {
+        // 上层回调异常不吞掉自动恢复：回退旧路径。
+        // ignore: avoid_print
+        print('[AudioFocus] autoResumeRequest 失败，回退 playCommand: $e');
       }
     }
+    await playCommand();
+    // D2b：active=aux 失焦后再次播放，由 owner 代发一次焦点请求。
+    _reacquireOwnerFocus();
   }
 
   Future<void> _configureAudioSession() async {
@@ -748,10 +1243,13 @@ class AudioService {
   }
 
   Future<void> play() async {
-    // 用户主动播放：清除中断暂停标记（避免后续无关 GAIN 误恢复）
-    _pausedByInterruption = false;
+    // 用户主动播放：清除中断 / 通话暂停标记（避免后续无关 GAIN 误恢复）；
+    // duck 中先还原音量再清标记。
+    _clearInterruptionFlags(restoreDuckVolume: true);
     await _activePlayer.play();
     await _playAccompany();
+    // D2b：用户点播后由 owner 代发一次焦点请求（owner 已持有焦点时为空操作）。
+    _reacquireOwnerFocus();
   }
 
   /// 派发播放命令后立即返回；底层Future会持续到暂停/曲目结束，不能阻塞切歌流程。
@@ -759,7 +1257,8 @@ class AudioService {
   Future<void> playCommand({
     void Function(Object error, StackTrace stackTrace)? onError,
   }) async {
-    _pausedByInterruption = false;
+    // 矩阵 #7：用户中断中 / 通话中点播接管——清中断、通话暂停标记并还原 duck 音量。
+    _clearInterruptionFlags(restoreDuckVolume: true);
     final player = _activePlayer;
     await dispatchPlaybackCommand(
       player.play(),
@@ -778,6 +1277,8 @@ class AudioService {
     );
     // 伴唱轨同步恢复：原曲起播后伴奏也必须跟上，否则两路时轴分叉。
     await _playAccompany();
+    // D2b：点播接管后由 owner 代发一次焦点请求（owner 已持有焦点时为空操作）。
+    _reacquireOwnerFocus();
   }
 
   /// 伴唱轨跟随原曲起播（伴唱未开启时是空操作）。
@@ -795,8 +1296,13 @@ class AudioService {
   }
 
   Future<void> pause() async {
-    // 用户主动暂停：清除中断暂停标记（中断引起的暂停不在 GAIN 时自动恢复）
-    _pausedByInterruption = false;
+    // 用户主动暂停：清全部自动恢复标记（含通话暂停标记——通话中用户点暂停，
+    // 挂断后不再自动恢复）；中断引起的暂停不在 GAIN 时自动恢复。
+    // 不在这里起 duck 还原斜坡：紧跟着就会暂停，下面的 _restoreVolumeAfterSilence()
+    // 会在静音态直接写回目标音量；若起 150ms 斜坡，用户快速点恢复时旧斜坡会延续
+    // 进淡入窗口把音量拉到满值（听感「恢复播放没有淡入」）。
+    // 注意：用户主动暂停**不释放**焦点（原生侧不 abandon）。
+    _cancelDuckRampAndClearFlags();
     // 淡化进行中被暂停：先收掉正在淡出的那一路，否则它会继续响。
     // keepVolume：紧接着就 pause，恢复音量只会让淡入中的一路先"升上去"再停
     // （用户实测报的「点暂停时音量突然变大」）。
@@ -831,6 +1337,10 @@ class AudioService {
   }
 
   Future<void> stop() async {
+    // 用户主动停止：清全部中断 / 通话 / duck 标记并取消在途 duck 斜坡；
+    // 停止后由下方 _restoreVolumeAfterSilence() 在静音态写回目标音量（无需 150ms 斜坡）。
+    // 停止后不因残留标记被后续 GAIN 误恢复（矩阵 #6 / §4.1）。
+    _cancelDuckRampAndClearFlags();
     abortCrossfade(keepVolume: true);
     await _mainPlayer.stop();
     final aux = _auxPlayer;
@@ -1245,6 +1755,9 @@ class AudioService {
           'target=${initialPos.inMilliseconds} '
           'mainNow=${_activePlayer.position.inMilliseconds}');
       _accompanyMix = mix;
+      // 伴唱轨不参与响度归一（它没有自己的测量），但要跟随活动播放器的**放大**
+      // 部分：旧实现靠共享 session 上的 LoudnessEnhancer 被动放大，现在必须显式同步。
+      await _syncAccompanyPcmGain(immediate: true);
       await _applyVolumes();
       // 只有原曲正在播放时才让伴奏轨起播：暂停态下点击开启伴唱，伴奏必须
       // 保持静音就位，等用户恢复播放时由 `play()` / `_playAccompany()` 一起启动。
@@ -1371,18 +1884,20 @@ class AudioService {
   /// 未开启任何伴唱时退化为改动前的单路行为（`_userVolume × 响度衰减`）。
   Future<void> _applyVolumes() async {
     final mix = _accompanyMix;
-    final originalTarget = mix == null
-        ? _userVolume * _vnAttenLinear
-        : mix.volumes(
-            userVolume: _userVolume,
-            attenuation: _vnAttenLinear,
-          ).original;
-    final accompanyTarget = mix == null
-        ? 0.0
-        : mix.volumes(
-            userVolume: _userVolume,
-            attenuation: 1.0,
-          ).accompany;
+    final originalTarget = (mix == null
+            ? _userVolume * _vnAttenLinear
+            : mix.volumes(
+                userVolume: _userVolume,
+                attenuation: _vnAttenLinear,
+              ).original) *
+        _duckFactor;
+    final accompanyTarget = (mix == null
+            ? 0.0
+            : mix.volumes(
+                userVolume: _userVolume,
+                attenuation: 1.0,
+              ).accompany) *
+        _duckFactor;
     try {
       if (!_crossfading) {
         await _activePlayer.setVolume(originalTarget);
@@ -1396,16 +1911,17 @@ class AudioService {
     }
   }
 
-  /// 伴唱模式下活动播放器的目标音量（供上层淡入淡出收尾使用）。
+  /// 伴唱模式下活动播放器的目标音量（供上层淡入淡出收尾使用，含 duck 因子）。
   double get _activePlayerVolumeTarget =>
-      _accompanyMix == null
-      ? _userVolume * _vnAttenLinear
-      : (_accompanyMix!
-            .volumes(
-              userVolume: _userVolume,
-              attenuation: _vnAttenLinear,
-            )
-            .original);
+      ((_accompanyMix == null
+          ? _userVolume * _vnAttenLinear
+          : (_accompanyMix!
+                .volumes(
+                  userVolume: _userVolume,
+                  attenuation: _vnAttenLinear,
+                )
+                .original)) *
+      _duckFactor);
 
   /// 加载单源 URL。
   ///
@@ -1427,15 +1943,15 @@ class AudioService {
       loudnessLufs = cached?.lufs;
       loudnessPeakDb = cached?.peak;
     }
-    _vnLufs = loudnessLufs;
-    _vnPeakDb = loudnessPeakDb;
+    _vnActive.lufs = loudnessLufs;
+    _vnActive.peakDb = loudnessPeakDb;
     await _activePlayer.setUrl(
       url,
       headers: const {},
       initialPosition: initialPosition ?? Duration.zero,
       tag: tag,
     );
-    await _applyNormalizationGainActive();
+    await _applyNormalizationGainActive(immediate: true);
   }
 
   /// 设置用户音量（0..1）。淡化斜坡以它为上限。
@@ -1455,7 +1971,9 @@ class AudioService {
       await _applyVolumes();
       return;
     }
-    await _activePlayer.setVolume(_userVolume * _vnAttenLinear);
+    await _activePlayer.setVolume(
+      _userVolume * _vnAttenLinear * _duckFactor,
+    );
   }
 
   /// [initialPosition] 在平台层 prepare 时一次性定位，**不存在 seek 竞态**。
@@ -1631,17 +2149,12 @@ class AudioService {
         return false;
       }
       final standby = _standbyPlayer();
-      // 淡入段响度即正确：预加载时设置新歌的归一增益（旧歌保持各自增益直至淡出）。
-      // 先记下旧歌（活动播放器）的衰减 —— 下面的 _applyNormalizationGainTo
-      // 会把 _vnAttenLinear 覆盖成新歌的值。
-      final outgoingAtten = _vnAttenLinear;
-      _vnLufs = loudnessLufs;
-      _vnPeakDb = loudnessPeakDb;
-      await _applyNormalizationGainTo(standby);
-      if (generation != _crossfadePrepareGeneration) return false;
-      // 两路分开存：standby 那份给淡入方，还原后的那份留给正在播的旧歌。
-      _vnAttenLinearStandby = _vnAttenLinear;
-      _vnAttenLinear = outgoingAtten;
+      // 淡入段响度即正确：预加载时把新歌的响度/峰值写进 **standby 自己的状态**，
+      // 再把增益下发到 standby 的 PCM 出口。活动播放器的状态完全不受影响
+      //（旧实现的「存旧衰减 → 覆盖 → 还原」三步在这里彻底消失）。
+      final standbyState = _vnStateOf(standby);
+      standbyState.lufs = loudnessLufs;
+      standbyState.peakDb = loudnessPeakDb;
       // 上一次 abort 留下的 retire 链（pause→seek0→恢复音量）若还在飞，
       // 必须先等它收尾再把这个播放器重新拉去当淡入方——否则 retire 末尾的
       // setVolume(_userVolume) 会落在下面的 setVolume(0) 之后，新歌以全音量
@@ -1689,6 +2202,14 @@ class AudioService {
         await _releaseStaleCrossfadePreparation(standby);
         return false;
       }
+      // 源已加载（sink 已建好）再下发新歌增益：这一路是淡入方，PCM 侧不建斜坡，
+      // 淡入的第一帧就该是新歌自己的响度。旧歌的增益在它自己的播放器上，
+      // 不受影响 —— 这就是「交叉淡化两路分不开」的修法。
+      await _applyNormalizationGainTo(standby, immediate: true);
+      if (generation != _crossfadePrepareGeneration) {
+        await _releaseStaleCrossfadePreparation(standby);
+        return false;
+      }
       _preparedPlayer = standby;
       // ignore: avoid_print
       print('[Crossfade] 预加载完成 dur=${loaded?.inSeconds}s');
@@ -1709,7 +2230,9 @@ class AudioService {
     try {
       await player.pause();
       await player.seek(Duration.zero);
-      await player.setVolume(_userVolume * _vnAttenLinear);
+      // 用**这个播放器自己**的衰减还原，不能用活动播放器的（旧实现的错配：
+      // 收回 standby 时套上的是正在播放那首歌的衰减值）。
+      await player.setVolume(_userVolume * _vnStateOf(player).attenLinear);
     } catch (_) {}
   }
 
@@ -1767,6 +2290,21 @@ class AudioService {
       // 使对外的 currentSong/媒体卡片/蓝牙歌词/Lyricon 在 fade 一开始就基于下一首，
       // 避免切歌后媒体卡片/歌词卡在旧歌（原实现等到交叉点 t=0.5 才切）。
       _promoteIncoming(incoming, onCrossover);
+      // D2b：起播后由 owner 代发一次焦点请求（owner 已持有焦点时为空操作）。
+      _reacquireOwnerFocus();
+
+      // D5 候选④兜底：起播后延迟复查，若新歌未真正起播（DO_NOT_PLAY 把 pwr 压回
+      // false），由 owner 重新申请焦点并再触发一次播放自愈。
+      // ignore: discarded_futures
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (token != _crossfadeToken) return;
+        if (!incoming.playing) {
+          debugPrint('[Crossfade] 候选④兜底：incoming 未起播，reacquire + 重发 play');
+          _reacquireOwnerFocus();
+          // ignore: discarded_futures
+          incoming.play();
+        }
+      });
 
       final steps = (duration.inMilliseconds / 100).clamp(20, 80).round();
       final stepMs = (duration.inMilliseconds / steps).round();
@@ -1774,6 +2312,10 @@ class AudioService {
       final started = DateTime.now();
       final outLabel = outgoing == _mainPlayer ? 'main' : 'aux';
       final inLabel = incoming == _mainPlayer ? 'main' : 'aux';
+      // D5 分支B：进入循环前一次性捕获两路衰减局部快照；淡化中晚到的实测衰减
+      // 只写 standby 槽、不改写这里捕获的值。
+      final outAtten = _vnAttenLinear;
+      final inAtten = _vnAttenLinearStandby;
       int loggedQuartile = -1;
       while (true) {
         await Future<void>.delayed(Duration(milliseconds: stepMs));
@@ -1793,10 +2335,10 @@ class AudioService {
         final elapsed = DateTime.now().difference(started).inMilliseconds;
         final t = totalMs <= 0 ? 1.0 : (elapsed / totalMs).clamp(0.0, 1.0);
         final gains = crossfadeGains(t);
-        // 两路各自的响度衰减：旧歌用 _vnAttenLinear、新歌用 _vnAttenLinearStandby。
-        // 漏掉任一都会让该路比正常播放响 1/atten 倍（音量均衡开启时最明显）。
-        final rampOut = targetVolume * gains.outGain * _vnAttenLinear;
-        final rampIn = targetVolume * gains.inGain * _vnAttenLinearStandby;
+        // 两路音量乘 duck 因子（duck 中开始淡化时斜坡不得把 duck 压掉）；
+        // 衰减用进入循环前捕获的局部快照。
+        final rampOut = targetVolume * gains.outGain * outAtten * _duckFactor;
+        final rampIn = targetVolume * gains.inGain * inAtten * _duckFactor;
         // 不 await：每步两次 MethodChannel 调用，串行 await 会把步长拉长
         // ignore: discarded_futures
         outgoing.setVolume(rampOut);
@@ -1840,9 +2382,8 @@ class AudioService {
         '[Crossfade] 收尾 setVolume 后 activeIsMain=' +
             (_activePlayer == _mainPlayer).toString(),
       );
-      // 活动播放器即将换给 incoming：此刻把新歌的衰减升格为「当前」，
-      // 这样后续 setVolume / abort / 归一化重算都按新歌的衰减走。
-      _vnAttenLinear = _vnAttenLinearStandby;
+      // 活动播放器即将换给 incoming：衰减/增益都在各自的 _VnState 里，
+      // 换指针即生效（旧实现需要手工「升格」standby 槽，已在逐播放器状态里消失）。
       await incoming.setVolume(_activePlayerVolumeTarget);
       await _retireFadedPlayer(outgoing);
       // ignore: avoid_print
@@ -1928,9 +2469,8 @@ class AudioService {
         if (identical(_retireInFlight, future)) _retireInFlight = null;
       });
     }
-    // 已过交叉点：活动播放器已经是 incoming（新歌），它的衰减是 standby 那份。
-    // 不升格会把旧歌的衰减套到新歌上，导致音量偏差。
-    if (crossed) _vnAttenLinear = _vnAttenLinearStandby;
+    // 已过交叉点：活动播放器已经是 incoming（新歌）。衰减/增益跟着各自的播放器
+    // 状态走，不需要再手工搬一次（旧的「升格 standby 槽」在这里已无意义）。
     // 调用方马上要停声：不恢复音量（见 [keepVolume] 的说明）
     if (keepVolume) return;
     // 收尾**绝不能一步 setVolume**：实测 abort 常发生在淡化中途（t≈0.54），
@@ -2002,6 +2542,14 @@ class AudioService {
       await StemSeparationService.instance.setEnabled(false);
     }
     await _media3FocusSub?.cancel();
+    await _callModeSub?.cancel();
+    _callModeSub = null;
+    _callModePollTimer?.cancel();
+    _callModePollTimer = null;
+    try {
+      // ignore: discarded_futures
+      _mainPlayer.setCallModeWatch(false);
+    } catch (_) {}
     await _accompanyDriftSub?.cancel();
     _accompanyDriftSub = null;
     await _accompanyStateSub?.cancel();
@@ -2016,6 +2564,10 @@ class AudioService {
     _sessionIdSubs.clear();
     await _sessionIdsCtl.close();
     await _crossfadingCtl.close();
+    // 退出焦点体系：策略复位为 ignore（原生侧不再 request/持有）；
+    // 原生 AudioPlayer.dispose 不再各自复位静态量。
+    // ignore: discarded_futures
+    _mainPlayer.setFocusConfig(FocusPolicy.ignore.name, false);
     await _auxPlayer?.dispose();
     await _accompanyPlayer?.dispose();
     await _mainPlayer.dispose();

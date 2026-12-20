@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/windows_default_font.dart';
+import '../../flowing_background_style.dart';
 import 'lyric_aux_scope.dart';
 
 /// 歌词字体来源枚举（与全局 [FontSource] 解耦，允许歌词使用与 UI 不同的字体）。
@@ -721,6 +722,9 @@ class LyricPreferences extends ChangeNotifier {
   static const String _keyGlowCharScale = 'lyric_glow_char_scale';
   static const String _keySoftEdgeAntiAlias = 'lyric_soft_edge_antialias';
   static const String _keyUseFlowingBackground = 'lyric_use_flowing_background';
+  static const String _keyFlowingBackgroundStyle =
+      'lyric_flowing_background_style';
+  static const String _keyPearMeshBlurScale = 'lyric_pear_mesh_blur_scale';
   static const String _keyFontSource = 'lyric_font_source';
   static const String _keyCustomFontPath = 'lyric_custom_font_path';
   static const String _keyCustomTextColor = 'lyric_custom_text_color';
@@ -809,6 +813,9 @@ class LyricPreferences extends ChangeNotifier {
   // 字体柔边抗锯齿（默认关闭 = 保持历史锐利字形）
   bool _softEdgeAntiAlias = defaultSoftEdgeAntiAlias;
   bool _useFlowingBackground = false;
+  FlowingBackgroundStyle _flowingBackgroundStyle =
+      FlowingBackgroundStyle.classic;
+  double _pearMeshBlurScale = kPearMeshDefaultBlurScale;
   bool _useDuetLayout = false;
   // 歌词整体水平位置默认置左（与改造前的 defaultAlign 行为一致）。
   LyricPosition _lyricPosition = LyricPosition.left;
@@ -973,6 +980,21 @@ class LyricPreferences extends ChangeNotifier {
   /// `MaskFilter.blur` 柔化，观感更柔滑；关闭时绘制路径与改造前逐像素一致。
   bool get softEdgeAntiAlias => _softEdgeAntiAlias;
   bool get useFlowingBackground => _useFlowingBackground;
+
+  /// 动态流光背景样式（默认 [FlowingBackgroundStyle.classic]）。
+  FlowingBackgroundStyle get flowingBackgroundStyle => _flowingBackgroundStyle;
+
+  /// 梨形网格背景模糊强度倍率（默认 [kPearMeshDefaultBlurScale]，范围
+  /// [kPearMeshMinBlurScale] ~ [kPearMeshMaxBlurScale]）。
+  double get pearMeshBlurScale => _pearMeshBlurScale;
+
+  /// 模糊倍率合法值：非有限/越界输入钳位或回退默认值。
+  static double clampPearMeshBlurScale(double value) {
+    if (!value.isFinite) return kPearMeshDefaultBlurScale;
+    return value
+        .clamp(kPearMeshMinBlurScale, kPearMeshMaxBlurScale)
+        .toDouble();
+  }
   bool get useDuetLayout => _useDuetLayout;
 
   /// 歌词整体水平位置（默认 [LyricPosition.left]）。
@@ -1237,6 +1259,10 @@ class LyricPreferences extends ChangeNotifier {
     _softEdgeAntiAlias = prefs.getBool(_keySoftEdgeAntiAlias) ??
         defaultSoftEdgeAntiAlias;
     _useFlowingBackground = prefs.getBool(_keyUseFlowingBackground) ?? false;
+    _flowingBackgroundStyle = flowingBackgroundStyleFromName(
+        prefs.getString(_keyFlowingBackgroundStyle));
+    _pearMeshBlurScale = clampPearMeshBlurScale(
+        prefs.getDouble(_keyPearMeshBlurScale) ?? kPearMeshDefaultBlurScale);
     _useDuetLayout = prefs.getBool(_keyUseDuetLayout) ?? false;
     _lyricPosition =
         lyricPositionFromName(prefs.getString(_keyLyricPosition));
@@ -1525,6 +1551,26 @@ class LyricPreferences extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyUseFlowingBackground, enabled);
+  }
+
+  /// 设置动态流光背景样式并持久化（默认 [FlowingBackgroundStyle.classic]）。
+  Future<void> setFlowingBackgroundStyle(FlowingBackgroundStyle style) async {
+    if (_flowingBackgroundStyle == style) return;
+    _flowingBackgroundStyle = style;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _keyFlowingBackgroundStyle, flowingBackgroundStyleToName(style));
+  }
+
+  /// 设置梨形网格背景模糊强度倍率并持久化（越界/NaN 钳位或回退默认值）。
+  Future<void> setPearMeshBlurScale(double scale) async {
+    final clamped = clampPearMeshBlurScale(scale);
+    if (_pearMeshBlurScale == clamped) return;
+    _pearMeshBlurScale = clamped;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_keyPearMeshBlurScale, clamped);
   }
 
   /// 设置男女对唱歌词优化开关并持久化。
@@ -2268,6 +2314,8 @@ class LyricPreferences extends ChangeNotifier {
     _entryBlurFadeMs = defaultEntryBlurFadeMs;
     _useGlowEffect = false;
     _useFlowingBackground = false;
+    _flowingBackgroundStyle = FlowingBackgroundStyle.classic;
+    _pearMeshBlurScale = kPearMeshDefaultBlurScale;
     _useDuetLayout = false;
     _lyricPosition = LyricPosition.left;
     _lineBalance = false;
@@ -2323,6 +2371,8 @@ class LyricPreferences extends ChangeNotifier {
     await prefs.remove(_keyEarlyLineSwitch);
     await prefs.setBool(_keyUseGlowEffect, _useGlowEffect);
     await prefs.setBool(_keyUseFlowingBackground, _useFlowingBackground);
+    await prefs.remove(_keyFlowingBackgroundStyle);
+    await prefs.remove(_keyPearMeshBlurScale);
     await prefs.setBool(_keyUseDuetLayout, _useDuetLayout);
     await prefs.remove(_keyLyricPosition);
     await prefs.setBool(_keyLineBalance, _lineBalance);

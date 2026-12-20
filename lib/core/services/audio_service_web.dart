@@ -75,6 +75,28 @@ class AudioService {
   /// 原曲音量占比（Web 端恒为 1.0）。
   double get originalVolumeScale => 1.0;
 
+  /// 焦点中断 duck 因子（Web 端恒为 1.0）。
+  double get focusDuckFactor => 1.0;
+
+  /// 与 io 端对齐：上层注册的自动恢复回调（Web 端无音频焦点，不会触发）。
+  Future<void> Function()? autoResumeRequest;
+
+  /// 与 io 端对齐：用户恢复淡入前的状态清理（Web 端无 duck 状态，空操作）。
+  void prepareUserResumeFade() {}
+  void setUserResumeFadeVolumeGuard(bool active) {}
+
+  /// Web 无原生斜坡能力，上层回退 Dart 逐步 setVolume。
+  bool get supportsNativeResumeVolumeRamp => false;
+  Future<bool> startNativeResumeVolumeRamp({
+    required double fromVolume,
+    required double toVolume,
+    required int steps,
+    required int durationMs,
+  }) async =>
+      false;
+  void setResumeFadeVolumeLocal(double volume) {}
+  void cancelNativeResumeVolumeRamp() {}
+
   /// 开启伴唱（Web 端不支持，直接返回 false）。
   Future<bool> startAccompany(
     String url, {
@@ -237,12 +259,14 @@ class AudioService {
     await _player.setVolume(volume.clamp(0.0, 1.0));
   }
 
-  // —— 响度归一：Web 无实现（依赖 Android 侧 LoudnessEnhancer 与
-  // NormalizationGainAudioSink），保持与 io 版同样的接口，上层无需分平台判断。
+  // —— 响度归一：Web 无实现（Android 走 NormalizationGainAudioSink，
+  // Windows 走 AudioGraph 出口增益），保持与 io 版同样的接口，上层无需分平台判断。
   Future<void> setVolumeNormalization({bool? enabled, double? referenceLufs}) async {}
 
   /// AutoMix 实测响度补给（io 版用它填补上游缺失的响度）；Web 无响度通路。
-  Future<void> applyMeasuredLoudness(double? measuredDbfs) async {}
+  /// [peakDb] 为采样峰值，io 版用它做正增益的削波钳位。
+  Future<void> applyMeasuredLoudness(double? measuredDbfs,
+      {double? peakDb}) async {}
 
   // —— 交叉淡化：Web 不支持（需要第二个播放器与 Media3 层的会话共享），
   // 保持与 io 版同样的接口，上层无需分平台判断。

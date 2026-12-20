@@ -6,6 +6,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../core/glass/glass_mode.dart';
 import '../../core/glass/glass_style.dart';
+import '../../core/navigation/back_intent.dart';
 import '../../core/theme/app_dimens.dart';
 
 /// 液态玻璃下拉：字段是 prism 玻璃胶囊，展开是 prism 锚定玻璃菜单。
@@ -51,7 +52,8 @@ const Key glassPopupRouteThemeKey = ValueKey<String>('glass-popup-route-theme');
 ///
 /// 只覆盖 `buildTransitions` 的入口上下文，动画、玻璃、阴影全部仍由
 /// [prism.AnchoredPopupRoute] 自己绘制（不改库、不重写形变）。
-class _GlassAnchoredPopupRoute<T> extends prism.AnchoredPopupRoute<T> {
+class _GlassAnchoredPopupRoute<T> extends prism.AnchoredPopupRoute<T>
+    implements PredictiveBackDisabled {
   _GlassAnchoredPopupRoute({
     required this.themeData,
     required super.builder,

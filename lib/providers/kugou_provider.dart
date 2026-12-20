@@ -233,6 +233,36 @@ class KugouProvider extends ChangeNotifier {
   KugouCommentList? _comments;
   KugouPlaylistSongs? _playlistSongs;
   List<KugouSongDetail> _personalFmSongs = [];
+
+  // ==================== 私人 FM 红心 hash 列表（hash_like_list） ====================
+  //
+  // `/personal/fm` 的 App 端字段 hash_like_list 表示本会话已红心的歌曲 hash，
+  // 上游用它校正个性化推荐（尤其是「不喜欢」garbage 回调时）。最近红心在前、
+  // 去重、上限 [fmHashLikeListLimit]；随所有私人 FM 请求自动带上。
+  final List<String> _fmHashLikeHashes = <String>[];
+  static const int fmHashLikeListLimit = 50;
+
+  /// 当前会话已红心 FM 歌曲的 hash（最近红心在前，只读视图）。
+  List<String> get fmHashLikeHashes =>
+      List<String>.unmodifiable(_fmHashLikeHashes);
+
+  /// 按反馈 action 维护 hash_like_list：click_red 置顶、cancel_red 移除，
+  /// garbage / play 等其它动作不改动。
+  void _recordFmLikeAction(String action, String? hash) {
+    if (hash == null || hash.isEmpty) return;
+    if (action == 'click_red') {
+      _fmHashLikeHashes.remove(hash);
+      _fmHashLikeHashes.insert(0, hash);
+      if (_fmHashLikeHashes.length > fmHashLikeListLimit) {
+        _fmHashLikeHashes.removeRange(
+          fmHashLikeListLimit,
+          _fmHashLikeHashes.length,
+        );
+      }
+    } else if (action == 'cancel_red') {
+      _fmHashLikeHashes.remove(hash);
+    }
+  }
   KugouPlaylistCategory? _playlistCategory;
   List<KugouPlaylistBrief> _playlistList = [];
   bool _isLoading = false;
@@ -734,6 +764,7 @@ class KugouProvider extends ChangeNotifier {
     _ipHomeData = null;
     _ipZoneData = null;
     _personalFmSongs = [];
+    _fmHashLikeHashes.clear();
     _hasLoadedDiscoverData = false;
     _dataTimestamps.clear();
     _searchCache.clear();
@@ -1497,6 +1528,7 @@ class KugouProvider extends ChangeNotifier {
         hash: hash,
         songId: songId,
         action: isFirstPull ? 'login' : action,
+        hashLikeList: List<String>.of(_fmHashLikeHashes),
         noCache: isFirstPull ? true : noCache,
       );
       // login 兜底：游客态或上游不认这个 action 时会回空批（_get 把错误吞成 null），
@@ -1505,6 +1537,7 @@ class KugouProvider extends ChangeNotifier {
       if (isFirstPull && (result == null || result.isEmpty)) {
         result = await _apiClient.getPersonalFm(
           songPoolId: songPoolId,
+          hashLikeList: List<String>.of(_fmHashLikeHashes),
           noCache: true,
         );
       }
@@ -1602,6 +1635,7 @@ class KugouProvider extends ChangeNotifier {
       hash: hash,
       songId: songId,
       action: 'play',
+      hashLikeList: List<String>.of(_fmHashLikeHashes),
       noCache: true,
     );
   }
@@ -1623,6 +1657,9 @@ class KugouProvider extends ChangeNotifier {
     int? playtime,
     bool isOverplay = false,
   }) {
+    // 先按动作更新会话内已红心列表：click_red 的 hash 立即进入列表，
+    // cancel_red 立即移除，随后的 garbage / play / 续拉请求都会带上最新快照。
+    _recordFmLikeAction(action, hash);
     return _apiClient.reportPersonalFmAction(
       action: action,
       mode: mode,
@@ -1632,6 +1669,7 @@ class KugouProvider extends ChangeNotifier {
       curMark: curMark,
       playtime: playtime,
       isOverplay: isOverplay,
+      hashLikeList: List<String>.of(_fmHashLikeHashes),
     );
   }
 
@@ -2251,6 +2289,8 @@ class KugouProvider extends ChangeNotifier {
     _userHistoryData = null;
     _everydayHistory = null;
     _userPreference = null;
+    // 私人 FM 红心 hash 列表按账号隔离，切号后不能带给新账号
+    _fmHashLikeHashes.clear();
 
     // 头像缓存按账号隔离：账号变化时清空
     _clearAvatarCacheIfUserChanged(userid);
@@ -2310,6 +2350,7 @@ class KugouProvider extends ChangeNotifier {
       _everydayHistory = null;
       _userPreference = null;
       _localSignedDays.clear();
+      _fmHashLikeHashes.clear();
       _resetHomeDiscoverProgress();
 
       final remaining = _apiClient.sortedAccounts;
@@ -3729,58 +3770,83 @@ class KugouProvider extends ChangeNotifier {
     }
   }
 
-  /// 听书关键词搜索：请求 /search/audiobook（Rust 转发 /complexsearch/v4/search/song）。
-  /// 上游返回 data.lists 听书「章节」，这里按 AlbumID 去重成专辑，并清理 <em> 高亮与封面占位。
+  /// 听书关键词搜索：双源互补。
+  ///
+  /// 两路并行、各自容错（都落到上游 `complexsearch/v4/search/song`，但参数口径不同）：
+  /// - 旧源 `/search/audiobook`：`keyword`，默认 10 条；
+  /// - 新源 `/longaudio/search`：`keywords`，默认 30 条，Rust 侧补 `userid=0`，
+  ///   游客态不再被上游 `152 Parameter Error` 卡住。
+  ///
+  /// 按 AlbumID 去重合并（旧源在前），任一源失败/为空由另一源兜底。上游返回
+  /// `data.lists` 听书「章节」，按 AlbumID 聚合成专辑并清理 `<em>` 高亮与封面包裹。
   Future<List<KugouLongAudioAlbum>> searchLongAudio(String keyword) async {
+    final responses = await Future.wait([
+      _fetchLongAudioSearch(keyword, useV2: false),
+      _fetchLongAudioSearch(keyword, useV2: true),
+    ]);
+    final oldAlbums = _parseLongAudioAlbums(responses[0]);
+    final newAlbums = _parseLongAudioAlbums(responses[1]);
+    final merged = <String, KugouLongAudioAlbum>{};
+    for (final album in oldAlbums) {
+      merged.putIfAbsent(album.id, () => album);
+    }
+    for (final album in newAlbums) {
+      merged.putIfAbsent(album.id, () => album);
+    }
+    // ignore: avoid_print
+    debugPrint(
+      '[AudiobookSearch] keyword=$keyword old=${oldAlbums.length} '
+      'new=${newAlbums.length} merged=${merged.length}',
+    );
+    return merged.values.toList();
+  }
+
+  /// 单个听书搜索源；失败返回 null，由调用方用另一源兜底。
+  Future<Map<String, dynamic>?> _fetchLongAudioSearch(
+    String keyword, {
+    required bool useV2,
+  }) async {
     try {
-      final r = await _apiClient.getLongaudioSearch(keyword);
-      if (r == null) {
-        // ignore: avoid_print
-        debugPrint('[AudiobookSearch] getLongaudioSearch 返回 null, keyword=$keyword');
-        return const [];
-      }
-      final data = r['data'];
-      final lists = data is Map<String, dynamic> ? data['lists'] : null;
-      if (lists is! List || lists.isEmpty) {
-        // ignore: avoid_print
-        debugPrint(
-          '[AudiobookSearch] data 无 lists, keyword=$keyword status=${r['status']} err=${r['error_code']}',
-        );
-        return const [];
-      }
-      // 按专辑聚合：同专辑去重（不做 VIP 过滤，限免专辑章节付费标识不可靠，全量展示）。
-      final titleMap = <String, KugouLongAudioAlbum>{};
-      for (final it in lists) {
-        if (it is! Map<String, dynamic>) continue;
-        final albumId = it['AlbumID']?.toString() ?? '';
-        if (albumId.isEmpty) continue;
-        final name = _stripHtmlTags(it['AlbumName']?.toString() ?? '');
-        if (name.isEmpty) continue;
-        if (titleMap.containsKey(albumId)) continue;
-        final coverRaw =
-            (it['trans_param'] is Map<String, dynamic>
-                ? it['trans_param']!['union_cover']
-                : null) ??
-            it['Image'];
-        titleMap[albumId] = KugouLongAudioAlbum(
-          id: albumId,
-          name: name,
-          coverUrl: coverRaw == null
-              ? null
-              : _stripArtworkUrl(coverRaw.toString()),
-          author: _stripHtmlTags(it['SingerName']?.toString() ?? ''),
-        );
-      }
-      // ignore: avoid_print
-      debugPrint(
-        '[AudiobookSearch] chapters=${lists.length} albums=${titleMap.length}, keyword=$keyword',
-      );
-      return titleMap.values.toList();
+      return useV2
+          ? await _apiClient.searchLongaudioV2(keywords: keyword)
+          : await _apiClient.getLongaudioSearch(keyword);
     } catch (e) {
       // ignore: avoid_print
-      debugPrint('[AudiobookSearch] parse exception: $e');
-      return const [];
+      debugPrint('[AudiobookSearch] ${useV2 ? 'new' : 'old'} source exception: $e');
+      return null;
     }
+  }
+
+  /// 解析听书搜索响应的 `data.lists` 章节列表 → 专辑列表（按 AlbumID 去重）。
+  List<KugouLongAudioAlbum> _parseLongAudioAlbums(Map<String, dynamic>? r) {
+    if (r == null) return const [];
+    final data = r['data'];
+    final lists = data is Map<String, dynamic> ? data['lists'] : null;
+    if (lists is! List || lists.isEmpty) return const [];
+    // 按专辑聚合：同专辑去重（不做 VIP 过滤，限免专辑章节付费标识不可靠，全量展示）。
+    final titleMap = <String, KugouLongAudioAlbum>{};
+    for (final it in lists) {
+      if (it is! Map<String, dynamic>) continue;
+      final albumId = it['AlbumID']?.toString() ?? '';
+      if (albumId.isEmpty) continue;
+      final name = _stripHtmlTags(it['AlbumName']?.toString() ?? '');
+      if (name.isEmpty) continue;
+      if (titleMap.containsKey(albumId)) continue;
+      final coverRaw =
+          (it['trans_param'] is Map<String, dynamic>
+              ? it['trans_param']!['union_cover']
+              : null) ??
+          it['Image'];
+      titleMap[albumId] = KugouLongAudioAlbum(
+        id: albumId,
+        name: name,
+        coverUrl: coverRaw == null
+            ? null
+            : _stripArtworkUrl(coverRaw.toString()),
+        author: _stripHtmlTags(it['SingerName']?.toString() ?? ''),
+      );
+    }
+    return titleMap.values.toList();
   }
 
   /// 移除标题中的 <em>/</em> 等 HTML 高亮标签。

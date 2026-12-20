@@ -106,8 +106,12 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private final BetterEventChannel dataEventChannel;
     // MD3Music fork: 音频焦点原始事件通道（Media3 AudioFocusManager 转发）
     private final BetterEventChannel focusEventChannel;
+    // MD3Music fork（D8）：音频模式（通话）变化事件通道，转发 AudioManager 模式值。
+    private final BetterEventChannel callModeEventChannel;
     // MD3Music fork: 焦点事件监听引用（dispose 时按同一引用注销）
     private AudioFocusManager.AudioFocusEventListener focusEventListener;
+    // MD3Music fork（D8）：API 31+ 音频模式监听引用（dispose 时注销）。
+    private AudioManager.OnModeChangedListener modeChangedListener;
 
     private ProcessingState processingState;
     private long updatePosition;
@@ -133,6 +137,75 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private Map<String, Object> pendingPlaybackEvent;
 
     private ExoPlayer player;
+
+    /// MD3Music fork（音量均衡）：本实例的 PCM 增益归一 sink。
+    ///
+    /// 每个 AudioPlayer 各持一份（main / aux / accompany），交叉淡化时两路是两首不同
+    /// 的歌、响度不同，必须能分别下发增益 —— 原来的全局 INSTANCES 广播做不到这一点，
+    /// 会把新歌的增益套到正在淡出的旧歌上。
+    private volatile NormalizationGainAudioSink normalizationSink;
+
+    /// 尚未落地到 sink 的目标增益（dB，正数=放大、负数=衰减）与斜坡时长。
+    /// sink 在 buildAudioSink 时才创建，Dart 侧可能先到；建好后在这里补发。
+    private volatile double pendingNormalizationGainDb = 0.0;
+    private volatile int pendingNormalizationRampMs = 0;
+
+    /// MD3Music fork（D4）：本实例是否配置了 handleAudioFocus（主播放器 true；
+    /// aux / 伴唱 false）。owner 认领据此过滤 aux。
+    private boolean audioFocusManaged = false;
+
+    /// MD3Music fork（P1-1）：暴露内部播放器给进程级焦点注册表（FocusRegistry）。
+    ExoPlayer getExoPlayer() {
+      return player;
+    }
+
+    /// MD3Music fork（D4）：是否配置了焦点管理（供 FocusRegistry 认领过滤）。
+    boolean isFocusManaged() {
+      return audioFocusManaged;
+    }
+
+    /// MD3Music fork（D4）：是否真正起播（pwr 且 READY），owner 替换判据之一。
+    boolean isReallyPlaying() {
+      return player != null && player.isPlaying();
+    }
+
+    /// MD3Music fork（D4）：owner 实例真实焦点账本；player 缺失视为未持焦点。
+    boolean ownerHasAudioFocus() {
+      return player != null && player.hasAudioFocus();
+    }
+
+    /// MD3Music fork（D2b）：owner 代发「只申请焦点、不改 pwr」的请求。
+    void requestOwnerFocusOnly() {
+      if (player != null) {
+        player.requestAudioFocusOnly();
+      }
+    }
+
+    /// MD3Music fork（D1）：播放器就绪后应用一次焦点配置（合并去重）。
+    private void applyFocusConfigIfReady() {
+      if (player != null) {
+        player.applyFocusConfig();
+      }
+    }
+
+    /// 读取系统 AudioManager（懒取）。
+    private AudioManager getAudioManager() {
+      return (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    }
+
+    /// MD3Music fork（D8）：注册/注销音频模式监听。API<31 无该监听器，由 Dart 轮询兜底。
+    private void setCallModeWatch(boolean enabled) {
+      if (enabled) {
+        if (modeChangedListener != null || Util.SDK_INT < 31) return;
+        final AudioManager am = getAudioManager();
+        modeChangedListener = mode -> callModeEventChannel.success(mode);
+        am.addOnModeChangedListener(new Handler(Looper.getMainLooper())::post, modeChangedListener);
+      } else if (modeChangedListener != null) {
+        getAudioManager().removeOnModeChangedListener(modeChangedListener);
+        modeChangedListener = null;
+      }
+    }
+
     private volatile long latestExternalMetadataGeneration;
     private PendingSessionMetadataUpdate pendingSessionMetadataUpdate;
     // MD3Music fork: 音量均衡（响度归一）增益装饰器。在 buildAudioSink 时创建，
@@ -143,6 +216,13 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private String errorMessage;
     private Integer currentIndex;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    /**
+     * 暂停恢复淡入的原生音量斜坡（单次平台调用，避免 Dart 侧 10×50ms setVolume
+     * 平台通道往返与封面放大动画抢帧）。任意普通 setVolume / pause / load /
+     * dispose 会取消它，防止抢占后旧斜坡继续写音量。
+     */
+    private Runnable activeVolumeRamp;
+    private int volumeRampGeneration = 0;
 
     /** 本曲累计下载/读取的音频数据字节（歌曲信息页实时码率用）。换歌时重置。 */
     private long transferredBytes = 0;
@@ -260,6 +340,9 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 messenger, "com.ryanheise.just_audio.focus_events." + id);
         focusEventListener = focusChange -> focusEventChannel.success(focusChange);
         AudioFocusManager.addAudioFocusEventListener(focusEventListener);
+        // MD3Music fork（D8）：音频模式（通话）事件通道。
+        callModeEventChannel = new BetterEventChannel(
+                messenger, "com.ryanheise.just_audio.call_mode_events." + id);
         processingState = ProcessingState.idle;
         if (audioLoadConfiguration != null) {
             Map<?, ?> loadControlMap = (Map<?, ?>)audioLoadConfiguration.get("androidLoadControl");
@@ -467,6 +550,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 prepareResult = null;
                 if (pendingAudioAttributes != null) {
                     player.setAudioAttributes(pendingAudioAttributes, false);
+                    audioFocusManaged = false;
                     pendingAudioAttributes = null;
                 }
             }
@@ -499,6 +583,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 prepareResult = null;
                 if (pendingAudioAttributes != null) {
                     player.setAudioAttributes(pendingAudioAttributes, false);
+                    audioFocusManaged = false;
                     pendingAudioAttributes = null;
                 }
             }
@@ -690,30 +775,87 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 setVolume((float) ((double) ((Double) call.argument("volume"))));
                 result.success(new HashMap<String, Object>());
                 break;
+            case "setVolumeRamp": {
+                float from = call.argument("from") instanceof Number
+                        ? ((Number) call.argument("from")).floatValue() : 0f;
+                float to = call.argument("to") instanceof Number
+                        ? ((Number) call.argument("to")).floatValue() : 1f;
+                int steps = call.argument("steps") instanceof Number
+                        ? ((Number) call.argument("steps")).intValue() : 10;
+                int durationMs = call.argument("durationMs") instanceof Number
+                        ? ((Number) call.argument("durationMs")).intValue() : 500;
+                startVolumeRamp(from, to, steps, durationMs);
+                result.success(new HashMap<String, Object>());
+                break;
+            }
+            case "cancelVolumeRamp":
+                cancelVolumeRamp();
+                result.success(new HashMap<String, Object>());
+                break;
+            case "setNormalizationGain": {
+                // MD3Music fork（音量均衡）：逐播放器的 PCM 归一增益。
+                //
+                // 为什么不用 AndroidLoudnessEnhancer：平台效果是「受控抬升 + 动态压缩」，
+                // 参数/可用性随 ROM 变，不能表达精确线性增益；而 setVolume 上限是 1，
+                // 两者都做不到「安静歌抬起来」。这里统一走 AudioSink 的 PCM 缩放。
+                Object rawGain = call.argument("gainDb");
+                Object rawRamp = call.argument("rampMs");
+                double gainDb = rawGain instanceof Number
+                        ? ((Number) rawGain).doubleValue() : 0.0;
+                int rampMs = rawRamp instanceof Number
+                        ? ((Number) rawRamp).intValue() : 0;
+                setNormalizationGain(gainDb, rampMs);
+                result.success(new HashMap<String, Object>());
+                break;
+            }
             case "setForceWillPauseWhenDucked":
                 // MD3Music fork: 三模式「保持播放与音量」时把 duck 事件转为 pause 语义，
                 // 由 Dart 侧对抗自动 pause，保持音量不变。
                 Boolean force = (Boolean) call.argument("force");
                 android.util.Log.i("AudioFocusFork", "setForcedWillPauseWhenDucked=" + force);
                 AudioFocusManager.setForcedWillPauseWhenDucked(force);
+                applyFocusConfigIfReady();
                 result.success(new HashMap<String, Object>());
                 break;
-            case "setIgnoreAudioFocus":
-                // MD3Music fork: 「允许与其他应用同时播放音频」——跳过 Media3 内置
-                // 焦点处理（不 duck/不暂停/不 abandon），播放与音量完全保持。
-                Boolean ignore = (Boolean) call.argument("ignore");
-                android.util.Log.i("AudioFocusFork", "setIgnoreAudioFocus=" + ignore);
-                AudioFocusManager.setIgnoreAudioFocus(ignore);
+            case "setFocusConfig": {
+                // MD3Music fork（D1）：一次性合并下发策略 + forced WPD；Dart 单次通道调用，
+                // 原生只走一轮脏标记合并，避免两轮 abandon→request。
+                String cfgPolicyName = (String) call.argument("policy");
+                AudioFocusManager.FocusPolicy cfgPolicy = parseFocusPolicy(cfgPolicyName);
+                Boolean cfgForce = (Boolean) call.argument("forceWillPauseWhenDucked");
+                android.util.Log.i("AudioFocusFork",
+                    "setFocusConfig policy=" + cfgPolicy + " forceWpd=" + cfgForce);
+                AudioFocusManager.setFocusConfig(cfgPolicy, Boolean.TRUE.equals(cfgForce));
+                applyFocusConfigIfReady();
                 result.success(new HashMap<String, Object>());
                 break;
-            case "setForceKeepPlaying":
-                // MD3Music fork: 「保持播放与音量」模式——同样跳过 Media3 内置焦点
-                // 处理（不 duck/不暂停），播放与进度完全保持。
-                Boolean keepPlaying = (Boolean) call.argument("keepPlaying");
-                android.util.Log.i("AudioFocusFork", "setForceKeepPlaying=" + keepPlaying);
-                AudioFocusManager.setForceKeepPlaying(keepPlaying);
+            }
+            case "setFocusPolicy":
+                // MD3Music fork（P1-1 / D1）：下发进程级焦点策略（NATIVE / DART_MANAGED / IGNORE）。
+                // 旧的三个 static 标志（忽略 / 保持播放 / Dart 托管短暂中断）已收敛为该策略。
+                String policyName = (String) call.argument("policy");
+                AudioFocusManager.FocusPolicy focusPolicy = parseFocusPolicy(policyName);
+                android.util.Log.i("AudioFocusFork", "setFocusPolicy=" + focusPolicy);
+                AudioFocusManager.setFocusPolicy(focusPolicy);
+                applyFocusConfigIfReady();
                 result.success(new HashMap<String, Object>());
                 break;
+            case "reacquireOwnerFocus":
+                // MD3Music fork（D2b）：active=aux 失焦后再次播放，由 owner 代发焦点请求。
+                FocusRegistry.reacquireOwnerFocus();
+                result.success(new HashMap<String, Object>());
+                break;
+            case "getAudioMode":
+                // MD3Music fork（D8）：读取当前音频模式（0=NORMAL, 2=IN_CALL, 3=IN_COMMUNICATION）。
+                result.success(getAudioManager().getMode());
+                break;
+            case "setCallModeWatch": {
+                // MD3Music fork（D8）：注册/注销音频模式监听（API 31+）；低版本由 Dart 轮询兜底。
+                Boolean enabled = (Boolean) call.argument("enabled");
+                setCallModeWatch(Boolean.TRUE.equals(enabled));
+                result.success(new HashMap<String, Object>());
+                break;
+            }
             case "getSourceFormat":
                 result.success(getSourceFormat());
                 break;
@@ -1095,6 +1237,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     }
 
     private void load(final List<MediaSource> mediaSources, ShuffleOrder shuffleOrder, final long initialPosition, final Integer initialIndex, final Result result) {
+        cancelVolumeRamp();
         currentIndex = initialIndex != null ? initialIndex : 0;
         transferredBytes = 0;  // 换歌重置传输统计（歌曲信息页实时码率）
         // ExoPlayer.stop() 在部分 Android/厂商实现中会清掉 playWhenReady。
@@ -1190,7 +1333,13 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                     // DirectPcmSink.configure 记录的格式应是 delegate 实际收到的格式；
                     // 且 DirectPcmController 需要 AudioManager 才能探测原生输出率。
                     DirectPcmController.attachContext(ctx);
-                    return new DirectPcmSink(UsbAudioSinkController.wrap(defaultSink, ctx));
+                    // MD3Music fork（音量均衡）：增益装饰器由本实例持有，逐播放器独立。
+                    // 起播前的设定用 rampMs=0 立即生效（避免头几十毫秒偏轻/偏响）。
+                    NormalizationGainAudioSink normSink = NormalizationGainAudioSink.wrap(
+                            UsbAudioSinkController.wrapUsbOnly(defaultSink, ctx));
+                    normSink.setNormalizationGainDb(pendingNormalizationGainDb, 0);
+                    normalizationSink = normSink;
+                    return new DirectPcmSink(normSink);
                 }
 
                 /** 供扩展渲染器（libflac，P0-5）复用同一 USB 拦截 sink 构建逻辑。 */
@@ -1407,20 +1556,28 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                     }
                     switch (playerCommand) {
                         case Player.COMMAND_PLAY_PAUSE:
-                            // 系统通知/媒体键的暂停可能发生在 Dart 侧换源 Future 等待期间。
-                            // 先把明确的暂停意图送回 PlayerProvider，使其取消旧请求；
-                            // 返回 SUCCESS 保留 Media3 原生即时暂停，避免等待 Dart channel。
-                            // 播放同理：暂停会作废播放请求，若恢复只由 Media3 改
-                            // playWhenReady，Dart 不会重建请求，曲尾 completed 会被
-                            // 空请求检查忽略（Issue #190）。显式回传 PLAY 让 Dart 走 resume()。
+                            // 系统通知/媒体键/锁屏/蓝牙的播放暂停：先把明确意图送回
+                            // PlayerProvider（暂停会取消旧请求；恢复走 resume() 重建
+                            // 播放请求，满足 Issue #190），并**阻止 Media3 在 Dart 决策
+                            // 前直接执行默认 play/pause**（返回非 RESULT_SUCCESS 的
+                            // info 级结果，media3 的 queueSessionTaskWithPlayerCommand
+                            // / dispatchSessionTaskWithPlayerCommand 在非 SUCCESS 时
+                            // 不跑默认任务，SystemUI 不把它当错误）。
+                            // 原因（暂停淡入淡出）：
+                            // - PLAY：暂停收尾已把原生音量还原为满值，Media3 原生
+                            //   play 会先满音量出声，Dart resume() 随后才 setVolume(0.01)
+                            //   淡入，听感是「恢复播放没有淡入」；
+                            // - PAUSE：Media3 原生 pause 立即生效，Dart pause() 的 500ms
+                            //   淡出循环作用在已暂停的播放器上，听感是「暂停没有淡出」。
+                            // 播放/暂停时机（含淡入淡出）统一由 Dart PlayerProvider 控制。
                             if (player.getPlayWhenReady()) {
-                                Log.i("AudioFocusFork", "onPlayerCommandRequest PAUSE -> App intent");
+                                Log.i("AudioFocusFork", "onPlayerCommandRequest PAUSE -> App intent, defer native pause");
                                 listener.onPause();
                             } else {
-                                Log.i("AudioFocusFork", "onPlayerCommandRequest PLAY -> App intent");
+                                Log.i("AudioFocusFork", "onPlayerCommandRequest PLAY -> App intent, defer native play");
                                 listener.onPlay();
                             }
-                            return SessionResult.RESULT_SUCCESS;
+                            return SessionResult.RESULT_INFO_SKIPPED;
                         case Player.COMMAND_SEEK_TO_NEXT:
                         case Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM:
                             Log.i("AudioFocusFork", "onPlayerCommandRequest SEEK_TO_NEXT -> App next");
@@ -1709,6 +1866,67 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     public static MediaSession getActiveMediaSession() {
         AudioPlayer p = sActivePlayer;
         return p != null ? p.mediaSession : null;
+    }
+
+    /// MD3Music fork（P1-1）：返回当前活跃播放器（供 FocusRegistry 判读共享焦点状态）。
+    public static AudioPlayer getActivePlayer() {
+        return sActivePlayer;
+    }
+
+    /// MD3Music fork：通道策略名 → FocusPolicy；空值 / 未识别回退 NATIVE。
+    static AudioFocusManager.FocusPolicy parseFocusPolicy(String name) {
+        if (name == null) return AudioFocusManager.FocusPolicy.NATIVE;
+        switch (name) {
+            case "dartManaged":
+                return AudioFocusManager.FocusPolicy.DART_MANAGED;
+            case "ignore":
+                return AudioFocusManager.FocusPolicy.IGNORE;
+            case "native":
+                return AudioFocusManager.FocusPolicy.NATIVE;
+            default:
+                return AudioFocusManager.FocusPolicy.NATIVE;
+        }
+    }
+
+    /// MD3Music fork: 是否已有活跃的媒体3会话通知（1001）在承载前台。
+    /// 判据：活跃会话存在，且其播放器状态不是 STATE_IDLE。供 AudioPlaybackService
+    /// 决定是否还需要发布 1002 保活通知；为 true 时 1002 属冗余，不再发布。
+    public static boolean hasActiveMediaNotification() {
+        AudioPlayer p = sActivePlayer;
+        if (p == null || p.mediaSession == null) return false;
+        final ExoPlayer pl = p.player;
+        if (pl == null) return false;
+        try {
+            return pl.getPlaybackState() != Player.STATE_IDLE;
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    /// MD3Music fork: 进程内是否有任意播放器处于「播放意图且未结束 / 未 idle」。
+    /// 判定不依赖 isNowPlaying 这类不可靠字段：遍历实例清单，任一实例
+    /// getPlayWhenReady() 且播放状态不属于 STATE_IDLE / STATE_ENDED 即视为
+    /// 有活跃播放。供 SwipeExitPolicy 作为最高优先级闸门：播放中一律不执行划掉退出。
+    public static boolean isAnyPlaybackActive() {
+        AudioPlayer[] snapshot;
+        synchronized (sPlayers) {
+            snapshot = sPlayers.toArray(new AudioPlayer[0]);
+        }
+        for (AudioPlayer p : snapshot) {
+            final ExoPlayer pl = p == null ? null : p.player;
+            if (pl == null) continue;
+            try {
+                final int state = pl.getPlaybackState();
+                if (pl.getPlayWhenReady()
+                        && state != Player.STATE_IDLE
+                        && state != Player.STATE_ENDED) {
+                    return true;
+                }
+            } catch (Throwable ignore) {
+                // 单个实例状态读取失败不影响其余实例的判定
+            }
+        }
+        return false;
     }
 
     /// shadow 播放态镜像的总开关（方向3）：仅 vivo/iQOO 上为 true。由 media3
@@ -2515,6 +2733,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         Log.i("AudioFocusFork", "claimActiveInstanceForCarWith: sActivePlayer="
                 + (cur == null ? "null" : "stale"));
         sActivePlayer = this;
+        FocusRegistry.tryClaimOwner(this);
         if (createMediaSession && mediaSession == null) {
             buildAndHostMediaSession();
         }
@@ -3085,6 +3304,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             // 系统自动 duck（VolumeShaper）只发生在无焦点管理的播放器上；
             // Media3 接管后原始焦点事件经 AudioFocusManager 转发给 Dart 三模式决策。
             player.setAudioAttributes(audioAttributes, true);
+            audioFocusManaged = true;
         }
     }
 
@@ -3261,10 +3481,13 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             //
             // 上一版按 suppression != NONE 判断，在真机上恒为假、完全没生效。
             // 正确的判据只有一个：**焦点是否真的在手**（hasAudioFocus）。
+            // P1-1（F3）：判据走进程级 FocusRegistry——主播放器 / 焦点 owner 读共享
+            // 焦点状态；aux 不申请焦点，不再被要求自己持焦点，避免在空转实例上
+            // 反复自愈（要按两次播放 / 起了但没声）。
             // 丢焦点时补一次 setPlayWhenReady(true)：它会先走
             // AudioFocusManager.updateAudioFocus 重新申请，拿到即恢复出声；
             // 仍拿不到则退回 pwr=false，Dart 侧据此正确显示暂停。
-            if (!AudioFocusManager.isAudioFocusIgnored() && !player.hasAudioFocus()) {
+            if (!AudioFocusManager.isAudioFocusIgnored() && !FocusRegistry.hasAudioFocusFor(this)) {
                 Log.w("AudioFocusFork", "play(): audio focus lost (pwr="
                         + player.getPlayWhenReady()
                         + " suppression=" + player.getPlaybackSuppressionReason()
@@ -3296,6 +3519,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         // 使封面/歌词/自定义按钮注入（updateActiveSessionMetadata 等）落到真正播放的会话，
         // 避免多播放器并存时 sActivePlayer 指向占位/最后一个创建的播放器。
         sActivePlayer = this;
+        // D4：主播放器尝试认领进程级焦点 owner；aux（静默会话）不进入此路径。
+        FocusRegistry.tryClaimOwner(this);
         // MD3Music fork（issue #254 · IDLE 死锁自愈）：pwr=false 且**播放器处于 IDLE**
         // 是一种必须救回来的畸形态。
         //
@@ -3356,6 +3581,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     }
 
     public void pause() {
+        cancelVolumeRamp();
         if (!player.getPlayWhenReady()) return;
         player.setPlayWhenReady(false);
         updatePosition();
@@ -3367,7 +3593,77 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     }
 
     public void setVolume(final float volume) {
+        // 普通音量写入（暂停淡出、新淡入起点、duck/静音恢复等）接管后取消旧斜坡。
+        cancelVolumeRamp();
         player.setVolume(volume);
+    }
+
+    /** 取消进行中的原生音量斜坡（线程安全：仅主线程 Handler 调度）。 */
+    private void cancelVolumeRamp() {
+        volumeRampGeneration++;
+        if (activeVolumeRamp != null) {
+            handler.removeCallbacks(activeVolumeRamp);
+            activeVolumeRamp = null;
+        }
+    }
+
+    /**
+     * 按 [durationMs] 分 [steps] 步从 [from] 平滑升/降到 [to]。
+     * 每步直接写 ExoPlayer 音量，不再经过 Dart 平台通道；普通 setVolume /
+     * pause / load / dispose 会自动取消后续步进。
+     */
+    private void startVolumeRamp(
+            final float from,
+            final float to,
+            final int steps,
+            final int durationMs) {
+        cancelVolumeRamp();
+        if (player == null) return;
+        final int totalSteps = Math.max(1, steps);
+        final long stepMs = Math.max(1L, durationMs / totalSteps);
+        final float clampedFrom = Math.max(0f, Math.min(1f, from));
+        final float clampedTo = Math.max(0f, Math.min(1f, to));
+        final int generation = volumeRampGeneration;
+        final int[] currentStep = {0};
+        final Runnable[] holder = new Runnable[1];
+        player.setVolume(clampedFrom);
+        holder[0] = new Runnable() {
+            @Override
+            public void run() {
+                if (generation != volumeRampGeneration || player == null) return;
+                currentStep[0]++;
+                float value = currentStep[0] >= totalSteps
+                        ? clampedTo
+                        : clampedFrom + (clampedTo - clampedFrom)
+                                * currentStep[0] / totalSteps;
+                player.setVolume(Math.max(0f, Math.min(1f, value)));
+                if (currentStep[0] >= totalSteps) {
+                    activeVolumeRamp = null;
+                } else {
+                    handler.postDelayed(this, stepMs);
+                }
+            }
+        };
+        activeVolumeRamp = holder[0];
+        handler.postDelayed(holder[0], stepMs);
+    }
+
+    /**
+     * MD3Music fork（音量均衡）：设置本播放器的 PCM 归一增益。
+     *
+     * <p>与 [setVolume] 的分工：音量是「用户音量」，只能衰减（0..1）；归一增益是
+     * 「曲目间响度对齐」，可正可负，作用在解码后的 PCM 上（AudioSink 装饰器）。
+     *
+     * @param gainDb 目标增益（dB），正=放大、负=衰减；Dart 侧目前只把正增益交给这里
+     * @param rampMs 斜坡时长，0 = 立即生效（起播前设定）
+     */
+    public void setNormalizationGain(final double gainDb, final int rampMs) {
+        pendingNormalizationGainDb = gainDb;
+        pendingNormalizationRampMs = rampMs;
+        final NormalizationGainAudioSink sink = normalizationSink;
+        if (sink != null) {
+            sink.setNormalizationGainDb(gainDb, rampMs);
+        }
     }
 
     /**
@@ -3475,6 +3771,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     }
 
     public void dispose() {
+        cancelVolumeRamp();
         if (processingState == ProcessingState.loading) {
             abortExistingConnection(true);
         }
@@ -3497,21 +3794,18 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             AudioFocusManager.removeAudioFocusEventListener(focusEventListener);
             focusEventListener = null;
         }
-        // MD3Music fork（阶段6·收敛单一会话）：注销实例登记。
-        // 必须在下方「全局焦点标志」判定**之前**执行——那里要判断本实例销毁后
-        // 是否还有别的实例存活。
-        unregisterPlayer(this);
-        // MD3Music fork（issue #254）：这两个标志是**全进程 static**，却被每个实例的
-        // dispose 无条件复位为 false。交叉淡化回收辅播放器、换源触发 idle、或任一路
-        // 出错自动 deactivate，都会把仍在播的主播放器「跳过 Media3 焦点处理」的
-        // 保护悄悄摘掉 —— 下一次 LOSS_TRANSIENT 直接落进 playback suppression，
-        // 表现为「声音没了、UI 还在走、resume 也打不破」。因此只在**最后一个**实例
-        // 销毁时才复位；还有实例存活就保持原值（该值由 Dart 侧按用户设置统一下发，
-        // 不属于任何单个实例）。
-        if (sPlayers.isEmpty()) {
-            AudioFocusManager.setIgnoreAudioFocus(false);
-            AudioFocusManager.setForceKeepPlaying(false);
+        // MD3Music fork（D8）：注销音频模式监听并关闭通道。
+        if (modeChangedListener != null) {
+            getAudioManager().removeOnModeChangedListener(modeChangedListener);
+            modeChangedListener = null;
         }
+        callModeEventChannel.endOfStream();
+        // MD3Music fork（阶段6·收敛单一会话）：注销实例登记。
+        unregisterPlayer(this);
+        // P1-1：不再在 dispose 各自复位进程级焦点策略——策略由 Dart 侧在最后一个
+        // AudioService dispose 时显式置回 NATIVE；这里只释放本实例持有的焦点 owner
+        // 归属，避免残留指向已销毁实例。
+        FocusRegistry.clearOwner(this);
         focusEventChannel.endOfStream();
         // MD3Music fork: 释放 MediaSession（与 player 关联）
         if (mediaSession != null) {

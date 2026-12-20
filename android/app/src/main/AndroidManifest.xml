@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- P0-6: 后台播放可靠性面板——申请电池优化豁免直达页所需权限（仅查询/跳转，不默认授予） -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -327,5 +329,18 @@
         <!-- Lyrico 外部编辑：Android 11+ 包可见性限制下，声明后
              packageManager.getPackageInfo / resolveActivity 才能识别该包 -->
         <package android:name="com.lonx.lyrico"/>
+        <!-- 系统播控面板（MediaOutputPlugin / SystemMediaControlResolver）：
+             Android 11+ 包可见性限制下，声明后 queryIntentActivities 才能看见
+             SystemUI / Settings 的输出弹窗，以及小米妙播、三星 MediaActivity 的显式组件。 -->
+        <intent>
+            <action android:name="com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG"/>
+        </intent>
+        <intent>
+            <action android:name="com.android.settings.panel.action.MEDIA_OUTPUT"/>
+        </intent>
+        <package android:name="com.android.systemui"/>
+        <package android:name="com.android.settings"/>
+        <package android:name="miui.systemui.plugin"/>
+        <package android:name="com.samsung.android.mdx.quickboard"/>
     </queries>
 </manifest>

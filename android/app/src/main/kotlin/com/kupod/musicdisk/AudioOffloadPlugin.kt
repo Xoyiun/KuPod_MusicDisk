@@ -88,10 +88,12 @@ class AudioOffloadPlugin(private val context: Context) {
                 "getStatus" -> result.success(AudioOffloadController.status())
                 "setEnabled" -> {
                     val requested = call.argument<Boolean>("enabled") ?: false
-                    // 主引擎与 headless 引擎都会下发；原生现读划掉退出开关，
+                    // 主引擎与 headless 引擎都会下发；原生现读划掉退出**开关**，
                     // 防止某个引擎状态滞后而在进程被杀后留下 offload 尾音。
+                    // 注意：这里只读开关本身（isSwitchEnabled），不走 shouldSwipeExit——
+                    // 后者含「播放中不退出」闸门，不能把 offload 让路约束挂到播放态上。
                     val enabled = requested &&
-                        !SwipeExitPolicy.shouldSwipeExit(context)
+                        !SwipeExitPolicy.isSwitchEnabled(context)
                     val status = AudioPlayer.setGlobalAudioOffloadEnabled(enabled)
                     UsbLog.i(TAG, "setEnabled=$enabled requested=$requested")
                     result.success(status)

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../navigation/back_intent.dart';
 import 'distortion_wave_style.dart';
 import 'wave_stage.dart';
 
@@ -169,7 +170,11 @@ class _DistortionWaveState extends State<DistortionWave> with SingleTickerProvid
 /// 系统要求减少动画、或着色器还没加载好（[DistortionWave.precache]）时，是 0.3 秒
 /// 的淡入淡出；底下不是整页（[PageRoute]）、截不到图时，在原时长里只做淡入淡出。
 /// 新页在波前扫过整屏后（竖向默认约 1.3 秒）就接收触摸，不等边缘的颜色淡完。
-class DistortionWaveRoute<T> extends PageRoute<T> {
+/// 波的跟手动画依赖自定义时间线（非 route.animation 线性映射），预测性返回
+/// 直接写 controller.value 会产生半吊子波前；按 fallback 明确不接管预览，
+/// 保留普通返回与既有波转场。
+class DistortionWaveRoute<T> extends PageRoute<T>
+    implements PredictiveBackDisabled {
   DistortionWaveRoute({
     required this.builder,
     this.style = DistortionWaveStyle.vertical,

@@ -3,7 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/repositories/settings_repository.dart';
 import '../build_flags.dart';
+import '../utils/app_toast.dart';
 import 'audio_offload_service.dart';
+import 'background_reliability_service.dart';
 import 'audio_service.dart';
 import 'device_capabilities.dart';
 import 'direct_pcm_service.dart';
@@ -150,6 +152,7 @@ class OutputModeCoordinator extends ChangeNotifier {
     // TV 构建无 USB 独占（原生插件未注册、设置入口已剔除），防御性直接返回
     if (kTvBuild) return;
     if (value == _enabled) return;
+    bool warnPowerPolicy = false;
     if (value) {
       // 打开前先让路硬解：两种 bit-perfect 路径都要独占 AudioSink 出口，硬解
       // （offload）还开着会让 sink 配置互相覆盖，必须先挂起硬解。
@@ -169,6 +172,7 @@ class OutputModeCoordinator extends ChangeNotifier {
           notifyListeners();
           return;
         }
+        warnPowerPolicy = true;
       }
       _enabled = true;
     } else {
@@ -181,6 +185,7 @@ class OutputModeCoordinator extends ChangeNotifier {
     await _applyDspBypass();
     await _applyUnityVolume();
     notifyListeners();
+    if (warnPowerPolicy) await _warnIfPowerPolicyRestricted();
   }
 
   /// 切换内层「改用系统 Direct PCM」。
@@ -206,6 +211,7 @@ class OutputModeCoordinator extends ChangeNotifier {
     // 真正切换方案前先让路硬解：Direct PCM / usbdevfs 直写都要独占 AudioSink
     // 出口（总开关关闭时只记录选择，不产生副作用，故放在这之后）。
     await AudioOffloadService.instance.forceSuspend('系统 Direct PCM');
+    bool warnPowerPolicy = false;
     if (value) {
       await _leaveUsbdevfs();
     } else {
@@ -230,6 +236,7 @@ class OutputModeCoordinator extends ChangeNotifier {
         notifyListeners();
         return;
       }
+      warnPowerPolicy = true;
     }
     await _pushToNative();
     await _applyDspBypass();
@@ -237,6 +244,26 @@ class OutputModeCoordinator extends ChangeNotifier {
     // 方案切换完成后重判硬解（命中冲突条件则让路，恢复条件则挂起到下一首）。
     await AudioOffloadService.instance.refresh();
     notifyListeners();
+    if (warnPowerPolicy) await _warnIfPowerPolicyRestricted();
+  }
+
+  /// USB 独占（usbdevfs 直写）开启成功后，若系统省电策略不是「无限制」，
+  /// 弹一次 Toast 提醒：独占由本进程直接写 USB，切到别的 App 后进程一旦被
+  /// 系统省电策略冻结，URB 断供就会被静音（MediaSession 进度却仍在走）。
+  Future<void> _warnIfPowerPolicyRestricted() async {
+    if (!_isAndroid) return;
+    try {
+      final status = await BackgroundReliabilityService.instance.check();
+      if (!status.powerPolicyRestricted) return;
+      debugPrint('[OutputMode] 省电策略受限（ignoringBattery='
+          '${status.ignoringBatteryOptimizations}）→ 提醒用户设为无限制');
+      showToast(
+        '系统省电策略不是「无限制」，切到其他应用时 USB 独占会被静音。请到应用信息 → 省电策略中设为「无限制」',
+        long: true,
+      );
+    } catch (e) {
+      debugPrint('[OutputMode] 检查省电策略失败: $e');
+    }
   }
 
   /// 真正开启 usbdevfs 直写。返回 null 表示成功，否则返回失败原因（用于提示）。
@@ -331,7 +358,7 @@ class OutputModeCoordinator extends ChangeNotifier {
 
     if (shouldBypass) {
       final SettingsRepository repo = SettingsRepository();
-      // 1) 音量均衡（响度归一）：关掉会让 AudioService 撤掉 LoudnessEnhancer、归一增益归 0。
+      // 1) 音量均衡（响度归一）：关掉会让 AudioService 把 PCM 归一增益归 0。
       await _bypassPref(
         repo.getVolumeNormalizationEnabled,
         repo.setVolumeNormalizationEnabled,
@@ -406,7 +433,7 @@ class OutputModeCoordinator extends ChangeNotifier {
     }
   }
 
-  /// 把旁路结果同步到运行时（撤 LoudnessEnhancer、撤母带 DSP）。
+  /// 把旁路结果同步到运行时（撤 PCM 归一增益、撤母带 DSP）。
   Future<void> _pushDspToRuntime() async {
     if (!_isAndroid) return;
     try {

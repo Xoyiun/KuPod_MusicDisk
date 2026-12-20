@@ -1,5 +1,6 @@
 import 'dart:ui' show Size;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kupod_musicdisk/modules/discover/discover_grid_layout.dart';
 import 'package:kupod_musicdisk/modules/discover/discover_sections.dart';
@@ -247,6 +248,41 @@ void main() {
         width: 10,
       );
       expect(layout.cell, 0);
+    });
+  });
+
+  group('平台默认布局', () {
+    test('Windows 便携版默认全部整行列表；安卓端保持四个 2×1 矩形', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        final windowsDefaults = DiscoverSectionConfig.platformDefaults();
+        for (final section in [
+          DiscoverSection.daily,
+          DiscoverSection.newSongs,
+          DiscoverSection.newAlbums,
+          DiscoverSection.homeDiscover,
+          DiscoverSection.conceptNewSong,
+          DiscoverSection.personalFm,
+          DiscoverSection.conceptCard1,
+        ]) {
+          expect(windowsDefaults.sizeOf(section), DiscoverSectionSize.full,
+              reason: '${section.name} 在 Windows 默认应为整行');
+        }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+      final androidDefaults = DiscoverSectionConfig.platformDefaults();
+      for (final section in [
+        DiscoverSection.daily,
+        DiscoverSection.newSongs,
+        DiscoverSection.newAlbums,
+        DiscoverSection.homeDiscover,
+      ]) {
+        expect(androidDefaults.sizeOf(section), DiscoverSectionSize.wide,
+            reason: '${section.name} 在安卓默认应为 2×1 矩形');
+        expect(androidDefaults.shapeOf(section), DiscoverCardShape.rounded,
+            reason: '${section.name} 在安卓默认/恢复默认后应为圆角');
+      }
     });
   });
 

@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:m3e_core/m3e_core.dart';
 
+import '../core/navigation/back_intent.dart';
 import '../core/services/image_gallery_saver.dart';
 import '../services/kugou_api/kugou_models.dart';
 import 'comment_image_dismiss.dart';
@@ -40,7 +41,11 @@ Future<void> showCommentImageViewer(
 ///
 /// 不用 `showDialog`：DialogRoute 的 `barrierColor` 是静态的，遮罩无法跟随
 /// 「甩回」手势淡出，也就露不出下层评论区。这里 `opaque=false` + 自绘遮罩。
-class _CommentImageViewerRoute extends PageRoute<void> {
+///
+/// 甩回动画由内部自建控制器驱动，不消费路由 animation；按 fallback 只走
+/// 普通返回（不接管预测性返回，避免出现无跟手视觉的假预览）。
+class _CommentImageViewerRoute extends PageRoute<void>
+    implements PredictiveBackDisabled {
   _CommentImageViewerRoute({
     required this.images,
     required this.initialIndex,

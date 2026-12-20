@@ -937,6 +937,11 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     );
   }
 
+  /// 编辑态页尾「恢复默认」：按平台默认布局重置并落盘。
+  void _resetToDefaults() {
+    _commit(DiscoverSectionConfig.platformDefaults());
+  }
+
   /// 编辑态页尾「添加组件」：列出被隐藏的模块，点按恢复显示。
   Future<void> _showAddModuleSheet() async {
     await showGlassM3EModalSheet<void>(
@@ -1334,6 +1339,20 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
                             Icon(Icons.add_circle_outline),
                             Gap(AppSpacing.sm),
                             Text('添加组件'),
+                          ]),
+                        ),
+                      ),
+                    if (editing)
+                      TvCardFocus(
+                        onSelect: _resetToDefaults,
+                        debugLabel: 'discover-reset-default',
+                        child: M3ETextButton(
+                          key: const ValueKey('discover-reset-default'),
+                          onPressed: _resetToDefaults,
+                          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.restore),
+                            Gap(AppSpacing.sm),
+                            Text('恢复默认'),
                           ]),
                         ),
                       ),

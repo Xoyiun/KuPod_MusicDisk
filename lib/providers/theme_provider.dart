@@ -90,6 +90,7 @@ class ThemeProvider extends ChangeNotifier {
   bool _useAmStylePlayer = false;
   late final Future<void> amStylePlayerReady;
   late final Future<void> windowsSettingsReady;
+  late final Future<void> backgroundSettingsReady;
   Color? _manualSeedColor;
   bool _useOledBlack = false;
   double _displayScale =
@@ -112,6 +113,8 @@ class ThemeProvider extends ChangeNotifier {
   bool _lyricDoubleTapToJump = false;
   // 自定义背景图片（全局界面背景）；默认关闭，开启后未选择图片时回落到内置默认壁纸
   bool _useBackgroundImage = false;
+  // 预测性返回开启时强制屏蔽自定义背景（保留用户原开关偏好，关闭后恢复）。
+  bool _backgroundImageSuppressedByPredictiveBack = false;
   String? _backgroundImagePath;
   double _backgroundBlur = 20.0;
   // AM 播放器背景模糊（sigma 0~30，默认 30 = 原硬编码值）
@@ -147,7 +150,18 @@ class ThemeProvider extends ChangeNotifier {
   int get artistPhotoInterval => _artistPhotoInterval;
   double get artistPhotoOpacity => _artistPhotoOpacity;
   bool get lyricDoubleTapToJump => _lyricDoubleTapToJump;
-  bool get useBackgroundImage => _useBackgroundImage;
+  /// 用户已保存的自定义背景开关偏好（不受预测性返回临时禁用影响）。
+  bool get useBackgroundImagePreference => _useBackgroundImage;
+
+  /// 实际生效的自定义背景开关：开启预测性返回手势时强制禁用，避免壁纸层
+  /// 与预测手势的透明页面转场叠加产生串影/白屏；关闭预测性返回后自动恢复。
+  bool get useBackgroundImage =>
+      _useBackgroundImage && !_backgroundImageSuppressedByPredictiveBack;
+
+  /// 当前是否因开启预测性返回而被临时禁用自定义背景。
+  bool get backgroundImageSuppressedByPredictiveBack =>
+      _backgroundImageSuppressedByPredictiveBack;
+
   String? get backgroundImagePath => _backgroundImagePath;
 
   /// 壁纸是否**用上了用户自己的图片**（而非内置默认壁纸）。
@@ -165,7 +179,7 @@ class ThemeProvider extends ChangeNotifier {
   /// 渲染分支，结果 Android 与Windows 两侧在"开关开 + 无图"时
   /// **完全不渲染壁纸层**，页面退回不透明纯色 —— 两条回归。
   bool get isBackgroundImageEffective {
-    if (!_useBackgroundImage) return false;
+    if (!useBackgroundImage) return false;
     final path = _backgroundImagePath;
     if (path == null || path.isEmpty) return false;
     // dart:io 不可用于 Web；这里只做存在性判断，失败时保守视为无效。
@@ -186,7 +200,7 @@ class ThemeProvider extends ChangeNotifier {
 
   /// 文字阴影是否实际生效：开关本身开启 **且** 已启用自定义背景图片。
   /// 未启用背景图时纯色主题自带足够对比度，阴影只会让文字发虚，故不生效。
-  bool get useTextShadowEffective => _useBackgroundImage && _useTextShadow;
+  bool get useTextShadowEffective => useBackgroundImage && _useTextShadow;
 
   /// 当前生效的种子色优先级：
   /// 1. 启用封面动态取色且提取成功 → 歌曲封面主色（可叠加系统主题色，封面优先）
@@ -201,7 +215,7 @@ class ThemeProvider extends ChangeNotifier {
     if (_useCoverSeedColor && _coverSeedColor != null) {
       return _coverSeedColor!;
     }
-    if (_useBackgroundImage && _useBackgroundMonet && _backgroundSeedColor != null) {
+    if (useBackgroundImage && _useBackgroundMonet && _backgroundSeedColor != null) {
       return _backgroundSeedColor!;
     }
     if (_useDynamicColor && _systemSeedColor != null) {
@@ -242,6 +256,7 @@ class ThemeProvider extends ChangeNotifier {
     if (Platform.isWindows) {
       windowsSettingsReady = _loadWindowsSettings();
       amStylePlayerReady = windowsSettingsReady;
+      backgroundSettingsReady = windowsSettingsReady;
       return;
     }
     windowsSettingsReady = Future<void>.value();
@@ -258,7 +273,7 @@ class ThemeProvider extends ChangeNotifier {
     _loadCustomTextColor();
     _loadArtistPhotoBackground();
     _loadLyricDoubleTapToJump();
-    _loadBackgroundImage();
+    backgroundSettingsReady = _loadBackgroundImage();
     _loadAmPlayerBlur();
     _loadEmphasizedTypography();
     _loadColorSchemeVariant();
@@ -801,6 +816,13 @@ class ThemeProvider extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_bgImageEnabledKey, enabled);
+  }
+
+  /// 由应用根同步：开启预测性返回时屏蔽自定义背景，关闭后恢复原偏好。
+  void setBackgroundImageSuppressedByPredictiveBack(bool suppressed) {
+    if (_backgroundImageSuppressedByPredictiveBack == suppressed) return;
+    _backgroundImageSuppressedByPredictiveBack = suppressed;
+    notifyListeners();
   }
 
   /// 切换「按背景图莫奈取色」开关（默认开启）。

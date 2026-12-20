@@ -32,6 +32,7 @@ import '../../core/services/app_icon_service.dart';
 import '../../core/services/artwork_quality_gate.dart';
 import '../../core/services/audio_service_io.dart';
 import '../../core/services/audio_offload_service.dart';
+import '../../core/services/background_reliability_service.dart';
 import '../../core/services/volume_normalization_service.dart';
 import '../../core/services/background_image_loader.dart';
 import '../../core/services/wallpaper_video.dart';
@@ -61,6 +62,11 @@ import '../../core/services/wakelock_service.dart';
 import '../../core/services/diagnostic_exporter.dart';
 import '../../core/services/render_engine_info.dart';
 import '../../core/layout/responsive_layout.dart';
+import '../../core/navigation/back_coordinator.dart';
+import '../../core/navigation/back_intent.dart';
+import '../../core/navigation/back_target_registry.dart';
+import '../../core/navigation/predictive_back_style.dart';
+import '../../core/navigation/predictive_back_transition_builder.dart';
 import '../../core/glass/glass_mode.dart';
 import '../../core/glass/glass_style.dart';
 import '../../widgets/glass/glass_controls.dart';
@@ -96,6 +102,7 @@ import '../../widgets/player_top_bar_tab_dots.dart';
 import '../../widgets/apple_lyrics/layout/lyric_aux_scope.dart';
 import '../../widgets/apple_lyrics/layout/lyric_preferences.dart';
 import '../../widgets/apple_lyrics/utils/lyric_credit_filter.dart';
+import '../../widgets/flowing_background_style.dart';
 import '../../widgets/md3_lyric_preferences.dart';
 import 'lyric_animation_settings_page.dart';
 import '../../widgets/seed_color_picker.dart';
@@ -212,7 +219,10 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage>
-    with SingleTickerProviderStateMixin, CarModePanelSuppressor<SettingsPage> {
+    with WidgetsBindingObserver,
+        TickerProviderStateMixin,
+        CarModePanelSuppressor<SettingsPage>
+    implements StateBackPredictable {
   bool _holdsCarModePanelSuppression = false;
   bool _windowsSettingsActive = true;
   int _windowsSettingsLoadVersion = 0;
@@ -261,6 +271,10 @@ class _SettingsPageState extends State<SettingsPage>
   // 歌词字体柔边抗锯齿（默认关闭）
   bool _lyricSoftEdge = false;
   bool _useFlowingBackground = false;
+  FlowingBackgroundStyle _flowingBackgroundStyle =
+      FlowingBackgroundStyle.classic;
+  // 梨形网格背景模糊强度倍率（相对基准 σ；0.5~4.0，默认 2.5）
+  double _pearMeshBlurScale = kPearMeshDefaultBlurScale;
   bool _useDuetLayout = false;
   // AM 歌词整体水平位置（默认置左）；与 _useDuetLayout 互斥。
   LyricPosition _lyricPosition = LyricPosition.left;
@@ -342,9 +356,11 @@ class _SettingsPageState extends State<SettingsPage>
   bool _mvAudioFallbackEnabled = false;
   // 记忆播放状态开关（默认开启）：冷启动恢复上次播放的歌曲与进度
   bool _restoreMemoryEnabled = true;
-  // 划掉后台自动退出开关（默认开启）：仅 Android 非 TV 显示；
-  // 所有手机划掉后台 = 停播并退出进程（不依赖 ROM 杀进程时机）
-  bool _swipeExitOnTaskRemoved = true;
+  // 划掉后台自动退出开关（默认关闭）：仅 Android 非 TV 显示；
+  // 开启后划掉后台 = 停播并退出进程（原生另有播放中不退出闸门）
+  bool _swipeExitOnTaskRemoved = false;
+  // 后台播放可靠性检测结果：进入对应设置项时从原生通道查询，回系统页后刷新。
+  BackgroundReliabilityStatus? _backgroundReliability;
   int _idleKeepaliveStopMinutes = 10;
   // 启动时自动播放（默认关闭）。后两项仅在它打开时才有意义，故一并收在这里。
   // 音源下拉直接用 StartupAutoPlaySource.values，保证与启动流程的解析口径
@@ -454,9 +470,9 @@ class _SettingsPageState extends State<SettingsPage>
   double _mvDanmakuOpacity = 1.0;
   // 忽略音频焦点开关（默认开启：允许与其他应用同时播放音频）
   bool _ignoreAudioFocus = true;
-  // 音频焦点中断策略（默认：保持播放）
+  // 音频焦点中断策略（默认：暂停后恢复）
   AudioFocusInterruptionMode _audioFocusInterruptionMode =
-      AudioFocusInterruptionMode.keepPlaying;
+      AudioFocusInterruptionMode.pauseAndResume;
   // MiniPlayer 滑动切歌开关（默认开启）
   bool _miniPlayerSwipeSwitch = true;
   // 播放页封面滑动切歌开关（默认开启）：全屏播放器左右滑动封面切上一首/下一首
@@ -553,6 +569,14 @@ class _SettingsPageState extends State<SettingsPage>
   /// 搜索「最近查看」条目 (label, category, subpage)
   List<(String, String, String)> _recentEntries = const [];
 
+  // 预测性返回：设置页二/三级是同一路由内的状态层，注册到全局协调器后由
+  // 页面自己渲染当前层与退回目标的跟手过渡（progress: 0=原位，1=完全返回）。
+  Route<dynamic>? _registeredStateBackRoute;
+  BackTargetRegistry? _registeredStateBackRegistry;
+  late final AnimationController _predictiveBackController;
+  bool _predictiveBackActive = false;
+  int _predictiveBackToken = 0;
+
   @override
   void initState() {
     super.initState();
@@ -565,6 +589,10 @@ class _SettingsPageState extends State<SettingsPage>
       vsync: this,
       duration: const Duration(milliseconds: 120),
       value: 1.0,
+    );
+    _predictiveBackController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
     );
     _loadSettings();
     _loadVersion();
@@ -580,11 +608,14 @@ class _SettingsPageState extends State<SettingsPage>
     DesktopLyricService.instance.addListener(_onDesktopLyricChanged);
     // 双栏开关三端通用；设置页双列形态跟随开关重建。
     kWindowsTwoPaneEnabled.addListener(_onWindowsLayoutChanged);
+    // 监听回前台：从系统设置页返回后刷新后台可靠性状态（通知/电池豁免）。
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncStateBackRegistration();
     // Windows 桌面标签页由 IndexedStack 保活，切走时不会 dispose。
     // TickerMode 与标签页激活状态同步，隐藏设置页时释放抑制，回来时再恢复；
     // Android 保持原有「只在页面 dispose 时释放」行为。
@@ -593,6 +624,16 @@ class _SettingsPageState extends State<SettingsPage>
       _setCarModePanelSuppressed(active);
       if (active && !_windowsSettingsActive) _loadSettings();
       _windowsSettingsActive = active;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    // 从系统设置页返回本应用（resumed）时复查一次可靠性状态：
+    // startActivity 立即返回，跳转后立刻 check 拿到的仍是旧值，需等回前台刷新。
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshReliabilityStatus());
     }
   }
 
@@ -608,6 +649,8 @@ class _SettingsPageState extends State<SettingsPage>
 
   @override
   void dispose() {
+    _unregisterStateBack();
+    _predictiveBackController.dispose();
     _sectionTransition.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
@@ -616,6 +659,7 @@ class _SettingsPageState extends State<SettingsPage>
     }
     DesktopLyricService.instance.removeListener(_onDesktopLyricChanged);
     kWindowsTwoPaneEnabled.removeListener(_onWindowsLayoutChanged);
+    WidgetsBinding.instance.removeObserver(this);
     if (_holdsCarModePanelSuppression) {
       releaseCarModePanel();
       _holdsCarModePanelSuppression = false;
@@ -832,7 +876,7 @@ class _SettingsPageState extends State<SettingsPage>
     _useArtistPhotoBackground = theme.useArtistPhotoBackground;
     _artistPhotoInterval = theme.artistPhotoInterval;
     _artistPhotoOpacity = theme.artistPhotoOpacity;
-    _useBackgroundImage = theme.useBackgroundImage;
+    _useBackgroundImage = theme.useBackgroundImagePreference;
     _backgroundImagePath = theme.backgroundImagePath;
     if (_windowsSliderSnapshot?.background != theme.backgroundBlur) {
       _backgroundBlur = theme.backgroundBlur;
@@ -903,7 +947,7 @@ class _SettingsPageState extends State<SettingsPage>
     // 选图时它为 false —— 若拿它驱动开关，开关会被显示成"关"，
     // 且下方依赖 _useBackgroundImage 的文字阴影 / 自动校准等从属项一并失效。
     // 2026-10-11误改此处，导致默认壁纸预览不显示。
-    final useBackgroundImage = themeProvider.useBackgroundImage;
+    final useBackgroundImage = themeProvider.useBackgroundImagePreference;
     final backgroundImagePath = themeProvider.backgroundImagePath;
     final backgroundBlur = themeProvider.backgroundBlur;
     final amPlayerBlur = themeProvider.amPlayerBlur;
@@ -1025,6 +1069,9 @@ class _SettingsPageState extends State<SettingsPage>
         .getRestoreMemoryEnabled();
     final swipeExitOnTaskRemoved = await _settingsRepository
         .getSwipeExitOnTaskRemoved();
+    // 后台可靠性状态走原生通道（非 Android 直接兜底），不持久化。
+    final backgroundReliability =
+        await BackgroundReliabilityService.instance.check();
     final idleKeepaliveStopMinutes = await _settingsRepository
         .getIdleKeepaliveStopMinutes();
     final startupAutoPlayEnabled = await _settingsRepository
@@ -1051,6 +1098,8 @@ class _SettingsPageState extends State<SettingsPage>
         .getDesktopModeEnabled();
     final predictiveBackEnabled = await _settingsRepository
         .getPredictiveBackEnabled();
+    final predictiveBackAnimation = await _settingsRepository
+        .getPredictiveBackAnimation();
     final playlistAlphabetIndexBar = await _settingsRepository
         .getPlaylistAlphabetIndexBarEnabled();
     final playlistCoverTransition = await _settingsRepository
@@ -1126,6 +1175,9 @@ class _SettingsPageState extends State<SettingsPage>
       _lyricGlowCharScale = LyricPreferences.instance.useGlowCharScale;
       _lyricSoftEdge = LyricPreferences.instance.softEdgeAntiAlias;
       _useFlowingBackground = LyricPreferences.instance.useFlowingBackground;
+      _flowingBackgroundStyle =
+          LyricPreferences.instance.flowingBackgroundStyle;
+      _pearMeshBlurScale = LyricPreferences.instance.pearMeshBlurScale;
       _useDuetLayout = LyricPreferences.instance.useDuetLayout;
       _lyricPosition = LyricPreferences.instance.lyricPosition;
       _lyricEcoMode = LyricPreferences.instance.ecoMode;
@@ -1189,6 +1241,7 @@ class _SettingsPageState extends State<SettingsPage>
       _mvAudioFallbackEnabled = mvAudioFallbackEnabled;
       _restoreMemoryEnabled = restoreMemoryEnabled;
       _swipeExitOnTaskRemoved = swipeExitOnTaskRemoved;
+      _backgroundReliability = backgroundReliability;
       _idleKeepaliveStopMinutes = idleKeepaliveStopMinutes;
       _startupAutoPlayEnabled = startupAutoPlayEnabled;
       _startupAutoPlaySource = startupAutoPlaySource;
@@ -1230,6 +1283,9 @@ class _SettingsPageState extends State<SettingsPage>
     });
     // 同步到全局开关，让已挂载的 MiniPlayer 实例实时响应
     miniPlayerSwipeSwitchEnabled.value = miniPlayerSwipeSwitch;
+    if (kPredictiveBackAnimationStyle.value != predictiveBackAnimation) {
+      kPredictiveBackAnimationStyle.value = predictiveBackAnimation;
+    }
   }
 
   void _onAudioFocusModeChanged(AudioFocusInterruptionMode mode) {
@@ -1251,7 +1307,7 @@ class _SettingsPageState extends State<SettingsPage>
   String _audioFocusModeDescription(AudioFocusInterruptionMode mode) {
     switch (mode) {
       case AudioFocusInterruptionMode.keepPlaying:
-        return '中断时保持播放状态、音量不变（受系统限制可能无声）';
+        return '导航、提示音等短暂打断时不暂停；来电与微信/视频通话仍会暂停并自动恢复';
       case AudioFocusInterruptionMode.pauseAndResume:
         return '中断时暂停播放，结束后自动恢复';
       case AudioFocusInterruptionMode.duckAndRestore:
@@ -1473,78 +1529,166 @@ class _SettingsPageState extends State<SettingsPage>
       // extendBodyBehindAppBar 与 body 顶部内衬才会同帧换型（嵌套的
       // ValueListenableBuilder 只重建开关那一行，更新不到顶栏）。
       listenable: kLiquidGlassEnabled,
-      builder: (context, _) => PopScope(
-      // 非总览页时拦截系统返回键：逐级回退（三级→二级→总览），而非直接退出设置页
-      canPop: level == SettingsLevel.overview,
-      onPopInvokedWithResult: (didPop, _) {
-        // 真正 pop（总览页系统返回）也要释放焦点：路由 dispose 帧的焦点清理
-        // 可能晚于 ImeCollapse 的恢复通知，主动 unfocus 保底。
-        if (didPop) {
-          _dismissImeBeforeNavigate();
-          return;
-        }
-        _onBackInvoked();
-      },
-      child: Scaffold(
-        // 液态玻璃：顶栏浮在内容之上，alpha 渐变遮罩平滑渐隐；
-        // body 从 y=0 起，顶部内衬见 _buildSinglePaneBody / _buildTwoPaneBody。
-        extendBodyBehindAppBar: glassAppBarFloats(),
-        appBar: glassAppBar(
-          context,
-          // 玻璃模式：总览页的返回键也走正圆玻璃（此前交给 Material 自动
-          // leading，是一枚裸图标，既不是圆形也不在玻璃体系内）。
-          leading: level == SettingsLevel.overview
-              ? glassBackLeading(context)
-              : AppIconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  // a11y: 设置二级页的返回按钮缺名字，读屏只会念「按钮」。
-                  tooltip: '返回',
-                  onPressed: level == SettingsLevel.subpage
-                      ? _closeSubpage
-                      : _closeSection,
-                ),
-          title: _buildAppBarTitle(level, category),
-          // 播放页样式相关页面顶栏右侧常驻「预览真实播放页」入口：
-          // 取代原来 4 个手写模拟预览卡（与真实渲染必然有偏差，且是播放页的
-          // 第二实现）。点击直接进 FullPlayer 看当前设置的真实效果。
-          actions: [
-            // 二级/三级页没有搜索框：给一个搜索入口，一键回总览并聚焦输入框。
-            // 桌面外壳仍隐藏（左栏分类树已足够）；TV 无文本输入也隐藏。
-            // 玻璃态与返回键/预览按钮同一套正圆玻璃（AppIconButton），非玻璃态
-            // 回落普通 IconButton，逐像素不变。
-            if (!kDesktopModeEnabled.value && !kTvBuild && level != SettingsLevel.overview)
-              AppIconButton(
-                icon: const Icon(Icons.search),
-                tooltip: '搜索设置',
-                onPressed: _jumpToSearch,
-              ),
-            if (_activeSection == '播放页样式')
-              ..._buildPlayerPreviewActions(),
-          ],
-          // 统一对齐规则：设置页内部的一/二/三级页面一律居中；
-          // 总览页则按「是否为底部导航栏可直达的一级页面」判定
-          centerTitle:
-              level != SettingsLevel.overview ||
-              centerPageTitle(context, tabId: 'settings'),
-        ),
-        // 页面切换过渡：先淡出旧层 → 切换内容 → 再淡入新层（严格串行）。
-        // 淡入方向按层级方向区分：下钻自右侧推进、返回自左侧退回。
-        //
-        // 大屏由 ContentWidth 按局部面板宽度自适应留白；手机（含横屏）沿用原限宽。
-        body: Platform.isWindows && _windowsSettingsLoading
-            ? const Center(child: CircularProgressIndicator())
-            : Platform.isWindows && _windowsSettingsReadFailed
-            ? Center(
-                child: TextButton(
-                  onPressed: _loadSettings,
-                  child: const Text('读取设置失败，点击重试'),
-                ),
+      builder: (context, _) {
+        final target = _predictiveBackActive
+            ? settingsBackTarget(
+                category: _activeSection,
+                subpage: _activeSubpage,
               )
-            : _useTwoPane
-            ? _buildTwoPaneBody(colorScheme, level, category)
-            : _buildSinglePaneBody(colorScheme, level, category),
+            : null;
+        final Widget body;
+        if (target == null) {
+          body = _buildScaffold(context, colorScheme, level, category);
+        } else {
+          final targetLevel = resolveSettingsLevel(
+            category: target.category,
+            subpage: target.subpage,
+          );
+          final targetCategory = _categoryNamed(target.category);
+          if (_useTwoPane) {
+            body = _buildScaffold(
+              context,
+              colorScheme,
+              level,
+              category,
+              bodyOverride: _buildPredictiveTwoPaneBody(
+                colorScheme,
+                level,
+                category,
+                targetLevel,
+                targetCategory,
+              ),
+            );
+          } else {
+            final currentScaffold = _buildScaffold(
+              context,
+              colorScheme,
+              level,
+              category,
+            );
+            final targetScaffold = _buildScaffold(
+              context,
+              colorScheme,
+              targetLevel,
+              targetCategory,
+            );
+            body = AnimatedBuilder(
+              animation: _predictiveBackController,
+              builder: (context, _) {
+                final progress = _predictiveBackController.value.clamp(
+                  0.0,
+                  1.0,
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: TickerMode(
+                          enabled: false,
+                          child: targetScaffold,
+                        ),
+                      ),
+                    ),
+                    IgnorePointer(
+                      child: buildAppPredictiveBackVisual(
+                        context: context,
+                        style: kPredictiveBackAnimationStyle.value,
+                        progress: progress,
+                        child: currentScaffold,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          }
+        }
+        return PopScope(
+          // 非总览页时拦截系统返回键：逐级回退（三级→二级→总览），而非直接退出设置页
+          canPop: level == SettingsLevel.overview,
+          onPopInvokedWithResult: (didPop, _) {
+            // 真正 pop（总览页系统返回）也要释放焦点：路由 dispose 帧的焦点清理
+            // 可能晚于 ImeCollapse 的恢复通知，主动 unfocus 保底。
+            if (didPop) {
+              _dismissImeBeforeNavigate();
+              return;
+            }
+            _onBackInvoked();
+          },
+          child: body,
+        );
+      },
+    );
+  }
+
+  /// 构建某一层级的完整页面（顶栏 + body），供正常态与预测性返回预览共用。
+  Widget _buildScaffold(
+    BuildContext context,
+    ColorScheme colorScheme,
+    SettingsLevel level,
+    SettingsCategory? category, {
+    Widget? bodyOverride,
+  }) {
+    return Scaffold(
+      // 液态玻璃：顶栏浮在内容之上，alpha 渐变遮罩平滑渐隐；
+      // body 从 y=0 起，顶部内衬见 _buildSinglePaneBody / _buildTwoPaneBody。
+      extendBodyBehindAppBar: glassAppBarFloats(),
+      appBar: glassAppBar(
+        context,
+        // 玻璃模式：总览页的返回键也走正圆玻璃（此前交给 Material 自动
+        // leading，是一枚裸图标，既不是圆形也不在玻璃体系内）。
+        leading: level == SettingsLevel.overview
+            ? glassBackLeading(context)
+            : AppIconButton(
+                icon: const Icon(Icons.arrow_back),
+                // a11y: 设置二级页的返回按钮缺名字，读屏只会念「按钮」。
+                tooltip: '返回',
+                onPressed: level == SettingsLevel.subpage
+                    ? _closeSubpage
+                    : _closeSection,
+              ),
+        title: _buildAppBarTitle(level, category),
+        // 播放页样式相关页面顶栏右侧常驻「预览真实播放页」入口：
+        // 取代原来 4 个手写模拟预览卡（与真实渲染必然有偏差，且是播放页的
+        // 第二实现）。点击直接进 FullPlayer 看当前设置的真实效果。
+        actions: [
+          // 二级/三级页没有搜索框：给一个搜索入口，一键回总览并聚焦输入框。
+          // 桌面外壳仍隐藏（左栏分类树已足够）；TV 无文本输入也隐藏。
+          // 玻璃态与返回键/预览按钮同一套正圆玻璃（AppIconButton），非玻璃态
+          // 回落普通 IconButton，逐像素不变。
+          if (!kDesktopModeEnabled.value && !kTvBuild && level != SettingsLevel.overview)
+            AppIconButton(
+              icon: const Icon(Icons.search),
+              tooltip: '搜索设置',
+              onPressed: _jumpToSearch,
+            ),
+          if (category?.title == '播放页样式')
+            ..._buildPlayerPreviewActions(),
+        ],
+        // 统一对齐规则：设置页内部的一/二/三级页面一律居中；
+        // 总览页则按「是否为底部导航栏可直达的一级页面」判定
+        centerTitle:
+            level != SettingsLevel.overview ||
+            centerPageTitle(context, tabId: 'settings'),
       ),
-      ),
+      // 页面切换过渡：先淡出旧层 → 切换内容 → 再淡入新层（严格串行）。
+      // 淡入方向按层级方向区分：下钻自右侧推进、返回自左侧退回。
+      //
+      // 大屏由 ContentWidth 按局部面板宽度自适应留白；手机（含横屏）沿用原限宽。
+      body: bodyOverride ??
+          (Platform.isWindows && _windowsSettingsLoading
+              ? const Center(child: CircularProgressIndicator())
+              : Platform.isWindows && _windowsSettingsReadFailed
+              ? Center(
+                  child: TextButton(
+                    onPressed: _loadSettings,
+                    child: const Text('读取设置失败，点击重试'),
+                  ),
+                )
+              : _useTwoPane
+              ? _buildTwoPaneBody(colorScheme, level, category)
+              : _buildSinglePaneBody(colorScheme, level, category)),
     );
   }
 
@@ -1657,15 +1801,10 @@ class _SettingsPageState extends State<SettingsPage>
   ///
   /// 左列搜索框与单列同口径：固定（不进 `ListView`）且是**浮层**，列表从它背后
   /// 滚过，玻璃才有内容可透。过渡动画只作用于右列（左列静态）。
-  Widget _buildTwoPaneBody(
-    ColorScheme colorScheme,
-    SettingsLevel level,
-    SettingsCategory? category,
-  ) {
-    final bool showSearch =
-        !kDesktopModeEnabled.value &&
-        !kTvBuild &&
-        level == SettingsLevel.overview;
+  Widget _buildTwoPaneMaster(
+    ColorScheme colorScheme, {
+    required bool showSearch,
+  }) {
     final Widget masterList = ListView(
       children: [
         if (showSearch && _searchQuery.trim().isNotEmpty)
@@ -1675,52 +1814,127 @@ class _SettingsPageState extends State<SettingsPage>
         const Gap(AppSpacing.xxl),
       ],
     );
-    return SettingsTwoPaneBody(
-      master: glassAppBarFloats()
-          ? GlassFloatingHeader(
-              topInset: glassTopContentInset(context),
-              header: showSearch
-                  ? _buildSearchField(colorScheme)
-                  : const SizedBox.shrink(),
-              child: masterList,
-            )
-          : Column(
-              children: [
-                SizedBox(height: glassTopContentInsetWithMask(context)),
-                if (showSearch) _buildSearchField(colorScheme),
-                Expanded(child: masterList),
-              ],
+    return glassAppBarFloats()
+        ? GlassFloatingHeader(
+            topInset: glassTopContentInset(context),
+            header: showSearch
+                ? _buildSearchField(colorScheme)
+                : const SizedBox.shrink(),
+            child: masterList,
+          )
+        : Column(
+            children: [
+              SizedBox(height: glassTopContentInsetWithMask(context)),
+              if (showSearch) _buildSearchField(colorScheme),
+              Expanded(child: masterList),
+            ],
+          );
+  }
+
+  Widget _buildTwoPaneDetail(
+    ColorScheme colorScheme,
+    SettingsLevel level,
+    SettingsCategory? category, {
+    required bool animate,
+  }) {
+    final Widget detail = level == SettingsLevel.overview
+        ? const DetailEmptyState(
+            icon: Icons.tune,
+            text: '从左侧选择分类进行配置',
+            color: Colors.transparent,
+          )
+        : ListView(
+            key: _sectionListKey(level),
+            padding: EdgeInsets.only(
+              top: glassAppBarFloats()
+                  ? glassTopContentInset(context)
+                  : glassTopContentInsetWithMask(context),
             ),
-      detail: _transitioned(
-        level == SettingsLevel.overview
-            ? const DetailEmptyState(
-                icon: Icons.tune,
-                text: '从左侧选择分类进行配置',
-                color: Colors.transparent,
-              )
-            : ListView(
-                key: _sectionListKey(level),
-                padding: EdgeInsets.only(
-                  top: glassAppBarFloats()
-                      ? glassTopContentInset(context)
-                      : glassTopContentInsetWithMask(context),
+            children: [
+              ListTileTheme(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
                 ),
-                children: [
-                  ListTileTheme(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                    ),
-                    minVerticalPadding: AppSpacing.sm,
-                    iconColor: colorScheme.onSurfaceVariant,
-                    child: _buildSectionContent(
-                      level: level,
-                      category: category,
-                      colorScheme: colorScheme,
-                    ),
-                  ),
-                  const Gap(AppSpacing.xxl),
-                ],
+                minVerticalPadding: AppSpacing.sm,
+                iconColor: colorScheme.onSurfaceVariant,
+                child: _buildSectionContent(
+                  level: level,
+                  category: category,
+                  colorScheme: colorScheme,
+                ),
               ),
+              const Gap(AppSpacing.xxl),
+            ],
+          );
+    return animate ? _transitioned(detail) : detail;
+  }
+
+  Widget _buildTwoPaneBody(
+    ColorScheme colorScheme,
+    SettingsLevel level,
+    SettingsCategory? category,
+  ) {
+    final bool showSearch =
+        !kDesktopModeEnabled.value &&
+        !kTvBuild &&
+        level == SettingsLevel.overview;
+    return SettingsTwoPaneBody(
+      master: _buildTwoPaneMaster(colorScheme, showSearch: showSearch),
+      detail: _buildTwoPaneDetail(
+        colorScheme,
+        level,
+        category,
+        animate: true,
+      ),
+    );
+  }
+
+  Widget _buildPredictiveTwoPaneBody(
+    ColorScheme colorScheme,
+    SettingsLevel level,
+    SettingsCategory? category,
+    SettingsLevel targetLevel,
+    SettingsCategory? targetCategory,
+  ) {
+    final bool showSearch =
+        !kDesktopModeEnabled.value &&
+        !kTvBuild &&
+        level == SettingsLevel.overview;
+    final currentDetail = _buildTwoPaneDetail(
+      colorScheme,
+      level,
+      category,
+      animate: true,
+    );
+    final targetDetail = _buildTwoPaneDetail(
+      colorScheme,
+      targetLevel,
+      targetCategory,
+      animate: false,
+    );
+    return SettingsTwoPaneBody(
+      master: _buildTwoPaneMaster(colorScheme, showSearch: showSearch),
+      detail: AnimatedBuilder(
+        animation: _predictiveBackController,
+        builder: (context, _) {
+          final progress = _predictiveBackController.value.clamp(0.0, 1.0);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              IgnorePointer(
+                child: ExcludeSemantics(child: targetDetail),
+              ),
+              IgnorePointer(
+                child: buildAppPredictiveBackVisual(
+                  context: context,
+                  style: kPredictiveBackAnimationStyle.value,
+                  progress: progress,
+                  child: currentDetail,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1783,6 +1997,12 @@ class _SettingsPageState extends State<SettingsPage>
     required bool forward,
   }) {
     _dismissImeBeforeNavigate();
+    if (_predictiveBackActive) {
+      _predictiveBackToken++;
+      _predictiveBackController.stop();
+      _predictiveBackController.value = 0;
+      _predictiveBackActive = false;
+    }
     if (_sectionTransition.isAnimating) return;
     if (_activeSection == category && _activeSubpage == subpage) return;
     setState(() {
@@ -1841,6 +2061,126 @@ class _SettingsPageState extends State<SettingsPage>
       subpage: target.subpage,
       forward: false,
     );
+  }
+
+  // ---- StateBackPredictable：设置页二/三级内联导航参与预测性返回 ----
+
+  void _syncStateBackRegistration() {
+    final route = ModalRoute.of(context);
+    final registry = BackCoordinatorScope.maybeOf(context)?.registry;
+    if (identical(route, _registeredStateBackRoute) &&
+        identical(registry, _registeredStateBackRegistry)) {
+      return;
+    }
+    _unregisterStateBack();
+    if (route != null && registry != null) {
+      registry.registerStateBack(route, this);
+      _registeredStateBackRoute = route;
+      _registeredStateBackRegistry = registry;
+    }
+  }
+
+  void _unregisterStateBack() {
+    final route = _registeredStateBackRoute;
+    final registry = _registeredStateBackRegistry;
+    if (route != null && registry != null) {
+      registry.unregisterStateBack(route, this);
+    }
+    _registeredStateBackRoute = null;
+    _registeredStateBackRegistry = null;
+  }
+
+  @override
+  bool get canPredictStateBack {
+    if (_sectionTransition.isAnimating || _sectionExiting) return false;
+    return settingsBackTarget(
+          category: _activeSection,
+          subpage: _activeSubpage,
+        ) !=
+        null;
+  }
+
+  @override
+  void handleStartStateBackGesture({double progress = 0.0}) {
+    _dismissImeBeforeNavigate();
+    _predictiveBackToken++;
+    _predictiveBackController.stop();
+    _predictiveBackController.value = progress.clamp(0.0, 1.0);
+    if (!_predictiveBackActive) {
+      setState(() => _predictiveBackActive = true);
+    }
+  }
+
+  @override
+  void handleUpdateStateBackGestureProgress({required double progress}) {
+    if (!_predictiveBackActive) return;
+    _predictiveBackController.value = progress.clamp(0.0, 1.0);
+  }
+
+  @override
+  void handleCancelStateBackGesture() {
+    if (!_predictiveBackActive) return;
+    final token = ++_predictiveBackToken;
+    final start = _predictiveBackController.value;
+    if (start <= 0.001) {
+      _finishPredictiveCancel(token);
+      return;
+    }
+    final duration = Duration(
+      milliseconds: (200 * start).round().clamp(80, 220),
+    );
+    _predictiveBackController
+        .animateBack(0.0, duration: duration, curve: Curves.easeOutCubic)
+        .whenComplete(() {
+          if (!mounted || token != _predictiveBackToken) return;
+          _finishPredictiveCancel(token);
+        });
+  }
+
+  void _finishPredictiveCancel(int token) {
+    if (!mounted || token != _predictiveBackToken) return;
+    if (_predictiveBackActive) {
+      setState(() => _predictiveBackActive = false);
+    }
+  }
+
+  @override
+  void handleCommitStateBackGesture() {
+    if (!_predictiveBackActive) return;
+    final target = settingsBackTarget(
+      category: _activeSection,
+      subpage: _activeSubpage,
+    );
+    if (target == null) {
+      handleCancelStateBackGesture();
+      return;
+    }
+    final token = ++_predictiveBackToken;
+    final remaining = (1.0 - _predictiveBackController.value).clamp(0.0, 1.0);
+    final duration = Duration(
+      milliseconds: (220 * remaining).round().clamp(60, 220),
+    );
+    _predictiveBackController
+        .animateTo(1.0, duration: duration, curve: Curves.easeOutCubic)
+        .whenComplete(() {
+          if (!mounted || token != _predictiveBackToken) return;
+          _applyPredictiveStateBack(target);
+        });
+  }
+
+  void _applyPredictiveStateBack(
+    ({String? category, String? subpage}) target,
+  ) {
+    _dismissImeBeforeNavigate();
+    _sectionTransition.value = 1.0;
+    _sectionExiting = false;
+    setState(() {
+      _activeSection = target.category;
+      _activeSubpage = target.subpage;
+      _predictiveBackActive = false;
+      _navForward = false;
+    });
+    _predictiveBackController.value = 0.0;
   }
 
   /// 分类条目：图标 + 标题 + 副标题 + 三级子页 + 内容构建器
@@ -2023,6 +2363,14 @@ class _SettingsPageState extends State<SettingsPage>
           description: '记忆播放、淡入淡出与音频焦点策略',
           builder: _buildPlaybackBehaviorSubpage,
         ),
+        // search-sub: 后台 保活 电池优化 通知权限 自启动 后台限制 冻结 省电 杀进程 不被清理
+        if (!kTvBuild && Platform.isAndroid)
+          SettingsSubpage(
+            title: '后台播放可靠性',
+            icon: Icons.security_outlined,
+            description: '通知权限、电池优化豁免与后台限制检测',
+            builder: _buildBackgroundReliabilitySubpage,
+          ),
         SettingsSubpage(
           title: '屏幕与视频',
           icon: Icons.movie_outlined,
@@ -2566,6 +2914,9 @@ class _SettingsPageState extends State<SettingsPage>
   }) {
     final bool wantedBackOn = predictiveBack && !_predictiveBackEnabled;
     final bool wantedCoverOn = coverTransition && !_playlistCoverTransition;
+    final bool hadBackground = context
+        .read<ThemeProvider>()
+        .useBackgroundImagePreference;
     final resolved = resolveCoverBackExclusivity(
       coverTransition: coverTransition,
       predictiveBack: predictiveBack,
@@ -2587,6 +2938,8 @@ class _SettingsPageState extends State<SettingsPage>
       showToast('「封面连贯过渡」开启时无法使用预测性返回，请先关闭封面连贯过渡', long: true);
     } else if (wantedCoverOn && resolved.predictiveBack != predictiveBack) {
       showToast('已同时关闭「预测性返回手势」：两者互斥', long: true);
+    } else if (wantedBackOn && resolved.predictiveBack && hadBackground) {
+      showToast('已禁用自定义背景图片：预测性返回手势开启时不可用', long: true);
     }
   }
 
@@ -4588,6 +4941,51 @@ class _SettingsPageState extends State<SettingsPage>
               predictiveBack: value,
             ),
           ),
+          if (_predictiveBackEnabled) ...[
+            _buildGroupLabel('返回动画', colorScheme),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                0,
+              ),
+              // search-item: 返回动画 | 预测性返回 返回手势 动画 转场 经典 侧滑 缩放 翻页 predictive back animation
+              child: ValueListenableBuilder<PredictiveBackAnimationStyle>(
+                valueListenable: kPredictiveBackAnimationStyle,
+                builder: (context, style, _) => M3EToggleButtonGroup(
+                  actions: const [
+                    M3EToggleButtonGroupAction(label: Text('经典')),
+                    M3EToggleButtonGroupAction(label: Text('侧滑')),
+                    M3EToggleButtonGroupAction(label: Text('缩放')),
+                    M3EToggleButtonGroupAction(label: Text('翻页')),
+                  ],
+                  selectedIndex: style.index,
+                  onSelectedIndexChanged: (index) {
+                    if (index == null) return;
+                    final next = PredictiveBackAnimationStyle.values[index];
+                    AppHaptics.lightImpact(HapticCategory.control);
+                    kPredictiveBackAnimationStyle.value = next;
+                    _settingsRepository.setPredictiveBackAnimation(next);
+                  },
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                6,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
+              child: Text(
+                '选择系统返回手势拖动时页面的跟手效果',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
         ],
         // ⑧ 封面连贯过渡：列表卡片封面飞进详情页头（共享元素，歌单/专辑共用）
         // 单行分组去掉标题（U2）：开关自身已表达语义
@@ -4622,7 +5020,19 @@ class _SettingsPageState extends State<SettingsPage>
   /// 启用后全局页面表面的 Scaffold/AppBar 等变为透明，底层模糊背景图透出；
   /// 同时自动按背景图提取主色作为莫奈取色种子（封面动态取色开启时仍优先）。
   Widget _buildBackgroundSubpage(ColorScheme colorScheme) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: kPredictiveBackEnabled,
+      builder: (context, predictiveBackOn, _) =>
+          _buildBackgroundSubpageContent(colorScheme, predictiveBackOn),
+    );
+  }
+
+  Widget _buildBackgroundSubpageContent(
+    ColorScheme colorScheme,
+    bool predictiveBackOn,
+  ) {
     final themeProvider = context.read<ThemeProvider>();
+    final bool backgroundActive = _useBackgroundImage && !predictiveBackOn;
     final hasImage =
         _backgroundImagePath != null &&
         _backgroundImagePath!.isNotEmpty &&
@@ -4637,22 +5047,28 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 背景 图片 壁纸
         AppSwitchTile(
           title: const Text('启用自定义背景图片'),
-          value: _useBackgroundImage,
-          onChanged: (v) {
-            setState(() => _useBackgroundImage = v);
-            // ignore: discarded_futures
-            themeProvider.setUseBackgroundImage(v);
-          },
+          subtitle: predictiveBackOn
+              ? const Text('预测性返回手势开启时不可用，请先关闭预测性返回')
+              : null,
+          value: backgroundActive,
+          onChanged: predictiveBackOn
+              ? null
+              : (v) {
+                  setState(() => _useBackgroundImage = v);
+                  // ignore: discarded_futures
+                  themeProvider.setUseBackgroundImage(v);
+                },
         ),
         // 素材本身：选择 → 预览 → 清除 → 模糊 → 透明度（先有素材，再调）
         // 标题固定按「选择背景图片」登记；不在文案里宣传视频，仅是选择器本身
         // 接受本地 mp4（不引导、不推荐）。
         // search-item: 选择背景图片 | 背景 图片 选择 更换
         ListTile(
+          enabled: !predictiveBackOn,
           leading: const Icon(Icons.image_outlined),
           title: Text(hasImage ? '更换背景图片' : '选择背景图片'),
           trailing: const Icon(Icons.chevron_right, size: 18),
-          onTap: _pickBackgroundImage,
+          onTap: predictiveBackOn ? null : _pickBackgroundImage,
         ),
         // 实时预览：按当前模糊 / 透明度渲染（无用户图片时显示内置默认壁纸）
         Padding(
@@ -4701,12 +5117,13 @@ class _SettingsPageState extends State<SettingsPage>
         if (hasImage)
           // search: 背景 图片 清除 移除
           ListTile(
+            enabled: !predictiveBackOn,
             leading: Icon(
               Icons.cleaning_services_outlined,
               color: colorScheme.error,
             ),
             title: const Text('清除背景图片'),
-            onTap: _clearBackgroundImage,
+            onTap: predictiveBackOn ? null : _clearBackgroundImage,
           ),
         // 模糊程度滑块
         // search-item: 背景图片模糊 | 模糊 高斯模糊 背景
@@ -4729,8 +5146,12 @@ class _SettingsPageState extends State<SettingsPage>
                         min: 0,
                         max: 30,
                         label: '${_backgroundBlur.round()}',
-                        onChanged: (v) => setState(() => _backgroundBlur = v),
-                        onChangeEnd: (v) => themeProvider.setBackgroundBlur(v),
+                        onChanged: predictiveBackOn
+                            ? null
+                            : (v) => setState(() => _backgroundBlur = v),
+                        onChangeEnd: predictiveBackOn
+                            ? null
+                            : (v) => themeProvider.setBackgroundBlur(v),
                       )
                     : A11ySlider(
                       semanticLabel: '界面背景模糊',
@@ -4739,8 +5160,12 @@ class _SettingsPageState extends State<SettingsPage>
                         max: 30,
                         // 界面背景控件不显示节点
                         label: '${_backgroundBlur.round()}',
-                        onChanged: (v) => setState(() => _backgroundBlur = v),
-                        onChangeEnd: (v) => themeProvider.setBackgroundBlur(v),
+                        onChanged: predictiveBackOn
+                            ? null
+                            : (v) => setState(() => _backgroundBlur = v),
+                        onChangeEnd: predictiveBackOn
+                            ? null
+                            : (v) => themeProvider.setBackgroundBlur(v),
                       ),
               ),
               SizedBox(
@@ -4778,12 +5203,14 @@ class _SettingsPageState extends State<SettingsPage>
                         min: 0.2,
                         max: 1.0,
                         label: '${(_backgroundOpacity * 100).round()}%',
-                        onChanged: (v) {
-                          setState(() => _backgroundOpacity = v);
-                          // 实时同步到全局背景（ThemeProvider notify → AppBackgroundLayer 重建）
-                          // ignore: discarded_futures
-                          themeProvider.setBackgroundOpacity(v);
-                        },
+                        onChanged: predictiveBackOn
+                            ? null
+                            : (v) {
+                                setState(() => _backgroundOpacity = v);
+                                // 实时同步到全局背景（ThemeProvider notify → AppBackgroundLayer 重建）
+                                // ignore: discarded_futures
+                                themeProvider.setBackgroundOpacity(v);
+                              },
                       )
                     : A11ySlider(
                       semanticLabel: '界面背景透明度',
@@ -4792,12 +5219,14 @@ class _SettingsPageState extends State<SettingsPage>
                         max: 1.0,
                         // 界面背景控件不显示节点
                         label: '${(_backgroundOpacity * 100).round()}%',
-                        onChanged: (v) {
-                          setState(() => _backgroundOpacity = v);
-                          // 实时同步到全局背景（ThemeProvider notify → AppBackgroundLayer 重建）
-                          // ignore: discarded_futures
-                          themeProvider.setBackgroundOpacity(v);
-                        },
+                        onChanged: predictiveBackOn
+                            ? null
+                            : (v) {
+                                setState(() => _backgroundOpacity = v);
+                                // 实时同步到全局背景（ThemeProvider notify → AppBackgroundLayer 重建）
+                                // ignore: discarded_futures
+                                themeProvider.setBackgroundOpacity(v);
+                              },
                       ),
               ),
               SizedBox(
@@ -4819,20 +5248,24 @@ class _SettingsPageState extends State<SettingsPage>
         AppSwitchTile(
           title: const Text('按背景图莫奈取色'),
           value: _useBackgroundMonet,
-          onChanged: (v) {
-            setState(() => _useBackgroundMonet = v);
-            // ignore: discarded_futures
-            themeProvider.setUseBackgroundMonet(v);
-          },
+          onChanged: predictiveBackOn
+              ? null
+              : (v) {
+                  setState(() => _useBackgroundMonet = v);
+                  // ignore: discarded_futures
+                  themeProvider.setUseBackgroundMonet(v);
+                },
         ),
         // 文字阴影：只有启用背景图时才可用（关闭背景图时开关置灰，保留用户选择）
         // search: 阴影 文字 可读性 背景 壁纸
         AppSwitchTile(
           title: const Text('文字阴影'),
           // 开关被置灰时才说明原因，可用状态下标题已表意
-          subtitle: _useBackgroundImage ? null : const Text('需先启用自定义背景图片'),
+          subtitle: predictiveBackOn
+              ? const Text('预测性返回手势开启时不可用')
+              : (backgroundActive ? null : const Text('需先启用自定义背景图片')),
           value: _useTextShadow,
-          onChanged: _useBackgroundImage
+          onChanged: backgroundActive
               ? (v) {
                   setState(() => _useTextShadow = v);
                   // ignore: discarded_futures
@@ -4853,7 +5286,7 @@ class _SettingsPageState extends State<SettingsPage>
             children: [
               Icon(
                 Icons.text_fields,
-                color: (_useBackgroundImage && _useTextShadow)
+                color: (backgroundActive && _useTextShadow)
                     ? colorScheme.onSurfaceVariant
                     : colorScheme.onSurfaceVariant.withValues(alpha: 0.38),
               ),
@@ -4861,7 +5294,7 @@ class _SettingsPageState extends State<SettingsPage>
               Expanded(
                 // tv: TV 构建换 RemoteSlider——置灰态（M3ESlider.enabled=false
                 // 不参与焦点）仍走 M3ESlider，可调态才换 RemoteSlider（P-C）
-                child: (_useBackgroundImage && _useTextShadow)
+                child: (backgroundActive && _useTextShadow)
                     ? (kTvBuild
                           ? RemoteSlider(
                               value: _textShadowBlur,
@@ -4880,7 +5313,7 @@ class _SettingsPageState extends State<SettingsPage>
                               min: AppTheme.minTextShadowBlur,
                               max: AppTheme.maxTextShadowBlur,
                               // 不传 divisions：磅数无极（连续）调节
-                              enabled: _useBackgroundImage && _useTextShadow,
+                              enabled: backgroundActive && _useTextShadow,
                               label: _textShadowBlur.toStringAsFixed(1),
                               // 拖动只动滑块，松手才提交：改磅数要整棵主题树重建
                               onChanged: (v) =>
@@ -4894,7 +5327,7 @@ class _SettingsPageState extends State<SettingsPage>
                         min: AppTheme.minTextShadowBlur,
                         max: AppTheme.maxTextShadowBlur,
                         // 不传 divisions：磅数无极（连续）调节
-                        enabled: _useBackgroundImage && _useTextShadow,
+                        enabled: backgroundActive && _useTextShadow,
                         label: _textShadowBlur.toStringAsFixed(1),
                         // 拖动只动滑块，松手才提交：改磅数要整棵主题树重建
                         onChanged: (v) => setState(() => _textShadowBlur = v),
@@ -4907,7 +5340,7 @@ class _SettingsPageState extends State<SettingsPage>
                   _textShadowBlur.toStringAsFixed(1),
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: (_useBackgroundImage && _useTextShadow)
+                    color: (backgroundActive && _useTextShadow)
                         ? colorScheme.primary
                         : colorScheme.onSurfaceVariant.withValues(alpha: 0.38),
                     fontWeight: FontWeight.w600,
@@ -4926,6 +5359,7 @@ class _SettingsPageState extends State<SettingsPage>
   /// 选择器顺带接受本地 mp4，但**不提示、不宣传**：视频壁纸只做被动支持，
   /// 界面上不引导使用。
   Future<void> _pickBackgroundImage() async {
+    if (kPredictiveBackEnabled.value) return;
     final path = await BackgroundImageLoader.pickBackgroundImage();
     if (path == null || path.isEmpty || !mounted) return;
     // 换图时清掉上一张残留（Windows 端按时间戳命名，会越攒越多）
@@ -4942,6 +5376,7 @@ class _SettingsPageState extends State<SettingsPage>
   /// 清除背景图片：删除本地文件并回到内置默认壁纸（开关保持开启，
   /// 避免进入"无背景"状态导致浅色模式配色异常）。
   Future<void> _clearBackgroundImage() async {
+    if (kPredictiveBackEnabled.value) return;
     final path = _backgroundImagePath;
     // Windows 端每次换图都写新的时间戳文件，只删当前这张会让旧图全部残留
     // （换N 次留下 N-1 张高分辨率照片，磁盘很容易上 GB）。
@@ -5854,6 +6289,76 @@ class _SettingsPageState extends State<SettingsPage>
                 }
               : null,
         ),
+        // 流光样式：经典流光 / 梨形网格（Pear Wall 风格），总开关开启时显示。
+        // search: 流光 样式 梨形 网格 pear wall 旋转封面
+        if (_useAmStylePlayer && _useFlowingBackground)
+          ListTile(
+            title: const Text('流光样式'),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '经典流光：彩色光斑随频谱流动；'
+                  '梨形网格：旋转封面 + 网格捏合形变（Pear Wall 风格，开销更高）',
+                ),
+                const Gap(AppSpacing.sm),
+                TvDropdownMenu<FlowingBackgroundStyle>(
+                  items: [
+                    for (final style in FlowingBackgroundStyle.values)
+                      M3EDropdownItem(
+                        label: flowingBackgroundStyleLabel(style),
+                        value: style,
+                        selected: _flowingBackgroundStyle == style,
+                      ),
+                  ],
+                  singleSelect: true,
+                  showChipAnimation: false,
+                  fieldStyle: M3EDropdownFieldStyle(
+                    hintText: '选择流光样式',
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
+                    selectedTextStyle: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  onSelectionChanged: (selected) {
+                    // 单选下再次点击已选中项会被取消选中：强制重建恢复原值
+                    if (selected.isEmpty) {
+                      setState(() {});
+                      return;
+                    }
+                    final style = selected.first.value;
+                    if (style == _flowingBackgroundStyle) return;
+                    AppHaptics.lightImpact(HapticCategory.control);
+                    setState(() => _flowingBackgroundStyle = style);
+                    LyricPreferences.instance.setFlowingBackgroundStyle(style);
+                  },
+                ),
+              ],
+            ),
+          ),
+        // 梨形网格模糊：仅 AM 风格 + 动态流光开启 + 样式为梨形网格时显示。
+        // search-item: 梨形网格模糊 | 梨形 网格 模糊 柔化 背景 pear blur
+        if (_useAmStylePlayer &&
+            _useFlowingBackground &&
+            _flowingBackgroundStyle == FlowingBackgroundStyle.pearMesh)
+          SettingsSliderRow(
+            title: '梨形网格模糊',
+            subtitle: '模糊强度，越高颜色过渡越柔和',
+            value: _pearMeshBlurScale,
+            min: kPearMeshMinBlurScale,
+            max: kPearMeshMaxBlurScale,
+            label: '${(_pearMeshBlurScale * 100).round()}%',
+            slotWidth: kSliderValueSlotPercent,
+            icon: Icons.blur_on,
+            onChanged: (v) {
+              setState(() => _pearMeshBlurScale = v);
+            },
+            onChangeEnd: (v) {
+              LyricPreferences.instance.setPearMeshBlurScale(v);
+            },
+          ),
         // 播放页背景模糊：仅 AM 风格 + 动态流光关闭时渲染此模糊层，
         // 两种条件任一不满足即隐藏（流光开启时滑块无意义）
         // search: 模糊 背景 播放器 毛玻璃 封面
@@ -6585,10 +7090,10 @@ class _SettingsPageState extends State<SettingsPage>
             context.read<PlayerProvider>().setRestoreMemoryEnabled(value);
           },
         ),
-        // 划掉后台自动退出：仅 Android 手机（非 TV）显示，默认开启。
+        // 划掉后台自动退出：仅 Android 手机（非 TV）显示，默认关闭。
         // 开启时所有手机从最近任务划掉 = 停止播放并退出进程（由原生
         // stopWithTask 任务移除监听与 onTaskRemoved 双路径执行，不依赖 ROM
-        // 的杀进程时机）。关闭后走现状逻辑（划掉不停播）。
+        // 的杀进程时机）；播放中由原生闸门兜底，不会被杀进程。关闭后走现状逻辑（划掉不停播）。
         // search: 划掉 后台 清后台 上滑 退出 进程 三星 小米 OneUI MIUI 原生 停止播放 关闭应用
         if (!kTvBuild && Platform.isAndroid)
           AppSwitchTile(
@@ -7006,6 +7511,96 @@ class _SettingsPageState extends State<SettingsPage>
         ],
       ],
     );
+  }
+
+  /// 后台播放可靠性子页：检测通知权限、电池优化豁免与后台限制，点击行跳转对应系统设置。
+  Widget _buildBackgroundReliabilitySubpage(ColorScheme colorScheme) {
+    final status = _backgroundReliability;
+    final notificationsEnabled = status?.notificationsEnabled ?? true;
+    final ignoringBattery = status?.ignoringBatteryOptimizations ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Gap(AppSpacing.sm),
+        // search: 通知 权限 允许通知 通知栏 提醒 推送
+        ListTile(
+          leading: const Icon(Icons.notifications_outlined),
+          title: const Text('通知权限'),
+          subtitle: Text(
+            notificationsEnabled
+                ? '已开启：播放通知与后台控制可达'
+                : '未开启：后台播放可能被系统限制，请允许本应用发送通知',
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () => _openReliabilityPage(
+            BackgroundReliabilityService.instance.openNotificationSettings,
+          ),
+        ),
+        // search: 电池优化 省电 白名单 豁免 后台冻结 待机限制 休眠
+        ListTile(
+          leading: const Icon(Icons.battery_saver_outlined),
+          title: const Text('电池优化豁免'),
+          subtitle: Text(
+            ignoringBattery
+                ? '已豁免：后台播放不易被省电策略冻结'
+                : '未豁免：请将本应用加入电池优化白名单，避免后台被限制',
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () => _openReliabilityPage(
+            BackgroundReliabilityService.instance
+                .openBatteryOptimizationSettings,
+          ),
+        ),
+        // search: 自启动 后台限制 后台活动 应用详情 开机启动 关联启动
+        ListTile(
+          leading: const Icon(Icons.settings_applications_outlined),
+          title: const Text('自启动与后台限制'),
+          subtitle: const Text('部分 ROM 的自启动、后台活动限制需在应用详情中确认'),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () => _openReliabilityPage(
+            BackgroundReliabilityService.instance.openAppDetails,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            0,
+          ),
+          child: Text(
+            '若后台播放被系统清理，请依次检查以上三项；不同机型的入口名称可能不同。',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 重新查询后台可靠性状态并刷新 UI；服务侧查询失败已返回兜底值。
+  Future<void> _refreshReliabilityStatus() async {
+    if (!mounted) return;
+    final status = await BackgroundReliabilityService.instance.check();
+    if (!mounted) return;
+    setState(() => _backgroundReliability = status);
+  }
+
+  /// 跳转系统设置页；失败给一次 Toast 提示。
+  ///
+  /// 整行点击动作只挂在 [ListTile] 的 onTap 上（无障碍规则 13.4），行内不再
+  /// 出现第二个可点控件；状态文案同时带文字结论，不只靠颜色区分。
+  /// 注意：startActivity 立即返回，这里复查大概率仍是旧值；真正的新值由
+  /// [didChangeAppLifecycleState] 回前台（resumed）时刷新。
+  Future<void> _openReliabilityPage(Future<bool> Function() opener) async {
+    final ok = await opener();
+    if (!mounted) return;
+    if (!ok) {
+      showToast('未能打开系统设置，请手动进入应用信息查看');
+      return;
+    }
+    await _refreshReliabilityStatus();
   }
 
   /// 伴奏来源单选行。
@@ -8256,7 +8851,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 基於 md3Music commit 版本 編號 上游 github
         ListTile(
           title: const Text('基於 md3Music'),
-          subtitle: const Text('9ea5ecd6'),
+          subtitle: const Text('184fba8d'),
           leading: const Icon(Icons.commit),
           trailing: const Icon(Icons.open_in_new, size: 18),
           onTap: () => openUpdateWebPage('https://github.com/zzyoxml/md3Music'),

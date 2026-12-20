@@ -11,6 +11,9 @@ import '../../providers/theme_provider.dart';
 import '../../widgets/playlist_cover_flight_bus.dart';
 import '../../widgets/resizable_splitter.dart';
 import '../theme/app_dimens.dart';
+import '../navigation/back_coordinator.dart';
+import '../navigation/back_target_registry.dart';
+import '../navigation/predictive_back_transition_builder.dart';
 import 'page_layout.dart';
 import 'responsive_layout.dart';
 
@@ -290,6 +293,13 @@ class TwoPanePage extends StatefulWidget {
 
 class _TwoPanePageState extends State<TwoPanePage> {
   final GlobalKey<NavigatorState> _detailKey = GlobalKey<NavigatorState>();
+  final RouteStackObserver _detailStackObserver = RouteStackObserver();
+  late final _PaneDetailDepthObserver _detailDepthObserver =
+      _PaneDetailDepthObserver(_syncDetailCanPop);
+  DetailStackTarget? _detailTarget;
+  Route<dynamic>? _registeredRoute;
+  BackTargetRegistry? _registeredRegistry;
+  bool _hasDetail = false;
 
   @override
   void initState() {
@@ -299,8 +309,53 @@ class _TwoPanePageState extends State<TwoPanePage> {
     AdaptiveNav.registerDetailKey(_detailKey);
   }
 
+  void _syncDetailRegistration() {
+    final route = ModalRoute.of(context);
+    final registry = BackCoordinatorScope.maybeOf(context)?.registry;
+    if (_registeredRoute != null &&
+        _detailTarget != null &&
+        _registeredRegistry != null) {
+      _registeredRegistry!.unregisterPaneDetail(
+        _registeredRoute!,
+        _detailTarget!,
+      );
+      _registeredRoute = null;
+      _registeredRegistry = null;
+    }
+    if (route == null || registry == null) return;
+    final target = _detailTarget ??= DetailStackTarget(
+      navigator: () => _detailKey.currentState,
+      topRoute: () => _detailStackObserver.topRoute,
+    );
+    registry.registerPaneDetail(route, target);
+    _registeredRoute = route;
+    _registeredRegistry = registry;
+  }
+
+  void _syncDetailCanPop() {
+    // Navigator 路由事件可能发生在 build 期间（首帧 restore），推迟到帧末。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final hasDetail = _detailKey.currentState?.canPop() ?? false;
+      if (hasDetail != _hasDetail) {
+        setState(() => _hasDetail = hasDetail);
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncDetailRegistration();
+  }
+
   @override
   void dispose() {
+    final route = _registeredRoute;
+    final target = _detailTarget;
+    if (route != null && target != null) {
+      _registeredRegistry?.unregisterPaneDetail(route, target);
+    }
     AdaptiveNav.unregisterDetailKey(_detailKey);
     super.dispose();
   }
@@ -316,11 +371,14 @@ class _TwoPanePageState extends State<TwoPanePage> {
   Widget build(BuildContext context) {
     if (kTvBuild) return widget.child;
     return PopScope(
-      canPop: false,
+      // 详情栈为空时允许路由本身参与预测性返回；详情栈非空时由全局协调器
+      // 优先驱动详情栈顶，普通返回仍由 [_handlePop] 先弹详情。
+      canPop: !_hasDetail,
       onPopInvokedWithResult: (didPop, _) => _handlePop(didPop),
       child: DesktopTwoPane(
         responsive: true,
         detailKey: _detailKey,
+        detailObservers: [_detailStackObserver, _detailDepthObserver],
         master: widget.child,
       ),
     );
@@ -799,11 +857,18 @@ class _DetailBaseRoute<T> extends MaterialPageRoute<T> {
       Animation<double> secondaryAnimation, Widget child) {
     // 栈底没有需要移动的页面：不能走全局 BgSafe 转场，否则会临时叠加
     // 按面板尺寸裁切的壁纸，动画收敛时撤掉便产生一次亮度/底色跳变。
+    // 预测性返回期间必须保持父页面可见（否则预览背后只剩空白/壁纸），
+    // 因此额外监听 navigator 的手势状态，不能只看 secondaryAnimation.status。
+    final nav = navigator;
+    final listenable = nav == null
+        ? secondaryAnimation
+        : Listenable.merge([secondaryAnimation, nav.userGestureInProgressNotifier]);
     return AnimatedBuilder(
-      animation: secondaryAnimation,
+      animation: listenable,
       child: child,
       builder: (context, content) => Offstage(
-        offstage: secondaryAnimation.status != AnimationStatus.dismissed,
+        offstage: secondaryAnimation.status != AnimationStatus.dismissed &&
+            !(nav?.userGestureInProgress ?? false),
         child: content,
       ),
     );
@@ -832,6 +897,23 @@ class _PaneDetailRoute<T> extends MaterialPageRoute<T> {
     if (!lightweightTransition) {
       return super.buildTransitions(context, animation, secondaryAnimation, child);
     }
+    // 预测性返回：由全局协调器直接写 route.animation，这里按进度局部跟手
+    // （分数线位移/缩放，父页面由 delegatedTransition 保证露出）。
+    if (navigator?.userGestureInProgress ?? false) {
+      return PredictiveBackProgressBuilder(
+        animation: animation,
+        commitExitFraction: 0.25,
+        child: RepaintBoundary(child: child),
+        frameBuilder: (context, progress, commitExit, content) =>
+            buildAppPredictiveBackVisual(
+              context: context,
+              style: kPredictiveBackAnimationStyle.value,
+              progress: progress,
+              commitExit: commitExit,
+              child: content,
+            ),
+      );
+    }
     // 固定页面布局，只合成位移；透明壁纸页面不做半透明叠加，避免两页文字串影。
     return SlideTransition(
       position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero)
@@ -840,18 +922,60 @@ class _PaneDetailRoute<T> extends MaterialPageRoute<T> {
     );
   }
 
+  /// 预测性返回期间父页面必须保持绘制，不能按 secondaryAnimation 非零就 Offstage。
+  Widget _offstageUnlessDismissed(
+    Animation<double> secondaryAnimation,
+    Widget? child,
+  ) {
+    final nav = navigator;
+    final listenable = nav == null
+        ? secondaryAnimation
+        : Listenable.merge(
+            [secondaryAnimation, nav.userGestureInProgressNotifier],
+          );
+    return AnimatedBuilder(
+      animation: listenable,
+      child: child,
+      builder: (context, content) => Offstage(
+        offstage: secondaryAnimation.status != AnimationStatus.dismissed &&
+            !(nav?.userGestureInProgress ?? false),
+        child: content ?? const SizedBox.shrink(),
+      ),
+    );
+  }
+
   // 手机单栏共享全局壁纸，转场期间只绘制详情，避免下层页面串影。
   // 委托隐藏整棵旧页面，不另画局部壁纸，也不改变 Windows / 双栏。
   @override
   DelegatedTransitionBuilder? get delegatedTransition => hidePreviousRoute
       ? (context, animation, secondaryAnimation, allowSnapshotting, child) =>
-          Offstage(
-            offstage: secondaryAnimation.status != AnimationStatus.dismissed,
-            child: child,
-          )
+          _offstageUnlessDismissed(secondaryAnimation, child)
       : super.delegatedTransition;
 
   Animation<double>? get transitionAnimation => animation;
+}
+
+/// 监听 [TwoPanePage] 自带详情栈的深度变化，仅用于更新外层 PopScope 的 canPop。
+class _PaneDetailDepthObserver extends NavigatorObserver {
+  _PaneDetailDepthObserver(this.onChanged);
+
+  final VoidCallback onChanged;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      onChanged();
 }
 
 class _DetailStackObserver extends NavigatorObserver {

@@ -43,6 +43,7 @@ import '../../core/utils/lyric_identity.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../main.dart';
 import '../../core/utils/app_toast.dart';
+import '../../core/utils/artist_resolver.dart';
 import '../../widgets/add_to_playlist_dialog.dart';
 import '../../widgets/glass/glass_controls.dart';
 import '../../widgets/glass/glass_sheet.dart';
@@ -84,7 +85,6 @@ import '../../providers/local_favorites_provider.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/comment_display_provider.dart';
-import '../../services/kugou_api/kugou_api_client.dart';
 import '../../widgets/apple_lyrics/apple_lyrics_view.dart';
 import '../../widgets/apple_lyrics/layout/lyric_preferences.dart';
 import '../../widgets/apple_lyrics/layout/lyric_preferences_panel.dart';
@@ -2544,8 +2544,8 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
   }
 
   /// 弹出歌手选择 BottomSheet（多位歌手场景）。
-  /// 第一位歌手直接使用 song.artistId 跳转；
-  /// 其他歌手通过 searchArtists 接口查询 ID 后跳转。
+  /// 有多歌手署名（authors）时按名直接取 id 跳转；缺署名时第一位用
+  /// song.artistId，其他歌手通过 searchArtists 接口查询 ID 后跳转。
   void _showArtistSelector(
     BuildContext context,
     Song song,
@@ -2574,12 +2574,17 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
                   title: Text(name),
                   onTap: () {
                     Navigator.pop(sheetCtx);
-                    // 第一位歌手直接用 song.artistId（数据已存在）
-                    if (name == artists.first) {
+                    // 接口带回了多歌手署名（authors）：按名直接拿 id 跳转，
+                    // 不必再走「按名搜索」；缺署名时才回落旧口径。
+                    final creditId = findSongArtistIdByName(song, name);
+                    if (creditId != null) {
+                      _pushArtistPage(creditId, name);
+                    } else if (name == artists.first) {
+                      // 第一位歌手直接用 song.artistId（数据已存在）
                       _pushArtistPage(song.artistId, name);
                     } else {
-                      // 其他歌手需要先搜索查询 ID
-                      _pushArtistPageByName(name);
+                      // 缺署名：按 albumAudioId 拉作者表 / 唯一同名搜索兜底
+                      _pushArtistPageByName(song, name);
                     }
                   },
                 );
@@ -2591,9 +2596,10 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
     );
   }
 
-  /// 通过歌手名搜索后跳转歌手详情页。
-  /// 显示 loading → 调用 searchArtists → 取第一个匹配 → 跳转
-  Future<void> _pushArtistPageByName(String name) async {
+  /// 缺署名时解析歌手 id 后跳转歌手详情页。
+  /// 显示 loading → [resolveArtistForSong]（署名 → /krm/audio 作者表 →
+  /// 唯一同名搜索候选，绝不盲取搜索第一位）→ 跳转；解析失败给提示。
+  Future<void> _pushArtistPageByName(Song song, String name) async {
     // 显示 loading（AM 风格：白色，与深色模糊背景协调）
     showDialog<void>(
       context: context,
@@ -2605,16 +2611,14 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
     final navigator = Navigator.of(context, rootNavigator: true);
     void Function()? pendingPush;
     try {
-      final api = KugouApiClient();
-      final result = await api.searchArtists(name, pagesize: 5);
-      if (result == null || result.isEmpty) {
+      final resolved = await resolveArtistForSong(song, name);
+      if (resolved == null) {
         showToast('未找到歌手「$name」', long: true);
         return;
       }
-      final artist = result.first;
       if (!mounted) return;
       // 跳转要用 context，且必须等 loading 关掉后再 push，故先存起来
-      pendingPush = () => _pushArtistPage(artist.id, artist.name);
+      pendingPush = () => _pushArtistPage(resolved.id, resolved.name);
     } catch (e) {
       // showToast 不需要 context，State 已 dispose 也要把失败告知用户
       showToast('搜索歌手失败：$e', long: true);
@@ -2885,6 +2889,9 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
                       artworkUrl: currentSong.artworkUri,
                       isPlaying: playerProvider.isPlaying,
                       playingStream: AudioService().playingStream,
+                      style: LyricPreferences.instance.flowingBackgroundStyle,
+                      pearMeshBlurScale:
+                          LyricPreferences.instance.pearMeshBlurScale,
                     ),
                   // 半透明蒙版 rgba(0,0,0,0.35)
                   _buildDarkOverlay(),

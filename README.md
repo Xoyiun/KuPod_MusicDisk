@@ -455,6 +455,11 @@ A: 该开关仅在魅族 Flyme 机型上出现（由设备能力探测决定）�
 - [ShengChao](https://github.com/wwd0103/ShengChao) — 3D景深封面实现参考
 - [MI-GAN](https://github.com/Picsart-AI-Research/MI-GAN) — 3D景深封面补全模型
 - [myune\_music\_android](https://github.com/baishu136/myune_music_android) — AM歌词字内渐变效果和流动背景参考
+- [Pear-Wall](https://github.com/Nevodev/Pear-Wall) — 「梨形网格」动态流光背景（旋转封面网格捏合形变与调色，Apache-2.0，参考移植自 v1.5）
+- [Lyricify-Backgrounds](https://github.com/WXRIW/Lyricify-Backgrounds) — 梨形网格预设控制点来源（经 Pear-Wall 致谢保留署名，Apache-2.0）
+- [FlamingoSank](https://github.com/Yos-X/FlamingoSank) — 系统播控中心（输出切换器）ROM 自适应唤起参考（小米妙播 / 三星 MediaActivity / AOSP 分档，GPL-3.0）
+- [media-kit](https://github.com/Moriafly/media-kit) — 小米妙播可用性探测参考
+- [BoomingMusic](https://github.com/mardous/BoomingMusic) / [ArchiveTune](https://github.com/rukamori/ArchiveTune) — 播控面板启动失败回退与 Android 11+ 包可见性处理参考
 ***
 
 ## 👥 贡献者

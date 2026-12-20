@@ -2112,12 +2112,6 @@ class WordRenderer {
         sublineWidth,
         viewportWidth,
       );
-      // 多行翻译副行需设置 textAlign 让每条视觉行独立对齐到 transX
-      // 单行时 textAlign 不影响，_alignX 已计算正确 x
-      // （图像已在烘焙时按同一 textAlign 排版，无需再设）。
-      if (flipImage == null) {
-        _translationPainter.textAlign = _duetToTextAlign(alignment);
-      }
       _paintTranslation(
         canvas,
         Offset(transX, transY),

@@ -439,6 +439,9 @@ class KugouSongDetail {
   final String? albumName;
   final String? artistId;
   final String? artistName;
+  /// 多歌手署名（`authors[]` 优先，其次 `singerinfo[]` / `Singers[]`）。
+  /// `/artist/audios/new` 每首带 `authors`，这是合唱曲准确归属与直达的依据。
+  final List<SongArtistCredit> artistCredits;
   final String songName;
   final int duration;
   final String? sqHash;
@@ -465,6 +468,7 @@ class KugouSongDetail {
     this.albumName,
     this.artistId,
     this.artistName,
+    this.artistCredits = const [],
     required this.songName,
     this.duration = 0,
     this.sqHash,
@@ -488,6 +492,7 @@ class KugouSongDetail {
     String? albumName,
     String? albumId,
     String? artistId,
+    List<SongArtistCredit>? artistCredits,
     String? artworkUri,
     String? curMark,
     String? albumAudioId,
@@ -498,6 +503,7 @@ class KugouSongDetail {
       albumName: albumName ?? this.albumName,
       artistId: artistId ?? this.artistId,
       artistName: artistName,
+      artistCredits: artistCredits ?? this.artistCredits,
       songName: songName,
       duration: duration,
       sqHash: sqHash,
@@ -566,50 +572,71 @@ class KugouSongDetail {
     }
     merged.addAll(json);
     final json2 = merged;
-    // 处理 singerinfo / authors / Singers 数组格式
+    // 处理 singerinfo / Singers / authors 数组格式。
+    // 同时把署名整理成 [SongArtistCredit] 列表：每首可能有多位歌手（合唱曲），
+    // 下游靠它做精确的歌手归属与直达。展示名优先级保持历史口径
+    // （singerinfo > Singers > authors）；对外署名优先取 kmr/v2 的 `authors`。
     String? artistName;
     String? artistIdFromSingerInfo;
-    final singerinfo = json2['singerinfo'];
-    if (singerinfo is List && singerinfo.isNotEmpty) {
-      final names = <String>[];
-      for (final s in singerinfo) {
-        if (s is Map) {
-          final n = s['name']?.toString();
-          if (n != null && n.isNotEmpty) names.add(n);
-          artistIdFromSingerInfo ??= s['id']?.toString();
+    List<SongArtistCredit> parseArtistCredits(
+      dynamic raw, {
+      required bool authors,
+    }) {
+      if (raw is! List) return const [];
+      final out = <SongArtistCredit>[];
+      for (final s in raw) {
+        if (s is! Map) continue;
+        // 键集保持各自源的历史口径：Singers/singerinfo 只认 name/id，
+        // 不把 kmr 的 author_name 混进来（否则会改变既有「退回顶层 SingerName」行为）。
+        final id = (authors ? (s['author_id'] ?? '') : (s['id'] ?? ''))
+            .toString()
+            .trim();
+        final name = (authors ? (s['author_name'] ?? '') : (s['name'] ?? ''))
+            .toString()
+            .trim();
+        if (id.isEmpty && name.isEmpty) continue;
+        // 同一歌手（同 id 或同名）只记一次，防上游重复条目。
+        if (out.any((c) =>
+            (id.isNotEmpty && c.id == id) ||
+            (name.isNotEmpty && c.name == name))) {
+          continue;
+        }
+        out.add(SongArtistCredit(id: id, name: name));
+      }
+      return out;
+    }
+
+    final authorCredits = parseArtistCredits(json2['authors'], authors: true);
+    final singerinfoCredits =
+        parseArtistCredits(json2['singerinfo'], authors: false);
+    final singersCredits =
+        parseArtistCredits(json2['Singers'] ?? json2['singers'], authors: false);
+    final sources = [singerinfoCredits, singersCredits, authorCredits];
+    // 展示名沿用历史优先级：singerinfo > Singers > authors，且某一源没有
+    // 任何非空名字时继续往下一源找（与旧 if 链逐级回退等价）。
+    for (final source in sources) {
+      final names =
+          source.map((c) => c.name).where((s) => s.isNotEmpty).toList();
+      if (names.isEmpty) continue;
+      artistName = names.join('、');
+      break;
+    }
+    for (final source in sources) {
+      String? firstId;
+      for (final c in source) {
+        if (c.id.isNotEmpty) {
+          firstId = c.id;
+          break;
         }
       }
-      if (names.isNotEmpty) artistName = names.join('、');
-    }
-    // /search 返回 Singers 数组（元素为 {name, id}），与 singerinfo 同构。
-    // 该接口没有 singerinfo/authors，只有 Singers + 标量 SingerName。
-    if (artistName == null || artistName.isEmpty) {
-      final singers = json2['Singers'] ?? json2['singers'];
-      if (singers is List && singers.isNotEmpty) {
-        final names = <String>[];
-        for (final s in singers) {
-          if (s is Map) {
-            final n = s['name']?.toString();
-            if (n != null && n.isNotEmpty) names.add(n);
-            artistIdFromSingerInfo ??= s['id']?.toString();
-          }
-        }
-        if (names.isNotEmpty) artistName = names.join('、');
+      if (firstId != null) {
+        artistIdFromSingerInfo ??= firstId;
+        break;
       }
     }
-    // kmr/v2 API 返回 authors 数组，兼容处理
-    if (artistName == null || artistName.isEmpty) {
-      final authors = json2['authors'];
-      if (authors is List && authors.isNotEmpty) {
-        artistName = authors
-            .map((a) => (a is Map ? a['author_name']?.toString() : '') ?? '')
-            .where((s) => s.isNotEmpty)
-            .join('、');
-        if (artistIdFromSingerInfo == null && authors.first is Map) {
-          artistIdFromSingerInfo = authors.first['author_id']?.toString();
-        }
-      }
-    }
+    final artistCredits = authorCredits.isNotEmpty
+        ? authorCredits
+        : (singerinfoCredits.isNotEmpty ? singerinfoCredits : singersCredits);
 
     // SingerId / AuthorID 在 /search 等接口中是数组（如 [4490]），
     // 在另一些接口中是标量字符串。两种形态都要能取出首个非空 id。
@@ -700,6 +727,7 @@ class KugouSongDetail {
       ),
       songName: songName,
       artistName: resolvedArtistName,
+      artistCredits: artistCredits,
       // 不同时长字段单位不统一：部分接口（如搜索）返回毫秒，部分返回秒。
       // 统一归一化：原始值 > 10000 视为毫秒，除以 1000。
       duration: _normalizeDuration(
@@ -835,6 +863,7 @@ class KugouSongDetail {
       isOnline: true,
       albumId: albumId,
       artistId: artistId,
+      artistCredits: artistCredits,
       artworkUri: artworkUri,
       albumAudioId: albumAudioId,
       fileId: fileId,
@@ -1632,6 +1661,15 @@ class KugouArtistAudios {
 
   factory KugouArtistAudios.fromJson(Map<String, dynamic> json) {
     dynamic rawData = json['data'] ?? json;
+    // 个别网关会在 data 里再包一层 data（{data:{data:{info:[...]}}}），
+    // 这一层没有列表键时才剥开，避免误伤正常的 {data:{total, info}}。
+    if (rawData is Map &&
+        rawData['list'] == null &&
+        rawData['songs'] == null &&
+        rawData['info'] == null &&
+        rawData['data'] is Map) {
+      rawData = rawData['data'];
+    }
     List<dynamic> list;
     if (rawData is List) {
       list = rawData;
@@ -1650,7 +1688,11 @@ class KugouArtistAudios {
     }
 
     return KugouArtistAudios(
-      songs: list.map((e) => KugouSongDetail.fromJson(e as Map<String, dynamic>)).toList(),
+      songs: [
+        for (final e in list)
+          if (e is Map)
+            KugouSongDetail.fromJson(Map<String, dynamic>.from(e)),
+      ],
       total: parsedTotal,
     );
   }
@@ -3219,23 +3261,38 @@ class KugouYouthChannel {
     return KugouYouthChannel(
       id: _str(
         json['global_collection_id'] ??
+            json['global_collectionid'] ??
             json['id'] ??
             json['channel_id'] ??
             json['channelid'] ??
+            json['gid'] ??
             '',
       ),
       name: _str(
-        json['name'] ?? json['channel_name'] ?? json['channelname'] ?? '',
+        json['name'] ??
+            json['channel_name'] ??
+            json['channelname'] ??
+            json['title'] ??
+            '',
       ),
       coverUrl: _resolveArtworkUri(
         json['channel_avatar'] ??
             json['channel_cover'] ??
+            json['channel_icon'] ??
+            json['avatar'] ??
             json['img'] ??
             json['imgurl'] ??
             json['cover'] ??
-            json['pic'],
+            json['pic'] ??
+            json['sizable_cover'],
       ),
-      desc: _strNull(json['intro'] ?? json['desc'] ?? json['description']),
+      desc: _strNull(
+        json['intro'] ??
+            json['channel_intro'] ??
+            json['desc'] ??
+            json['channel_desc'] ??
+            json['description'],
+      ),
     );
   }
 }

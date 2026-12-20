@@ -522,11 +522,22 @@ public final class UsbAudioSinkController {
 
     /** 包装 AudioSink。未开启独占时行为与不包装完全一致。 */
     public static AudioSink wrap(AudioSink delegate, Context context) {
+        // MD3Music fork: 音量均衡——增益装饰器包在 USB 拦截层之外，先缩放再交给下层。
+        return NormalizationGainAudioSink.wrap(wrapUsbOnly(delegate, context));
+    }
+
+    /**
+     * 只包 USB 拦截层，不包音量均衡装饰器。
+     *
+     * <p>音量均衡改为「逐播放器」后，增益 sink 必须由 {@code AudioPlayer} 自己创建并持有
+     * （main / aux / accompany 各一份，交叉淡化时两路是两首不同的歌）。因此这里暴露
+     * 拆分后的入口，嵌套顺序与 [wrap] 完全一致。
+     */
+    public static AudioSink wrapUsbOnly(AudioSink delegate, Context context) {
         UsbInterceptAudioSink sink = new UsbInterceptAudioSink(delegate, context);
         liveSinks.add(sink);
         android.util.Log.i("NormGainTest", "WrapUsbMarker"); // 唯一标记，验证构建是否保留
-        // MD3Music fork: 音量均衡——增益装饰器包在 USB 拦截层之外，先缩放再交给下层。
-        return NormalizationGainAudioSink.wrap(sink);
+        return sink;
     }
 
     /** 开启独占。应用侧须先完成：打开设备 → 创建流 → 按 xHCI 时序 setAlt/SET_CUR/start。 */

@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/layout/responsive_layout.dart';
+import '../core/navigation/predictive_back_transition_builder.dart';
+
 /// 自定义背景开启时，避免容器变换转场用实色 surface 覆盖全局壁纸。
 Color wallpaperAwareTransitionColor(BuildContext context, Color fallback) =>
     Theme.of(context).scaffoldBackgroundColor == Colors.transparent
@@ -101,6 +104,26 @@ class _M3EContainerTransformRoute<T> extends PageRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    // 只有系统预测手势期间才按“返回进度”渲染；普通 push/pop 仍走原
+    // FadeTransition + SlideTransition（按 animation 0→1 / 1→0）。
+    // 否则正常入场结束后 1-animation.value=0，整页会透明成白屏。
+    if (popGestureInProgress) {
+      return PredictiveBackProgressBuilder(
+        animation: animation,
+        // 容器变换正常退场是 180ms 淡出；提交阶段按完整反向动画淡出，不再只
+        // 依赖末段淡出造成残留。
+        commitExitFraction: 1.0,
+        child: RepaintBoundary(child: child),
+        frameBuilder: (context, progress, commitExit, content) =>
+            buildAppPredictiveBackVisual(
+              context: context,
+              style: kPredictiveBackAnimationStyle.value,
+              progress: progress,
+              commitExit: commitExit,
+              child: content,
+            ),
+      );
+    }
     return FadeTransition(
       opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
       child: SlideTransition(

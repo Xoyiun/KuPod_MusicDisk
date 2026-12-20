@@ -32,6 +32,7 @@ class _ChannelPageState extends State<ChannelPage> {
   bool _isLoading = true;
   bool _needsLogin = false;
   List<KugouYouthChannel> _channels = [];
+  List<KugouYouthChannel> _recommendedChannels = [];
 
   @override
   void dispose() {
@@ -64,27 +65,50 @@ class _ChannelPageState extends State<ChannelPage> {
 
   Future<void> _load({bool showLoading = true}) async {
     if (showLoading && mounted) setState(() => _isLoading = true);
-    Map<String, dynamic>? r;
-    try {
-      r = await KugouApiClient().getYouthChannels();
-    } catch (_) {
-      r = null;
+    // 订阅频道与概念版发现页「频道推荐」卡片（card 3104）并行拉取；
+    // 推荐失败不影响订阅列表，保留已有推荐。
+    Future<Map<String, dynamic>?> safe(Future<Map<String, dynamic>?> f) async {
+      try {
+        return await f;
+      } catch (_) {
+        return null;
+      }
     }
-    final channels = <KugouYouthChannel>[];
-    for (final e in _listOf(r)) {
-      if (e is! Map<String, dynamic>) continue;
-      final c = KugouYouthChannel.fromJson(e);
-      if (c.id.isNotEmpty) channels.add(c);
-    }
+
+    final api = KugouApiClient();
+    final results = await Future.wait([
+      safe(api.getYouthChannels()),
+      safe(api.getDiscoveryCardChannel(biIndex: '0')),
+    ]);
+    final r = results[0];
+    final recommendedRaw = results[1];
+    final channels = _parseChannels(r);
     if (!mounted) return;
     setState(() {
       _channels = channels;
+      if (recommendedRaw != null) {
+        final subscribedIds = channels.map((c) => c.id).toSet();
+        _recommendedChannels = _parseChannels(recommendedRaw)
+            .where((c) => !subscribedIds.contains(c.id))
+            .toList();
+      }
       // 上游返回错误（status=0 且 error_code 非 0）时区分：
       // 20002 = 未登录 → 引导登录；其他错误 → 显示空态文案
       final err = r?['error_code'];
       _needsLogin = err is num && err != 0 && err == 20002;
       _isLoading = false;
     });
+  }
+
+  List<KugouYouthChannel> _parseChannels(Map<String, dynamic>? json) {
+    final out = <KugouYouthChannel>[];
+    final seen = <String>{};
+    for (final e in _listOf(json)) {
+      if (e is! Map<String, dynamic>) continue;
+      final c = KugouYouthChannel.fromJson(e);
+      if (c.id.isNotEmpty && seen.add(c.id)) out.add(c);
+    }
+    return out;
   }
 
   /// 从响应中提取列表（防御：data 可能是 Map 或 List，list 字段名多变）
@@ -131,7 +155,7 @@ class _ChannelPageState extends State<ChannelPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final heroFirstIndex = firstIndexById(_channels.map((c) => c.id));
+    final tt = Theme.of(context).textTheme;
     return Scaffold(
       extendBodyBehindAppBar: glassAppBarFloats(),
       appBar: ScrollAwareAppBar(
@@ -142,7 +166,7 @@ class _ChannelPageState extends State<ChannelPage> {
       ),
       body: _isLoading
           ? const Center(child: M3ELoadingIndicator())
-          : _channels.isEmpty
+          : (_channels.isEmpty && _recommendedChannels.isEmpty)
               ? _buildEmpty(cs)
               : Md3PullToRefresh(
                   onRefresh: () => _load(showLoading: false),
@@ -150,35 +174,94 @@ class _ChannelPageState extends State<ChannelPage> {
                   child: TvScrollRegion(
                     memoryKey: 'tv/channel-grid',
                     horizontalEdge: DpadEdgeBehavior.leave,
-                    child: PinchableGridView(
-                    controller: _scrollController,
-                    itemCount: _channels.length,
-                    childAspectRatio: 0.72,
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      // 液态玻璃：网格不自带 MediaQuery 补白，补顶栏/底栏让位。
-                      16 + glassTopContentInset(context),
-                      16,
-                      glassBottomContentInset(context, min: 16),
+                    child: ListView(
+                      controller: _scrollController,
+                      // 液态玻璃：显式 padding 关掉自动补白，补顶栏 / 底栏让位。
+                      padding: EdgeInsets.only(
+                        top: glassTopContentInset(context),
+                        bottom: glassBottomContentInset(context, min: 16),
+                      ),
+                      children: [
+                        if (_channels.isNotEmpty)
+                          _buildChannelGrid(_channels),
+                        if (_recommendedChannels.isNotEmpty)
+                          _buildRecommendedSection(cs, tt),
+                      ],
                     ),
-                    itemBuilder: (context, i) => _ChannelCard(
-                      channel: _channels[i],
-                      // 该 id 首次出现的卡才参与飞行（避免同子树重复 tag）。
-                      heroTag: heroFirstIndex[_channels[i].id] == i
-                          ? channelCoverHeroTag(_channels[i].id)
-                          : null,
-                      onTap: () async {
-                        await AdaptiveNav.openDetail(context,
-                      (_) =>
-                                ChannelDetailPage(channel: _channels[i]),
-                        );
-                        // 返回后刷新（订阅状态可能变化）
-                        if (mounted) _load();
-                      },
-                    ),
-                  ),
                   ),
                 ),
+    );
+  }
+
+  /// 订阅频道网格（随页面整体滚动，Pad 双指捏合列数仍生效）。
+  Widget _buildChannelGrid(List<KugouYouthChannel> channels) {
+    final heroFirstIndex = firstIndexById(channels.map((c) => c.id));
+    return PinchableGridView(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: channels.length,
+      childAspectRatio: 0.72,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      itemBuilder: (context, i) => _buildChannelCard(
+        channels[i],
+        // 该 id 首次出现的卡才参与飞行（避免同子树重复 tag）。
+        heroTag: heroFirstIndex[channels[i].id] == i
+            ? channelCoverHeroTag(channels[i].id)
+            : null,
+      ),
+    );
+  }
+
+  /// 底部「推荐频道」区：概念版发现页频道推荐卡片（card 3104）。
+  /// 已剔除当前订阅频道与重复项，卡片样式与跳转复用订阅网格同一套。
+  Widget _buildRecommendedSection(ColorScheme cs, TextTheme tt) {
+    final heroFirstIndex = firstIndexById(
+      _recommendedChannels.map((c) => c.id),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            _channels.isEmpty ? 16 : 24,
+            16,
+            8,
+          ),
+          child: Text(
+            '推荐频道',
+            style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        PinchableGridView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: _recommendedChannels.length,
+          childAspectRatio: 0.72,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemBuilder: (context, i) => _buildChannelCard(
+            _recommendedChannels[i],
+            heroTag: heroFirstIndex[_recommendedChannels[i].id] == i
+                ? channelCoverHeroTag(_recommendedChannels[i].id)
+                : null,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChannelCard(KugouYouthChannel channel, {String? heroTag}) {
+    return _ChannelCard(
+      channel: channel,
+      heroTag: heroTag,
+      onTap: () async {
+        await AdaptiveNav.openDetail(
+          context,
+          (_) => ChannelDetailPage(channel: channel),
+        );
+        // 返回后刷新（订阅状态可能变化）
+        if (mounted) _load();
+      },
     );
   }
 

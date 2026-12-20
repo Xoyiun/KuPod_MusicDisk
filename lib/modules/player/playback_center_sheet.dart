@@ -241,7 +241,8 @@ class PlaybackOutputTab extends StatelessWidget {
     this.selectOutputDevice = WindowsAudioOutputDeviceService.selectDevice,
   });
 
-  /// 系统是否有输出切换器（Android 14+）；false 时整行隐藏。
+  /// 当前 ROM 是否有可用的系统播控面板入口（原生侧按厂商 / SDK 自适应判定）；
+  /// false 时整行隐藏。
   final bool switcherSupported;
   final VoidCallback onMoreDevices;
 

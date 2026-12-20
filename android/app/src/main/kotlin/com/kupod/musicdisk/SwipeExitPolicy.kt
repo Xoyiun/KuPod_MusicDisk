@@ -6,9 +6,10 @@ import android.content.pm.PackageManager
 import android.os.SystemClock
 
 /**
- * 「划掉后台自动退出」策略（2026-11-12 三星/类原生适配专项）。
+ * 「划掉后台自动退出」策略（2026-11-12 三星/类原生适配专项；2026-12-17 稳定性优化 P0-2 调整）。
  *
- * 目标（用户拍板）：**所有 Android 手机，划掉最近任务 = 立即停播并销毁进程，零延迟**。
+ * 现状：**默认关闭**。开关开启时，划掉最近任务 = 立即停播并销毁进程，零延迟；
+ * 播放中无论开关是否开启，一律不退出（最高优先级闸门）。
  *
  * 触发点有两条，互为补充：
  *
@@ -17,14 +18,14 @@ import android.os.SystemClock
  *    直接停止，其 onDestroy 统一执行销毁，不依赖 onTaskRemoved 的投递时机。
  *
  * TV 无"划掉后台"语义，一律排除；用户可在 设置 → 播放 → 播放行为 →
- * 「划掉后台自动退出」关闭（默认开启），关闭后所有系统都走现状逻辑。
+ * 「划掉后台自动退出」手动开启，关闭后所有系统都走现状逻辑。
  *
  * 开关每次现读 SP（与 `AudioPlaybackService.isCarPowerOffPauseEnabled` 同款：
  * 设置页改完即时生效），不持有任何可变状态。
  */
 object SwipeExitPolicy {
 
-    /** Dart 侧对应 `SettingsRepository._keySwipeExitOnTaskRemoved`（默认 true），
+    /** Dart 侧对应 `SettingsRepository._keySwipeExitOnTaskRemoved`（默认 false），
      *  Flutter 插件写入时自动加 `flutter.` 前缀。 */
     private const val PREF_SWIPE_EXIT = "flutter.settings_swipe_exit_on_task_removed"
 
@@ -35,17 +36,27 @@ object SwipeExitPolicy {
         false
     }
 
-    /** 开关现读：默认 **true**（读不到、类型不符、取 SP 异常一律按开启处理）。 */
+    /** 开关现读：默认 **false**（读不到、类型不符、取 SP 异常一律按关闭处理）。 */
     fun isSwitchEnabled(context: Context): Boolean = try {
         context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            .getBoolean(PREF_SWIPE_EXIT, true)
+            .getBoolean(PREF_SWIPE_EXIT, false)
     } catch (_: Exception) {
-        true
+        false
     }
 
+    /// 是否有任意播放器处于活跃播放（播放意图且未结束 / 未 idle）。
+    /// 判定不依赖不可靠的 isNowPlaying；查询失败按「无活跃播放」处理。
+    private fun isPlaybackActive(): Boolean =
+        runCatching { com.ryanheise.just_audio.AudioPlayer.isAnyPlaybackActive() }
+            .getOrDefault(false)
+
     /**
-     * 划掉任务时是否执行"停播 + 退进程"：开关开启 && 非 TV &&
+     * 划掉任务时是否执行"停播 + 退进程"：**无活跃播放** && 开关开启 && 非 TV &&
      * 非系统触发的隐藏任务清理 && 当前没有选择器在途。
+     *
+     * 播放中是最高优先级闸门：无论开关与其余启发式如何，只要仍有活跃播放就不退出，
+     * 避免把正在出声的进程当场杀掉（B1/B8）。其余两条启发式（锁屏层窗口、选择器
+     * 在途）只作用于「无播放时」的清理判定。
      *
      * 系统会在 App 全部任务不可见（如锁屏歌词层收走后主任务被移除）时**自行清理
      * hidden 任务**，该移除不是用户划掉后台。若误判为划掉，会把正在播放的进程当场
@@ -59,7 +70,8 @@ object SwipeExitPolicy {
      * 与 Java FATAL 两条线索，无更细证据，故两处都加固）。
      */
     fun shouldSwipeExit(context: Context): Boolean =
-        isSwitchEnabled(context) && !isTv(context) &&
+        !isPlaybackActive() &&
+            isSwitchEnabled(context) && !isTv(context) &&
             !systemTaskRemovalFromLockLayer() && !isPickerInFlight()
 
     /// 是否有系统选择器（SAF 目录 / 字体 / 背景图）在途（未回到本 Activity）。

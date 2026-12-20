@@ -103,6 +103,28 @@ void main() {
     expect(state.auxAnimatingForTest as bool, isFalse, reason: '稳态不应继续推进');
   });
 
+  testWidgets('allLines + 居中/置右：上下文行副行绘制不抛异常', (tester) async {
+    // LineRenderer 副行 TextPainter 的 textAlign 必须在 layout 前写入：
+    // 居中/置右在 layout 后改 textAlign 会 markNeedsLayout，下一帧 paint
+    // 抛「几何未计算」并中断整层后续行绘制（上下文行消失/错乱）。
+    await LyricPreferences.instance.setAuxScope(LyricAuxScope.allLines);
+    await LyricPreferences.instance.setUseGaussianBlur(false);
+    for (final position in [LyricPosition.center, LyricPosition.right]) {
+      await LyricPreferences.instance.setLyricPosition(position);
+      final pos = ValueNotifier<Duration>(Duration.zero);
+      addTearDown(pos.dispose);
+      final state = await mount(tester, pos);
+      await settle(tester);
+      expectAuxProgress(state, <double>[1, 1, 1, 1]);
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: '位置 ${position.name} 下非当前行副行不得抛绘制异常',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('hidePlayed：切行后已播行副行收回到 0', (tester) async {
     await LyricPreferences.instance.setAuxScope(LyricAuxScope.hidePlayed);
     final pos = ValueNotifier<Duration>(Duration.zero);

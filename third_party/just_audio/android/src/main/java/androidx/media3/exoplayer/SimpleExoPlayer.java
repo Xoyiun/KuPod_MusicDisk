@@ -631,6 +631,20 @@ public class SimpleExoPlayer extends BasePlayer
     return player.hasAudioFocus();
   }
 
+  // MD3Music fork（D2b）：透传 owner 代发焦点请求。
+  @Override
+  public void requestAudioFocusOnly() {
+    blockUntilConstructorFinished();
+    player.requestAudioFocusOnly();
+  }
+
+  // MD3Music fork（D1）：透传配置 apply。
+  @Override
+  public void applyFocusConfig() {
+    blockUntilConstructorFinished();
+    player.applyFocusConfig();
+  }
+
   @Override
   public void setAuxEffectInfo(AuxEffectInfo auxEffectInfo) {
     blockUntilConstructorFinished();

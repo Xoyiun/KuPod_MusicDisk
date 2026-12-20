@@ -11,6 +11,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kupod_musicdisk/providers/kugou_provider.dart';
 import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 import 'package:kupod_musicdisk/services/kugou_api/kugou_endpoints.dart';
 import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
@@ -206,6 +207,24 @@ void main() {
       expect(q.containsKey('action'), isFalse);
       expect(q.containsKey('mode'), isFalse);
       expect(q.containsKey('song_pool_id'), isFalse);
+      expect(q.containsKey('hash_like_list'), isFalse);
+    });
+
+    test('hashLikeList 非空时序列化为 JSON 数组串进 query', () async {
+      await client.getPersonalFm(
+        hash: 'HASH_A',
+        hashLikeList: const ['HASH_LIKE_1', 'HASH_LIKE_2'],
+      );
+
+      final q = captured.single.queryParameters;
+      // Rust fm.rs 的 json_param 只解析 JSON 字符串；裸 "a-b" 会被丢弃
+      expect(q['hash_like_list'], '["HASH_LIKE_1","HASH_LIKE_2"]');
+    });
+
+    test('hashLikeList 为空列表时整个键不下发', () async {
+      await client.getPersonalFm(hash: 'HASH_A', hashLikeList: const []);
+
+      expect(captured.single.queryParameters.containsKey('hash_like_list'), isFalse);
     });
 
     test('默认拉取走服务端缓存：既无旁路头也无 t= 戳', () async {
@@ -318,6 +337,85 @@ void main() {
       expect(songs, isNotNull);
       expect(songs!.single.hash, 'HASH_FM_2');
       expect(songs.single.curMark, 'CUR_MARK_2');
+    });
+
+    test('反馈 action 透传 hash_like_list', () async {
+      await client.reportPersonalFmAction(
+        action: 'garbage',
+        hash: 'HASH_FM_1',
+        hashLikeList: const ['HASH_LIKE_1'],
+      );
+
+      expect(
+        captured.single.queryParameters['hash_like_list'],
+        '["HASH_LIKE_1"]',
+      );
+    });
+  });
+
+  group('KugouProvider 会话内 hash_like_list', () {
+    late KugouProvider provider;
+
+    setUp(() {
+      provider = KugouProvider(registerDeviceOnStart: false);
+    });
+
+    tearDown(() {
+      provider.dispose();
+    });
+
+    test('click_red 后 garbage 与续拉请求都带上已红心 hash', () async {
+      await provider.reportPersonalFmAction(
+        action: 'click_red',
+        hash: 'HASH_LIKE_1',
+      );
+      expect(provider.fmHashLikeHashes, ['HASH_LIKE_1']);
+      captured.clear();
+
+      await provider.reportPersonalFmAction(
+        action: 'garbage',
+        hash: 'HASH_BAD',
+        curMark: _fmCurMark,
+      );
+      await provider.fetchMorePersonalFm(mode: 'normal', songPoolId: 0);
+
+      expect(captured, hasLength(2));
+      for (final options in captured) {
+        expect(
+          options.queryParameters['hash_like_list'],
+          '["HASH_LIKE_1"]',
+          reason: '${options.path} 应带上同一份已红心列表',
+        );
+      }
+      // garbage 只表示不喜欢，不能被记进红心列表
+      expect(provider.fmHashLikeHashes, ['HASH_LIKE_1']);
+    });
+
+    test('重复红心去重且最近在前，cancel_red 立即移除', () async {
+      await provider.reportPersonalFmAction(action: 'click_red', hash: 'H1');
+      await provider.reportPersonalFmAction(action: 'click_red', hash: 'H2');
+      await provider.reportPersonalFmAction(action: 'click_red', hash: 'H1');
+      expect(provider.fmHashLikeHashes, ['H1', 'H2']);
+
+      await provider.reportPersonalFmAction(action: 'cancel_red', hash: 'H1');
+      expect(provider.fmHashLikeHashes, ['H2']);
+      expect(captured.last.queryParameters['hash_like_list'], '["H2"]');
+    });
+
+    test('红心列表达到上限时丢弃最旧的', () async {
+      for (var i = 0; i < KugouProvider.fmHashLikeListLimit + 5; i++) {
+        await provider.reportPersonalFmAction(
+          action: 'click_red',
+          hash: 'H$i',
+        );
+      }
+
+      expect(
+        provider.fmHashLikeHashes,
+        hasLength(KugouProvider.fmHashLikeListLimit),
+      );
+      expect(provider.fmHashLikeHashes.first, 'H54');
+      expect(provider.fmHashLikeHashes.contains('H0'), isFalse);
     });
   });
 }

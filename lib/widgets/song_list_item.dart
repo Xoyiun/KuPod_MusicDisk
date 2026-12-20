@@ -12,6 +12,7 @@ import '../core/services/lyrico_editor.dart';
 import '../core/services/local_tag_refresh_service.dart';
 import '../core/utils/app_haptics.dart';
 import '../core/utils/app_toast.dart';
+import '../core/utils/artist_resolver.dart';
 import 'glass/glass_sheet.dart';
 import '../data/models/album.dart';
 import '../data/models/song.dart';
@@ -33,7 +34,6 @@ import '../providers/blacklist_provider.dart';
 import '../providers/kugou_provider.dart';
 import '../providers/local_favorites_provider.dart';
 import '../providers/player_provider.dart';
-import '../services/kugou_api/kugou_api_client.dart';
 import 'add_to_playlist_dialog.dart';
 import 'menu_action_cell.dart';
 import 'play_next_flight.dart';
@@ -181,7 +181,8 @@ class SongListItem extends StatelessWidget {
   }
 
   /// 弹出歌手选择 BottomSheet（多位歌手场景，见播放页 _showArtistSelector）。
-  /// 第一位歌手直接使用 song.artistId 跳转；其他歌手按名搜索后跳转。
+  /// 有多歌手署名（authors）时按名直接取 id 跳转；缺署名时第一位用
+  /// song.artistId，其他歌手按名搜索后跳转。
   void _showArtistSelector(
     BuildContext itemContext,
     Song song,
@@ -209,12 +210,17 @@ class SongListItem extends StatelessWidget {
                   title: Text(name),
                   onTap: () {
                     Navigator.pop(sheetCtx);
-                    // 第一位歌手直接用 song.artistId（数据已存在）
-                    if (name == artists.first) {
+                    // 接口带回了多歌手署名（authors）：按名直接拿 id 跳转，
+                    // 不必再走「按名搜索」；缺署名时才回落旧口径。
+                    final creditId = findSongArtistIdByName(song, name);
+                    if (creditId != null) {
+                      _pushArtistPage(itemContext, creditId, name);
+                    } else if (name == artists.first) {
+                      // 第一位歌手直接用 song.artistId（数据已存在）
                       _pushArtistPage(itemContext, song.artistId, name);
                     } else {
-                      // 其他歌手需要先搜索查询 ID
-                      _pushArtistPageByName(itemContext, name);
+                      // 缺署名：按 albumAudioId 拉作者表 / 唯一同名搜索兜底
+                      _pushArtistPageByName(itemContext, song, name);
                     }
                   },
                 );
@@ -226,10 +232,12 @@ class SongListItem extends StatelessWidget {
     );
   }
 
-  /// 通过歌手名搜索后跳转歌手详情页。
-  /// 显示 loading → 调用 searchArtists → 取第一个匹配 → 跳转。
+  /// 缺署名时解析歌手 id 并跳转歌手详情页。
+  /// 显示 loading → [resolveArtistForSong]（署名 → /krm/audio 作者表 →
+  /// 唯一同名搜索候选，绝不盲取搜索第一位）→ 跳转；解析失败给提示。
   Future<void> _pushArtistPageByName(
     BuildContext itemContext,
+    Song song,
     String name,
   ) async {
     // 显示 loading
@@ -242,15 +250,14 @@ class SongListItem extends StatelessWidget {
     final navigator = Navigator.of(itemContext, rootNavigator: true);
     void Function()? pendingPush;
     try {
-      final api = KugouApiClient();
-      final result = await api.searchArtists(name, pagesize: 5);
-      if (result == null || result.isEmpty) {
+      final resolved = await resolveArtistForSong(song, name);
+      if (resolved == null) {
         showToast('未找到歌手「$name」', long: true);
         return;
       }
-      final artist = result.first;
       // 跳转要用 context，且必须等 loading 关掉后再 push，故先存起来
-      pendingPush = () => _pushArtistPage(itemContext, artist.id, artist.name);
+      pendingPush =
+          () => _pushArtistPage(itemContext, resolved.id, resolved.name);
     } catch (e) {
       showToast('搜索歌手失败：$e', long: true);
     } finally {

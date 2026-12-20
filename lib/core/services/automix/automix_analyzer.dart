@@ -58,11 +58,18 @@ class AutomixAnalyzer {
       return null;
     }
     final cached = await _store.read(key);
-    if (cached != null) {
+    // 缓存命中就省掉解码；但**缺峰值的老缓存要重算一次**：peakDbfs 是后加字段，
+    // 升级前落盘的记录没有它，而音量均衡「无峰值不放大」——不补就不会再提升，
+    // 表现为老用户升级后安静歌依旧抬不起来。重算只花一次曲首解码。
+    if (cached != null && cached.peakDbfs != null) {
       // ignore: avoid_print
       print('[Automix] 命中缓存 $key bpm=${cached.bpm.toStringAsFixed(1)} '
           'conf=${cached.confidence.toStringAsFixed(2)}');
       return cached;
+    }
+    if (cached != null) {
+      // ignore: avoid_print
+      print('[Automix] 缓存缺峰值，重算以补齐 $key');
     }
     if (_failedKeys.contains(key)) return null;
 
@@ -123,6 +130,9 @@ class AutomixAnalyzer {
         firstBeatSec: firstOnsetSec(env, frameRate),
         rhythmDensity: rhythmDensity(peaks, seconds),
         loudnessDbfs: loudnessDbfs(window.pcm),
+        // 顺带算采样峰值：音量均衡的正增益靠它做削波钳位，没有它就只能不放大。
+        // 同一份 PCM 只多一次线性扫描，成本可忽略。
+        peakDbfs: peakDbfsOf(window.pcm),
         windowMs: windowMs,
         analyzedAtMs: DateTime.now().millisecondsSinceEpoch,
       );
@@ -132,6 +142,7 @@ class AutomixAnalyzer {
           '首拍=${analysis.firstBeatSec.toStringAsFixed(2)}s '
           '密度=${analysis.rhythmDensity.toStringAsFixed(2)} '
           '响度=${analysis.loudnessDbfs.toStringAsFixed(1)}dB '
+          '峰值=${analysis.peakDbfs?.toStringAsFixed(1) ?? '--'}dBFS '
           '可用=${analysis.usable} '
           '样本=${window.pcm.length} sr=${window.sampleRate} '
           '耗时=${stopwatch.elapsedMilliseconds}ms');

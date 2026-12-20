@@ -137,8 +137,72 @@ class DspGraph {
       limiter_def = LimiterEffectDefinition(graph);
       limiter_def.Loudness(1000u);  // 与 Android 软削波阈值同量级，实测再调
       limiter_def.Release(10u);
-      input.EffectDefinitions().Append(limiter_def);
-      input.EnableEffectsByDefinition(limiter_def);
+      // 限幅挂在**输出节点**而不是输入节点：音量均衡的正增益用
+      // `input.OutgoingGain` 施加（节点输出侧），若限幅仍挂在输入节点，它看到的是
+      // 增益前的信号，起不到保护放大的作用。输出节点不支持效果时退回输入节点
+      // （退而求其次，至少不会中断出声），并打日志便于真机核对。
+      limiter_on_output_ = false;
+      if (output) {
+        try {
+          output.EffectDefinitions().Append(limiter_def);
+          output.EnableEffectsByDefinition(limiter_def);
+          limiter_on_output_ = true;
+        } catch (const winrt::hresult_error& e) {
+          std::fprintf(stderr, "[DSPTRACE] limiter on output FAIL: %s\n",
+                       winrt::to_string(e.message()).c_str());
+        } catch (...) {
+        }
+      }
+      if (!limiter_on_output_) {
+        try {
+          input.EffectDefinitions().Append(limiter_def);
+          input.EnableEffectsByDefinition(limiter_def);
+          std::fprintf(stderr, "[DSPTRACE] limiter fallback on input\n");
+        } catch (...) {
+        }
+      }
+    }
+  }
+
+  // ── 音量均衡（逐轨线性增益）─────────────────────────────────
+  // 增益施加在输入节点的 OutgoingGain 上：它是节点**输出**侧的线性乘子，
+  // 支持 >1（MediaPlayer.Volume 只有 0..1，LoudnessEnhancer 又是压缩型效果，
+  // 两者都做不到「安静歌抬起来」）。参数语义与 Android 完全一致。
+
+  /** 设定归一增益（dB）。返回 false 表示平台拒绝（调用方应记日志并降级）。 */
+  bool SetNormalizationGainDb(double db) {
+    if (!input) return false;
+    const double linear = dsp::NormGainDbToLinear(db);
+    try {
+      input.OutgoingGain(linear);
+      norm_gain_db_ = db;
+      return true;
+    } catch (const winrt::hresult_error& e) {
+      std::fprintf(stderr,
+                   "[DSPTRACE] OutgoingGain FAIL db=%.2f lin=%.4f err=%s\n", db, linear,
+                   winrt::to_string(e.message()).c_str());
+      return false;
+    } catch (...) {
+      std::fprintf(stderr, "[DSPTRACE] OutgoingGain FAIL db=%.2f (unknown)\n", db);
+      return false;
+    }
+  }
+
+  double norm_gain_db_ = 0.0;
+  bool limiter_on_output_ = false;
+
+  /**
+   * 用户音量（0..1 线性）。
+   *
+   * AudioGraph 通路下 MediaPlayer 已被切走（Source=null），音量必须落在输出节点的
+   * OutgoingGain 上，否则「开了音效/音量均衡后音量条失灵」——这是切到 DSP 通路后
+   * 必须一起处理的一点。区间与 MediaPlayer.Volume 一致，只衰减不放大。
+   */
+  void SetOutputVolume(double linear) {
+    if (!output) return;
+    try {
+      output.OutgoingGain(std::clamp(linear, 0.0, 1.0));
+    } catch (...) {
     }
   }
 
@@ -176,9 +240,10 @@ class DspGraph {
     if (input) {
       try { input.Close(); } catch (...) {}
       input = nullptr;
-      // 效果定义挂在输入节点的 EffectDefinitions 上，节点没了需重挂。
+      // EQ 挂在输入节点的 EffectDefinitions 上，节点没了需重挂；
+      // 限幅挂在输出节点上（图存活），不能重置，否则会重复挂第二次。
       eq_def = nullptr;
-      limiter_def = nullptr;
+      if (!limiter_on_output_) limiter_def = nullptr;
     }
     using namespace winrt::Windows::Media::Core;
     using namespace winrt::Windows::Media::Audio;
@@ -203,8 +268,10 @@ class DspGraph {
       input.AddOutgoingConnection(output);
       AttachInboxEffects();
       ApplyDspStateToEffects();
+      // OutgoingGain 是逐节点的，重建输入节点后必须重新下发，否则换曲即丢增益。
+      SetNormalizationGainDb(norm_gain_db_);
       input.Start();
-      std::fprintf(stderr, "[DSPTRACE] RebuildInput OK\n");
+      std::fprintf(stderr, "[DSPTRACE] RebuildInput OK normGain=%.2fdB\n", norm_gain_db_);
       return true;
     } catch (const winrt::hresult_error& e) {
       std::fprintf(stderr, "[DSPTRACE] RebuildInput FAIL exception: %s\n",

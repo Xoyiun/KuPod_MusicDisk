@@ -21,10 +21,50 @@ void main() {
     await analyzer.store.write(AutomixAnalysis(
       key: 'song1|h', bpm: 120, confidence: 0.8, firstBeatSec: 0.1,
       rhythmDensity: 0.4, loudnessDbfs: -12, windowMs: 25000, analyzedAtMs: 1,
+      // 带峰值的缓存条目才允许直接命中（缺峰值的老缓存要重算，见下一个用例）
+      peakDbfs: -1.2,
     ));
     final a = await analyzer.analyze(key: 'song1|h', url: 'http://x/y.mp3');
     expect(a!.bpm, closeTo(120, 1e-9));
     expect(calls, isEmpty);
+  });
+
+  test('升级前的老缓存（无峰值）：重算一次补齐 peakDbfs', () async {
+    const sr = 48000;
+    final pcm = Int16List(sr * 20);
+    // 120BPM 点击轨：保证重算能测出节拍（否则会走失败抑制分支）
+    final period = (sr * 60.0 / 120).round();
+    for (var t = 0; t + 200 < pcm.length; t += period) {
+      for (var k = 0; k < 200; k++) {
+        pcm[t + k] = (30000 * (1 - k / 200) * (k % 2 == 0 ? 1 : -1)).round();
+      }
+    }
+    final bytes = Uint8List.view(pcm.buffer, 0, pcm.length * 2);
+    var decodeCalls = 0;
+    final analyzer = AutomixAnalyzer.forTest(
+      store: AutomixAnalysisStore(directory: await Directory.systemTemp.createTemp('a2')),
+      handler: (call) async {
+        decodeCalls++;
+        return <String, dynamic>{
+          'sampleRate': sr,
+          'pcm': bytes,
+          'decodedMs': 20000,
+        };
+      },
+    );
+    // 模拟旧版本落盘：没有 peakDbfs 键。
+    await analyzer.store.write(AutomixAnalysis(
+      key: 'song1|h', bpm: 120, confidence: 0.8, firstBeatSec: 0.1,
+      rhythmDensity: 0.4, loudnessDbfs: -12, windowMs: 25000, analyzedAtMs: 1,
+    ));
+    final a = await analyzer.analyze(key: 'song1|h', url: 'http://x/y.mp3');
+    expect(a, isNotNull);
+    expect(decodeCalls, 1, reason: '缺峰值必须重算一次');
+    expect(a!.peakDbfs, isNotNull);
+    // 重算后落盘带峰值，再问就命中缓存、不再解码。
+    final again = await analyzer.analyze(key: 'song1|h', url: 'http://x/y.mp3');
+    expect(again!.peakDbfs, isNotNull);
+    expect(decodeCalls, 1);
   });
 
   test('120BPM PCM 走完整链路测出 ≈120 并写入缓存', () async {

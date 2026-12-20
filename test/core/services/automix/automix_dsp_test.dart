@@ -161,4 +161,34 @@ void main() {
       expect(loudnessDbfs(Int16List(48000)), closeTo(-120, 1e-9));
     });
   });
+
+  group('peakDbfsOf（音量均衡正增益的削波上界）', () {
+    test('满幅正弦峰值 ≈ 0 dBFS（32767/32768）', () {
+      final pcm = Int16List(48000);
+      for (var i = 0; i < pcm.length; i++) {
+        pcm[i] = (32767 * math.sin(2 * math.pi * 440 * i / 48000)).round();
+      }
+      expect(peakDbfsOf(pcm), closeTo(-0.0003, 0.01));
+    });
+
+    test('半幅信号峰值 ≈ -6 dBFS（与响度不同口径：峰值看最大值，不是 RMS）', () {
+      final pcm = Int16List(48000);
+      for (var i = 0; i < pcm.length; i++) {
+        pcm[i] = (16384 * math.sin(2 * math.pi * 440 * i / 48000)).round();
+      }
+      expect(peakDbfsOf(pcm), closeTo(-6.02, 0.05));
+      // 同一段的 RMS 分位值更低（正弦 RMS = 幅度/√2 → 再多 3dB）
+      expect(loudnessDbfs(pcm), lessThan(peakDbfsOf(pcm) - 2.5));
+    });
+
+    test('静音 / 空数据返回 -120，不产生 -inf', () {
+      expect(peakDbfsOf(Int16List(2048)), closeTo(-120, 1e-9));
+      expect(peakDbfsOf(const <int>[]), closeTo(-120, 1e-9));
+    });
+
+    test('取绝对值：负半轴满幅同样算 0 dBFS', () {
+      final pcm = Int16List.fromList(const <int>[-32768, 0, 0, 0]);
+      expect(peakDbfsOf(pcm), closeTo(0, 0.001));
+    });
+  });
 }

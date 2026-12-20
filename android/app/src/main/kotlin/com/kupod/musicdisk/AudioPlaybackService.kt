@@ -140,10 +140,18 @@ class AudioPlaybackService : Service() {
 
         private const val TAG = "AudioPlaybackService"
 
+        // P0-5: WakeLock/WifiLock 兜底超时 10 分钟；持有满 5 分钟即滚动续期一次，
+        // 长播放期间锁不会因兜底超时到期而释放。
+        private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
+        private const val WAKE_LOCK_RENEW_INTERVAL_MS = 5 * 60 * 1000L
+
         // 静态变量用于跨组件传递 FlutterEngine
         private var staticFlutterEngine: FlutterEngine? = null
         private var wakeLock: PowerManager.WakeLock? = null
         private var wifiLock: WifiManager.WifiLock? = null
+
+        /// 上一次获得 WakeLock 的单调时间（elapsedRealtime），供滚动续期判定。
+        private var wakeLockHeldAtMs = 0L
 
         // 方案A：在线封面本地缓存（根治切歌空档）。内存缓存 key=artUrl，磁盘缓存按 URL hash 命名。
         // 命中内存/磁盘 → 免网络下载，切歌秒显；未命中才下载并写缓存。
@@ -666,9 +674,10 @@ class AudioPlaybackService : Service() {
                     PowerManager.PARTIAL_WAKE_LOCK,
                     "kupod_musicdisk::audio_playback"
                 )
-                // P0: 不再固定 24h 超时。播放期间持有，暂停/停止时由
-                // onStartCommand 与 ACTION_STOP 主动释放，避免 CPU 无法休眠耗电
-                wakeLock?.acquire()
+                // P0-5: 带 10 分钟兜底超时；正常播放由 renewWakeLocksIfNeeded 滚动
+                // 续期，异常退出（漏释放）时系统也会在超时后回收，避免 CPU 无法休眠。
+                wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS)
+                wakeLockHeldAtMs = SystemClock.elapsedRealtime()
             }
             // 息屏后台网络挂起保护：播放期间同时持有 WifiLock，
             // 避免系统/ROM 在屏幕关闭后把 Wi-Fi 数据通路降级或挂起，
@@ -682,9 +691,36 @@ class AudioPlaybackService : Service() {
                         WifiManager.WIFI_MODE_FULL_HIGH_PERF,
                         "kupod_musicdisk::audio_playback"
                     )
+                    // WifiLock 系统 API 只提供无参 acquire()（无超时重载），
+                    // 兜底超时由 WakeLock 承担；WifiLock 随其同生命周期由 releaseWakeLock 释放。
                     wifiLock?.acquire()
                 } catch (_: Exception) {}
             }
+        }
+
+        /// P0-5: 滚动续期——锁已持有且距上次获得 ≥ 5 分钟：先释放再重新 acquire，
+        /// 重置兜底超时与计时。未持有（暂停/停止态）不主动获取；异常静默跳过。
+        fun renewWakeLocksIfNeeded() {
+            val wake = wakeLock
+            if (wake == null || !wake.isHeld) return
+            val now = SystemClock.elapsedRealtime()
+            if (wakeLockHeldAtMs != 0L &&
+                now - wakeLockHeldAtMs < WAKE_LOCK_RENEW_INTERVAL_MS
+            ) return
+            try {
+                wake.release()
+            } catch (_: Throwable) {}
+            try {
+                wake.acquire(WAKE_LOCK_TIMEOUT_MS)
+            } catch (_: Throwable) {}
+            wifiLock?.let { wifi ->
+                if (wifi.isHeld) {
+                    try { wifi.release() } catch (_: Throwable) {}
+                    // WifiLock 无超时重载，裸 acquire；兜底超时由 WakeLock 承担。
+                    try { wifi.acquire() } catch (_: Throwable) {}
+                }
+            }
+            wakeLockHeldAtMs = now
         }
 
         fun releaseWakeLock() {
@@ -696,6 +732,7 @@ class AudioPlaybackService : Service() {
                 if (it.isHeld) it.release()
             }
             wifiLock = null
+            wakeLockHeldAtMs = 0L
         }
 
         // Lyricon Provider 单例引用（companion 持有，方便 MainActivity channel 直接访问）
@@ -1489,7 +1526,7 @@ class AudioPlaybackService : Service() {
             ACTION_WIDGET_FM_SELECT_STATION, ACTION_WIDGET_FM_OPEN_TRACK,
             ACTION_WIDGET_FM_OPEN_PLAYER -> {
                 handleAction(intent)
-                return START_STICKY
+                return START_NOT_STICKY
             }
             // MD3Music fork v40：原子随身听列表项点播——MSS 的 playFromMediaId 钩子
             // 转发进来，从引擎通道送 'vivoMixPlay' 给 Dart（岛点歌 = 改选曲目，不是
@@ -1530,24 +1567,26 @@ class AudioPlaybackService : Service() {
             }
             ACTION_MEDIA_BUTTON -> {
                 // 线控耳机唤醒播放：先保证前台服务状态（startForegroundService 必须尽快
-                // 调用 startForeground，否则 Android 12+ 会抛 ForegroundServiceDidNotStartInTimeException）
+                // 调用 startForeground，否则 Android 12+ 会抛 ForegroundServiceDidNotStartInTimeException）。
+                // P0-3：ensureForeground 内部已按「有无活跃媒体通知」收口——已有 1001
+                // 承载前台时不再发 1002，媒体键由 Media3 会话/服务链处理。
                 ensureForeground()
                 val command = intent?.getStringExtra(EXTRA_MEDIA_COMMAND) ?: "play"
                 // MD3Music fork v21：记录唤醒来源——"car"=车机绑定触发，headless 引擎
                 // 里要放开媒体会话创建（否则恢复了播放车机卡片也是空的）。
                 wakeFromCarBind = intent?.getStringExtra(EXTRA_WAKE_ORIGIN) == "car"
                 handleMediaButtonCommand(command)
-                return START_STICKY
+                return START_NOT_STICKY
             }
             ACTION_UPDATE_BT_LYRIC -> {
                 currentBtLyricText = intent?.getStringExtra(EXTRA_BT_LYRIC_TEXT) ?: ""
                 refreshMetadata()
-                return START_STICKY
+                return START_NOT_STICKY
             }
             ACTION_SET_BT_LYRIC_ENABLED -> {
                 bluetoothLyricEnabled = intent?.getBooleanExtra(EXTRA_BT_LYRIC_ENABLED, false) ?: false
                 refreshMetadata()
-                return START_STICKY
+                return START_NOT_STICKY
             }
             // 适配 CarWith：车机投屏逐句歌词（前台 MainActivity / headless 通道都汇到这里）。
             ACTION_UPDATE_CAR_LYRIC -> {
@@ -1555,7 +1594,7 @@ class AudioPlaybackService : Service() {
                     intent?.getStringExtra(EXTRA_CAR_LYRIC_TEXT) ?: "",
                     intent?.getBooleanExtra(EXTRA_CAR_LYRIC_ENABLED, false) ?: false,
                 )
-                return START_STICKY
+                return START_NOT_STICKY
             }
             ACTION_UPDATE_LYRIC_INFO -> {
                 applyLyricInfoUpdate(
@@ -1566,13 +1605,20 @@ class AudioPlaybackService : Service() {
                         intent.getBooleanExtra(EXTRA_HAS_LYRIC_TRANSLATION, false)
                     else null
                 )
-                return START_STICKY
+                return START_NOT_STICKY
             }
             ACTION_REFRESH_FOREGROUND -> {
                 // 阶段8：桌面歌词关闭（让位结束），立即恢复保活前台
                 refreshKeepaliveForeground()
-                return START_STICKY
+                return START_NOT_STICKY
             }
+        }
+
+        // P0-4: sticky 重启拿不到 intent，无法恢复播放；非播放态下不再拉起空服务，
+        // 避免留下空标题保活通知与无人管理的 FGS。播放连续性靠 FGS，不靠 sticky。
+        if (intent == null && !lastIsPlaying) {
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         val mediaId = intent?.getStringExtra(EXTRA_MEDIA_ID) ?: ""
@@ -1617,7 +1663,7 @@ class AudioPlaybackService : Service() {
             isFavorited
         )
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun applyLyricInfoUpdate(
@@ -1932,6 +1978,9 @@ class AudioPlaybackService : Service() {
     /// SystemUI 当成两条并存 —— 播放后「准备播放」仍滞留通知栏（issue #245）。
     private fun ensureForeground() {
         if (foregroundStarted) return
+        // P0-3: 已有活跃 Media3 会话通知（1001）承载前台时，1002 保活通知冗余，
+        // 不再 startForeground 发布；仅无媒体会话（桌面歌词常驻等）才走占位前台。
+        if (AudioPlayer.hasActiveMediaNotification()) return
         try {
             val builder = NotificationCompat.Builder(this, KEEPALIVE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -1956,6 +2005,15 @@ class AudioPlaybackService : Service() {
         // 避免「停止播放后关桌面歌词」残留一个常驻前台服务。
         if (!lastIsPlaying) {
             try { stopSelf() } catch (_: Throwable) {}
+            return
+        }
+        // P0-3: 已有活跃媒体通知承载前台时不重建 1002；摘掉本服务旧的保活登记，
+        // 避免与 1001 并存。服务保留（仍承担歌词/车机回调转发），不 stopSelf。
+        if (AudioPlayer.hasActiveMediaNotification()) {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                foregroundStarted = false
+            } catch (_: Throwable) {}
             return
         }
         try {
@@ -2996,6 +3054,9 @@ class AudioPlaybackService : Service() {
         // （见 handleCarPowerSignal 的 `since=Ns`）。
         isNowPlaying = isPlaying
         isNowPlayingUpdatedAt = SystemClock.elapsedRealtime()
+        // P0-5: 播放中每次通知刷新滚动续期 WakeLock/WifiLock，避免长播放下
+        // 10 分钟兜底超时到期后锁被释放；暂停/停止走 releaseWakeLock。
+        if (isPlaying) renewWakeLocksIfNeeded()
         lastDesktopLyricEnabled = desktopLyricEnabled
         lastIsFavorited = isFavorited
         lastDuration = duration
@@ -3038,7 +3099,11 @@ class AudioPlaybackService : Service() {
         // 先立即进入前台（保活通知常驻，避免 startForegroundService 的 5 秒限制；
         // 不再 DETACH，防止服务被系统降级导致后台网络受限）；
         // 元数据由媒体3会话注入（见下），无需本服务发布 MediaSession 元数据。
-        startForegroundDetached(builder)
+        // P0-3: 已有活跃媒体3会话通知（1001）承载前台时，1002 保活通知冗余，
+        // 不再 startForeground 发布；元数据刷新照常走 Media3 会话。
+        if (!AudioPlayer.hasActiveMediaNotification()) {
+            startForegroundDetached(builder)
+        }
         scheduleMetadataRefresh()
 
         // P0: 不再广播「无 bitmap」的首帧 metadata——SystemUI 控制中心主面板

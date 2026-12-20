@@ -145,21 +145,21 @@ void _configureOfflineCache() {
   PlayerProvider.resolveOfflineAudioProxyUrl = (song, quality, url) => proxy
       .proxyUrlFor(songId: song.id, quality: quality, expectedUpstreamUrl: url);
   PlayerProvider.onPlaybackSourceStarted = (song, quality, _) {
-    if (proxy.proxyUrlFor(
+    final usesProxy = proxy.proxyUrlFor(
           songId: song.id,
           quality: quality,
           expectedUpstreamUrl: song.url,
         ) !=
-        null) {
+        null;
+    if (usesProxy || song.isOnline) {
       unawaited(
-        store.markActive(song.id, quality).catchError((
-          Object error,
-          StackTrace stack,
-        ) {
-          DiagnosticLogger.instance.e(
-            '[OfflineCache] failed to mark active source: $error\n$stack',
-          );
-        }),
+        store
+            .markActive(song.id, quality, createIfMissing: usesProxy)
+            .catchError((Object error, StackTrace stack) {
+              DiagnosticLogger.instance.e(
+                '[OfflineCache] failed to mark active source: $error\n$stack',
+              );
+            }),
       );
     }
     final artworkUrl = song.artworkUri;

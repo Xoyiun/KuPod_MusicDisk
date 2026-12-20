@@ -96,6 +96,7 @@ class CoverFlipCrossfade extends StatefulWidget {
     required this.version,
     required this.child,
     required this.fallbackFilePath,
+    this.songId,
     required this.iconSize,
     this.placeholderColor = Colors.white12,
     this.iconColor = Colors.white54,
@@ -121,6 +122,9 @@ class CoverFlipCrossfade extends StatefulWidget {
 
   /// 旧封面的本地回退路径（切歌瞬间锁存旧值，随旧层一起退场）。
   final String? fallbackFilePath;
+
+  /// 歌曲 ID，用于切歌翻转退场时优先显示离线缓存封面。
+  final String? songId;
 
   /// 旧封面占位 icon 大小。
   final double iconSize;
@@ -480,6 +484,7 @@ class _CoverFlipCrossfadeState extends State<CoverFlipCrossfade>
       _oldArtworkWidget = PlayerArtworkImage(
         artworkUri: oldV,
         fallbackFilePath: oldWidget.fallbackFilePath,
+        songId: oldWidget.songId,
         fit: BoxFit.cover,
         iconSize: widget.iconSize,
         backgroundColor: widget.placeholderColor,

@@ -26,6 +26,7 @@ class DepthCoverHost extends StatefulWidget {
     super.key,
     required this.artworkUri,
     this.fallbackFilePath,
+    this.songId,
     required this.fit,
     required this.iconSize,
     required this.backgroundColor,
@@ -34,6 +35,7 @@ class DepthCoverHost extends StatefulWidget {
 
   final String? artworkUri;
   final String? fallbackFilePath;
+  final String? songId;
   final BoxFit fit;
   final double iconSize;
   final Color backgroundColor;
@@ -378,6 +380,7 @@ class _DepthCoverHostState extends State<DepthCoverHost>
       cover = PlayerArtworkImage(
         artworkUri: widget.artworkUri,
         fallbackFilePath: widget.fallbackFilePath,
+        songId: widget.songId,
         fit: widget.fit,
         iconSize: widget.iconSize,
         backgroundColor: widget.backgroundColor,
@@ -450,6 +453,7 @@ class _DepthCoverHostState extends State<DepthCoverHost>
       return PlayerArtworkImage(
         artworkUri: widget.artworkUri,
         fallbackFilePath: widget.fallbackFilePath,
+        songId: widget.songId,
         fit: widget.fit,
         iconSize: widget.iconSize,
         backgroundColor: widget.backgroundColor,

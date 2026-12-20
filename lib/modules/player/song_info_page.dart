@@ -396,8 +396,12 @@ class _SongInfoPageState extends State<SongInfoPage> {
             child: SizedBox(
               width: 64,
               height: 64,
-              child: artUrl != null
-                  ? PlayerArtworkImage(artworkUri: artUrl, isFill: true)
+              child: (artUrl != null || (song != null && song.isOnline))
+                  ? PlayerArtworkImage(
+                      artworkUri: artUrl,
+                      songId: song?.id,
+                      isFill: true,
+                    )
                   : Container(
                       color: colorScheme.surfaceContainerHighest,
                       child: const Icon(Icons.music_note, size: 28),

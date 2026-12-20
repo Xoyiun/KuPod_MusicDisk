@@ -112,13 +112,13 @@ jobs:
           apk_dir="build/app/outputs/flutter-apk"
           ver="$(grep -m1 '^version:' pubspec.yaml | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)"
           if [[ "${{ matrix.package }}" == "apple-music" ]]; then
-            flavor_cn="随身听兼容版"
+            flavor_cn="隨身聽相容版"
           else
-            flavor_cn="精简版"
+            flavor_cn="精簡版"
           fi
           src="$apk_dir/app-arm64-v8a-lite-${{ inputs.build_type }}.apk"
           if [[ ! -f "$src" ]]; then echo "::error::未找到构建产物 $src"; exit 1; fi
-          dst="$apk_dir/MD3音乐-${ver}-${flavor_cn}-64位-${{ inputs.build_type }}.apk"
+          dst="$apk_dir/酷播音碟-${ver}-${flavor_cn}-64位-${{ inputs.build_type }}.apk"
           mv "$src" "$dst"
           {
             echo "APK_FILE=$(basename "$dst")"
@@ -148,7 +148,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MD3音乐-${{ env.FLAVOR_CN }}-${{ inputs.build_type }}
+          name: 酷播音碟-${{ env.FLAVOR_CN }}-${{ inputs.build_type }}
           path: build/app/outputs/flutter-apk/${{ env.APK_FILE }}
           if-no-files-found: error
           retention-days: 7

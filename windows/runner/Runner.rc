@@ -100,12 +100,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.kupod" "\0"
-            VALUE "FileDescription", "md3Music" "\0"
+            VALUE "FileDescription", "KuPod MusicDisk" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "md3Music" "\0"
+            VALUE "InternalName", "KuPod_MusicDisk" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.kupod. All rights reserved." "\0"
             VALUE "OriginalFilename", "md3Music.exe" "\0"
-            VALUE "ProductName", "md3Music" "\0"
+            VALUE "ProductName", "KuPod MusicDisk" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

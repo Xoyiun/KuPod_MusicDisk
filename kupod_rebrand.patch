@@ -1,0 +1,320 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 775a146..fa7f3ea 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -167,7 +167,7 @@ jobs:
+           rename_apk() {
+             local src="$apk_dir/$1"
+             test -f "$src"
+-            mv "$src" "$apk_dir/MD3Music-${ver}$2.apk"
++            mv "$src" "$apk_dir/KuPod_MusicDisk-${ver}$2.apk"
+           }
+           rename_apk app-arm64-v8a-lite-release.apk       "-standard-arm64-v8a"
+           rename_apk app-apple-music-arm64-v8a-release.apk "-apple-music-arm64-v8a"
+@@ -204,10 +204,10 @@ jobs:
+             else echo "false"; fi
+           }
+           # 产物已在上一步改为 ASCII 发布名（规则与本文件 Rename 步骤同步）
+-          lite_apk="$apk_dir/MD3Music-${VER}-standard-arm64-v8a.apk"
+-          am_apk="$apk_dir/MD3Music-${VER}-apple-music-arm64-v8a.apk"
+-          tv64_apk="$apk_dir/MD3Music-${VER}-tv-arm64-v8a.apk"
+-          tv32_apk="$apk_dir/MD3Music-${VER}-tv-armeabi-v7a.apk"
++          lite_apk="$apk_dir/KuPod_MusicDisk-${VER}-standard-arm64-v8a.apk"
++          am_apk="$apk_dir/KuPod_MusicDisk-${VER}-apple-music-arm64-v8a.apk"
++          tv64_apk="$apk_dir/KuPod_MusicDisk-${VER}-tv-arm64-v8a.apk"
++          tv32_apk="$apk_dir/KuPod_MusicDisk-${VER}-tv-armeabi-v7a.apk"
+ 
+           # 精简包必须零推理产物；全功能包必须四类资产齐全（与 android.ps1 自检同口径）
+           no_infer_assets() {
+@@ -286,31 +286,31 @@ jobs:
+       - name: Upload standard APK (arm64-v8a, Impeller)
+         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+-          name: MD3音乐-标准版-64位
+-          path: build/app/outputs/flutter-apk/MD3Music-${{ env.VER }}-standard-arm64-v8a.apk
++          name: 酷播音碟-標準版-64位
++          path: build/app/outputs/flutter-apk/KuPod_MusicDisk-${{ env.VER }}-standard-arm64-v8a.apk
+           if-no-files-found: error
+           retention-days: 7
+       - name: Upload Apple Music package arm64-v8a APK
+         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+-          name: MD3音乐-随身听兼容版-64位
+-          path: build/app/outputs/flutter-apk/MD3Music-${{ env.VER }}-apple-music-arm64-v8a.apk
++          name: 酷播音碟-隨身聽相容版-64位
++          path: build/app/outputs/flutter-apk/KuPod_MusicDisk-${{ env.VER }}-apple-music-arm64-v8a.apk
+           if-no-files-found: error
+           retention-days: 7
+ 
+       - name: Upload TV arm64-v8a APK (Skia)
+         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+-          name: MD3音乐-TV版-64位
+-          path: build/app/outputs/flutter-apk/MD3Music-${{ env.VER }}-tv-arm64-v8a.apk
++          name: 酷播音碟-TV版-64位
++          path: build/app/outputs/flutter-apk/KuPod_MusicDisk-${{ env.VER }}-tv-arm64-v8a.apk
+           if-no-files-found: error
+           retention-days: 7
+ 
+       - name: Upload TV armeabi-v7a APK (Skia)
+         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+-          name: MD3音乐-TV版-32位
+-          path: build/app/outputs/flutter-apk/MD3Music-${{ env.VER }}-tv-armeabi-v7a.apk
++          name: 酷播音碟-TV版-32位
++          path: build/app/outputs/flutter-apk/KuPod_MusicDisk-${{ env.VER }}-tv-armeabi-v7a.apk
+           if-no-files-found: error
+           retention-days: 7
+ 
+@@ -341,10 +341,10 @@ jobs:
+             **时间:** ${{ github.event.head_commit.timestamp }}
+ 
+             ### 下载
+-            - **MD3Music-${{ env.VER }}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备（不含 3D 封面与端侧分离，Impeller 渲染引擎）
+-            - **MD3Music-${{ env.VER }}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 `com.apple.android.music`，精简口径，Impeller）
+-            - **MD3Music-${{ env.VER }}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
+-            - **MD3Music-${{ env.VER }}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
++            - **KuPod_MusicDisk-${{ env.VER }}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备（不含 3D 封面与端侧分离，Impeller 渲染引擎）
++            - **KuPod_MusicDisk-${{ env.VER }}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 `com.apple.android.music`，精简口径，Impeller）
++            - **KuPod_MusicDisk-${{ env.VER }}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
++            - **KuPod_MusicDisk-${{ env.VER }}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
+             - **md3music-windows-${{ env.VER }}.zip** — Windows 便携版：解压后运行 `md3music.exe` 即可（自带 VC++ 运行库，无需安装）
+ 
+             > 此为 CI 自动构建，非正式发布版本。
+diff --git a/.github/workflows/debug-build.yml b/.github/workflows/debug-build.yml
+index 931640f..996a6e1 100644
+--- a/.github/workflows/debug-build.yml
++++ b/.github/workflows/debug-build.yml
+@@ -112,13 +112,13 @@ jobs:
+           apk_dir="build/app/outputs/flutter-apk"
+           ver="$(grep -m1 '^version:' pubspec.yaml | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)"
+           if [[ "${{ matrix.package }}" == "apple-music" ]]; then
+-            flavor_cn="随身听兼容版"
++            flavor_cn="隨身聽相容版"
+           else
+-            flavor_cn="精简版"
++            flavor_cn="精簡版"
+           fi
+           src="$apk_dir/app-arm64-v8a-lite-${{ inputs.build_type }}.apk"
+           if [[ ! -f "$src" ]]; then echo "::error::未找到构建产物 $src"; exit 1; fi
+-          dst="$apk_dir/MD3音乐-${ver}-${flavor_cn}-64位-${{ inputs.build_type }}.apk"
++          dst="$apk_dir/酷播音碟-${ver}-${flavor_cn}-64位-${{ inputs.build_type }}.apk"
+           mv "$src" "$dst"
+           {
+             echo "APK_FILE=$(basename "$dst")"
+@@ -148,7 +148,7 @@ jobs:
+       - name: Upload APK
+         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         with:
+-          name: MD3音乐-${{ env.FLAVOR_CN }}-${{ inputs.build_type }}
++          name: 酷播音碟-${{ env.FLAVOR_CN }}-${{ inputs.build_type }}
+           path: build/app/outputs/flutter-apk/${{ env.APK_FILE }}
+           if-no-files-found: error
+           retention-days: 7
+diff --git a/.github/workflows/main.yml b/.github/workflows/main.yml
+index 15d2fdf..e38c9a5 100644
+--- a/.github/workflows/main.yml
++++ b/.github/workflows/main.yml
+@@ -314,7 +314,7 @@ jobs:
+           rename_apk() {
+             local src="$apk_dir/$1"
+             test -f "$src"
+-            mv "$src" "$apk_dir/MD3Music-${ver}-$2-$3.apk"
++            mv "$src" "$apk_dir/KuPod_MusicDisk-${ver}-$2-$3.apk"
+           }
+           rename_apk app-arm64-v8a-lite-release.apk       standard    arm64-v8a
+           rename_apk app-apple-music-arm64-v8a-release.apk apple-music arm64-v8a
+@@ -368,10 +368,10 @@ jobs:
+ 
+           ver="${{ steps.version.outputs.version }}"
+           # 产物已在上一步改为 ASCII 发布名（规则与本文件 Rename 步骤同步）
+-          lite_apk="$apk_dir/MD3Music-${ver}-standard-arm64-v8a.apk"
+-          am_apk="$apk_dir/MD3Music-${ver}-apple-music-arm64-v8a.apk"
+-          tv64_apk="$apk_dir/MD3Music-${ver}-tv-arm64-v8a.apk"
+-          tv32_apk="$apk_dir/MD3Music-${ver}-tv-armeabi-v7a.apk"
++          lite_apk="$apk_dir/KuPod_MusicDisk-${ver}-standard-arm64-v8a.apk"
++          am_apk="$apk_dir/KuPod_MusicDisk-${ver}-apple-music-arm64-v8a.apk"
++          tv64_apk="$apk_dir/KuPod_MusicDisk-${ver}-tv-arm64-v8a.apk"
++          tv32_apk="$apk_dir/KuPod_MusicDisk-${ver}-tv-armeabi-v7a.apk"
+ 
+           apk_id() { "$aapt2" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
+           native_code() { "$aapt2" dump badging "$1" | sed -n "s/^native-code: //p"; }
+@@ -583,17 +583,17 @@ jobs:
+           fi
+ 
+           {
+-            echo "## MD3Music v${VERSION}"
++            echo "## KuPod MusicDisk v${VERSION}"
+             echo ""
+             echo "_Built: $(date -u '+%Y-%m-%d %H:%M UTC')_"
+             echo ""
+             echo "### Downloads"
+-            echo "- **MD3Music-${VERSION}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备"
+-            echo "- **MD3Music-${VERSION}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 \`com.apple.android.music\`，不含 3D 封面）"
+-            echo "- **MD3Music-${VERSION}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
+-            echo "- **MD3Music-${VERSION}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
++            echo "- **KuPod_MusicDisk-${VERSION}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备"
++            echo "- **KuPod_MusicDisk-${VERSION}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 \`com.apple.android.music\`，不含 3D 封面）"
++            echo "- **KuPod_MusicDisk-${VERSION}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
++            echo "- **KuPod_MusicDisk-${VERSION}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
+             echo "- **md3music-windows-${VERSION}.zip** — Windows 便携版：解压后运行 \`md3music.exe\` 即可（自带 VC++ 运行库）"
+-            echo "- **MD3Music-${VERSION}-symbols.zip** — （普通用户无需下载）混淆符号表：仅供开发者用 \`flutter symbolize\` 还原崩溃堆栈，需与同版本 APK 配套"
++            echo "- **KuPod_MusicDisk-${VERSION}-symbols.zip** — （普通用户无需下载）混淆符号表：仅供开发者用 \`flutter symbolize\` 还原崩溃堆栈，需与同版本 APK 配套"
+             echo ""
+             echo "### 更新内容 (${RANGE:-最近 20 条})"
+             echo ""
+@@ -659,8 +659,8 @@ jobs:
+             ls -lh build/symbols-pack/mapping/
+           fi
+           cd build
+-          zip -qr "MD3Music-${{ steps.version.outputs.version }}-symbols.zip" symbols-pack
+-          ls -lh "MD3Music-${{ steps.version.outputs.version }}-symbols.zip"
++          zip -qr "KuPod_MusicDisk-${{ steps.version.outputs.version }}-symbols.zip" symbols-pack
++          ls -lh "KuPod_MusicDisk-${{ steps.version.outputs.version }}-symbols.zip"
+ 
+       # ============================================================
+       # 8. 创建/更新 GitHub Release（仅在 tag 真实存在时执行）
+@@ -671,7 +671,7 @@ jobs:
+         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+         with:
+           tag_name: ${{ steps.version.outputs.tag }}
+-          name: MD3Music v${{ steps.version.outputs.version }}
++          name: KuPod MusicDisk v${{ steps.version.outputs.version }}
+           body: ${{ steps.changelog.outputs.body }}
+           draft: false
+           prerelease: false
+diff --git a/.github/workflows/stability-checks.yml b/.github/workflows/stability-checks.yml
+index 4c39a51..7c54fc2 100644
+--- a/.github/workflows/stability-checks.yml
++++ b/.github/workflows/stability-checks.yml
+@@ -2,9 +2,9 @@ name: Stability Checks
+ 
+ on:
+   push:
+-    branches: [rust-local-two, rust-local-force]
++    branches: [KuPod, rust-local-force]
+   pull_request:
+-    branches: [rust-local-two, rust-local-force]
++    branches: [KuPod, rust-local-force]
+   workflow_dispatch:
+ 
+ permissions:
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index 8f39986..1dc2dea 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -279,7 +279,7 @@
+         </receiver>
+         <meta-data android:name="lyricon_module" android:value="true" />
+         <meta-data android:name="lyricon_module_author" android:value="𝒗𝒄𝒆𝒙𝒎𝒍 &amp; Little-White3110" />
+-        <meta-data android:name="lyricon_module_description" android:value="MD3Music Lyricon Provider" />
++        <meta-data android:name="lyricon_module_description" android:value="KuPod MusicDisk Lyricon Provider" />
+         <meta-data android:name="lyricon_module_tags" android:resource="@array/lyricon_module_tags" />
+         <!-- Don't delete the meta-data below.
+              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
+index b395c73..18be598 100644
+--- a/android/app/src/main/res/values/strings.xml
++++ b/android/app/src/main/res/values/strings.xml
+@@ -1,30 +1,30 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="widget_description">MD3Music 播放器小组件</string>
++    <string name="widget_description">酷播音碟 播放器小工具</string>
+     <string name="widget_not_playing">未在播放</string>
+-    <string name="widget_cover_desc">专辑封面</string>
+-    <string name="widget_play_desc">播放/暂停</string>
++    <string name="widget_cover_desc">專輯封面</string>
++    <string name="widget_play_desc">播放/暫停</string>
+     <string name="widget_next_desc">下一首</string>
+-    <string name="music_widget_label">音乐播放器</string>
+-    <string name="fm_widget_label">私人FM</string>
+-    <string name="fm_widget_description">私人 FM 电台小组件</string>
++    <string name="music_widget_label">音樂播放器</string>
++    <string name="fm_widget_label">私人 FM</string>
++    <string name="fm_widget_description">私人 FM 電台小工具</string>
+     <string name="cover_widget_label">封面播放器</string>
+-    <string name="cover_widget_description">全封面 2×2 播放器小组件</string>
+-    <string name="concept_widget_label">圆环播放器</string>
+-    <string name="concept_widget_description">4×1 圆环封面播放器小组件</string>
++    <string name="cover_widget_description">全封面 2×2 播放器小工具</string>
++    <string name="concept_widget_label">圓環播放器</string>
++    <string name="concept_widget_description">4×1 圓環封面播放器小工具</string>
+     <string name="concept_favorite_desc">收藏</string>
+     <string name="concept_mode_desc">播放模式</string>
+     <string name="widget_prev_desc">上一首</string>
+-    <string name="fm_default_title">点播放，开启你的电台</string>
+-    <string name="fm_login_title">登录后开启你的专属电台</string>
+-    <string name="fm_login_subtitle">按你的口味不断续播</string>
++    <string name="fm_default_title">點播放，開啟你的電台</string>
++    <string name="fm_login_title">登入後開啟你的專屬電台</string>
++    <string name="fm_login_subtitle">依你的口味不斷續播</string>
+     <string name="fm_cover_desc">正在播放封面</string>
+-    <string name="fm_next_desc">接下来播放</string>
++    <string name="fm_next_desc">接下來播放</string>
+     <string name="fm_favorite_desc">收藏</string>
+-    <string name="fm_play_desc">播放/暂停</string>
+-    <string name="fm_station_desc">电台档位</string>
++    <string name="fm_play_desc">播放/暫停</string>
++    <string name="fm_station_desc">電台檔位</string>
+     <string name="shortcut_favorites">我的收藏</string>
+-    <string name="shortcut_recognition">听歌识曲</string>
+-    <string name="shortcut_search">搜索</string>
+-    <string name="app_name">MD3Music</string>
++    <string name="shortcut_recognition">聽歌識曲</string>
++    <string name="shortcut_search">搜尋</string>
++    <string name="app_name">KuPod MusicDisk</string>
+ </resources>
+diff --git a/pubspec.yaml b/pubspec.yaml
+index fee542e..6d23474 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -1,5 +1,5 @@
+ name: kupod_musicdisk
+-description: "MD3Music - Music player with Material Design 3"
++description: "KuPod_MusicDisk - Music player with Material Design 3"
+ publish_to: 'none'
+ version: 6.5.0+57
+ 
+diff --git a/windows/runner/Runner.rc b/windows/runner/Runner.rc
+index 5675df5..574e2b3 100644
+--- a/windows/runner/Runner.rc
++++ b/windows/runner/Runner.rc
+@@ -100,12 +100,12 @@ BEGIN
+         BLOCK "040904e4"
+         BEGIN
+             VALUE "CompanyName", "com.kupod" "\0"
+-            VALUE "FileDescription", "md3Music" "\0"
++            VALUE "FileDescription", "KuPod MusicDisk" "\0"
+             VALUE "FileVersion", VERSION_AS_STRING "\0"
+-            VALUE "InternalName", "md3Music" "\0"
++            VALUE "InternalName", "KuPod_MusicDisk" "\0"
+             VALUE "LegalCopyright", "Copyright (C) 2026 com.kupod. All rights reserved." "\0"
+             VALUE "OriginalFilename", "md3Music.exe" "\0"
+-            VALUE "ProductName", "md3Music" "\0"
++            VALUE "ProductName", "KuPod MusicDisk" "\0"
+             VALUE "ProductVersion", VERSION_AS_STRING "\0"
+         END
+     END
+diff --git a/windows/runner/main.cpp b/windows/runner/main.cpp
+index c8c269d..9d50e60 100644
+--- a/windows/runner/main.cpp
++++ b/windows/runner/main.cpp
+@@ -102,7 +102,7 @@ void EnsureStartMenuAumidShortcut() {
+ 
+   const std::wstring shortcut_path =
+       std::wstring(appdata) +
+-      L"\\Microsoft\\Windows\\Start Menu\\Programs\\MD3Music.lnk";
++      L"\\Microsoft\\Windows\\Start Menu\\Programs\\KuPod MusicDisk.lnk";
+ 
+   wchar_t exe_path[MAX_PATH] = {};
+   const DWORD exe_len =
+@@ -228,7 +228,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
+   FlutterWindow window(project);
+   Win32Window::Point origin(10, 10);
+   Win32Window::Size size(1280, 720);
+-  if (!window.Create(L"md3Music", origin, size)) {
++  if (!window.Create(L"KuPod MusicDisk", origin, size)) {
+     return EXIT_FAILURE;
+   }
+   window.SetQuitOnClose(true);

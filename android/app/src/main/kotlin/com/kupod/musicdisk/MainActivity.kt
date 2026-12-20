@@ -1589,6 +1589,20 @@ class MainActivity : FlutterActivity() {
                         result.error("STORAGE_ERROR", e.message, null)
                     }
                 }
+                "isCharging" -> {
+                    try {
+                        val statusIntent = registerReceiver(
+                            null,
+                            android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+                        )
+                        val status = statusIntent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+                        val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                            status == android.os.BatteryManager.BATTERY_STATUS_FULL
+                        result.success(charging)
+                    } catch (e: Throwable) {
+                        result.success(false)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

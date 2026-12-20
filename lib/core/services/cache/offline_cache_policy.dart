@@ -12,6 +12,10 @@ const int kDecimalGB = 1000 * 1000 * 1000;
 /// Default finalized data cache limit: 2 GB (SI decimal).
 const int kDefaultOfflineDataLimitBytes = 2 * kDecimalGB;
 
+/// Retention period for non-finalized song cache (audio, artwork, lyric).
+const Duration kTempSongCacheRetention = Duration(days: 7);
+
+/// Legacy constant kept for compatibility.
 /// Hard ceiling for the non-finalized temporary song cache: 4 GB (SI decimal).
 const int kMaxTempSongCacheBytes = 4 * kDecimalGB;
 
@@ -171,5 +175,16 @@ class DeviceStorageInfo {
       }
     }
     return kFallbackDeviceTotalBytes;
+  }
+
+  static Future<bool> isCharging() async {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return false;
+    try {
+      final charging = await _channel.invokeMethod<bool>('isCharging');
+      return charging ?? false;
+    } catch (e) {
+      debugPrint('[DeviceStorageInfo] isCharging failed: $e');
+      return false;
+    }
   }
 }

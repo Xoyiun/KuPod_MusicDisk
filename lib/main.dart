@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, File;
 
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -26,6 +26,7 @@ import 'core/services/windows_default_font.dart';
 import 'core/services/windows_app_lifecycle.dart' as windows_lifecycle;
 import 'core/services/windows_window_controls.dart';
 import 'core/services/cache/audio_cache_proxy_server.dart';
+import 'core/services/cache/offline_cache_policy.dart';
 import 'core/services/cache/offline_cache_store.dart';
 import 'widgets/player_artwork_image.dart';
 import 'widgets/smart_artwork_image.dart';
@@ -113,15 +114,7 @@ void _configureOfflineCache() {
   if (kIsWeb) return;
   final store = OfflineCacheStore.instance;
   final proxy = AudioCacheProxyServer.instance;
-  unawaited(
-    SettingsRepository().getOfflineCacheLimitBytes().then((limitBytes) {
-      return store.configureDataLimit(limitBytes);
-    }).catchError((Object error, StackTrace stack) {
-      DiagnosticLogger.instance.e(
-        '[OfflineCache] failed to load cache limit: $error\n$stack',
-      );
-    }),
-  );
+  store.isChargingChecker = DeviceStorageInfo.isCharging;
   PlayerProvider.resolveLocalAudioPath = store.findCompleteAudioSource;
   PlayerProvider.resolveLocalArtworkPath = (songId) async {
     final path = await store.findArtworkPath(songId);
@@ -210,6 +203,8 @@ void _configureOfflineCache() {
   };
   unawaited(() async {
     try {
+      final limitBytes = await SettingsRepository().getOfflineCacheLimitBytes();
+      await store.configureDataLimit(limitBytes);
       await store.initialize();
       await proxy.start();
     } catch (error, stack) {

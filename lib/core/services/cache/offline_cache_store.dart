@@ -147,6 +147,7 @@ class OfflineCacheStore {
   final Map<String, RandomAccessFile> _partHandles =
       <String, RandomAccessFile>{};
   int _dataLimitBytes;
+  Future<bool> Function()? isChargingChecker;
   Database? _database;
   Future<Database>? _openFuture;
   Future<void>? _initializeFuture;
@@ -937,7 +938,7 @@ class OfflineCacheStore {
         await _moveFile(File(ephemeralPath), part);
         rethrow;
       }
-      await enforceTempCacheLimit();
+      await purgeExpiredTempCache();
       return false;
     }
 
@@ -1015,11 +1016,63 @@ class OfflineCacheStore {
     await enforceCacheLimits();
   }
 
-  /// Enforces both temporary cache (`min(4 GB, L / 4)`) and persistent data
-  /// (`L`, or unlimited when `0`) limits.
+  /// Enforces finalized data limit (`L`, or unlimited when `0`) and purges
+  /// expired (> 7 days) non-finalized song data only while the device is charging.
   Future<void> enforceCacheLimits() async {
-    await enforceTempCacheLimit(maxBytes: tempCacheLimitBytes);
     await enforceDataCacheLimit(maxBytes: _dataLimitBytes);
+    await purgeExpiredTempCache();
+  }
+
+  /// Purges non-finalized song data (partial/ephemeral audio, ephemeral artwork,
+  /// and ephemeral lyrics) older than [retention] (default 7 days) ONLY when the
+  /// device is charging. Other app caches are unaffected.
+  Future<int> purgeExpiredTempCache({
+    bool? isCharging,
+    DateTime? now,
+    Duration retention = kTempSongCacheRetention,
+  }) async {
+    final charging = isCharging ?? await (isChargingChecker?.call() ?? Future<bool>.value(false));
+    if (!charging) return 0;
+
+    final cutoffMs = (now ?? DateTime.now()).subtract(retention).millisecondsSinceEpoch;
+    final db = await _open();
+    var removedCount = 0;
+
+    final audioRows = await db.query(
+      'offline_audio_cache',
+      where: 'state IN (?, ?) AND last_played_at < ?',
+      whereArgs: <Object?>['partial', 'ephemeral', cutoffMs],
+    );
+    for (final row in audioRows) {
+      final entry = _entryFromRow(row);
+      if (_activeKeys.contains(_key(entry.songId, entry.quality))) continue;
+      await _deleteAudioRowAndFile(db, entry);
+      removedCount++;
+    }
+
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['song_id', 'asset_type', 'file_path'],
+      where: 'state != ? AND updated_at < ?',
+      whereArgs: <Object?>['complete', cutoffMs],
+    );
+    final activeSongIds = _activeKeysBySong.keys.toSet();
+    for (final row in assetRows) {
+      final songId = row['song_id']! as String;
+      if (activeSongIds.contains(songId)) continue;
+      final path = row['file_path'] as String?;
+      if (path != null && path.isNotEmpty) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      await db.delete(
+        'offline_cache_assets',
+        where: 'song_id = ? AND asset_type = ?',
+        whereArgs: <Object?>[songId, row['asset_type']],
+      );
+      removedCount++;
+    }
+    return removedCount;
   }
 
   /// Legacy alias kept for existing unit tests.
@@ -1234,6 +1287,7 @@ class OfflineCacheStore {
       if (await File(path).exists()) await File(path).delete();
       await file.rename(path);
       final db = await _open();
+      await _removeStaleAssetFile(db, songId, 'artwork', keepPath: path);
       await db.insert('offline_cache_assets', <String, Object?>{
         'song_id': songId,
         'asset_type': 'artwork',
@@ -1295,6 +1349,7 @@ class OfflineCacheStore {
     await file.writeAsBytes(bytes, flush: true);
 
     final db = await _open();
+    await _removeStaleAssetFile(db, songId, 'lyric', keepPath: path);
     await db.insert('offline_cache_assets', <String, Object?>{
       'song_id': songId,
       'asset_type': 'lyric',
@@ -1431,6 +1486,27 @@ class OfflineCacheStore {
         where: 'song_id = ? AND asset_type = ?',
         whereArgs: <Object?>[songId, assetType],
       );
+    }
+  }
+
+  Future<void> _removeStaleAssetFile(
+    Database db,
+    String songId,
+    String assetType, {
+    required String keepPath,
+  }) async {
+    final rows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['file_path'],
+      where: 'song_id = ? AND asset_type = ?',
+      whereArgs: <Object?>[songId, assetType],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final oldPath = rows.first['file_path'] as String?;
+    if (oldPath != null && oldPath.isNotEmpty && oldPath != keepPath) {
+      final oldFile = File(oldPath);
+      if (await oldFile.exists()) await oldFile.delete();
     }
   }
 

@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:md3music/core/services/cache/offline_cache_policy.dart';
-import 'package:md3music/core/services/cache/offline_cache_store.dart';
-import 'package:md3music/data/models/song.dart';
-import 'package:md3music/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/core/services/cache/offline_cache_policy.dart';
+import 'package:kupod_musicdisk/core/services/cache/offline_cache_store.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -263,6 +263,54 @@ void main() {
 
       expect(await store.findCompleteAudioPath(song.id, '320'), isNull);
       expect(await store.getEntry(song.id, '320', touch: false), isNull);
+    },
+  );
+
+  test(
+    'purges expired (>7d) non-finalized song data only while charging',
+    () async {
+      final oldTime = DateTime.now().subtract(const Duration(days: 8));
+      final freshTime = DateTime.now().subtract(const Duration(days: 2));
+
+      await writeFullPartial(store, 'song-expired', '128', <int>[1, 2]);
+      await store.storeLyric(
+        'song-expired',
+        const KugouLyric(content: 'old-lyric'),
+      );
+      final db = await databaseFactory.openDatabase(
+        '${dataDirectory.path}${Platform.pathSeparator}offline_cache.db',
+      );
+      await db.update(
+        'offline_audio_cache',
+        <String, Object?>{'last_played_at': oldTime.millisecondsSinceEpoch},
+        where: 'song_id = ?',
+        whereArgs: const <Object?>['song-expired'],
+      );
+      await db.update(
+        'offline_cache_assets',
+        <String, Object?>{'updated_at': oldTime.millisecondsSinceEpoch},
+        where: 'song_id = ?',
+        whereArgs: const <Object?>['song-expired'],
+      );
+
+      await writeFullPartial(store, 'song-fresh', '128', <int>[3, 4]);
+      await db.update(
+        'offline_audio_cache',
+        <String, Object?>{'last_played_at': freshTime.millisecondsSinceEpoch},
+        where: 'song_id = ?',
+        whereArgs: const <Object?>['song-fresh'],
+      );
+      await db.close();
+
+      // Not charging -> nothing purged.
+      expect(await store.purgeExpiredTempCache(isCharging: false), 0);
+      expect(await store.getEntry('song-expired', '128', touch: false), isNotNull);
+
+      // Charging -> expired song audio + lyric purged; fresh song kept.
+      expect(await store.purgeExpiredTempCache(isCharging: true), 2);
+      expect(await store.getEntry('song-expired', '128', touch: false), isNull);
+      expect(await store.restoreLyric('song-expired'), isNull);
+      expect(await store.getEntry('song-fresh', '128', touch: false), isNotNull);
     },
   );
 }

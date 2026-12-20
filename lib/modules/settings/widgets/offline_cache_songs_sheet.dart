@@ -180,8 +180,7 @@ class _OfflineCacheSongsSheetState extends State<OfflineCacheSongsSheet> {
                           Text(
                             '數據 ${formatDecimalBytes(stats.totalDataBytes)} / '
                             '${formatOfflineCacheLimit(stats.dataLimitBytes)} · '
-                            '快取 ${formatDecimalBytes(stats.tempCacheBytes)} / '
-                            '${formatDecimalBytes(stats.tempLimitBytes)}',
+                            '快取 ${formatDecimalBytes(stats.tempCacheBytes)}（7 天／充電清除）',
                             style: textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),

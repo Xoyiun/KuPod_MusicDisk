@@ -7876,16 +7876,14 @@ class _SettingsPageState extends State<SettingsPage>
                 nearestOfflineCacheStopIndex(stops, _offlineCacheLimitBytes))
             .clamp(0, stops.length - 1);
     final selectedLimit = stops[currentIndex];
-    final linkedTempLimit = effectiveTempSongCacheLimitBytes(selectedLimit);
     final stats = _offlineCacheStats;
     final dataUsageText = stats == null
         ? '读取中…'
         : '${formatDecimalBytes(stats.totalDataBytes)} / '
               '${formatOfflineCacheLimit(selectedLimit)}（${stats.completeSongCount} 首）';
     final tempUsageText = stats == null
-        ? '上限 ${formatDecimalBytes(linkedTempLimit)}'
-        : '${formatDecimalBytes(stats.tempCacheBytes)} / '
-              '${formatDecimalBytes(linkedTempLimit)}';
+        ? '保留 7 天，过期后于充电时自动清除'
+        : '当前占用 ${formatDecimalBytes(stats.tempCacheBytes)}（保留 7 天，过期后于充电时清除）';
 
     return <Widget>[
       ListTile(
@@ -7899,7 +7897,7 @@ class _SettingsPageState extends State<SettingsPage>
           color: colorScheme.onSurfaceVariant,
         ),
         title: const Text('临时歌曲缓存'),
-        subtitle: Text('$tempUsageText（自动为固化上限的 1/4，最高 4 GB）'),
+        subtitle: Text(tempUsageText),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(

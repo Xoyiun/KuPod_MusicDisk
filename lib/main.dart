@@ -27,6 +27,8 @@ import 'core/services/windows_app_lifecycle.dart' as windows_lifecycle;
 import 'core/services/windows_window_controls.dart';
 import 'core/services/cache/audio_cache_proxy_server.dart';
 import 'core/services/cache/offline_cache_store.dart';
+import 'widgets/player_artwork_image.dart';
+import 'widgets/smart_artwork_image.dart';
 import 'modules/recognition/floating_recognition_service.dart';
 import 'core/services/equalizer_service.dart';
 import 'core/services/viper_master_service.dart';
@@ -124,6 +126,14 @@ void _configureOfflineCache() {
   PlayerProvider.resolveLocalArtworkPath = (songId) async {
     final path = await store.findArtworkPath(songId);
     return path == null ? null : Uri.file(path).toString();
+  };
+  PlayerArtworkImage.localArtworkPathReader = store.findArtworkPath;
+  SmartArtworkImage.localArtworkReader = (songId) async {
+    final path = await store.findArtworkPath(songId);
+    if (path == null) return null;
+    final file = File(path);
+    if (!await file.exists()) return null;
+    return file.readAsBytes();
   };
   PlayerProvider.registerOfflineAudioSource = (song, result) async {
     final metadata = song.copyWith(

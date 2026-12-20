@@ -1063,6 +1063,7 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
     return PlayerArtworkImage(
       artworkUri: song?.artworkUri,
       fallbackFilePath: song?.localPath,
+      songId: song?.id,
       fit: BoxFit.cover,
       iconSize: 48,
       backgroundColor: Colors.white12,

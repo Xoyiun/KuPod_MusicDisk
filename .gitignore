@@ -3,3 +3,4 @@
 .flutter-plugins-dependencies
 build/
 android/local.properties
+**/.gradle/

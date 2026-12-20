@@ -8,13 +8,13 @@
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="18"
-                android:startY="12"
                 android:endX="90"
                 android:endY="96"
+                android:startX="18"
+                android:startY="12"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FF11515C" />
-                <item android:offset="1.0" android:color="#FF0A3941" />
+                <item android:color="#FF04E8F1" android:offset="0.0" />
+                <item android:color="#FF0475F5" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

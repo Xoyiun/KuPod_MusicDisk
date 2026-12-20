@@ -31,7 +31,7 @@ jobs:
 
       # 3. Flutter（与现有 CI 一致）
       - name: Set up Flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@v2.24.0
         with:
           channel: stable
           cache: true

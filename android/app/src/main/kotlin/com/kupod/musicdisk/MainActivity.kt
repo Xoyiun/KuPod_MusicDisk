@@ -422,7 +422,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun dispatchOpenCardLyric() {
-        val engine = FlutterEngineCache.getInstance().get("md3music_engine")
+        val engine = FlutterEngineCache.getInstance().get("kupod_musicdisk_engine")
             ?: return
         try {
             MethodChannel(engine.dartExecutor.binaryMessenger, FLOATING_CHANNEL)
@@ -455,7 +455,7 @@ class MainActivity : FlutterActivity() {
     private fun dispatchWidgetAction(action: String?) {
         when (action) {
             "openLogin" -> {
-                val engine = FlutterEngineCache.getInstance().get("md3music_engine") ?: return
+                val engine = FlutterEngineCache.getInstance().get("kupod_musicdisk_engine") ?: return
                 try {
                     MethodChannel(
                         engine.dartExecutor.binaryMessenger,
@@ -572,7 +572,7 @@ class MainActivity : FlutterActivity() {
     /// 正在恢复播放状态）。此处返回缓存引擎，避免创建第二个 FlutterEngine 导致
     /// 双 Dart 隔离区 / 双音频会话冲突。引擎不可用时走默认逻辑新建。
     override fun provideFlutterEngine(context: android.content.Context): FlutterEngine? {
-        val cached = FlutterEngineCache.getInstance().get("md3music_engine")
+        val cached = FlutterEngineCache.getInstance().get("kupod_musicdisk_engine")
         if (cached != null && cached.dartExecutor.isExecutingDart() && isFlutterJniAttached(cached)) {
             // 宿主引擎复用路径：configureFlutterEngine 不保证执行，显式补注册 Lyrico 编辑插件
             try { ExternalEditorPlugin(this).register(cached) } catch (_: Throwable) {}
@@ -585,8 +585,8 @@ class MainActivity : FlutterActivity() {
             // 有些 Android 版本/任务移除时序会留下“Dart 仍报告运行、JNI 已 detach”的缓存壳；
             // 复用后 FlutterView 首次布局会在 setViewportMetrics 崩溃。丢弃壳并走标准新引擎路径。
             Log.w("MainActivity", "discarding cached FlutterEngine: Dart or FlutterJNI is no longer active")
-            if (FlutterEngineCache.getInstance().get("md3music_engine") === cached) {
-                FlutterEngineCache.getInstance().remove("md3music_engine")
+            if (FlutterEngineCache.getInstance().get("kupod_musicdisk_engine") === cached) {
+                FlutterEngineCache.getInstance().remove("kupod_musicdisk_engine")
             }
             if (cachedEngine === cached) cachedEngine = null
         }
@@ -794,7 +794,7 @@ class MainActivity : FlutterActivity() {
         try { com.ryanheise.just_audio.AudioPlayer.setMediaSessionEnabled(true) } catch (_: Throwable) {}
 
         // 缓存引擎：Service 端没有 FlutterEngine 时（app 进程被回收场景），能复用
-        FlutterEngineCache.getInstance().put("md3music_engine", flutterEngine)
+        FlutterEngineCache.getInstance().put("kupod_musicdisk_engine", flutterEngine)
         cachedEngine = flutterEngine
         cachedChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FLOATING_CHANNEL)
 
@@ -1581,7 +1581,7 @@ class MainActivity : FlutterActivity() {
                     } catch (_: Throwable) {
                     }
                     try {
-                        stopService(Intent(this, MD3MusicMediaSessionService::class.java))
+                        stopService(Intent(this, KuPodMediaSessionService::class.java))
                     } catch (_: Throwable) {
                     }
                     Log.i("MainActivity", "exitApp: playback services stopped, finishing task")
@@ -2081,7 +2081,7 @@ class MainActivity : FlutterActivity() {
                         MCP_NOTIFY_CHANNEL_ID,
                         "MCP 调用结果",
                         NotificationManager.IMPORTANCE_DEFAULT,
-                    ).apply { description = "外部 AI 客户端调用 MD3Music MCP 工具的结果通知" }
+                    ).apply { description = "外部 AI 客戶端呼叫酷播音碟 MCP 工具的結果通知" }
                 )
             }
         }

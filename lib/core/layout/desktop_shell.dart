@@ -496,7 +496,7 @@ class _DesktopSidebar extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'MD3Music',
+                    '酷播音碟',
                     style: textTheme.titleMedium,
                     overflow: TextOverflow.ellipsis,
                   ),

@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 ///
 /// 字体来源：Noto Sans SC / Source Han Sans（Adobe + Google，SIL OFL 1.1），
 /// 取 GB2312 常用汉字 + 日文假名 + 韩文 Hangul 子集（约 2.4MB），按 OFL
-/// 条件 3 改名为 **MD3MusicSans**（不使用保留字体名 Source），随便携包分发，
+/// 条件 3 改名为 **KuPodMusicDiskSans**（不使用保留字体名 Source），随便携包分发，
 /// 不进入 Flutter assets，因此不会打进 Android APK。
 ///
 /// 实例化字重为 **Medium（500）**：小字号笔画更实、更清晰。全局 UI、
@@ -22,10 +22,10 @@ import 'package:flutter/services.dart';
 /// 不受影响。
 class WindowsDefaultFont {
   /// 字体族名（与 .ttf 内部 nameID 1 一致，FontLoader 与 C++ CreateFontW 共用）。
-  static const String family = 'MD3MusicSans';
+  static const String family = 'KuPodMusicDiskSans';
 
   /// 便携包内字体文件名（相对 <exe目录>/data/fonts/）。
-  static const String fileName = 'MD3MusicSans.ttf';
+  static const String fileName = 'KuPodMusicDiskSans.ttf';
 
   static String? _loadedFamily;
   static bool _attempted = false;

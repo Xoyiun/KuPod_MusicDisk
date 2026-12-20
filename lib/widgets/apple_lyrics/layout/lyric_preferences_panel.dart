@@ -201,8 +201,8 @@ class LyricPreferencesPanel extends StatelessWidget {
     switch (source) {
       case LyricFontSource.system:
       case LyricFontSource.bundled: // 已废弃（内置 SimHei 已移除），等同 system
-        // Windows 的 system 档走便携包内置 MD3MusicSans 字体（见 LyricLayout.fontFamily）。
-        return Platform.isWindows ? '默认（内置 MD3MusicSans）' : '系统默认（手机字体优先）';
+        // Windows 的 system 档走便携包内置 KuPodMusicDiskSans 字体（见 LyricLayout.fontFamily）。
+        return Platform.isWindows ? '默认（内置 KuPodMusicDiskSans）' : '系统默认（手机字体优先）';
       case LyricFontSource.custom:
         return '自定义字体';
     }
@@ -236,10 +236,10 @@ class LyricPreferencesPanel extends StatelessWidget {
                       : Icons.radio_button_unchecked,
                   color: Theme.of(ctx).colorScheme.primary,
                 ),
-                title: Text(Platform.isWindows ? '默认（内置 MD3MusicSans）' : '系统默认'),
+                title: Text(Platform.isWindows ? '默认（内置 KuPodMusicDiskSans）' : '系统默认'),
                 subtitle: Text(
                   Platform.isWindows
-                      ? '使用应用内置的 MD3MusicSans 字体（推荐）'
+                      ? '使用应用内置的 KuPodMusicDiskSans 字体（推荐）'
                       : '使用手机系统字体（推荐）',
                 ),
                 onTap: () async {
@@ -294,7 +294,7 @@ class LyricPreferencesPanel extends StatelessWidget {
     await prefs.setFontSource(LyricFontSource.custom);
     if (!context.mounted) return;
     // 判据必须是 customFontLoaded：Windows 的 system 档 effectiveFontFamily 也非
-    // null（内置 MD3MusicSans 字体），用它判断会把「回落到默认字体」误报成「自定义已生效」。
+    // null（内置 KuPodMusicDiskSans 字体），用它判断会把「回落到默认字体」误报成「自定义已生效」。
     final loaded = prefs.customFontLoaded;
     showToast(
       loaded ? '已应用自定义字体到歌词' : '字体加载失败，已降级为$_defaultFontName',
@@ -304,5 +304,5 @@ class LyricPreferencesPanel extends StatelessWidget {
 
   /// 「系统默认」档实际使用的字体名（用于降级提示）。
   String get _defaultFontName =>
-      Platform.isWindows ? '内置 MD3MusicSans 字体' : '系统字体';
+      Platform.isWindows ? '内置 KuPodMusicDiskSans 字体' : '系统字体';
 }

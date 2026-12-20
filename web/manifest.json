@@ -1,11 +1,11 @@
 {
-    "name": "md3Music",
-    "short_name": "md3Music",
+    "name": "酷播音碟",
+    "short_name": "酷播音碟",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "酷播音碟（KuPod_MusicDisk） - Music player with Material Design 3",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

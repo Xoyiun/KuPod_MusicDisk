@@ -22,7 +22,7 @@ void main() {
 
   testWidgets('三项动作齐全，默认焦点在「取消」，OK 键返回 cancel', (tester) async {
     final resultFuture = await openDialog(tester);
-    expect(find.text('退出 MD3Music？'), findsOneWidget);
+    expect(find.text('退出酷播音碟？'), findsOneWidget);
     expect(find.text('取消'), findsOneWidget);
     expect(find.text('后台播放'), findsOneWidget);
     expect(find.text('退出 App'), findsOneWidget);

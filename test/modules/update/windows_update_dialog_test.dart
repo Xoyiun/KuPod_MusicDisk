@@ -58,7 +58,7 @@ void main() {
     for (final label in ['下载更新', '立即更新']) {
       final first = tester.getRect(find.widgetWithText(M3ETextButton, '项目地址'));
       final last = tester.getRect(find.widgetWithText(M3EFilledButton, label));
-      final content = tester.getRect(find.text('MD3Music v6.1.0'));
+      final content = tester.getRect(find.text('酷播音碟 v6.1.0'));
       final offset = (first.left + last.right) / 2 - content.center.dx;
       debugPrint('ACTION_CENTER $label offset=${offset.toStringAsFixed(2)}px');
       expect(offset.abs(), lessThan(1), reason: '按钮组应与弹窗内容水平中心对齐');

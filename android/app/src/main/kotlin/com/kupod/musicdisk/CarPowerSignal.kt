@@ -5,7 +5,7 @@ package com.kupod.musicdisk
  *
  * 纯函数 + 常量表：不 import 任何 Android 类型（action 用字符串字面量），
  * 因此可以直接跑 JVM 单测，也能被 [AudioPlaybackService] 与
- * [MD3MusicMediaSessionService] 共用。
+ * [KuPodMediaSessionService] 共用。
  *
  * 新增车机厂商只需往 [ACTIONS] 里加 action —— 接收器是动态注册的，
  * 不需要动 AndroidManifest.xml。

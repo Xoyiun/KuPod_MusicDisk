@@ -121,7 +121,7 @@ abstract interface class McpPlayerControl {
 abstract interface class McpLibrarySource {
   Future<List<KugouSongDetail>> searchSongs(String keyword, {int limit = 10});
 
-  /// 按 hash 取歌曲详情，用于 `md3_play_song` / `md3_enqueue_song`。
+  /// 按 hash 取歌曲详情，用于 `kupod_play_song` / `kupod_enqueue_song`。
   Future<KugouSongDetail?> getSongDetail(String hash);
 
   /// 返回 LRC 明文；无歌词时返回 null。
@@ -138,8 +138,8 @@ abstract interface class McpLibrarySource {
 
   /// 当前登录账号自己的歌单（`/user/playlist`，含 `listId` 数字 ID）。
   ///
-  /// 存在的理由：`md3_search_playlists` 是**全局**搜索，条目里没有可用的
-  /// listid，AI 无法据此调 `md3_add_song_to_playlist`（实测缺口）。本方法
+  /// 存在的理由：`kupod_search_playlists` 是**全局**搜索，条目里没有可用的
+  /// listid，AI 无法据此调 `kupod_add_song_to_playlist`（实测缺口）。本方法
   /// 只返回当前账号名下可写的歌单，投影口径与「添加到歌单」对话框一致。
   Future<List<KugouPlaylistBrief>> getUserPlaylists({int limit = 30});
 

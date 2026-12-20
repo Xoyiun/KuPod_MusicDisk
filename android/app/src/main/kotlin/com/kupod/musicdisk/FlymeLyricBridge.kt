@@ -19,7 +19,7 @@ import io.flutter.plugin.common.MethodChannel
  * 关键约束（真机抓取酷狗行为确认）：歌词必须挂在**正在播放的那条媒体通知**上，复用它的
  * id 与 channel，原地改 tickerText/flags 后重新 notify。另起一条通知会在下拉栏出现
  * 两个播放器，且 Flyme 不渲染。媒体通知由 Media3 生成，App 侧通过
- * MD3MusicMediaSessionService 里的包装 Provider 拿到它的对象与 id。
+ * KuPodMediaSessionService 里的包装 Provider 拿到它的对象与 id。
  *
  * 节流：Android 与 Flyme 对 notify() 有频率限制，逐字刷新会导致 SystemUI 掉帧甚至通道
  * 被封闭。调用方（Dart DesktopLyricService）已保证只在 LRC 行切换时推送，此处不再二次

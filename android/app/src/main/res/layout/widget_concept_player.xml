@@ -99,7 +99,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="MD3Music"
+                    android:text="酷播音碟"
                     android:textSize="15sp"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"

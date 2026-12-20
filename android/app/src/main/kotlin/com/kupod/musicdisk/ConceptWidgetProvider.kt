@@ -165,7 +165,7 @@ class ConceptWidgetProvider : AppWidgetProvider() {
         }
 
         // 缓存最近一次的状态，供封面更新时复用
-        private var lastTitle = "MD3Music"
+        private var lastTitle = "酷播音碟"
         private var lastArtist = "未在播放"
         private var lastPlaying = false
         private var lastLoopMode = "off"

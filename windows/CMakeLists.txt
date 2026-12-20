@@ -1,10 +1,10 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(md3Music LANGUAGES CXX)
+project(KuPod_MusicDisk LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "md3Music")
+set(BINARY_NAME "KuPod_MusicDisk")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -86,7 +86,7 @@ add_subdirectory("runner")
 find_program(MD3_NUGET_EXE nuget)
 if(NOT MD3_NUGET_EXE)
   if(DEFINED ENV{LOCALAPPDATA})
-    set(MD3_NUGET_DIR "$ENV{LOCALAPPDATA}/md3music-tools")
+    set(MD3_NUGET_DIR "$ENV{LOCALAPPDATA}/kupod_musicdisk-tools")
   else()
     set(MD3_NUGET_DIR "${CMAKE_BINARY_DIR}")
   endif()
@@ -284,10 +284,10 @@ set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
 # 仅 Windows 便携包携带字体；不写入 pubspec.yaml，Android/TV APK 不包含它。
-# MD3MusicSans：Noto Sans SC/Source Han Sans 的可商用子集（SIL OFL 1.1，
+# KuPodMusicDiskSans：Noto Sans SC/Source Han Sans 的可商用子集（SIL OFL 1.1，
 # 按 OFL 条件 3 改名，不使用保留字体名 Source），全局 UI / 歌词 / 原生悬浮窗共用。
 install(FILES
-  "${CMAKE_SOURCE_DIR}/runner/fonts/MD3MusicSans.ttf"
+  "${CMAKE_SOURCE_DIR}/runner/fonts/KuPodMusicDiskSans.ttf"
   "${CMAKE_SOURCE_DIR}/runner/fonts/OFL.txt"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/fonts" COMPONENT Runtime)
 

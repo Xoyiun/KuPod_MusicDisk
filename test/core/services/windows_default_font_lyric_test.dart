@@ -6,7 +6,7 @@ import 'package:kupod_musicdisk/widgets/apple_lyrics/layout/lyric_preferences.da
 import 'package:kupod_musicdisk/widgets/md3_lyric_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 歌词字体链路：Windows 的「系统默认」档必须落到便携包内置字体 MD3MusicSans。
+/// 歌词字体链路：Windows 的「系统默认」档必须落到便携包内置字体 KuPodMusicDiskSans。
 ///
 /// 歌词走 TextPainter + Canvas 直绘，不继承 `ThemeData.fontFamily`，所以
 /// 「还原所有设置」把字体来源键删回 system 之后，若歌词侧没接内置字体就会

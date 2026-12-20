@@ -345,13 +345,13 @@ jobs:
             - **KuPod_MusicDisk-${{ env.VER }}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 `com.apple.android.music`，精简口径，Impeller）
             - **KuPod_MusicDisk-${{ env.VER }}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
             - **KuPod_MusicDisk-${{ env.VER }}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 `.tv`，Skia）
-            - **md3music-windows-${{ env.VER }}.zip** — Windows 便携版：解压后运行 `md3music.exe` 即可（自带 VC++ 运行库，无需安装）
+            - **kupod_musicdisk-windows-${{ env.VER }}.zip** — Windows 便携版：解压后运行 `KuPod_MusicDisk.exe` 即可（自带 VC++ 运行库，无需安装）
 
             > 此为 CI 自动构建，非正式发布版本。
           prerelease: true
           generate_release_notes: true
           files: |
-            build/app/outputs/flutter-apk/*MD3Music-*.apk
+            build/app/outputs/flutter-apk/*KuPod_MusicDisk-*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -429,8 +429,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: md3music-windows
-          path: md3music-windows-*.zip
+          name: kupod_musicdisk-windows
+          path: kupod_musicdisk-windows-*.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -443,6 +443,6 @@ jobs:
           tag_name: ci-${{ github.sha }}
           name: CI Build ${{ github.sha }}
           prerelease: true
-          files: md3music-windows-*.zip
+          files: kupod_musicdisk-windows-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

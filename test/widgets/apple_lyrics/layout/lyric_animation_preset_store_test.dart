@@ -300,7 +300,7 @@ void main() {
       const raw = r'''
       {
         "app": "md3music",
-        "type": "md3music.lyric_animation",
+        "type": "kupod_musicdisk.lyric_animation",
         "version": 1,
         "presets": [
           {"name": "A", "values": {"alignPosition": 0.3}},

@@ -913,7 +913,7 @@ class _AppViewState extends State<_AppView> {
     return BackCoordinatorScope(
       coordinator: _backCoordinator,
       child: MaterialApp(
-      title: 'MD3Music',
+      title: '酷播音碟',
       debugShowCheckedModeBanner: false,
       // prism（液态玻璃）组件自带文案（搜索框 / 上下文菜单等）必须能取到
       // UiLocalizations，否则会 assert。Material / Widgets 本地化显式补全：

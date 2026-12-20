@@ -19,7 +19,7 @@ const Map<String, Object?> _emptySchema = <String, Object?>{
 /// 歌曲结果投影：酷狗原始响应字段极多，只保留 AI 决策需要的 5 个。
 ///
 /// 走 `toSong()` 而非直接读字面字段，保证这里给出的 name 与
-/// `md3_play_song` / `md3_play_keyword` 回执的曲名一致（`toSong` 会剥掉
+/// `kupod_play_song` / `kupod_play_keyword` 回执的曲名一致（`toSong` 会剥掉
 /// "歌手 - 歌名" 形式的前缀）。
 Map<String, Object?> _projectSong(KugouSongDetail s) {
   final song = s.toSong();
@@ -49,7 +49,7 @@ Map<String, Object?> _projectPlaylist(KugouPlaylistBrief p) =>
       'name': p.name,
       'song_count': p.songCount,
       'global_collection_id': p.globalCollectionId,
-      // md3_add_song_to_playlist 的入参；缺了它 AI 拿不到加歌所需的 listid
+      // kupod_add_song_to_playlist 的入参；缺了它 AI 拿不到加歌所需的 listid
       'list_id': p.listId,
     };
 
@@ -87,9 +87,9 @@ List<McpTool> buildLibraryTools({
 }) =>
     <McpTool>[
       McpTool(
-        name: 'md3_search_songs',
+        name: 'kupod_search_songs',
         description: '按关键词搜索歌曲，返回匹配歌曲的 hash、歌名、歌手、专辑与时长（毫秒）。'
-            'hash 可用于 md3_play_song / md3_enqueue_song / md3_get_lyric。',
+            'hash 可用于 kupod_play_song / kupod_enqueue_song / kupod_get_lyric。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -114,7 +114,7 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_search_albums',
+        name: 'kupod_search_albums',
         description: '按关键词搜索专辑，返回 id/name/artist/year。name 可用于继续搜索该专辑的歌曲。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -137,7 +137,7 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_search_artists',
+        name: 'kupod_search_artists',
         description: '按关键词搜索歌手，返回 id/name。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -160,11 +160,11 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_search_playlists',
+        name: 'kupod_search_playlists',
         description: '按关键词搜索酷狗全网歌单，返回 id/name/song_count/global_collection_id。'
-            'global_collection_id 可用于 md3_get_playlist_songs / md3_play_playlist。'
+            'global_collection_id 可用于 kupod_get_playlist_songs / kupod_play_playlist。'
             '注意：这是全网搜索，结果不是当前用户的歌单，其 id 不能用于 '
-            'md3_add_song_to_playlist；要操作用户自己的歌单，用 md3_get_my_playlists。',
+            'kupod_add_song_to_playlist；要操作用户自己的歌单，用 kupod_get_my_playlists。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -187,9 +187,9 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_get_my_playlists',
+        name: 'kupod_get_my_playlists',
         description: '获取当前登录用户自己创建的歌单（需要登录），返回 name/song_count/'
-            'listid/global_collection_id。listid 是 md3_add_song_to_playlist 的 listid 入参'
+            'listid/global_collection_id。listid 是 kupod_add_song_to_playlist 的 listid 入参'
             '（全网搜索的歌单结果不含可用的 listid，加歌到自己的歌单必须先调本工具）。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -204,7 +204,7 @@ List<McpTool> buildLibraryTools({
           if (playlists.isEmpty) {
             return const McpToolResult.error(
                 '没有取到用户歌单（可能未登录或还没有自建歌单；'
-                '可先用 md3_create_playlist 创建）');
+                '可先用 kupod_create_playlist 创建）');
           }
           return McpToolResult(<String, Object?>{
             'count': playlists.length,
@@ -221,7 +221,7 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_get_song_detail',
+        name: 'kupod_get_song_detail',
         description: '按 hash 取歌曲完整详情（歌名/歌手/专辑/时长/封面）。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -247,14 +247,14 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_get_playlist_songs',
-        description: '按歌单 global_collection_id（来自 md3_search_playlists）读取歌单内歌曲列表。',
+        name: 'kupod_get_playlist_songs',
+        description: '按歌单 global_collection_id（来自 kupod_search_playlists）读取歌单内歌曲列表。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
             'global_collection_id': <String, Object?>{
               'type': 'string',
-              'description': '歌单 ID（md3_search_playlists 返回的 global_collection_id）',
+              'description': '歌单 ID（kupod_search_playlists 返回的 global_collection_id）',
             },
             'limit': <String, Object?>{'type': 'integer', 'description': '返回条数，1-30，默认 30'},
           },
@@ -275,8 +275,8 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_play_playlist',
-        description: '播放整个歌单（取前 30 首，从第一首开始）。立即返回，成败用 md3_get_player_state 查询。',
+        name: 'kupod_play_playlist',
+        description: '播放整个歌单（取前 30 首，从第一首开始）。立即返回，成败用 kupod_get_player_state 查询。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -293,7 +293,7 @@ List<McpTool> buildLibraryTools({
           if (songs.isEmpty) {
             return McpToolResult.error('歌单 $gcId 没有可播放的歌曲');
           }
-          // 与 md3_play_song 同理：播放链路长（可达 60s+），必须立即返回，
+          // 与 kupod_play_song 同理：播放链路长（可达 60s+），必须立即返回，
           // 否则客户端超时重试会把队列重复整单覆盖。
           unawaited(control.playOnlinePlaylist(
               songs.map((s) => s.toSong()).toList(growable: false), 0));
@@ -304,7 +304,7 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_get_daily_recommend',
+        name: 'kupod_get_daily_recommend',
         description: '获取每日推荐歌曲（需要登录）。返回 count 与歌曲投影列表。',
         inputSchema: _emptySchema,
         group: kMcpGroupDiscovery,
@@ -320,8 +320,8 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_play_daily_recommend',
-        description: '播放每日推荐歌曲（取前 30 首，从第一首开始）。立即返回，成败用 md3_get_player_state 查询。',
+        name: 'kupod_play_daily_recommend',
+        description: '播放每日推荐歌曲（取前 30 首，从第一首开始）。立即返回，成败用 kupod_get_player_state 查询。',
         inputSchema: _emptySchema,
         isMutating: true,
         group: kMcpGroupDiscovery,
@@ -337,8 +337,8 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_play_personal_fm',
-        description: '播放一轮私人 FM 歌曲（需要登录）。立即返回，成败用 md3_get_player_state 查询。',
+        name: 'kupod_play_personal_fm',
+        description: '播放一轮私人 FM 歌曲（需要登录）。立即返回，成败用 kupod_get_player_state 查询。',
         inputSchema: _emptySchema,
         isMutating: true,
         group: kMcpGroupDiscovery,
@@ -353,8 +353,8 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_get_toplist',
-        description: '获取全部音乐榜单（TOPList），返回 id/name/song_count。id 可用于 md3_play_rank。',
+        name: 'kupod_get_toplist',
+        description: '获取全部音乐榜单（TOPList），返回 id/name/song_count。id 可用于 kupod_play_rank。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -379,8 +379,8 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_play_rank',
-        description: '播放指定榜单（rank_id 来自 md3_get_toplist），取前 30 首整单播放。',
+        name: 'kupod_play_rank',
+        description: '播放指定榜单（rank_id 来自 kupod_get_toplist），取前 30 首整单播放。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -404,7 +404,7 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_get_listen_history',
+        name: 'kupod_get_listen_history',
         description: '读取听歌列表（最近播放）。上游响应结构未文档化：能识别时返回'
             '标准投影条目；识别不了时在 raw_truncated 返回截断原文（≤6000 字符）。',
         inputSchema: <String, Object?>{
@@ -433,7 +433,7 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_get_lyric',
+        name: 'kupod_get_lyric',
         description: '按歌曲 hash 取 LRC 歌词明文（带时间轴），最长 8000 字符。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -458,7 +458,7 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_play_song',
+        name: 'kupod_play_song',
         description: '按歌曲 hash 立即播放该歌曲（在线曲目会先解析播放链接）。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -476,7 +476,7 @@ List<McpTool> buildLibraryTools({
           // 播放是长链路（URL 解析 + flac 加载，实测可达 60s+）。若在工具调用里
           // await 到播放就绪，MCP 客户端会先超时并**重试同一调用**，导致正在播的
           // 歌被切回开头（实测复现）。因此这里只触发、立即返回，成败由
-          // md3_get_player_state 查询。
+          // kupod_get_player_state 查询。
           unawaited(control.playSong(song));
           return McpToolResult(<String, Object?>{
             'playing': true,
@@ -486,8 +486,8 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_play_keyword',
-        description: '搜索关键词并立即播放最匹配的第一首歌。等价于先 md3_search_songs 再 md3_play_song。',
+        name: 'kupod_play_keyword',
+        description: '搜索关键词并立即播放最匹配的第一首歌。等价于先 kupod_search_songs 再 kupod_play_song。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -504,7 +504,7 @@ List<McpTool> buildLibraryTools({
           // 播放是长链路（URL 解析 + flac 加载，实测可达 60s+）。若在工具调用里
           // await 到播放就绪，MCP 客户端会先超时并**重试同一调用**，导致正在播的
           // 歌被切回开头（实测复现）。因此这里只触发、立即返回，成败由
-          // md3_get_player_state 查询。
+          // kupod_get_player_state 查询。
           unawaited(control.playSong(song));
           return McpToolResult(<String, Object?>{
             'playing': true,
@@ -515,7 +515,7 @@ List<McpTool> buildLibraryTools({
         },
       ),
       McpTool(
-        name: 'md3_enqueue_song',
+        name: 'kupod_enqueue_song',
         description: '按歌曲 hash 把歌曲插入到当前曲目之后（不打断正在播放的歌）。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -547,7 +547,7 @@ List<McpTool> buildLocalTools({
 }) =>
     <McpTool>[
       McpTool(
-        name: 'md3_search_local_songs',
+        name: 'kupod_search_local_songs',
         description: '在手机本地曲库中搜索歌曲（按歌名/歌手），返回 id/title/artist/album/duration_ms。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -579,8 +579,8 @@ List<McpTool> buildLocalTools({
         },
       ),
       McpTool(
-        name: 'md3_play_local_song',
-        description: '播放本地曲库中指定 id 的歌曲（id 来自 md3_search_local_songs）。',
+        name: 'kupod_play_local_song',
+        description: '播放本地曲库中指定 id 的歌曲（id 来自 kupod_search_local_songs）。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{

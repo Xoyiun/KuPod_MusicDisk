@@ -72,7 +72,7 @@ class KugouApiClientLibrarySource implements McpLibrarySource {
     // 依赖搜索候选补齐。
     // 因此封面、albumAudioId、专辑名任一缺失时用「歌名 歌手」搜一次，
     // 按 hash 精确匹配候选回填；搜不到或网络异常就原样返回（不影响播放本体），
-    // 不做重试风暴。专辑名同为 /audio 缺失字段（实测 md3_get_song_detail 的
+    // 不做重试风暴。专辑名同为 /audio 缺失字段（实测 kupod_get_song_detail 的
     // album 为空），一并列入补齐项。
     bool missing(String? v) => v == null || v.isEmpty || v == '0';
     final needAlbumName = (detail.albumName ?? '').trim().isEmpty;

@@ -278,7 +278,7 @@ class FloatingLyricService : Service() {
                     screenOn = intent?.action != Intent.ACTION_SCREEN_OFF
                     if (screenOn) statusLyricView?.invalidate()
                     val engine = io.flutter.embedding.engine.FlutterEngineCache.getInstance()
-                        .get("md3music_engine") ?: return
+                        .get("kupod_musicdisk_engine") ?: return
                     io.flutter.plugin.common.MethodChannel(
                         engine.dartExecutor.binaryMessenger,
                         "com.kupod.musicdisk/floating_lyric"
@@ -677,7 +677,7 @@ class FloatingLyricService : Service() {
         val lockText = if (locked) "解锁歌词" else "锁定歌词"
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(if (statusBarMode) "MD3Music 状态栏位置歌词" else "MD3Music 桌面歌词")
+            .setContentTitle(if (statusBarMode) "酷播音碟 狀態列位置歌詞" else "酷播音碟 桌面歌詞")
             .setContentText(
                 if (statusBarMode) "已开启 · 顶部单行 · 点击穿透"
                 else if (locked) "已锁定 · 点击穿透"
@@ -1763,7 +1763,7 @@ class FloatingLyricService : Service() {
     }
 
     private fun sendAction(action: String) {
-        val engine = io.flutter.embedding.engine.FlutterEngineCache.getInstance().get("md3music_engine")
+        val engine = io.flutter.embedding.engine.FlutterEngineCache.getInstance().get("kupod_musicdisk_engine")
         if (engine != null) {
             io.flutter.plugin.common.MethodChannel(
                 engine.dartExecutor.binaryMessenger,
@@ -1775,7 +1775,7 @@ class FloatingLyricService : Service() {
     }
 
     private fun sendConfigUpdate() {
-        val engine = io.flutter.embedding.engine.FlutterEngineCache.getInstance().get("md3music_engine")
+        val engine = io.flutter.embedding.engine.FlutterEngineCache.getInstance().get("kupod_musicdisk_engine")
         val args = hashMapOf(
             "fontSize" to fontSizeSp,
             "doubleLine" to doubleLine,

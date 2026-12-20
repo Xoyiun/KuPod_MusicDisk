@@ -171,7 +171,7 @@ object SwipeExitPolicy {
         } catch (_: Throwable) {
         }
         try {
-            app.stopService(Intent(app, MD3MusicMediaSessionService::class.java))
+            app.stopService(Intent(app, KuPodMediaSessionService::class.java))
         } catch (_: Throwable) {
         }
         // 与国内 ROM 的 SIGKILL 等效：进程灭即 Rust 本地服务器灭

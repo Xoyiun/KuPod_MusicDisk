@@ -13,7 +13,7 @@ import '../player/car_mode_panel.dart';
 /// 用户协议页（首次启动展示）。
 ///
 /// 协议正文以静态文本形式内嵌（参考第三方音乐客户端「Hydrogen」协议结构
-/// 改写为 MD3Music 版本），底部追加 [disclaimerUrl] 链接指向项目根目录的
+/// 改写为酷播音碟版本），底部追加 [disclaimerUrl] 链接指向项目根目录的
 /// `DISCLAIMER.md`，用户点击后通过 [showDisclaimerDialog] 在弹窗中展示。
 class UserAgreementPage extends StatefulWidget {
   /// 同意后回调（首次启动时跳转到首页，已同意过则不展示）。
@@ -39,7 +39,7 @@ class UserAgreementPage extends StatefulWidget {
   State<UserAgreementPage> createState() => _UserAgreementPageState();
 
   /// 弹出免责声明全文（Markdown 原文）。在 GitHub 仓库中访问
-  /// `https://github.com/zzyoxml/md3Music/blob/arch-local-first/DISCLAIMER.md` 可看完整版。
+  /// `https://github.com/Xoyiun/KuPod_MusicDisk/blob/KuPod/DISCLAIMER.md` 可看完整版。
   static Future<void> showDisclaimerDialog(BuildContext context) {
     return showDialog<void>(
       context: context,
@@ -47,17 +47,17 @@ class UserAgreementPage extends StatefulWidget {
         title: const Text('免责声明'),
         content: const SingleChildScrollView(
           child: Text(
-            '感谢你关注 MD3Music。在下载、安装或使用本软件之前，请仔细阅读以下条款。\n\n'
-            '一、本应用 MD3Music 是由开发者 zzyoxml 个人独立维护的开源音乐播放器，'
+            '感谢你关注酷播音碟（KuPod_MusicDisk）。在下载、安装或使用本软件之前，请仔细阅读以下条款。\n\n'
+            '一、本应用酷播音碟（KuPod_MusicDisk）是基于开源项目 md3Music 衍生维护的开源音乐播放器（维护者：Xoyiun），'
             '不是酷狗音乐的官方软件，也未获得酷狗音乐及其母公司的官方授权、认可或赞助。\n\n'
             '二、本软件所有的音乐播放链接、歌词文本、专辑封面、歌单数据等，'
-            '均通过调用网络上酷狗音乐公开的 公开 API 接口获取 获取。'
+            '均通过调用网络上酷狗音乐公开的 API 接口获取。'
             '以上所有数据的知识产权与版权，均归原始权利人所有。\n\n'
-            '三、MD3Music 本身不搭建任何音乐缓存服务器，也不提供任何盗版音乐下载源。'
+            '三、酷播音碟本身不搭建任何音乐缓存服务器，也不提供任何盗版音乐下载源。'
             '软件仅充当"浏览器"角色，在用户本地展示公开数据。\n\n'
-            '四、本应用从未收集任何用户隐私数据，所有操作产生的数据都保留在用户本地。\n\n'
-            '五、该软件仅供交流学习，严禁用于商业用途，请于下载后的 24 小时内卸载。\n\n'
-            '完整版请访问：\nhttps://github.com/zzyoxml/md3Music/blob/arch-local-first/DISCLAIMER.md',
+            '四、本项目不自建遥测或云端数据收集服务器，开发者不收集或保存任何用户个人信息；登录、歌单/收藏同步、播放记录上报、云盘上传等账号操作会直接通过酷狗官方接口传输并由酷狗服务器处理，其他本地操作数据保留在用户本地。\n\n'
+            '五、本软件仅供个人学习、技术研究和非商业性用途，按 GNU AGPL-3.0 协议分发。\n\n'
+            '完整版请访问：\nhttps://github.com/Xoyiun/KuPod_MusicDisk/blob/KuPod/DISCLAIMER.md',
           ),
         ),
         actions: [
@@ -67,7 +67,7 @@ class UserAgreementPage extends StatefulWidget {
               Clipboard.setData(
                 const ClipboardData(
                   text:
-                      'https://github.com/zzyoxml/md3Music/blob/rust-local-two/DISCLAIMER.md',
+                      'https://github.com/Xoyiun/KuPod_MusicDisk/blob/KuPod/DISCLAIMER.md',
                 ),
               );
             },
@@ -176,7 +176,7 @@ class _UserAgreementPageState extends State<UserAgreementPage>
                       const SizedBox(height: 12),
                       _Clause(
                         index: '一、',
-                        text: '本应用"MD3Music"是作为个人兴趣业余开发，不具有任何商业行为。',
+                        text: '本应用“酷播音碟（KuPod_MusicDisk）”是基于 md3Music 衍生维护的开源项目，不具有任何商业行为。',
                       ),
                       _Clause(
                         index: '二、',
@@ -190,15 +190,11 @@ class _UserAgreementPageState extends State<UserAgreementPage>
                       _Clause(
                         index: '四、',
                         text:
-                            '本应用从未收集任何用户隐私数据。应用内所有内容直接请求酷狗官方接口，所有操作产生的数据都保留在用户本地',
+                            '本项目不自建遥测或云端数据收集服务器，开发者不收集或保存任何用户个人信息；登录、歌单/收藏同步、播放记录上报、云盘上传等账号操作会直接通过酷狗官方接口传输并由酷狗服务器处理，其他本地操作数据保留在用户本地。',
                       ),
                       _Clause(
                         index: '五、',
                         text: '如果用户不再需要使用本应用，可以随时通过设备的应用管理功能将其卸载。',
-                      ),
-                      _Clause(
-                        index: '六、',
-                        text: '该软件仅供交流学习，严禁用于商业用途，请于下载后的 24 小时内卸载。',
                       ),
                       const SizedBox(height: 16),
                       // 底部超链接：免责声明

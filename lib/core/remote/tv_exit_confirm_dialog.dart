@@ -25,7 +25,7 @@ Future<TvExitAction> showTvExitConfirmDialog(BuildContext context) async {
   final result = await showDialog<TvExitAction>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('退出 MD3Music？'),
+      title: const Text('退出酷播音碟？'),
       content: const Text(
         '后台播放：回到桌面，音乐与本地服务继续运行。\n'
         '退出 App：关闭音乐与本地服务并退出。',

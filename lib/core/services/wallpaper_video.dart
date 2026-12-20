@@ -99,7 +99,7 @@ class WallpaperVideo with WidgetsBindingObserver {
     var supported = false;
     try {
       final reply = await const MethodChannel(
-        'md3music/window_tray',
+        'kupod_musicdisk/window_tray',
       ).invokeMethod<String>('queryHardwareVideoDecoders', <String, Object>{
         'codecs': codec,
       });
@@ -134,12 +134,12 @@ class WallpaperVideo with WidgetsBindingObserver {
 
   /// 窗口是否可见（最小化 / 收进托盘 / 隐藏 均为 false）。
   ///
-  /// Windows 原生 runner 通过 `md3music/window_tray` 的
+  /// Windows 原生 runner 通过 `kupod_musicdisk/window_tray` 的
   /// `onWindowVisibility` 上报（见 [handleNativeCall]）；其它平台恒 true，
   /// 由 [WidgetsBindingObserver] 的应用生命周期兜底。
   static final ValueNotifier<bool> windowVisible = ValueNotifier<bool>(true);
 
-  /// 分发原生 `md3music/window_tray` 通道里与本服务相关的入站调用。
+  /// 分发原生 `kupod_musicdisk/window_tray` 通道里与本服务相关的入站调用。
   ///
   /// 返回 true 表示已消费（调用方不必再按 `requestQuit` 处理）。
   static bool handleNativeCall(MethodCall call) {

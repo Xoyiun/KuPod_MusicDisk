@@ -351,7 +351,7 @@ class _McpAgentSectionState extends State<McpAgentSection> {
 
   /// 打开 GitHub 上的 MCP 使用指南（对应仓库根目录 MCP_GUIDE.md）。
   Future<void> _openGuide() async {
-    const url = 'https://github.com/zzyoxml/md3Music/blob/main/MCP_GUIDE.md';
+    const url = 'https://github.com/Xoyiun/KuPod_MusicDisk/blob/KuPod/MCP_GUIDE.md';
     final uri = Uri.parse(url);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);

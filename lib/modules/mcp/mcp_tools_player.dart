@@ -11,7 +11,7 @@ const Set<String> _loopModes = <String>{'off', 'one', 'all'};
 /// 播放器状态与控制类工具（依赖 [McpPlayerControl]）。
 List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
       McpTool(
-        name: 'md3_get_player_state',
+        name: 'kupod_get_player_state',
         description: '读取当前播放状态：曲目名/歌手/专辑、hash 与音质档位（仅在线曲目有）、'
             '是否播放、播放进度（毫秒）、总时长、音量、循环模式、随机播放、'
             '队列长度与当前索引。无曲目时曲目字段为空。'
@@ -20,7 +20,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         handler: (_) async => McpToolResult(control.snapshot().toJson()),
       ),
       McpTool(
-        name: 'md3_get_queue',
+        name: 'kupod_get_queue',
         description: '读取当前播放队列（从当前曲目开始，最多 50 条）与当前所在索引。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -42,7 +42,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_resume',
+        name: 'kupod_resume',
         description: '继续播放当前曲目。若当前没有任何曲目则返回错误。',
         inputSchema: _emptySchema,
         isMutating: true,
@@ -55,7 +55,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_pause',
+        name: 'kupod_pause',
         description: '暂停当前播放。',
         inputSchema: _emptySchema,
         isMutating: true,
@@ -65,7 +65,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_next',
+        name: 'kupod_next',
         description: '切到下一首。',
         inputSchema: _emptySchema,
         isMutating: true,
@@ -75,7 +75,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_previous',
+        name: 'kupod_previous',
         description: '切到上一首。',
         inputSchema: _emptySchema,
         isMutating: true,
@@ -85,7 +85,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_seek',
+        name: 'kupod_seek',
         description: '跳转到指定播放位置（绝对毫秒，从 0 开始）。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -105,7 +105,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_set_volume',
+        name: 'kupod_set_volume',
         description: '设置播放音量，取值 0.0（静音）到 1.0（最大）。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -125,7 +125,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_toggle',
+        name: 'kupod_toggle',
         description: '播放/暂停二合一：正在播放则暂停，暂停中则继续。',
         inputSchema: _emptySchema,
         isMutating: true,
@@ -139,7 +139,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_set_loop_mode',
+        name: 'kupod_set_loop_mode',
         description: '设置循环模式：off（不循环）/ one（单曲循环）/ all（列表循环）。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -164,7 +164,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_set_shuffle',
+        name: 'kupod_set_shuffle',
         description: '开启/关闭随机播放。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -181,7 +181,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_adjust_volume',
+        name: 'kupod_adjust_volume',
         description: '在当前音量基础上做增减，结果自动钳制到 0.0-1.0。'
             '适合"声音小一点"这类相对调整；超出范围的增量会收敛到边界值。',
         inputSchema: <String, Object?>{
@@ -204,7 +204,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_skip',
+        name: 'kupod_skip',
         description: '基于当前进度快进/快退指定秒数，结果钳制在曲目范围内。正数快进、负数快退。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -230,9 +230,9 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_play_queue_index',
+        name: 'kupod_play_queue_index',
         description: '跳转到播放队列的第 index 首并播放。index 从 0 开始，'
-            '可用 md3_get_queue 查看各条目的 index。',
+            '可用 kupod_get_queue 查看各条目的 index。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -253,7 +253,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_remove_queue_item',
+        name: 'kupod_remove_queue_item',
         description: '从播放队列移除第 index 首歌曲。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -278,7 +278,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_move_queue_item',
+        name: 'kupod_move_queue_item',
         description: '把队列第 from 首移动到第 to 的位置（用于调整播放顺序）。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -303,7 +303,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_clear_queue',
+        name: 'kupod_clear_queue',
         description: '清空整个播放队列并停止播放。该操作会丢弃当前队列且不可恢复。',
         inputSchema: _emptySchema,
         isMutating: true,
@@ -317,7 +317,7 @@ List<McpTool> buildPlayerTools(McpPlayerControl control) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_wait_for_player_event',
+        name: 'kupod_wait_for_player_event',
         description: '阻塞等待播放器事件：track_change（切歌）/ play（开始播放）/ pause（暂停），'
             '发生即返回，超时返回 timed_out。适合"这首播完了告诉我"这类场景。',
         inputSchema: <String, Object?>{

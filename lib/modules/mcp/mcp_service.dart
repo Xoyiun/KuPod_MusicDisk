@@ -10,14 +10,14 @@ import 'mcp_jsonrpc.dart';
 import 'mcp_library_source.dart';
 import 'mcp_ports.dart';
 import 'mcp_prompt.dart';
-import 'mcp_resources_md3.dart';
+import 'mcp_resources_kupod.dart';
 import 'mcp_settings.dart';
 import 'mcp_tool.dart';
 import 'mcp_tools_library.dart';
 
 enum McpStatus { stopped, starting, running, error }
 
-/// 系统通知节流间隔：AI 轮询类工具（md3_get_player_state / md3_wait_for_player_event）
+/// 系统通知节流间隔：AI 轮询类工具（kupod_get_player_state / kupod_wait_for_player_event）
 /// 可能每秒多次调用，通知合并到该窗口内一条，避免通知栏刷屏。
 const Duration kMcpNotifyMinInterval = Duration(seconds: 5);
 
@@ -164,11 +164,11 @@ class McpService extends ChangeNotifier {
       registry.confirmations = _confirmations;
       registry.confirmationEnabled = settings.requireConfirm;
       final dispatcher = McpDispatcher(
-        serverName: 'MD3Music',
+        serverName: 'KuPod_MusicDisk',
         serverVersion: '5.7.0',
         tools: registry,
-        instructions: 'MD3Music 播放器控制接口。先调用 md3_search_songs 获取 hash，'
-            '再用 md3_play_song 播放；读状态用 md3_get_player_state。',
+        instructions: '酷播音碟（KuPod_MusicDisk）播放器控制接口。先调用 kupod_search_songs 获取 hash，'
+            '再用 kupod_play_song 播放；读状态用 kupod_get_player_state。',
         resources: buildMcpResources(control: _playerControl, library: _library),
         prompts: buildMcpPrompts(),
       );

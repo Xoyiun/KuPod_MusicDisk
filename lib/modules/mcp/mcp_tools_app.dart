@@ -4,7 +4,7 @@ import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 /// App 功能工具（group = app_features）。
 List<McpTool> buildAppFeaturesTools(McpAppFeaturesPort app) => <McpTool>[
       McpTool(
-        name: 'md3_get_app_features',
+        name: 'kupod_get_app_features',
         description: '读取应用功能状态：睡眠定时、均衡器（含可用预设列表）、桌面歌词、'
             '输出模式（system/direct_pcm/usbdevfs，只读）。',
         inputSchema: {'type': 'object', 'properties': <String, Object?>{}},
@@ -12,9 +12,9 @@ List<McpTool> buildAppFeaturesTools(McpAppFeaturesPort app) => <McpTool>[
         handler: (_) async => McpToolResult(app.snapshot().toJson()),
       ),
       McpTool(
-        name: 'md3_set_sleep_timer',
+        name: 'kupod_set_sleep_timer',
         description: '设置睡眠定时（minutes 分钟后自动暂停播放）；minutes=0 表示取消。'
-            '当前剩余时间用 md3_get_app_features 查询。',
+            '当前剩余时间用 kupod_get_app_features 查询。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -36,7 +36,7 @@ List<McpTool> buildAppFeaturesTools(McpAppFeaturesPort app) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_set_eq_enabled',
+        name: 'kupod_set_eq_enabled',
         description: '开启/关闭均衡器。注意这会实时改变当前播放的声音效果。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -54,9 +54,9 @@ List<McpTool> buildAppFeaturesTools(McpAppFeaturesPort app) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_apply_eq_preset',
+        name: 'kupod_apply_eq_preset',
         description:
-            '应用指定名称的均衡器预设（预设名列表见 md3_get_app_features 的 eq.presets）。',
+            '应用指定名称的均衡器预设（预设名列表见 kupod_get_app_features 的 eq.presets）。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{
@@ -79,7 +79,7 @@ List<McpTool> buildAppFeaturesTools(McpAppFeaturesPort app) => <McpTool>[
         },
       ),
       McpTool(
-        name: 'md3_set_desktop_lyric',
+        name: 'kupod_set_desktop_lyric',
         description: '开启/关闭桌面歌词。',
         inputSchema: <String, Object?>{
           'type': 'object',

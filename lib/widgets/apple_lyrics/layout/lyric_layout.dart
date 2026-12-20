@@ -68,7 +68,7 @@ class LyricLayout {
   /// 所有歌词渲染/测量路径的 [TextStyle] 必须显式传入此值，否则
   /// TextPainter + Canvas 直接绘制路径不会继承 [ThemeData.fontFamily]。
   /// - null：非 Windows 走系统字体链（Android 默认 Roboto + Noto Sans CJK）
-  /// - 内置族名（MD3MusicSans）：Windows 上的 system 档用便携包内嵌字体
+  /// - 内置族名（KuPodMusicDiskSans）：Windows 上的 system 档用便携包内嵌字体
   /// - 'LyricUserCustomFont'：用户通过 SAF 选择并加载的自定义字体
   /// （bundled 为废弃遗留值，行为等同 system；非 Windows 恒走系统字体链）
   static String? get fontFamily => LyricPreferences.instance.effectiveFontFamily;

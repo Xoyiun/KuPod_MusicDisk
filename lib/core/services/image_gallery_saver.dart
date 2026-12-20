@@ -63,7 +63,7 @@ class ImageGallerySaver {
     final stamp = '${now.year}${two(now.month)}${two(now.day)}_'
         '${two(now.hour)}${two(now.minute)}${two(now.second)}';
     final salt = url.path.hashCode.toUnsigned(32).toRadixString(16).padLeft(8, '0');
-    return 'MD3Music_${stamp}_${salt.substring(salt.length - 4)}.$ext';
+    return 'KuPod_MusicDisk_${stamp}_${salt.substring(salt.length - 4)}.$ext';
   }
 
   /// 下载图片字节；失败一律抛 [ImageSaveException]。

@@ -164,7 +164,7 @@ class _OnboardingPageState extends State<OnboardingPage>
           Padding(
             padding: const EdgeInsets.only(left: AppSpacing.lg),
             child: Text(
-              'MD3Music',
+              '酷播音碟',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     color: colorScheme.primary,
                     fontWeight: FontWeight.w600,
@@ -655,7 +655,7 @@ class _OnboardingPageState extends State<OnboardingPage>
         children: [
           _buildStyleCard(
             colorScheme: colorScheme,
-            title: 'MD3Music',
+            title: '酷播音碟',
             subtitle: 'Material 3 风格',
             isSelected: !_useAmStylePlayer,
             onTap: () => setState(() => _useAmStylePlayer = false),

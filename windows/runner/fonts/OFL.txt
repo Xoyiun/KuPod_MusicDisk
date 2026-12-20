@@ -3,7 +3,7 @@ Copyright (c) 2014-2021 Google LLC (http://www.google.com/).
 
 This Font Software is a modified version of Noto Sans SC / Source Han Sans,
 subset to cover GB2312 CJK plus Japanese kana and Korean Hangul, and renamed
-to "MD3MusicSans" (the Reserved Font Name "Source" is not used, per OFL 1.1
+to "KuPodMusicDiskSans" (the Reserved Font Name "Source" is not used, per OFL 1.1
 condition 3). The modification and redistribution are licensed under the
 SIL Open Font License, Version 1.1.
 

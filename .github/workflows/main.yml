@@ -592,7 +592,7 @@ jobs:
             echo "- **KuPod_MusicDisk-${VERSION}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 \`com.apple.android.music\`，不含 3D 封面）"
             echo "- **KuPod_MusicDisk-${VERSION}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
             echo "- **KuPod_MusicDisk-${VERSION}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
-            echo "- **md3music-windows-${VERSION}.zip** — Windows 便携版：解压后运行 \`md3music.exe\` 即可（自带 VC++ 运行库）"
+            echo "- **kupod_musicdisk-windows-${VERSION}.zip** — Windows 便携版：解压后运行 \`KuPod_MusicDisk.exe\` 即可（自带 VC++ 运行库）"
             echo "- **KuPod_MusicDisk-${VERSION}-symbols.zip** — （普通用户无需下载）混淆符号表：仅供开发者用 \`flutter symbolize\` 还原崩溃堆栈，需与同版本 APK 配套"
             echo ""
             echo "### 更新内容 (${RANGE:-最近 20 条})"
@@ -677,8 +677,8 @@ jobs:
           prerelease: false
           append_body: false  # 默认行为：用自动生成的 changelog 替换 release 描述
           files: |
-            build/app/outputs/flutter-apk/*MD3Music-*.apk
-            build/MD3Music-*-symbols.zip
+            build/app/outputs/flutter-apk/*KuPod_MusicDisk-*.apk
+            build/KuPod_MusicDisk-*-symbols.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -688,7 +688,7 @@ jobs:
           name: md3music-apk-${{ steps.version.outputs.version }}
           path: |
             build/app/outputs/flutter-apk/*.apk
-            build/MD3Music-*-symbols.zip
+            build/KuPod_MusicDisk-*-symbols.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -772,8 +772,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: md3music-windows-${{ needs.build-android.outputs.version }}
-          path: md3music-windows-*.zip
+          name: kupod_musicdisk-windows-${{ needs.build-android.outputs.version }}
+          path: kupod_musicdisk-windows-*.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -785,4 +785,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ needs.build-android.outputs.tag }}" md3music-windows-*.zip --clobber
+          gh release upload "${{ needs.build-android.outputs.tag }}" kupod_musicdisk-windows-*.zip --clobber

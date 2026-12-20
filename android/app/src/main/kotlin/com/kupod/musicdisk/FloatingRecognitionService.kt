@@ -896,7 +896,7 @@ class FloatingRecognitionService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("MD3Music 悬浮窗识曲")
+            .setContentTitle("酷播音碟 懸浮窗識曲")
             .setContentText("点击悬浮窗按钮识别正在播放的音乐")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
@@ -910,7 +910,7 @@ class FloatingRecognitionService : Service() {
     private fun sendToDart(method: String, args: Any?) {
         // MethodChannel.invokeMethod 必须主线程执行（@UiThread），采集线程需切主线程
         mainHandler.post {
-            val engine = FlutterEngineCache.getInstance().get("md3music_engine")
+            val engine = FlutterEngineCache.getInstance().get("kupod_musicdisk_engine")
             if (engine != null) {
                 try {
                     MethodChannel(engine.dartExecutor.binaryMessenger, DART_CHANNEL)
@@ -919,7 +919,7 @@ class FloatingRecognitionService : Service() {
                     Log.e(TAG, "sendToDart($method) failed: $e")
                 }
             } else {
-                Log.e(TAG, "sendToDart($method): FlutterEngineCache has no md3music_engine")
+                Log.e(TAG, "sendToDart($method): FlutterEngineCache has no kupod_musicdisk_engine")
             }
         }
     }

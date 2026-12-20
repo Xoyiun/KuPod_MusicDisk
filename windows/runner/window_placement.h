@@ -99,7 +99,7 @@ inline bool SanitizePlacement(const Placement& saved, const RECT& work_area,
   return true;
 }
 
-// 读取 / 写入 HKCU\Software\md3Music\Window。Load 在缺项或损坏时返回 false。
+// 读取 / 写入 HKCU\Software\KuPod_MusicDisk\Window。Load 在缺项或损坏时返回 false。
 bool Load(Placement* out);
 void Save(const Placement& placement);
 

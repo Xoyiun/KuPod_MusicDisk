@@ -31,7 +31,7 @@ inline void Log(const char* phase, const char* detail = nullptr) {
   const DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
   if (n == 0 || n >= MAX_PATH) return;
   const std::wstring dir = std::wstring(appdata) +
-                           L"\\com.kupod\\md3Music\\diagnostic_logs";
+                           L"\\com.kupod\\musicdisk\\diagnostic_logs";
   CreateDirectoryW((dir + L"\\..").c_str(), nullptr);
   CreateDirectoryW(dir.c_str(), nullptr);
 

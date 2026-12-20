@@ -1,6 +1,6 @@
-# MD3Music AI 代理接口（MCP）使用指南
+# 酷播音碟 AI 代理接口（MCP）使用指南
 
-> 适用版本：MD3Music 5.7.0+（内置 MCP Server；v1 落地于 2026-09-27，v2 能力扩展于 2026-10-03）
+> 适用版本：酷播音碟（KuPod_MusicDisk） 5.7.0+（内置 MCP Server；v1 落地于 2026-09-27，v2 能力扩展于 2026-10-03）
 > 配套实施计划：`docs/superpowers/plans/2026-09-27-mcp-agent-bridge.md`（v1）、
 > `docs/superpowers/plans/2026-10-03-mcp-capability-expansion.md`（v2，44 个工具 + resources/prompts/会话）
 
@@ -8,7 +8,7 @@
 
 ## 1. 这是什么
 
-MD3Music 内置了一个 **MCP（Model Context Protocol）服务端**。开启后，任何支持 MCP 的 AI 客户端
+酷播音碟内置了一个 **MCP（Model Context Protocol）服务端**。开启后，任何支持 MCP 的 AI 客户端
 （Claude Desktop / Claude Code / Cursor / Cherry Studio 等）都能以**语义级工具**直接操作你的播放器：
 搜歌、读播放状态、取歌词、播放/暂停/切歌/跳转/调音量。
 
@@ -87,7 +87,7 @@ claude mcp add --transport http md3music http://192.168.x.x:17888/mcp \
 ```json
 {
   "mcpServers": {
-    "md3music": {
+    "kupod_musicdisk": {
       "type": "http",
       "url": "http://127.0.0.1:17888/mcp",
       "headers": { "Authorization": "Bearer <访问令牌>" }
@@ -103,10 +103,10 @@ claude mcp add --transport http md3music http://192.168.x.x:17888/mcp \
 ```json
 {
   "mcpServers": {
-    "md3music": {
+    "kupod_musicdisk": {
       "command": "python",
       "args": ["<仓库路径>/scripts/tools/mcp_stdio_bridge.py", "http://<地址>:17888/mcp"],
-      "env": { "MD3MCP_TOKEN": "<设置页里的访问令牌>" }
+      "env": { "KUPOD_MCP_TOKEN": "<设置页里的访问令牌>" }
     }
   }
 }
@@ -134,7 +134,7 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
 ```
 
-返回 `serverInfo.name = "MD3Music"` 即为打通。
+返回 `serverInfo.name = "酷播音碟"` 即为打通。
 
 ---
 
@@ -147,39 +147,39 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
 
 | 工具 | 类型 | 作用 |
 |------|------|------|
-| `md3_get_player_state` | 读 | 当前曲目（含 `hash`/`quality`）、播放态、进度、音量、循环/随机、队列长度与索引 |
-| `md3_get_queue` | 读 | 当前播放队列（含当前索引） |
-| `md3_resume` / `md3_pause` / `md3_toggle` | 写 | 继续 / 暂停 / 二合一切换 |
-| `md3_next` / `md3_previous` | 写 | 下一首 / 上一首 |
-| `md3_seek` | 写 | 跳转到指定位置 |
-| `md3_skip` | 写 | 基于当前进度快进/快退 N 秒（结果钳制在曲目范围内） |
-| `md3_set_volume` / `md3_adjust_volume` | 写 | 绝对设音量 / 相对增减（-1.0~1.0，自动钳制） |
-| `md3_set_loop_mode` / `md3_set_shuffle` | 写 | 设循环模式（off/one/all）/ 设随机播放 |
-| `md3_play_song` / `md3_play_keyword` / `md3_enqueue_song` | 写 | 按 hash 播放 / 搜关键词播放 / 插入到当前曲目之后 |
-| `md3_play_queue_index` / `md3_remove_queue_item` / `md3_move_queue_item` | 写 | 队列跳转 / 移除 / 调整顺序 |
-| `md3_clear_queue` | 写 | 清空队列并停止（**需二次确认**，不可恢复） |
-| `md3_wait_for_player_event` | 读 | 阻塞等待切歌/开始播放/暂停（长轮询，≤55s） |
+| `kupod_get_player_state` | 读 | 当前曲目（含 `hash`/`quality`）、播放态、进度、音量、循环/随机、队列长度与索引 |
+| `kupod_get_queue` | 读 | 当前播放队列（含当前索引） |
+| `kupod_resume` / `kupod_pause` / `kupod_toggle` | 写 | 继续 / 暂停 / 二合一切换 |
+| `kupod_next` / `kupod_previous` | 写 | 下一首 / 上一首 |
+| `kupod_seek` | 写 | 跳转到指定位置 |
+| `kupod_skip` | 写 | 基于当前进度快进/快退 N 秒（结果钳制在曲目范围内） |
+| `kupod_set_volume` / `kupod_adjust_volume` | 写 | 绝对设音量 / 相对增减（-1.0~1.0，自动钳制） |
+| `kupod_set_loop_mode` / `kupod_set_shuffle` | 写 | 设循环模式（off/one/all）/ 设随机播放 |
+| `kupod_play_song` / `kupod_play_keyword` / `kupod_enqueue_song` | 写 | 按 hash 播放 / 搜关键词播放 / 插入到当前曲目之后 |
+| `kupod_play_queue_index` / `kupod_remove_queue_item` / `kupod_move_queue_item` | 写 | 队列跳转 / 移除 / 调整顺序 |
+| `kupod_clear_queue` | 写 | 清空队列并停止（**需二次确认**，不可恢复） |
+| `kupod_wait_for_player_event` | 读 | 阻塞等待切歌/开始播放/暂停（长轮询，≤55s） |
 
 ### 4.2 `discovery` — 检索与发现（17 个）
 
 | 工具 | 类型 | 作用 |
 |------|------|------|
-| `md3_search_songs` / `md3_search_albums` / `md3_search_artists` / `md3_search_playlists` | 读 | 四维搜索；歌单结果含 `list_id`（加歌入参）与 `global_collection_id` |
-| `md3_get_song_detail` | 读 | 按 hash 取完整详情 |
-| `md3_get_lyric` | 读 | 按 hash 取 LRC 歌词明文（≤8000 字符） |
-| `md3_get_playlist_songs` / `md3_play_playlist` | 读/写 | 读歌单内容 / 整单播放（前 30 首） |
-| `md3_get_daily_recommend` / `md3_play_daily_recommend` | 读/写 | 每日推荐读取 / 一键播放 |
-| `md3_play_personal_fm` | 写 | 私人 FM 一轮并播放 |
-| `md3_get_toplist` / `md3_play_rank` | 读/写 | 榜单列表 / 播放指定榜单 |
-| `md3_get_listen_history` | 读 | 听歌列表（结构未文档化，识别不了时返回截断原文） |
-| `md3_search_local_songs` / `md3_play_local_song` | 读/写 | 本地曲库搜索 / 按 id 播放本地歌曲 |
+| `kupod_search_songs` / `kupod_search_albums` / `kupod_search_artists` / `kupod_search_playlists` | 读 | 四维搜索；歌单结果含 `list_id`（加歌入参）与 `global_collection_id` |
+| `kupod_get_song_detail` | 读 | 按 hash 取完整详情 |
+| `kupod_get_lyric` | 读 | 按 hash 取 LRC 歌词明文（≤8000 字符） |
+| `kupod_get_playlist_songs` / `kupod_play_playlist` | 读/写 | 读歌单内容 / 整单播放（前 30 首） |
+| `kupod_get_daily_recommend` / `kupod_play_daily_recommend` | 读/写 | 每日推荐读取 / 一键播放 |
+| `kupod_play_personal_fm` | 写 | 私人 FM 一轮并播放 |
+| `kupod_get_toplist` / `kupod_play_rank` | 读/写 | 榜单列表 / 播放指定榜单 |
+| `kupod_get_listen_history` | 读 | 听歌列表（结构未文档化，识别不了时返回截断原文） |
+| `kupod_search_local_songs` / `kupod_play_local_song` | 读/写 | 本地曲库搜索 / 按 id 播放本地歌曲 |
 
 ### 4.3 `library_write` — 曲库修改（2 个）
 
 | 工具 | 类型 | 作用 |
 |------|------|------|
-| `md3_add_song_to_playlist` | 写 | 把歌曲加入指定歌单（**需二次确认**） |
-| `md3_create_playlist` | 写 | 创建新歌单（**需二次确认**） |
+| `kupod_add_song_to_playlist` | 写 | 把歌曲加入指定歌单（**需二次确认**） |
+| `kupod_create_playlist` | 写 | 创建新歌单（**需二次确认**） |
 
 > **为什么没有"收藏歌曲"工具**：经上游复核，酷狗开放接口**不存在单曲收藏写端点**
 > （只有收藏数查询），故不做一个必然失败的工具。收藏/取消收藏请在 App 内操作。
@@ -188,10 +188,10 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
 
 | 工具 | 类型 | 作用 |
 |------|------|------|
-| `md3_get_app_features` | 读 | 睡眠定时 / 均衡器（含预设列表）/ 桌面歌词 / 输出模式（**只读**） |
-| `md3_set_sleep_timer` | 写 | 设置 N 分钟后自动暂停（0 = 取消） |
-| `md3_set_eq_enabled` / `md3_apply_eq_preset` | 写 | 均衡器开关 / 切预设（**需二次确认**） |
-| `md3_set_desktop_lyric` | 写 | 桌面歌词开关（**需二次确认**） |
+| `kupod_get_app_features` | 读 | 睡眠定时 / 均衡器（含预设列表）/ 桌面歌词 / 输出模式（**只读**） |
+| `kupod_set_sleep_timer` | 写 | 设置 N 分钟后自动暂停（0 = 取消） |
+| `kupod_set_eq_enabled` / `kupod_apply_eq_preset` | 写 | 均衡器开关 / 切预设（**需二次确认**） |
+| `kupod_set_desktop_lyric` | 写 | 桌面歌词开关（**需二次确认**） |
 
 > **输出模式为什么不提供切换**：`usbdevfs` 直写 / `direct_pcm` / 系统默认三档切换会
 > 中断正在播放的音频（见 AGENTS §4.11 的切换代价），因此只允许 AI **读**，切换留给用户。
@@ -205,7 +205,7 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
 
 ### 读工具
 
-**`md3_get_player_state`** — 无参数
+**`kupod_get_player_state`** — 无参数
 
 ```json
 {
@@ -220,11 +220,11 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
 - `position_ms` / `playing` 取的是**平台真实值**（非乐观缓存），可作为判断依据
 - `loop_mode` 取值：`off`（不循环）/ `one`（单曲循环）/ `all`（列表循环）
 
-**`md3_get_queue`** — `limit`（1–50，默认 20）
+**`kupod_get_queue`** — `limit`（1–50，默认 20）
 
 返回 `{current_index, total, items:[{index,title,artist,album}]}`，从当前曲目开始截取。
 
-**`md3_search_songs`** — `keyword`（必填）、`limit`（1–30，默认 10）
+**`kupod_search_songs`** — `keyword`（必填）、`limit`（1–30，默认 10）
 
 ```json
 { "keyword": "晴天", "count": 3,
@@ -233,9 +233,9 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
 ```
 
 > 结果已做字段投影（只保留 5 个字段），避免每轮对话吃掉大量 token。
-> 返回的 `hash` 是后续 `md3_play_song` / `md3_enqueue_song` / `md3_get_lyric` 的入参。
+> 返回的 `hash` 是后续 `kupod_play_song` / `kupod_enqueue_song` / `kupod_get_lyric` 的入参。
 
-**`md3_get_lyric`** — `hash`（必填）
+**`kupod_get_lyric`** — `hash`（必填）
 
 返回 LRC 明文（带时间轴），最长 8000 字符，超出会截断并在 `truncated` 字段标出。
 
@@ -243,12 +243,12 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
 
 | 工具 | 参数 | 约束 |
 |------|------|------|
-| `md3_resume` / `md3_pause` / `md3_next` / `md3_previous` | 无 | `resume` 在没有任何曲目时返回错误 |
-| `md3_seek` | `position_ms` | 绝对毫秒，`>= 0` |
-| `md3_set_volume` | `volume` | `0.0`–`1.0` |
-| `md3_play_song` | `hash` | 取自搜索结果 |
-| `md3_play_keyword` | `keyword` | 等价于"先搜后播第一条" |
-| `md3_enqueue_song` | `hash` | 插入当前曲目之后 |
+| `kupod_resume` / `kupod_pause` / `kupod_next` / `kupod_previous` | 无 | `resume` 在没有任何曲目时返回错误 |
+| `kupod_seek` | `position_ms` | 绝对毫秒，`>= 0` |
+| `kupod_set_volume` | `volume` | `0.0`–`1.0` |
+| `kupod_play_song` | `hash` | 取自搜索结果 |
+| `kupod_play_keyword` | `keyword` | 等价于"先搜后播第一条" |
+| `kupod_enqueue_song` | `hash` | 插入当前曲目之后 |
 
 参数非法（越界、类型错、缺失）会返回带中文原因的错误，例如
 `参数错误：参数 "volume" 不能大于 1.0`，AI 通常能据此自我纠正。
@@ -257,40 +257,40 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
 
 | 工具 | 参数 | 约束 / 说明 |
 |------|------|------|
-| `md3_toggle` | 无 | 播放中→暂停，暂停中→继续 |
-| `md3_set_loop_mode` | `mode` | `off` / `one` / `all` |
-| `md3_set_shuffle` | `enabled` | 布尔 |
-| `md3_adjust_volume` | `delta` | -1.0~1.0，超界值收敛到 0/1 边界 |
-| `md3_skip` | `seconds` | -3600~3600，基于当前进度偏移 |
-| `md3_play_queue_index` | `index` | 0 起，越界报错 |
-| `md3_remove_queue_item` | `index` | 0 起；队列空时报错 |
-| `md3_move_queue_item` | `from`、`to` | 均 0 起且在队列范围内 |
-| `md3_clear_queue` | 无 | 需二次确认 |
-| `md3_wait_for_player_event` | `event`、`timeout_ms` | `event` ∈ `track_change`/`play`/`pause`；`timeout_ms` 1000~55000（默认 30000）；超时返回 `timed_out: true` |
-| `md3_search_albums` | `keyword`、`limit` | limit 1~20 |
-| `md3_search_artists` / `md3_search_playlists` | `keyword`、`limit` | limit 1~20；歌单结果含 `list_id` / `global_collection_id` |
-| `md3_get_song_detail` | `hash` | — |
-| `md3_get_playlist_songs` | `global_collection_id`、`limit` | limit 1~30 |
-| `md3_play_playlist` | `global_collection_id` | 取前 30 首整单播放，立即返回 |
-| `md3_get_daily_recommend` / `md3_play_daily_recommend` | 无 | 需登录；整单播放立即返回 |
-| `md3_play_personal_fm` | 无 | 需登录；取一轮 FM 立即播放 |
-| `md3_get_toplist` | `limit` | 1~30（默认 20） |
-| `md3_play_rank` | `rank_id`、`limit` | limit 1~30 |
-| `md3_get_listen_history` | `limit` | 1~30（默认 10） |
-| `md3_search_local_songs` | `keyword`、`limit` | limit 1~30 |
-| `md3_play_local_song` | `id` | 来自 `md3_search_local_songs` |
-| `md3_add_song_to_playlist` | `hash`、`listid` | 需二次确认；歌单需登录后可见 |
-| `md3_create_playlist` | `name` | 需二次确认 |
-| `md3_get_app_features` | 无 | 只读快照 |
-| `md3_set_sleep_timer` | `minutes` | 1~480；0 = 取消 |
-| `md3_set_eq_enabled` | `enabled` | 需二次确认 |
-| `md3_apply_eq_preset` | `name` | 预设名取自 `md3_get_app_features` 的 `eq.presets`；需二次确认 |
-| `md3_set_desktop_lyric` | `enabled` | 需二次确认 |
+| `kupod_toggle` | 无 | 播放中→暂停，暂停中→继续 |
+| `kupod_set_loop_mode` | `mode` | `off` / `one` / `all` |
+| `kupod_set_shuffle` | `enabled` | 布尔 |
+| `kupod_adjust_volume` | `delta` | -1.0~1.0，超界值收敛到 0/1 边界 |
+| `kupod_skip` | `seconds` | -3600~3600，基于当前进度偏移 |
+| `kupod_play_queue_index` | `index` | 0 起，越界报错 |
+| `kupod_remove_queue_item` | `index` | 0 起；队列空时报错 |
+| `kupod_move_queue_item` | `from`、`to` | 均 0 起且在队列范围内 |
+| `kupod_clear_queue` | 无 | 需二次确认 |
+| `kupod_wait_for_player_event` | `event`、`timeout_ms` | `event` ∈ `track_change`/`play`/`pause`；`timeout_ms` 1000~55000（默认 30000）；超时返回 `timed_out: true` |
+| `kupod_search_albums` | `keyword`、`limit` | limit 1~20 |
+| `kupod_search_artists` / `kupod_search_playlists` | `keyword`、`limit` | limit 1~20；歌单结果含 `list_id` / `global_collection_id` |
+| `kupod_get_song_detail` | `hash` | — |
+| `kupod_get_playlist_songs` | `global_collection_id`、`limit` | limit 1~30 |
+| `kupod_play_playlist` | `global_collection_id` | 取前 30 首整单播放，立即返回 |
+| `kupod_get_daily_recommend` / `kupod_play_daily_recommend` | 无 | 需登录；整单播放立即返回 |
+| `kupod_play_personal_fm` | 无 | 需登录；取一轮 FM 立即播放 |
+| `kupod_get_toplist` | `limit` | 1~30（默认 20） |
+| `kupod_play_rank` | `rank_id`、`limit` | limit 1~30 |
+| `kupod_get_listen_history` | `limit` | 1~30（默认 10） |
+| `kupod_search_local_songs` | `keyword`、`limit` | limit 1~30 |
+| `kupod_play_local_song` | `id` | 来自 `kupod_search_local_songs` |
+| `kupod_add_song_to_playlist` | `hash`、`listid` | 需二次确认；歌单需登录后可见 |
+| `kupod_create_playlist` | `name` | 需二次确认 |
+| `kupod_get_app_features` | 无 | 只读快照 |
+| `kupod_set_sleep_timer` | `minutes` | 1~480；0 = 取消 |
+| `kupod_set_eq_enabled` | `enabled` | 需二次确认 |
+| `kupod_apply_eq_preset` | `name` | 预设名取自 `kupod_get_app_features` 的 `eq.presets`；需二次确认 |
+| `kupod_set_desktop_lyric` | `enabled` | 需二次确认 |
 
 ### 5.2 Resources 与 Prompts
 
-- **Resources**（`resources/list` / `resources/read`）：`md3://player/state`（播放器状态 JSON）、
-  `md3://player/queue`（队列 JSON）、`md3://player/lyric`（当前在线曲目歌词纯文本）。
+- **Resources**（`resources/list` / `resources/read`）：`kupod://player/state`（播放器状态 JSON）、
+  `kupod://player/queue`（队列 JSON）、`kupod://player/lyric`（当前在线曲目歌词纯文本）。
 - **Prompts**（`prompts/list` / `prompts/get`）：`sleep_assistant`（参数 `minutes`）、
   `now_playing_qa`、`queue_curator`（参数 `theme`）。客户端可在会话中一键选用。
 
@@ -300,13 +300,13 @@ curl -s -m 10 http://<手机IP>:17888/mcp \
 
 | 你说 | AI 会调 |
 |------|---------|
-| 「现在在放什么」 | `md3_get_player_state` |
-| 「帮我搜一下周杰伦的晴天」 | `md3_search_songs` |
-| 「播放周杰伦的晴天」 | `md3_play_keyword`（或先搜再 `md3_play_song`） |
-| 「暂停一下 / 下一首 / 声音小一点」 | `md3_pause` / `md3_next` / `md3_set_volume` |
-| 「跳到 1 分 30 秒」 | `md3_seek`（`position_ms: 90000`） |
-| 「把这首歌加到下一首播」 | 先 `md3_search_songs` 拿 hash → `md3_enqueue_song` |
-| 「这首歌的歌词是什么」 | 先拿 hash → `md3_get_lyric` |
+| 「现在在放什么」 | `kupod_get_player_state` |
+| 「帮我搜一下周杰伦的晴天」 | `kupod_search_songs` |
+| 「播放周杰伦的晴天」 | `kupod_play_keyword`（或先搜再 `kupod_play_song`） |
+| 「暂停一下 / 下一首 / 声音小一点」 | `kupod_pause` / `kupod_next` / `kupod_set_volume` |
+| 「跳到 1 分 30 秒」 | `kupod_seek`（`position_ms: 90000`） |
+| 「把这首歌加到下一首播」 | 先 `kupod_search_songs` 拿 hash → `kupod_enqueue_song` |
+| 「这首歌的歌词是什么」 | 先拿 hash → `kupod_get_lyric` |
 | 「接下来 30 分钟随机放点轻音乐，别让我操作」 | 组合调用（需关闭只读模式） |
 
 ---
@@ -401,11 +401,11 @@ forward 规则在 USB 断开后丢失，需重跑。
 **Q9：点了播放但没反应？**
 最常见原因是**未登录**：在线播放需要登录态，未登录时播放器会直接返回、不播。
 其它可能：该曲目无版权/需要付费、音频链接解析失败、当前处于一起听房间受房主守卫限制。
-可先调 `md3_get_player_state` 看状态，再让 AI 换一首试试。
+可先调 `kupod_get_player_state` 看状态，再让 AI 换一首试试。
 
 **Q10：搜索返回空？**
 确认关键词准确（可换更短的关键词）；部分内容受版权/地区限制不返回。
-`md3_play_keyword` 在空结果时会直接返回"没有搜索到……匹配的歌曲"。
+`kupod_play_keyword` 在空结果时会直接返回"没有搜索到……匹配的歌曲"。
 
 **Q11：歌词为空？**
 该曲目在酷狗侧没有 LRC 歌词，或歌词接口未返回内容。工具会返回「未找到该歌曲的歌词」。
@@ -419,7 +419,7 @@ forward 规则在 USB 断开后丢失，需重跑。
 `工具 xxx 所属分组未启用`。
 
 **Q13b：AI 执行写操作时手机上弹出的框是什么？**
-二次确认弹窗（标题形如「AI 请求执行「md3_clear_queue」」）。点「允许」继续、点「拒绝」或
+二次确认弹窗（标题形如「AI 请求执行「kupod_clear_queue」」）。点「允许」继续、点「拒绝」或
 30 秒不操作都会让工具返回"用户未确认该操作"。只想让 AI 查不动听，把「写操作二次确认」关掉即可。
 
 **Q14：AI 会不会乱操作？**
@@ -438,7 +438,7 @@ forward 规则在 USB 断开后丢失，需重跑。
 
 **Q18：延迟多大？**
 本机回环 + 进程内处理，工具调用通常在毫秒级（实测 `tools/call` 约 40ms）；
-`md3_search_songs` / `md3_get_lyric` 的实际耗时取决于本地 Rust 服务器到酷狗上游的网络往返。
+`kupod_search_songs` / `kupod_get_lyric` 的实际耗时取决于本地 Rust 服务器到酷狗上游的网络往返。
 
 **Q19：能多个客户端同时连吗？**
 可以，服务端无会话状态，每个请求独立处理。但多客户端同时下发控制指令会互相打架（这是预期行为）。
@@ -490,7 +490,7 @@ text/event-stream`）即可打开下行流，服务端通过它推送 `notificat
 旧版本的播放工具会等待整条播放链路（链接解析 + 音频加载，实测可达 60 秒以上）才返回，
 AI 客户端等不到响应就判定超时并**重试同一调用**，正在播的歌被切回开头。
 现版本播放工具已改为**异步触发、立即返回**（实测 0.2s），且同工具 400ms 内重复调用会被防抖拒绝，
-不会再触发客户端重试风暴；播放成败请用 `md3_get_player_state` 查询（起播有几秒延迟属正常）。
+不会再触发客户端重试风暴；播放成败请用 `kupod_get_player_state` 查询（起播有几秒延迟属正常）。
 
 ---
 
@@ -563,7 +563,7 @@ lib/modules/mcp/
 ├── mcp_library_source.dart    KugouApiClient 读/写适配（可注入网关接缝）
 ├── mcp_local_library.dart     LibraryProvider 适配（本地曲库只读）
 ├── mcp_app_features.dart      睡眠定时/均衡器/桌面歌词/输出模式适配
-├── mcp_tools_player.dart      播放与队列工具（18 个，含 md3_wait_for_player_event）
+├── mcp_tools_player.dart      播放与队列工具（18 个，含 kupod_wait_for_player_event）
 ├── mcp_tools_library.dart     检索/发现/歌单/本地曲库工具 + buildMcpTools 装配入口
 ├── mcp_tools_app.dart         应用功能工具（5 个）
 ├── mcp_tools_library_write.dart 曲库写工具（2 个，均需确认）

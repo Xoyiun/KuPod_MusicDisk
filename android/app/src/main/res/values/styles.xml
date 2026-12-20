@@ -25,7 +25,7 @@
     </style>
 
     <!-- 锁屏歌词主题：暗色全屏无标题栏，不透明遮住锁屏时钟，作为纯展示层 -->
-    <style name="Theme.MD3Music.LockScreen" parent="@android:style/Theme.Black.NoTitleBar">
+    <style name="Theme.KuPod.LockScreen" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">#FF000000</item>
         <item name="android:windowFullscreen">true</item>
         <!-- 锁屏层改为可触控（卡片按钮 + 上滑/双击解锁），窗口保持不透明以遮住系统锁屏时钟 -->

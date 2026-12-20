@@ -5422,7 +5422,7 @@ class _SettingsPageState extends State<SettingsPage>
         if (kTvBuild)
           AppSwitchTile(
             title: const Text('Apple Music 播放页'),
-            subtitle: const Text('关闭使用 MD3Music 播放页，开启使用 Apple Music 播放页'),
+            subtitle: const Text('关闭使用酷播音碟播放页，开启使用 Apple Music 播放页'),
             value: _useAmStylePlayer,
             onChanged: (v) {
               setState(() => _useAmStylePlayer = v);
@@ -6669,7 +6669,7 @@ class _SettingsPageState extends State<SettingsPage>
     switch (source) {
       case FontSource.system:
       case FontSource.bundled: // 已废弃（内置 SimHei 已移除），等同 system
-        return Platform.isWindows ? '默认（内置 MD3MusicSans）' : '系统默认（手机字体优先）';
+        return Platform.isWindows ? '默认（内置 KuPodMusicDiskSans）' : '系统默认（手机字体优先）';
       case FontSource.custom:
         return '自定义字体';
     }
@@ -6678,7 +6678,7 @@ class _SettingsPageState extends State<SettingsPage>
   /// 弹出字体来源选择面板。
   ///
   /// 两个选项：
-  /// - 默认：Windows 使用内置 MD3MusicSans 字体，Android 使用系统字体链
+  /// - 默认：Windows 使用内置 KuPodMusicDiskSans 字体，Android 使用系统字体链
   /// - 自定义字体：通过 Android SAF 选择 .ttf/.otf 文件，
   ///   原生端拷贝到 filesDir/fonts/user_custom.ttf，Dart 端用 FontLoader 注册
   void _showFontSourceSheet(ThemeProvider themeProvider) {
@@ -6713,7 +6713,7 @@ class _SettingsPageState extends State<SettingsPage>
                       : Icons.radio_button_unchecked,
                   color: Theme.of(ctx).colorScheme.primary,
                 ),
-                title: Text(Platform.isWindows ? '默认（内置 MD3MusicSans）' : '系统默认'),
+                title: Text(Platform.isWindows ? '默认（内置 KuPodMusicDiskSans）' : '系统默认'),
                 onTap: () async {
                   await themeProvider.setFontSource(FontSource.system);
                   if (ctx.mounted) Navigator.pop(ctx);
@@ -8982,7 +8982,7 @@ class _SettingsPageState extends State<SettingsPage>
           onTap: () {
             showLicensePage(
               context: context,
-              applicationName: 'MD3Music',
+              applicationName: '酷播音碟',
               applicationVersion: _appVersion.isEmpty
                   ? kBuildAppVersion
                   : _appVersion,
@@ -9131,7 +9131,7 @@ class _SettingsPageState extends State<SettingsPage>
       children: [
         _buildStyleCard(
           colorScheme: colorScheme,
-          title: 'MD3Music',
+          title: '酷播音碟',
           subtitle: 'Material 3 风格',
           isSelected: !_useAmStylePlayer,
           onTap: () {

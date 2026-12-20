@@ -135,7 +135,7 @@ class McpHttpServer {
       // GET 分支在既有分支顺序里位于统一鉴权之前，SSE 下行不能绕过 Bearer
       // 校验，这里补一次与 POST 相同的鉴权。
       if (requireAuth && !_authorized(req, token)) {
-        response.headers.set('WWW-Authenticate', 'Bearer realm="md3music-mcp"');
+        response.headers.set('WWW-Authenticate', 'Bearer realm="kupod_musicdisk-mcp"');
         await _writeJsonRpcError(response, HttpStatus.unauthorized,
             const JsonRpcError(-32000, 'Unauthorized'));
         return;
@@ -183,7 +183,7 @@ class McpHttpServer {
     }
 
     if (requireAuth && !_authorized(req, token)) {
-      response.headers.set('WWW-Authenticate', 'Bearer realm="md3music-mcp"');
+      response.headers.set('WWW-Authenticate', 'Bearer realm="kupod_musicdisk-mcp"');
       await _writeJsonRpcError(response, HttpStatus.unauthorized,
           const JsonRpcError(-32000, 'Unauthorized'));
       return;

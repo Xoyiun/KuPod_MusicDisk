@@ -96,8 +96,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: md3music-windows
-          path: md3music-windows-*.zip
+          name: kupod_musicdisk-windows
+          path: kupod_musicdisk-windows-*.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -116,11 +116,11 @@ jobs:
       #       **时间:** ${{ github.event.head_commit.timestamp }}
       #
       #       ### 下载
-      #       - **md3music-windows-\*.zip** — 便携版，解压后运行 `md3music.exe` 即可。
+      #       - **kupod_musicdisk-windows-\*.zip** — 便携版，解压后运行 `KuPod_MusicDisk.exe` 即可。
       #
       #       > 此为 CI 自动构建，非正式发布版本。
       #     prerelease: true
       #     generate_release_notes: true
-      #     files: md3music-windows-*.zip
+      #     files: kupod_musicdisk-windows-*.zip
       #   env:
       #     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

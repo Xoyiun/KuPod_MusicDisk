@@ -135,8 +135,8 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
                           lines: const [
                             '应用登录遵循 KUGOU 官方登录接口规范，密码将在本地加盐、加密后传输至官方。',
                             '盐与公钥均由官方相同方法加密获取。',
-                            '账号密码仅用于该登录接口，不予保存本地仅存储登录凭证',
-                            'app 不会在线存储账号密码和任何用户个人信息，也不会上传到任何服务器存储。'
+                            '账号密码仅用于登录请求，本地不保存明文密码，仅以安全存储保存登录凭证（token / vip_token）与用户 ID。',
+                            '开发者不自建服务器收集或存储账号密码及个人信息；登录、歌单同步、播放记录上报与云盘上传等操作会直接请求酷狗官方接口。'
                           ],
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -144,7 +144,7 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
                           icon: Icons.verified_outlined,
                           title: '下载渠道安全',
                           lines: const [
-                            '请务必在 GitHub zzyoxml/MD3Music 开源仓库或者官网等可信渠道下载安装。',
+                            '请务必在 GitHub Xoyiun/KuPod_MusicDisk 开源仓库等可信渠道下载安装。',
                             '请勿下载非可信渠道版本，切勿到第三方下载，避免下载到恶意程序。',
                           ],
                           // 骗子话术单独强调：这是本页唯一需要"看错就吃亏"的一条。

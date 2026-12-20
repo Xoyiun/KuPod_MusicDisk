@@ -16,7 +16,7 @@ class PlayerProviderBackedControl implements McpPlayerControl {
   /// 加载重试风暴（Windows 实测），这些 await 无限挂起会把 MCP HTTP 请求
   /// 一起拖死、殃及后续所有工具调用。用户意图（乐观态、取消在途请求）在
   /// 命令开头已同步下发，风暴期间超时返回不改变意图本身——实际状态由
-  /// md3_get_player_state 如实查询。
+  /// kupod_get_player_state 如实查询。
   static const Duration _controlTimeout = Duration(seconds: 5);
 
   /// 带超时转发；超时静默成功（意图已下发），防风暴拖垮传输层。

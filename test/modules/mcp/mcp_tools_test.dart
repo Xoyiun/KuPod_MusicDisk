@@ -820,7 +820,7 @@ void main() {
       expect(detail!.albumAudioId, '776042250');
     });
 
-    test('md3_play_song 播放链路用补齐后的 albumAudioId（issue #216 端到端）',
+    test('kupod_play_song 播放链路用补齐后的 albumAudioId（issue #216 端到端）',
         () async {
       const hash = '1789ad88cfdd254910125f22494c0e8b';
       final control = FakePlayerControl();
@@ -847,7 +847,7 @@ void main() {
         library: KugouApiClientLibrarySource(fake),
       ));
       final res = await registry.execute(
-        'md3_play_song',
+        'kupod_play_song',
         <String, Object?>{'hash': hash},
       );
       expect(res.isError, isFalse);
@@ -878,10 +878,10 @@ void main() {
   });
 
   group('播放器工具', () {
-    test('md3_get_player_state 返回投影快照', () async {
+    test('kupod_get_player_state 返回投影快照', () async {
       final control = FakePlayerControl(snapshot: _playingSnapshot(volume: 0.5));
       final registry = McpToolRegistry(buildPlayerTools(control));
-      final res = await registry.execute('md3_get_player_state', <String, Object?>{});
+      final res = await registry.execute('kupod_get_player_state', <String, Object?>{});
       expect(res.isError, isFalse);
       final data = res.data! as Map<String, Object?>;
       expect(data['title'], '晴天');
@@ -893,16 +893,16 @@ void main() {
       expect(data['queue_length'], 2);
     });
 
-    test('md3_get_player_state 无曲目时曲目字段为空', () async {
+    test('kupod_get_player_state 无曲目时曲目字段为空', () async {
       final registry = McpToolRegistry(buildPlayerTools(FakePlayerControl()));
-      final res = await registry.execute('md3_get_player_state', <String, Object?>{});
+      final res = await registry.execute('kupod_get_player_state', <String, Object?>{});
       final data = res.data! as Map<String, Object?>;
       expect(data['title'], isNull);
       expect(data['playing'], isFalse);
       expect(data['current_index'], -1);
     });
 
-    test('md3_get_queue 返回队列条目与当前索引', () async {
+    test('kupod_get_queue 返回队列条目与当前索引', () async {
       final control = FakePlayerControl(
         snapshot: _playingSnapshot(),
         queueItems: <Map<String, Object?>>[
@@ -911,7 +911,7 @@ void main() {
         ],
       );
       final registry = McpToolRegistry(buildPlayerTools(control));
-      final res = await registry.execute('md3_get_queue', <String, Object?>{});
+      final res = await registry.execute('kupod_get_queue', <String, Object?>{});
       final data = res.data! as Map<String, Object?>;
       expect(data['current_index'], 0);
       expect(data['total'], 2);
@@ -919,66 +919,66 @@ void main() {
       expect((data['items']! as List).first as Map, containsPair('title', '晴天'));
     });
 
-    test('md3_get_queue 拒绝越界 limit', () async {
+    test('kupod_get_queue 拒绝越界 limit', () async {
       final registry = McpToolRegistry(buildPlayerTools(FakePlayerControl()));
       expect(
         (await registry.execute(
-          'md3_get_queue',
+          'kupod_get_queue',
           <String, Object?>{'limit': 51},
         )).isError,
         isTrue,
       );
     });
 
-    test('md3_resume 在无曲目时返回错误而不调用控制层', () async {
+    test('kupod_resume 在无曲目时返回错误而不调用控制层', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
-      final res = await registry.execute('md3_resume', <String, Object?>{});
+      final res = await registry.execute('kupod_resume', <String, Object?>{});
       expect(res.isError, isTrue);
       expect(control.calls, isEmpty);
     });
 
-    test('md3_resume 有曲目时调用控制层', () async {
+    test('kupod_resume 有曲目时调用控制层', () async {
       final control = FakePlayerControl(snapshot: _playingSnapshot());
       final registry = McpToolRegistry(buildPlayerTools(control));
-      final res = await registry.execute('md3_resume', <String, Object?>{});
+      final res = await registry.execute('kupod_resume', <String, Object?>{});
       expect(res.isError, isFalse);
       expect(control.calls, ['resume']);
     });
 
-    test('md3_pause 调用控制层并回执文本', () async {
+    test('kupod_pause 调用控制层并回执文本', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
-      final res = await registry.execute('md3_pause', <String, Object?>{});
+      final res = await registry.execute('kupod_pause', <String, Object?>{});
       expect(res.isError, isFalse);
       expect(res.text, '已暂停');
       expect(control.calls, ['pause']);
     });
 
-    test('md3_next / md3_previous 转发到控制层', () async {
+    test('kupod_next / kupod_previous 转发到控制层', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
-      await registry.execute('md3_next', <String, Object?>{});
-      await registry.execute('md3_previous', <String, Object?>{});
+      await registry.execute('kupod_next', <String, Object?>{});
+      await registry.execute('kupod_previous', <String, Object?>{});
       expect(control.calls, ['next', 'previous']);
     });
 
-    test('md3_seek 到达控制层时以毫秒为单位', () async {
+    test('kupod_seek 到达控制层时以毫秒为单位', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
       final res = await registry.execute(
-        'md3_seek',
+        'kupod_seek',
         <String, Object?>{'position_ms': 30000},
       );
       expect(res.isError, isFalse);
       expect(control.calls, ['seek:30000']);
     });
 
-    test('md3_seek 拒绝负数', () async {
+    test('kupod_seek 拒绝负数', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
       final res = await registry.execute(
-        'md3_seek',
+        'kupod_seek',
         <String, Object?>{'position_ms': -1},
       );
       expect(res.isError, isTrue);
@@ -986,12 +986,12 @@ void main() {
       expect(control.calls, isEmpty);
     });
 
-    test('md3_seek 拒绝非整数', () async {
+    test('kupod_seek 拒绝非整数', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
       expect(
         (await registry.execute(
-          'md3_seek',
+          'kupod_seek',
           <String, Object?>{'position_ms': 'abc'},
         )).isError,
         isTrue,
@@ -999,23 +999,23 @@ void main() {
       expect(control.calls, isEmpty);
     });
 
-    test('md3_set_volume 在合法区间内调用控制层', () async {
+    test('kupod_set_volume 在合法区间内调用控制层', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
       final res = await registry.execute(
-        'md3_set_volume',
+        'kupod_set_volume',
         <String, Object?>{'volume': 0.25},
       );
       expect(res.isError, isFalse);
       expect(control.calls, ['volume:0.25']);
     });
 
-    test('md3_set_volume 拒绝越界值', () async {
+    test('kupod_set_volume 拒绝越界值', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
       expect(
         (await registry.execute(
-          'md3_set_volume',
+          'kupod_set_volume',
           <String, Object?>{'volume': 1.5},
         )).isError,
         isTrue,
@@ -1023,58 +1023,58 @@ void main() {
       expect(control.calls, isEmpty);
     });
 
-    test('md3_toggle 播放中则暂停', () async {
+    test('kupod_toggle 播放中则暂停', () async {
       final control = FakePlayerControl(snapshot: _playingSnapshot());
       final registry = McpToolRegistry(buildPlayerTools(control));
-      final res = await registry.execute('md3_toggle', <String, Object?>{});
+      final res = await registry.execute('kupod_toggle', <String, Object?>{});
       expect(res.isError, isFalse);
       expect(control.calls, ['pause']);
     });
 
-    test('md3_toggle 暂停中则继续', () async {
+    test('kupod_toggle 暂停中则继续', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
-      await registry.execute('md3_toggle', <String, Object?>{});
+      await registry.execute('kupod_toggle', <String, Object?>{});
       expect(control.calls, ['resume']);
     });
 
-    test('md3_set_loop_mode 只接受 off/one/all', () async {
+    test('kupod_set_loop_mode 只接受 off/one/all', () async {
       final control = FakePlayerControl();
       // 注入时钟：同一写工具连续调用会被 400ms 防抖拦截，逐秒推进避免误伤
       var sec = 0;
       final registry = McpToolRegistry(buildPlayerTools(control),
           clock: () => DateTime(2026, 1, 1, 0, 0, sec++));
-      await registry.execute('md3_set_loop_mode', <String, Object?>{'mode': 'one'});
+      await registry.execute('kupod_set_loop_mode', <String, Object?>{'mode': 'one'});
       expect(control.calls, ['loop:one']);
       final bad = await registry.execute(
-        'md3_set_loop_mode',
+        'kupod_set_loop_mode',
         <String, Object?>{'mode': 'random'},
       );
       expect(bad.isError, isTrue);
       expect(control.calls, ['loop:one']);
     });
 
-    test('md3_set_shuffle 转发布尔', () async {
+    test('kupod_set_shuffle 转发布尔', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
-      await registry.execute('md3_set_shuffle', <String, Object?>{'enabled': true});
+      await registry.execute('kupod_set_shuffle', <String, Object?>{'enabled': true});
       expect(control.calls, ['shuffle:true']);
     });
 
-    test('md3_adjust_volume 基于当前音量做增量并钳制', () async {
+    test('kupod_adjust_volume 基于当前音量做增量并钳制', () async {
       final control =
           FakePlayerControl(snapshot: _playingSnapshot(volume: 0.8));
       // 注入时钟：同一写工具连续调用会被 400ms 防抖拦截，逐秒推进避免误伤
       var sec = 0;
       final registry = McpToolRegistry(buildPlayerTools(control),
           clock: () => DateTime(2026, 1, 1, 0, 0, sec++));
-      await registry.execute('md3_adjust_volume', <String, Object?>{'delta': -0.3});
-      await registry.execute('md3_adjust_volume', <String, Object?>{'delta': -5});
-      await registry.execute('md3_adjust_volume', <String, Object?>{'delta': 2});
+      await registry.execute('kupod_adjust_volume', <String, Object?>{'delta': -0.3});
+      await registry.execute('kupod_adjust_volume', <String, Object?>{'delta': -5});
+      await registry.execute('kupod_adjust_volume', <String, Object?>{'delta': 2});
       expect(control.calls, ['volume:0.50', 'volume:0.00', 'volume:1.00']);
     });
 
-    test('md3_skip 基于当前进度做快进快退并钳制到曲目范围', () async {
+    test('kupod_skip 基于当前进度做快进快退并钳制到曲目范围', () async {
       final control = FakePlayerControl(
         snapshot: McpPlayerSnapshot(
           song: _song(),
@@ -1092,37 +1092,37 @@ void main() {
       var sec = 0;
       final registry = McpToolRegistry(buildPlayerTools(control),
           clock: () => DateTime(2026, 1, 1, 0, 0, sec++));
-      await registry.execute('md3_skip', <String, Object?>{'seconds': 30});
+      await registry.execute('kupod_skip', <String, Object?>{'seconds': 30});
       expect(control.calls, ['seek:269000']);
-      await registry.execute('md3_skip', <String, Object?>{'seconds': -3600});
+      await registry.execute('kupod_skip', <String, Object?>{'seconds': -3600});
       expect(control.calls, ['seek:269000', 'seek:0']);
     });
 
-    test('md3_play_queue_index 越界被拒绝', () async {
+    test('kupod_play_queue_index 越界被拒绝', () async {
       final control = FakePlayerControl(snapshot: _playingSnapshot());
       // 注入时钟：同一写工具连续调用会被 400ms 防抖拦截，逐秒推进避免误伤
       var sec = 0;
       final registry = McpToolRegistry(buildPlayerTools(control),
           clock: () => DateTime(2026, 1, 1, 0, 0, sec++));
       final bad = await registry.execute(
-        'md3_play_queue_index',
+        'kupod_play_queue_index',
         <String, Object?>{'index': 2},
       );
       expect(bad.isError, isTrue);
       final ok = await registry.execute(
-        'md3_play_queue_index',
+        'kupod_play_queue_index',
         <String, Object?>{'index': 1},
       );
       expect(ok.isError, isFalse);
       expect(control.calls, ['playAt:1']);
     });
 
-    test('md3_remove_queue_item 校验队列非空与索引范围', () async {
+    test('kupod_remove_queue_item 校验队列非空与索引范围', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(buildPlayerTools(control));
       expect(
         (await registry.execute(
-          'md3_remove_queue_item',
+          'kupod_remove_queue_item',
           <String, Object?>{'index': 0},
         )).isError,
         isTrue,
@@ -1131,44 +1131,44 @@ void main() {
       expect(empty, isEmpty);
     });
 
-    test('md3_move_queue_item 转发 from/to', () async {
+    test('kupod_move_queue_item 转发 from/to', () async {
       final control = FakePlayerControl(snapshot: _playingSnapshot());
       final registry = McpToolRegistry(buildPlayerTools(control));
       await registry.execute(
-        'md3_move_queue_item',
+        'kupod_move_queue_item',
         <String, Object?>{'from': 0, 'to': 1},
       );
       expect(control.calls, ['move:0->1']);
     });
 
-    test('md3_clear_queue 调用清空（需确认）', () async {
+    test('kupod_clear_queue 调用清空（需确认）', () async {
       final control = FakePlayerControl(snapshot: _playingSnapshot());
       final broker = McpConfirmationBroker();
       final registry = McpToolRegistry(
         buildPlayerTools(control),
         confirmations: broker,
       );
-      final pending = registry.execute('md3_clear_queue', <String, Object?>{});
+      final pending = registry.execute('kupod_clear_queue', <String, Object?>{});
       broker.resolve(broker.pending.value!.id, true);
       await pending;
       expect(control.calls, ['clear']);
     });
 
-    test('md3_wait_for_player_event 返回事件结果', () async {
+    test('kupod_wait_for_player_event 返回事件结果', () async {
       final control = FakePlayerControl()
         ..onWaitForEvent = (event, timeout) async => 'track_changed';
       final registry = McpToolRegistry(buildPlayerTools(control));
-      final res = await registry.execute('md3_wait_for_player_event',
+      final res = await registry.execute('kupod_wait_for_player_event',
           <String, Object?>{'event': 'track_change', 'timeout_ms': 1000});
       final data = res.data! as Map<String, Object?>;
       expect(data['timed_out'], isFalse);
       expect(data['event'], 'track_changed');
     });
 
-    test('md3_wait_for_player_event 超时返回 timed_out', () async {
+    test('kupod_wait_for_player_event 超时返回 timed_out', () async {
       final registry =
           McpToolRegistry(buildPlayerTools(FakePlayerControl()));
-      final res = await registry.execute('md3_wait_for_player_event',
+      final res = await registry.execute('kupod_wait_for_player_event',
           <String, Object?>{'event': 'pause', 'timeout_ms': 1000});
       expect((res.data! as Map)['timed_out'], isTrue);
     });
@@ -1176,7 +1176,7 @@ void main() {
     test('非法事件名被拒绝', () async {
       final registry =
           McpToolRegistry(buildPlayerTools(FakePlayerControl()));
-      final res = await registry.execute('md3_wait_for_player_event',
+      final res = await registry.execute('kupod_wait_for_player_event',
           <String, Object?>{'event': 'skip'});
       expect(res.isError, isTrue);
     });
@@ -1190,15 +1190,15 @@ void main() {
           .map((t) => t.name)
           .toList(growable: false);
       expect(names, <String>[
-        'md3_get_player_state',
-        'md3_get_queue',
-        'md3_wait_for_player_event',
+        'kupod_get_player_state',
+        'kupod_get_queue',
+        'kupod_wait_for_player_event',
       ]);
-      final res = await registry.execute('md3_pause', <String, Object?>{});
+      final res = await registry.execute('kupod_pause', <String, Object?>{});
       expect(res.isError, isTrue);
       expect(control.calls, isEmpty);
       expect(
-        (await registry.execute('md3_get_player_state', <String, Object?>{})).isError,
+        (await registry.execute('kupod_get_player_state', <String, Object?>{})).isError,
         isFalse,
       );
     });
@@ -1210,12 +1210,12 @@ void main() {
       final control = FakePlayerControl(snapshot: _playingSnapshot());
       final registry = McpToolRegistry(buildPlayerTools(control),
           clock: () => now);
-      await registry.execute('md3_next', <String, Object?>{});
-      final again = await registry.execute('md3_next', <String, Object?>{});
+      await registry.execute('kupod_next', <String, Object?>{});
+      final again = await registry.execute('kupod_next', <String, Object?>{});
       expect(again.isError, isTrue);
       expect(again.text, contains('频繁'));
       now = now.add(const Duration(milliseconds: 500));
-      final third = await registry.execute('md3_next', <String, Object?>{});
+      final third = await registry.execute('kupod_next', <String, Object?>{});
       expect(third.isError, isFalse);
       expect(control.calls, ['next', 'next']);
     });
@@ -1227,19 +1227,19 @@ void main() {
         buildPlayerTools(control),
         onCall: (tool, ok, args) => summary = args,
       );
-      await registry.execute('md3_seek', <String, Object?>{'position_ms': 1000});
+      await registry.execute('kupod_seek', <String, Object?>{'position_ms': 1000});
       expect(summary, contains('position_ms'));
     });
   });
 
   group('检索类工具', () {
-    test('md3_search_songs 只投影 5 个字段', () async {
+    test('kupod_search_songs 只投影 5 个字段', () async {
       final control = FakePlayerControl();
       final library = FakeApiClient();
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: library));
       final res = await registry.execute(
-        'md3_search_songs',
+        'kupod_search_songs',
         <String, Object?>{'keyword': '晴天'},
       );
       expect(res.isError, isFalse);
@@ -1259,34 +1259,34 @@ void main() {
       expect((items.first as Map)['duration_ms'], 100000);
     });
 
-    test('md3_search_songs 拒绝空关键词', () async {
+    test('kupod_search_songs 拒绝空关键词', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: FakeApiClient()));
       expect(
         (await registry.execute(
-          'md3_search_songs',
+          'kupod_search_songs',
           <String, Object?>{'keyword': ''},
         )).isError,
         isTrue,
       );
     });
 
-    test('md3_search_songs 拒绝越界 limit', () async {
+    test('kupod_search_songs 拒绝越界 limit', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: FakeApiClient()));
       expect(
         (await registry.execute(
-          'md3_search_songs',
+          'kupod_search_songs',
           <String, Object?>{'keyword': '晴天', 'limit': 31},
         )).isError,
         isTrue,
       );
     });
 
-    test('md3_get_lyric 超长截断到 8000 字符', () async {
+    test('kupod_get_lyric 超长截断到 8000 字符', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: LongLyricApiClient()));
-      final res = await registry.execute('md3_get_lyric', <String, Object?>{'hash': 'x'});
+      final res = await registry.execute('kupod_get_lyric', <String, Object?>{'hash': 'x'});
       expect(res.isError, isFalse);
       final data = res.data! as Map<String, Object?>;
       expect((data['lyric']! as String).length, 8000);
@@ -1294,29 +1294,29 @@ void main() {
       expect(data['hash'], 'x');
     });
 
-    test('md3_get_lyric 短歌词不截断', () async {
+    test('kupod_get_lyric 短歌词不截断', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: FakeApiClient()));
-      final res = await registry.execute('md3_get_lyric', <String, Object?>{'hash': 'h1'});
+      final res = await registry.execute('kupod_get_lyric', <String, Object?>{'hash': 'h1'});
       final data = res.data! as Map<String, Object?>;
       expect(data['lyric'], contains('[00:01.00]'));
       expect(data['truncated'], isFalse);
     });
 
-    test('md3_get_lyric 无歌词时返回错误', () async {
+    test('kupod_get_lyric 无歌词时返回错误', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: EmptyApiClient()));
-      final res = await registry.execute('md3_get_lyric', <String, Object?>{'hash': 'x'});
+      final res = await registry.execute('kupod_get_lyric', <String, Object?>{'hash': 'x'});
       expect(res.isError, isTrue);
       expect(res.text, contains('未找到'));
     });
 
-    test('md3_play_keyword 播放首个搜索结果', () async {
+    test('kupod_play_keyword 播放首个搜索结果', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: FakeApiClient()));
       final res = await registry.execute(
-        'md3_play_keyword',
+        'kupod_play_keyword',
         <String, Object?>{'keyword': '晴天'},
       );
       expect(res.isError, isFalse);
@@ -1326,32 +1326,32 @@ void main() {
       expect(data['hash'], 'h0');
     });
 
-    test('md3_play_keyword 无结果时返回错误', () async {
+    test('kupod_play_keyword 无结果时返回错误', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: EmptyApiClient()));
       final res = await registry.execute(
-        'md3_play_keyword',
+        'kupod_play_keyword',
         <String, Object?>{'keyword': '不存在'},
       );
       expect(res.isError, isTrue);
       expect(control.calls, isEmpty);
     });
 
-    test('md3_play_song 详情缺失时返回错误', () async {
+    test('kupod_play_song 详情缺失时返回错误', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: EmptyApiClient()));
-      final res = await registry.execute('md3_play_song', <String, Object?>{'hash': 'x'});
+      final res = await registry.execute('kupod_play_song', <String, Object?>{'hash': 'x'});
       expect(res.isError, isTrue);
       expect(control.calls, isEmpty);
     });
 
-    test('md3_play_song 按 hash 取详情后立即播放', () async {
+    test('kupod_play_song 按 hash 取详情后立即播放', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: FakeApiClient()));
-      final res = await registry.execute('md3_play_song', <String, Object?>{'hash': 'h9'});
+      final res = await registry.execute('kupod_play_song', <String, Object?>{'hash': 'h9'});
       expect(res.isError, isFalse);
       expect(control.calls, ['play:晴天']);
       final data = res.data! as Map<String, Object?>;
@@ -1360,12 +1360,12 @@ void main() {
       expect(data['artist'], '周杰伦');
     });
 
-    test('md3_enqueue_song 插入队列而不打断当前播放', () async {
+    test('kupod_enqueue_song 插入队列而不打断当前播放', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: FakeApiClient()));
       final res = await registry.execute(
-        'md3_enqueue_song',
+        'kupod_enqueue_song',
         <String, Object?>{'hash': 'h2'},
       );
       expect(res.isError, isFalse);
@@ -1375,12 +1375,12 @@ void main() {
       expect(data['title'], '晴天');
     });
 
-    test('md3_enqueue_song 详情缺失时返回错误', () async {
+    test('kupod_enqueue_song 详情缺失时返回错误', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: EmptyApiClient()));
       final res = await registry.execute(
-        'md3_enqueue_song',
+        'kupod_enqueue_song',
         <String, Object?>{'hash': 'x'},
       );
       expect(res.isError, isTrue);
@@ -1395,15 +1395,15 @@ void main() {
       registry.enabledGroups = const <String>{'player'};
       final names =
           registry.visibleTools().map((t) => t.name).toList(growable: false);
-      expect(names, contains('md3_get_player_state'));
-      expect(names, isNot(contains('md3_search_songs')));
+      expect(names, contains('kupod_get_player_state'));
+      expect(names, isNot(contains('kupod_search_songs')));
       // 分组关闭的工具调用也被拒
       final res = await registry
-          .execute('md3_search_songs', <String, Object?>{'keyword': 'x'});
+          .execute('kupod_search_songs', <String, Object?>{'keyword': 'x'});
       expect(res.isError, isTrue);
     });
 
-    test('md3_search_albums 投影 id/name/artist/year', () async {
+    test('kupod_search_albums 投影 id/name/artist/year', () async {
       final fake = FakeApiClient()
         ..albums = const [
           KugouAlbumBrief(id: 'a1', name: '叶惠美', artistName: '周杰伦', year: 2003),
@@ -1411,7 +1411,7 @@ void main() {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: fake));
       final res = await registry.execute(
-        'md3_search_albums',
+        'kupod_search_albums',
         <String, Object?>{'keyword': '叶惠美'},
       );
       expect(res.isError, isFalse);
@@ -1420,7 +1420,7 @@ void main() {
       expect((items.first as Map)['name'], '叶惠美');
     });
 
-    test('md3_search_playlists 投影 global_collection_id', () async {
+    test('kupod_search_playlists 投影 global_collection_id', () async {
       final fake = FakeApiClient()
         ..playlists = const [
           KugouPlaylistBrief(
@@ -1429,14 +1429,14 @@ void main() {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: fake));
       final res = await registry.execute(
-        'md3_search_playlists',
+        'kupod_search_playlists',
         <String, Object?>{'keyword': '华语'},
       );
       final items = (res.data! as Map<String, Object?>)['items']! as List;
       expect((items.first as Map)['global_collection_id'], 'gc1');
     });
 
-    test('md3_search_artists 投影 id/name', () async {
+    test('kupod_search_artists 投影 id/name', () async {
       final fake = FakeApiClient()
         ..artists = const [
           KugouArtistBrief(id: 'ar1', name: '周杰伦'),
@@ -1444,7 +1444,7 @@ void main() {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: fake));
       final res = await registry.execute(
-        'md3_search_artists',
+        'kupod_search_artists',
         <String, Object?>{'keyword': '周杰伦'},
       );
       expect(res.isError, isFalse);
@@ -1453,29 +1453,29 @@ void main() {
       expect((items.first as Map)['name'], '周杰伦');
     });
 
-    test('md3_get_song_detail 投影详情字段', () async {
+    test('kupod_get_song_detail 投影详情字段', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: FakeApiClient()));
       final res =
-          await registry.execute('md3_get_song_detail', <String, Object?>{'hash': 'abc'});
+          await registry.execute('kupod_get_song_detail', <String, Object?>{'hash': 'abc'});
       final data = res.data! as Map<String, Object?>;
       expect(data['hash'], 'abc');
       expect(data['name'], '晴天');
     });
 
-    test('md3_get_song_detail 详情缺失时返回错误', () async {
+    test('kupod_get_song_detail 详情缺失时返回错误', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: EmptyApiClient()));
       final res =
-          await registry.execute('md3_get_song_detail', <String, Object?>{'hash': 'x'});
+          await registry.execute('kupod_get_song_detail', <String, Object?>{'hash': 'x'});
       expect(res.isError, isTrue);
     });
 
-    test('md3_get_playlist_songs 投影歌曲列表', () async {
+    test('kupod_get_playlist_songs 投影歌曲列表', () async {
       final fake = FakeApiClient()..playlistSongs = _playlistWithSongs(2);
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: fake));
-      final res = await registry.execute('md3_get_playlist_songs',
+      final res = await registry.execute('kupod_get_playlist_songs',
           <String, Object?>{'global_collection_id': 'gc1'});
       expect(res.isError, isFalse);
       final data = res.data! as Map<String, Object?>;
@@ -1487,13 +1487,13 @@ void main() {
       expect((items.first as Map)['name'], '歌0');
     });
 
-    test('md3_play_playlist 触发整单播放且立即返回', () async {
+    test('kupod_play_playlist 触发整单播放且立即返回', () async {
       final control = FakePlayerControl();
       final fake = FakeApiClient()..playlistSongs = _playlistWithSongs(3);
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: fake));
       final res = await registry.execute(
-          'md3_play_playlist', <String, Object?>{'global_collection_id': 'gc1'});
+          'kupod_play_playlist', <String, Object?>{'global_collection_id': 'gc1'});
       expect(res.isError, isFalse);
       expect(control.calls, ['playList:3@0']);
       final data = res.data! as Map<String, Object?>;
@@ -1501,19 +1501,19 @@ void main() {
       expect(data['queued'], 3);
     });
 
-    test('md3_play_playlist 歌单为空时返回错误且不播放', () async {
+    test('kupod_play_playlist 歌单为空时返回错误且不播放', () async {
       final control = FakePlayerControl();
       final fake = FakeApiClient()
         ..playlistSongs = const KugouPlaylistSongs(songs: [], total: 0);
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: fake));
       final res = await registry.execute(
-          'md3_play_playlist', <String, Object?>{'global_collection_id': 'gc1'});
+          'kupod_play_playlist', <String, Object?>{'global_collection_id': 'gc1'});
       expect(res.isError, isTrue);
       expect(control.calls, isEmpty);
     });
 
-    test('md3_get_daily_recommend 返回推荐曲目投影', () async {
+    test('kupod_get_daily_recommend 返回推荐曲目投影', () async {
       final fake = FakeApiClient()
         ..daily = [
           KugouSongDetail(hash: 'd1', songName: '推荐歌', duration: 100),
@@ -1521,23 +1521,23 @@ void main() {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: fake));
       final res = await registry.execute(
-          'md3_get_daily_recommend', <String, Object?>{});
+          'kupod_get_daily_recommend', <String, Object?>{});
       expect(res.isError, isFalse);
       final data = res.data! as Map<String, Object?>;
       expect(data['count'], 1);
       expect(((data['items']! as List).first as Map)['hash'], 'd1');
     });
 
-    test('md3_get_daily_recommend 未登录（空返回）时报错', () async {
+    test('kupod_get_daily_recommend 未登录（空返回）时报错', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: FakeApiClient()));
       final res = await registry.execute(
-          'md3_get_daily_recommend', <String, Object?>{});
+          'kupod_get_daily_recommend', <String, Object?>{});
       expect(res.isError, isTrue);
       expect(res.text, contains('未登录'));
     });
 
-    test('md3_play_daily_recommend 取推荐整单播放', () async {
+    test('kupod_play_daily_recommend 取推荐整单播放', () async {
       final control = FakePlayerControl();
       final fake = FakeApiClient()
         ..daily = [
@@ -1547,23 +1547,23 @@ void main() {
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: fake));
       final res =
-          await registry.execute('md3_play_daily_recommend', <String, Object?>{});
+          await registry.execute('kupod_play_daily_recommend', <String, Object?>{});
       expect(res.isError, isFalse);
       expect(control.calls, ['playList:2@0']);
       expect((res.data! as Map)['queued'], 2);
     });
 
-    test('md3_play_personal_fm 空返回时报错且不播放', () async {
+    test('kupod_play_personal_fm 空返回时报错且不播放', () async {
       final control = FakePlayerControl();
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: FakeApiClient()));
       final res =
-          await registry.execute('md3_play_personal_fm', <String, Object?>{});
+          await registry.execute('kupod_play_personal_fm', <String, Object?>{});
       expect(res.isError, isTrue);
       expect(control.calls, isEmpty);
     });
 
-    test('md3_play_personal_fm 播放一轮 FM 歌曲', () async {
+    test('kupod_play_personal_fm 播放一轮 FM 歌曲', () async {
       final control = FakePlayerControl();
       final fake = FakeApiClient()
         ..fmSongs = [
@@ -1572,12 +1572,12 @@ void main() {
       final registry = McpToolRegistry(
           buildMcpTools(control: control, library: fake));
       final res =
-          await registry.execute('md3_play_personal_fm', <String, Object?>{});
+          await registry.execute('kupod_play_personal_fm', <String, Object?>{});
       expect(res.isError, isFalse);
       expect(control.calls, ['playList:1@0']);
     });
 
-    test('md3_get_toplist 投影榜单 id/name/song_count', () async {
+    test('kupod_get_toplist 投影榜单 id/name/song_count', () async {
       final fake = FakeApiClient()
         ..ranks = const KugouRankList(ranks: [
           KugouRank(id: '8888', name: '飙升榜', songCount: 100),
@@ -1585,7 +1585,7 @@ void main() {
         ]);
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: fake));
-      final res = await registry.execute('md3_get_toplist', <String, Object?>{});
+      final res = await registry.execute('kupod_get_toplist', <String, Object?>{});
       expect(res.isError, isFalse);
       final data = res.data! as Map<String, Object?>;
       expect(data['count'], 2);
@@ -1595,7 +1595,7 @@ void main() {
       expect((items.first as Map)['song_count'], 100);
     });
 
-    test('md3_play_rank 取榜单歌曲并整单播放', () async {
+    test('kupod_play_rank 取榜单歌曲并整单播放', () async {
       final control = FakePlayerControl();
       final fake = FakeApiClient()
         ..rankSongs = [
@@ -1604,34 +1604,34 @@ void main() {
       final registry =
           McpToolRegistry(buildMcpTools(control: control, library: fake));
       final res = await registry.execute(
-          'md3_play_rank', <String, Object?>{'rank_id': '8888'});
+          'kupod_play_rank', <String, Object?>{'rank_id': '8888'});
       expect(res.isError, isFalse);
       expect(control.calls, ['playList:1@0']);
     });
 
-    test('md3_play_rank 榜单无歌曲时返回错误', () async {
+    test('kupod_play_rank 榜单无歌曲时返回错误', () async {
       final control = FakePlayerControl();
       final registry =
           McpToolRegistry(buildMcpTools(control: control, library: FakeApiClient()));
       final res = await registry.execute(
-          'md3_play_rank', <String, Object?>{'rank_id': '8888'});
+          'kupod_play_rank', <String, Object?>{'rank_id': '8888'});
       expect(res.isError, isTrue);
       expect(control.calls, isEmpty);
     });
 
-    test('md3_get_listen_history 解析不了结构时返回截断原文', () async {
+    test('kupod_get_listen_history 解析不了结构时返回截断原文', () async {
       final fake = FakeApiClient()
         ..listen = {'data': {'info': '不是列表'}};
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: fake));
       final res = await registry.execute(
-          'md3_get_listen_history', <String, Object?>{});
+          'kupod_get_listen_history', <String, Object?>{});
       final data = res.data! as Map<String, Object?>;
       expect(data['items'], isEmpty);
       expect(data['raw_truncated'], isNotNull);
     });
 
-    test('md3_get_listen_history 识别 data.info 列表时投影条目并跳过无 hash 项', () async {
+    test('kupod_get_listen_history 识别 data.info 列表时投影条目并跳过无 hash 项', () async {
       final fake = FakeApiClient()
         ..listen = {
           'data': {
@@ -1644,7 +1644,7 @@ void main() {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: fake));
       final res = await registry.execute(
-          'md3_get_listen_history', <String, Object?>{});
+          'kupod_get_listen_history', <String, Object?>{});
       final data = res.data! as Map<String, Object?>;
       expect(data['count'], 1);
       final items = data['items']! as List;
@@ -1654,11 +1654,11 @@ void main() {
       expect(data.containsKey('raw_truncated'), isFalse);
     });
 
-    test('md3_get_listen_history 上游 null 时返回错误', () async {
+    test('kupod_get_listen_history 上游 null 时返回错误', () async {
       final registry = McpToolRegistry(
           buildMcpTools(control: FakePlayerControl(), library: FakeApiClient()));
       final res = await registry.execute(
-          'md3_get_listen_history', <String, Object?>{});
+          'kupod_get_listen_history', <String, Object?>{});
       expect(res.isError, isTrue);
     });
 
@@ -1670,27 +1670,27 @@ void main() {
       ));
       final names = registry.visibleTools().map((t) => t.name).toList(growable: false);
       expect(names, hasLength(38));
-      expect(names, contains('md3_get_player_state'));
-      expect(names, contains('md3_search_songs'));
-      expect(names, contains('md3_get_my_playlists'));
-      expect(names, contains('md3_search_local_songs'));
-      expect(names, contains('md3_play_local_song'));
-      expect(names, contains('md3_toggle'));
-      expect(names, contains('md3_set_loop_mode'));
-      expect(names, contains('md3_play_queue_index'));
-      expect(names, contains('md3_clear_queue'));
+      expect(names, contains('kupod_get_player_state'));
+      expect(names, contains('kupod_search_songs'));
+      expect(names, contains('kupod_get_my_playlists'));
+      expect(names, contains('kupod_search_local_songs'));
+      expect(names, contains('kupod_play_local_song'));
+      expect(names, contains('kupod_toggle'));
+      expect(names, contains('kupod_set_loop_mode'));
+      expect(names, contains('kupod_play_queue_index'));
+      expect(names, contains('kupod_clear_queue'));
 
       registry.readOnly = true;
       final readOnlyNames =
           registry.visibleTools().map((t) => t.name).toList(growable: false);
       expect(readOnlyNames, hasLength(15));
-      expect(readOnlyNames, contains('md3_get_my_playlists'));
-      expect(readOnlyNames, isNot(contains('md3_play_keyword')));
+      expect(readOnlyNames, contains('kupod_get_my_playlists'));
+      expect(readOnlyNames, isNot(contains('kupod_play_keyword')));
     });
   });
 
   group('本地曲库工具', () {
-    test('md3_search_local_songs 投影本地歌曲', () async {
+    test('kupod_search_local_songs 投影本地歌曲', () async {
       final local = FakeLocalLibrary([
         const Song(
             id: 'local1',
@@ -1705,29 +1705,29 @@ void main() {
         localLibrary: local,
       ));
       final res = await registry.execute(
-          'md3_search_local_songs', <String, Object?>{'keyword': '晴天'});
+          'kupod_search_local_songs', <String, Object?>{'keyword': '晴天'});
       final items = (res.data! as Map)['items']! as List;
       expect((items.first as Map)['id'], 'local1');
       expect((items.first as Map)['is_online'], isFalse);
     });
 
-    test('md3_search_local_songs 不传 localLibrary 时工具不存在', () async {
+    test('kupod_search_local_songs 不传 localLibrary 时工具不存在', () async {
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
         library: FakeApiClient(),
       ));
       final names = registry.visibleTools().map((t) => t.name).toList(growable: false);
-      expect(names, isNot(contains('md3_search_local_songs')));
+      expect(names, isNot(contains('kupod_search_local_songs')));
       expect(
         (await registry.execute(
-          'md3_search_local_songs',
+          'kupod_search_local_songs',
           <String, Object?>{'keyword': '晴天'},
         )).isError,
         isTrue,
       );
     });
 
-    test('md3_play_local_song 未找到时返回错误', () async {
+    test('kupod_play_local_song 未找到时返回错误', () async {
       final local = FakeLocalLibrary(const []);
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
@@ -1736,14 +1736,14 @@ void main() {
       ));
       expect(
         (await registry.execute(
-          'md3_play_local_song',
+          'kupod_play_local_song',
           <String, Object?>{'id': 'nope'},
         )).isError,
         isTrue,
       );
     });
 
-    test('md3_play_local_song 按 id 播放本地歌曲', () async {
+    test('kupod_play_local_song 按 id 播放本地歌曲', () async {
       final control = FakePlayerControl();
       final local = FakeLocalLibrary([
         const Song(
@@ -1759,7 +1759,7 @@ void main() {
         localLibrary: local,
       ));
       final res = await registry.execute(
-          'md3_play_local_song', <String, Object?>{'id': 'local1'});
+          'kupod_play_local_song', <String, Object?>{'id': 'local1'});
       expect(res.isError, isFalse);
       expect(control.calls, ['play:本地晴天']);
       final data = res.data! as Map<String, Object?>;
@@ -1770,7 +1770,7 @@ void main() {
   });
 
   group('曲库写工具', () {
-    test('md3_add_song_to_playlist 需确认并转发 hash/listid，回执含歌名', () async {
+    test('kupod_add_song_to_playlist 需确认并转发 hash/listid，回执含歌名', () async {
       final write = FakeLibraryWrite();
       final broker = McpConfirmationBroker();
       final registry = McpToolRegistry(
@@ -1781,7 +1781,7 @@ void main() {
         ),
         confirmations: broker,
       );
-      final future = registry.execute('md3_add_song_to_playlist',
+      final future = registry.execute('kupod_add_song_to_playlist',
           <String, Object?>{'hash': 'h1', 'listid': '123'});
       broker.resolve(broker.pending.value!.id, true);
       final res = await future;
@@ -1792,7 +1792,7 @@ void main() {
       expect(data['listid'], '123');
     });
 
-    test('md3_add_song_to_playlist detail 缺失时返回可读错误且不转发', () async {
+    test('kupod_add_song_to_playlist detail 缺失时返回可读错误且不转发', () async {
       final write = FakeLibraryWrite();
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
@@ -1802,13 +1802,13 @@ void main() {
       // 跳过二次确认，聚焦 detail 缺失分支
       registry.confirmationEnabled = false;
       final res = await registry.execute(
-          'md3_add_song_to_playlist', <String, Object?>{'hash': 'x', 'listid': '1'});
+          'kupod_add_song_to_playlist', <String, Object?>{'hash': 'x', 'listid': '1'});
       expect(res.isError, isTrue);
       expect(res.text, contains('未找到'));
       expect(write.calls, isEmpty);
     });
 
-    test('md3_create_playlist 需确认并转发歌单名', () async {
+    test('kupod_create_playlist 需确认并转发歌单名', () async {
       final write = FakeLibraryWrite();
       final broker = McpConfirmationBroker();
       final registry = McpToolRegistry(
@@ -1820,7 +1820,7 @@ void main() {
         confirmations: broker,
       );
       final future = registry.execute(
-          'md3_create_playlist', <String, Object?>{'name': '我的歌单'});
+          'kupod_create_playlist', <String, Object?>{'name': '我的歌单'});
       broker.resolve(broker.pending.value!.id, true);
       final res = await future;
       expect(res.isError, isFalse);
@@ -1830,7 +1830,7 @@ void main() {
 
     // 实测缺口：AI 建完歌单拿不到 listid，无法接着加歌（add_song 要可写
     // listid，而全局搜索的结果 id 不是自己歌单的）。回执必须透出真实 ID。
-    test('md3_create_playlist 回执带新 listid', () async {
+    test('kupod_create_playlist 回执带新 listid', () async {
       final write = FakeLibraryWrite()..createdListid = '8123456';
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
@@ -1839,14 +1839,14 @@ void main() {
       ));
       registry.confirmationEnabled = false;
       final res = await registry.execute(
-          'md3_create_playlist', <String, Object?>{'name': '新歌单'});
+          'kupod_create_playlist', <String, Object?>{'name': '新歌单'});
       expect(res.isError, isFalse);
       final data = res.data! as Map<String, Object?>;
       expect(data['created'], isTrue);
       expect(data['listid'], '8123456');
     });
 
-    test('md3_create_playlist 上游不回 listid 时仍算成功', () async {
+    test('kupod_create_playlist 上游不回 listid 时仍算成功', () async {
       final write = FakeLibraryWrite(); // createdListid 为 null
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
@@ -1855,14 +1855,14 @@ void main() {
       ));
       registry.confirmationEnabled = false;
       final res = await registry.execute(
-          'md3_create_playlist', <String, Object?>{'name': '新歌单'});
+          'kupod_create_playlist', <String, Object?>{'name': '新歌单'});
       expect(res.isError, isFalse);
       final data = res.data! as Map<String, Object?>;
       expect(data['created'], isTrue);
       expect(data['listid'], isNull);
     });
 
-    test('md3_get_my_playlists 投影 listid 供 add_song 使用', () async {
+    test('kupod_get_my_playlists 投影 listid 供 add_song 使用', () async {
       final library = FakeApiClient()
         ..myPlaylists = const <KugouPlaylistBrief>[
           KugouPlaylistBrief(
@@ -1886,7 +1886,7 @@ void main() {
         library: library,
       ));
       final res =
-          await registry.execute('md3_get_my_playlists', <String, Object?>{});
+          await registry.execute('kupod_get_my_playlists', <String, Object?>{});
       expect(res.isError, isFalse);
       final data = res.data! as Map<String, Object?>;
       expect(data['count'], 2);
@@ -1897,24 +1897,24 @@ void main() {
       expect(items[1]['listid'], 'gid-2');
     });
 
-    test('md3_get_my_playlists 空列表提示先建歌单', () async {
+    test('kupod_get_my_playlists 空列表提示先建歌单', () async {
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
         library: FakeApiClient(),
       ));
       final res =
-          await registry.execute('md3_get_my_playlists', <String, Object?>{});
+          await registry.execute('kupod_get_my_playlists', <String, Object?>{});
       expect(res.isError, isTrue);
-      expect(res.text, contains('md3_create_playlist'));
+      expect(res.text, contains('kupod_create_playlist'));
     });
 
-    test('md3_get_my_playlists limit 钳制在 1-30', () async {
+    test('kupod_get_my_playlists limit 钳制在 1-30', () async {
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
         library: FakeApiClient(),
       ));
       final res = await registry.execute(
-          'md3_get_my_playlists', <String, Object?>{'limit': 99});
+          'kupod_get_my_playlists', <String, Object?>{'limit': 99});
       expect(res.isError, isTrue);
       expect(res.text, contains('不能大于 30'));
     });
@@ -1983,8 +1983,8 @@ void main() {
         isEmpty,
       );
       // 上游无"收藏单曲"模块（Task 11 决策门）：收藏类工具永不装配
-      expect(registry.find('md3_favorite_song'), isNull);
-      expect(registry.find('md3_unfavorite_song'), isNull);
+      expect(registry.find('kupod_favorite_song'), isNull);
+      expect(registry.find('kupod_unfavorite_song'), isNull);
     });
 
     test('装配 libraryWrite 后工具总数 40，含两个写工具', () {
@@ -1997,15 +1997,15 @@ void main() {
       final names =
           registry.visibleTools().map((t) => t.name).toList(growable: false);
       expect(names, hasLength(40));
-      expect(names, contains('md3_add_song_to_playlist'));
-      expect(names, contains('md3_create_playlist'));
-      expect(names, isNot(contains('md3_favorite_song')));
-      expect(names, isNot(contains('md3_unfavorite_song')));
+      expect(names, contains('kupod_add_song_to_playlist'));
+      expect(names, contains('kupod_create_playlist'));
+      expect(names, isNot(contains('kupod_favorite_song')));
+      expect(names, isNot(contains('kupod_unfavorite_song')));
     });
   });
 
   group('App 功能工具', () {
-    test('md3_set_sleep_timer 分钟数与取消', () async {
+    test('kupod_set_sleep_timer 分钟数与取消', () async {
       final app = FakeAppFeatures();
       // 注入时钟：同一写工具连续调用会被 400ms 防抖拦截，逐秒推进避免误伤
       var sec = 0;
@@ -2018,13 +2018,13 @@ void main() {
         clock: () => DateTime(2026, 1, 1, 0, 0, sec++),
       );
       await registry.execute(
-          'md3_set_sleep_timer', <String, Object?>{'minutes': 30});
+          'kupod_set_sleep_timer', <String, Object?>{'minutes': 30});
       await registry.execute(
-          'md3_set_sleep_timer', <String, Object?>{'minutes': 0});
+          'kupod_set_sleep_timer', <String, Object?>{'minutes': 0});
       expect(app.calls, ['sleep:30', 'sleep:null']);
     });
 
-    test('md3_set_sleep_timer 越界分钟数被拒绝', () async {
+    test('kupod_set_sleep_timer 越界分钟数被拒绝', () async {
       final app = FakeAppFeatures();
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
@@ -2032,12 +2032,12 @@ void main() {
         appFeatures: app,
       ));
       final res = await registry.execute(
-          'md3_set_sleep_timer', <String, Object?>{'minutes': 481});
+          'kupod_set_sleep_timer', <String, Object?>{'minutes': 481});
       expect(res.isError, isTrue);
       expect(app.calls, isEmpty);
     });
 
-    test('md3_apply_eq_preset 校验预设名', () async {
+    test('kupod_apply_eq_preset 校验预设名', () async {
       final app = FakeAppFeatures();
       // 注入时钟：非法名与合法名两次连续调用需要跨过 400ms 防抖
       var sec = 0;
@@ -2052,14 +2052,14 @@ void main() {
       // 跳过二次确认，聚焦预设名校验分支（确认行为单独用例覆盖）
       registry.confirmationEnabled = false;
       final bad = await registry.execute(
-          'md3_apply_eq_preset', <String, Object?>{'name': '不存在'});
+          'kupod_apply_eq_preset', <String, Object?>{'name': '不存在'});
       expect(bad.isError, isTrue);
       expect(bad.text, contains('古典'));
-      await registry.execute('md3_apply_eq_preset', <String, Object?>{'name': '流行'});
+      await registry.execute('kupod_apply_eq_preset', <String, Object?>{'name': '流行'});
       expect(app.calls, ['preset:流行']);
     });
 
-    test('md3_set_eq_enabled / md3_set_desktop_lyric 转发布尔', () async {
+    test('kupod_set_eq_enabled / kupod_set_desktop_lyric 转发布尔', () async {
       final app = FakeAppFeatures();
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
@@ -2069,9 +2069,9 @@ void main() {
       // 跳过二次确认，聚焦转发（确认行为单独用例覆盖）
       registry.confirmationEnabled = false;
       await registry.execute(
-          'md3_set_eq_enabled', <String, Object?>{'enabled': true});
+          'kupod_set_eq_enabled', <String, Object?>{'enabled': true});
       await registry.execute(
-          'md3_set_desktop_lyric', <String, Object?>{'enabled': true});
+          'kupod_set_desktop_lyric', <String, Object?>{'enabled': true});
       expect(app.calls, ['eq:true', 'lyric:true']);
     });
 
@@ -2082,15 +2082,15 @@ void main() {
         library: FakeApiClient(),
         appFeatures: app,
       ));
-      // md3_set_sleep_timer 不要求确认，直接放行
+      // kupod_set_sleep_timer 不要求确认，直接放行
       await registry.execute(
-          'md3_set_sleep_timer', <String, Object?>{'minutes': 15});
+          'kupod_set_sleep_timer', <String, Object?>{'minutes': 15});
       expect(app.calls, ['sleep:15']);
       // 其余三个要求确认：无 broker（保守默认）一律拒绝
       final rejectCases = <String, Map<String, Object?>>{
-        'md3_set_eq_enabled': <String, Object?>{'enabled': false},
-        'md3_apply_eq_preset': <String, Object?>{'name': '古典'},
-        'md3_set_desktop_lyric': <String, Object?>{'enabled': false},
+        'kupod_set_eq_enabled': <String, Object?>{'enabled': false},
+        'kupod_apply_eq_preset': <String, Object?>{'name': '古典'},
+        'kupod_set_desktop_lyric': <String, Object?>{'enabled': false},
       };
       for (final entry in rejectCases.entries) {
         final res = await registry.execute(entry.key, entry.value);
@@ -2100,7 +2100,7 @@ void main() {
       expect(app.calls, ['sleep:15']);
     });
 
-    test('md3_set_eq_enabled 经 broker 确认后执行', () async {
+    test('kupod_set_eq_enabled 经 broker 确认后执行', () async {
       final app = FakeAppFeatures();
       final broker = McpConfirmationBroker();
       final registry = McpToolRegistry(
@@ -2112,14 +2112,14 @@ void main() {
         confirmations: broker,
       );
       final future =
-          registry.execute('md3_set_eq_enabled', <String, Object?>{'enabled': true});
+          registry.execute('kupod_set_eq_enabled', <String, Object?>{'enabled': true});
       broker.resolve(broker.pending.value!.id, true);
       final res = await future;
       expect(res.isError, isFalse);
       expect(app.calls, ['eq:true']);
     });
 
-    test('md3_get_app_features 输出模式只读投影', () async {
+    test('kupod_get_app_features 输出模式只读投影', () async {
       final app = FakeAppFeatures();
       final registry = McpToolRegistry(buildMcpTools(
         control: FakePlayerControl(),
@@ -2127,7 +2127,7 @@ void main() {
         appFeatures: app,
       ));
       final res =
-          await registry.execute('md3_get_app_features', <String, Object?>{});
+          await registry.execute('kupod_get_app_features', <String, Object?>{});
       final data = res.data! as Map<String, Object?>;
       expect(data['output_mode'], 'system');
       expect(data['eq'], <String, Object?>{
@@ -2158,11 +2158,11 @@ void main() {
       expect(
         appGroup.map((t) => t.name).toList(growable: false),
         unorderedEquals(<String>[
-          'md3_get_app_features',
-          'md3_set_sleep_timer',
-          'md3_set_eq_enabled',
-          'md3_apply_eq_preset',
-          'md3_set_desktop_lyric',
+          'kupod_get_app_features',
+          'kupod_set_sleep_timer',
+          'kupod_set_eq_enabled',
+          'kupod_apply_eq_preset',
+          'kupod_set_desktop_lyric',
         ]),
       );
     });
@@ -2182,11 +2182,11 @@ void main() {
         registry.visibleTools().map((t) => t.name).toList(growable: false),
         hasLength(40),
       );
-      expect(registry.find('md3_get_app_features'), isNull);
-      expect(registry.find('md3_set_sleep_timer'), isNull);
-      expect(registry.find('md3_set_eq_enabled'), isNull);
-      expect(registry.find('md3_apply_eq_preset'), isNull);
-      expect(registry.find('md3_set_desktop_lyric'), isNull);
+      expect(registry.find('kupod_get_app_features'), isNull);
+      expect(registry.find('kupod_set_sleep_timer'), isNull);
+      expect(registry.find('kupod_set_eq_enabled'), isNull);
+      expect(registry.find('kupod_apply_eq_preset'), isNull);
+      expect(registry.find('kupod_set_desktop_lyric'), isNull);
     });
   });
 }

@@ -1,16 +1,16 @@
-# MD3Music
+# 酷播音碟（KuPod_MusicDisk）
 
 <div align="center">
-<img src="assets/images/app_icon.webp" width="128" alt="MD3Music 应用图标" />
+<img src="assets/images/app_icon.webp" width="128" alt="酷播音碟 应用图标" />
 
 <p><strong>A modern Material 3 music player built with Flutter &amp; Rust.</strong><br />
 支持 Android、Windows 与 Android TV，提供 Material 3 / Apple Music 风格的播放体验。</p>
 
-[![Flutter](https://img.shields.io/badge/Flutter-3.47.0+-02569B?logo=flutter)](https://flutter.dev) [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Windows%20%7C%20TV-green)](https://github.com/zzyoxml/md3Music/releases) [![License](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
+[![Flutter](https://img.shields.io/badge/Flutter-3.47.0+-02569B?logo=flutter)](https://flutter.dev) [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Windows%20%7C%20TV-green)](https://github.com/Xoyiun/KuPod_MusicDisk/releases) [![License](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
 
 <p>
   <a href="https://md3music.ccwu.cc">官网</a> ·
-  <a href="https://github.com/zzyoxml/md3Music/releases">下载最新版</a> ·
+  <a href="https://github.com/Xoyiun/KuPod_MusicDisk/releases">下载最新版</a> ·
   <a href="#-功能特性">功能特性</a> ·
   <a href="#-快速开始">构建指南</a> ·
   <a href="MCP_GUIDE.md">AI 代理接入</a> ·
@@ -20,20 +20,18 @@
 </div>
 
 <p align="center">
-  <img src="img/phone/md3/Screenshot_2026-08-31-23-35-42-974_com.md3music.md3music-edit.png" width="220" alt="MD3Music Material 3 播放页" />
-  <img src="img/phone/md3/Screenshot_2026-08-31-23-35-52-228_com.md3music.md3music-edit.png" width="220" alt="MD3Music Material 3 发现页" />
-  <img src="img/phone/md3/Screenshot_2026-08-31-23-36-24-517_com.md3music.md3music-edit.png" width="220" alt="MD3Music Material 3 歌词页" />
+  <img src="img/phone/md3/Screenshot_2026-08-31-23-35-42-974_com.md3music.md3music-edit.png" width="220" alt="酷播音碟 Material 3 播放页" />
+  <img src="img/phone/md3/Screenshot_2026-08-31-23-35-52-228_com.md3music.md3music-edit.png" width="220" alt="酷播音碟 Material 3 发现页" />
+  <img src="img/phone/md3/Screenshot_2026-08-31-23-36-24-517_com.md3music.md3music-edit.png" width="220" alt="酷播音碟 Material 3 歌词页" />
 </p>
 
-MD3Music 是一款基于酷狗音乐 API 的 Flutter 音乐播放器，内置嵌入式 Rust API 服务器，无需外部服务器即可使用。支持手机/平板、Windows 桌面、车机与 Android TV，提供 MD3 与 Apple Music 风格播放页、逐字歌词和多种音频输出能力。本项目仅供学习，请勿用于商业用途，详情见[免责声明](DISCLAIMER.md)。
+酷播音碟（KuPod_MusicDisk）是一款基于 `md3Music` 衍生、对接酷狗音乐 API 的 Flutter 音乐播放器，内置嵌入式 Rust API 服务器，无需外部服务器即可使用。支持手机/平板、Windows 桌面、车机与 Android TV，提供 MD3 与 Apple Music 风格播放页、逐字歌词和多种音频输出能力。本项目仅供学习，请勿用于商业用途，详情见[免责声明](DISCLAIMER.md)。
 
-> **版本说明**：V5 之前的所有版本与分支均已废弃并彻底删除，请勿使用过时版本。最新版请前往 [GitHub Releases](https://github.com/zzyoxml/md3Music/releases)。
->
-> 公开仓库代码由私有开发仓按白名单导出并覆盖同步；直接提交到公开仓的改动可能被下次同步覆盖。
+> **版本说明**：V5 之前的所有版本与分支均已废弃并彻底删除，请勿使用过时版本。最新版请前往 [GitHub Releases](https://github.com/Xoyiun/KuPod_MusicDisk/releases)。
 >
 > **投屏功能声明**：投屏采用行业标准的通用传输协议（DLNA/AirPlay），仅用于在个人家庭网络内将音乐流转至用户本人合法拥有的播放设备，不涉及对音乐文件的再存储、分发或向公众传播。
 >
-> **关于下载与分享**：本项目软件不提供任何方式的歌曲下载 ，不提供歌曲外链分享 ，app运行在内嵌服务器，非云服务我们项目不保存任何用户数据 ，所有数据均只存在用户自己设备上，我们不收集来自用户的任何数据，项目仅供学习。 
+> **关于隐私与数据**：本项目不自建遥测或云端数据收集服务器，开发者不收集或保存任何用户个人信息；登录、歌单/收藏同步、播放记录上报、云盘上传等账号操作会直接通过酷狗官方接口传输并由酷狗服务器处理，其他本地操作数据保存在用户设备本地。本项目不提供歌曲外链分享，仅供学习。
 >
 > 请勿用于公共场所播放或多人同步观看场景，以及随意魔改收费，否则由此引发的一切法律责任由使用者/修改者 自行承担。
 
@@ -53,7 +51,7 @@ MD3Music 是一款基于酷狗音乐 API 的 Flutter 音乐播放器，内置嵌
 
 <p align="center">
   <a href="https://kaiyuanbang.cn/zh-cn/repo/zzyoxml-md3music.html">
-    <img src="assets/star-trend.svg" alt="MD3Music 最近 90 天 GitHub Star 趋势" />
+    <img src="assets/star-trend.svg" alt="酷播音碟 最近 90 天 GitHub Star 趋势" />
   </a>
 </p>
 
@@ -85,7 +83,7 @@ MD3Music 是一款基于酷狗音乐 API 的 Flutter 音乐播放器，内置嵌
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│                       MD3Music App                             │
+│                       酷播音碟 App                             │
 │   ┌───────────────────────┐      ┌─────────────────────────┐   │
 │   │    Flutter UI (Dart)  │      │  嵌入式 Rust API 服务器  │   │
 │   │                       │      │     (127.0.0.1)         │   │
@@ -113,14 +111,14 @@ MD3Music 是一款基于酷狗音乐 API 的 Flutter 音乐播放器，内置嵌
 
 项目配置了 GitHub Actions，推送 `v*` 标签会自动构建并创建 GitHub Release。当前正式发布包含 **4 个 APK、1 个 Windows 便携版 ZIP**，另附仅供开发者还原崩溃堆栈的 symbols 符号包：
 
-- `MD3Music-<版本>-standard-arm64-v8a.apk`：Android 标准版（64 位）
-- `MD3Music-<版本>-apple-music-arm64-v8a.apk`：Vivo 原子随身听兼容版（64 位）
-- `MD3Music-<版本>-tv-arm64-v8a.apk`：Android TV（64 位）
-- `MD3Music-<版本>-tv-armeabi-v7a.apk`：Android TV（32 位）
-- `md3music-windows-<版本>.zip`：Windows 便携版
-- `MD3Music-<版本>-symbols.zip`：对应 APK 的 Flutter 混淆符号表，普通用户无需下载
+- `酷播音碟-<版本>-standard-arm64-v8a.apk`：Android 标准版（64 位）
+- `酷播音碟-<版本>-apple-music-arm64-v8a.apk`：Vivo 原子随身听兼容版（64 位）
+- `酷播音碟-<版本>-tv-arm64-v8a.apk`：Android TV（64 位）
+- `酷播音碟-<版本>-tv-armeabi-v7a.apk`：Android TV（32 位）
+- `kupod_musicdisk-windows-<版本>.zip`：Windows 便携版
+- `酷播音碟-<版本>-symbols.zip`：对应 APK 的 Flutter 混淆符号表，普通用户无需下载
 
-截至本次更新，[最新 Release](https://github.com/zzyoxml/md3Music/releases/latest) 为 **v6.4.1**，可下载上述安装包；后续版本以 Release 页面为准。各版本详细变更见 [CHANGELOG.md](CHANGELOG.md)。
+截至本次更新，[最新 Release](https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest) 为 **v6.4.1**，可下载上述安装包；后续版本以 Release 页面为准。各版本详细变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 注意：私有开发仓的一键入口 `scripts/md3.ps1` 不随公开树导出；公开树保留 `scripts/tasks/android.ps1`、`scripts/tasks/windows.ps1` 和 `scripts/tools/mcp_stdio_bridge.py`。
 
@@ -186,7 +184,7 @@ MD3Music 是一款基于酷狗音乐 API 的 Flutter 音乐播放器，内置嵌
 ### 1. 克隆项目
 
 ```bash
-git clone https://github.com/zzyoxml/md3Music.git
+git clone https://github.com/Xoyiun/KuPod_MusicDisk.git
 cd md3Music
 ```
 
@@ -226,9 +224,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\tasks\android.ps1
 
 该脚本默认构建标准版（内部 flavor `lite`，arm64-v8a、armeabi-v7a、x86_64）及随身听兼容版（arm64-v8a），共 4 个本地 APK，输出到 `build\app\outputs\flutter-apk\`；默认不构建 3D 封面和端侧分离版本。
 
-正式发布 CI 固定提供 4 个 Android APK（标准版、随身听兼容版、TV 版 64/32 位）和 1 个 Windows ZIP，共 5 个下载文件，文件名保持本页「下载」列表中的格式。请前往 [GitHub Releases](https://github.com/zzyoxml/md3Music/releases/latest) 获取正式发布版本。
+正式发布 CI 固定提供 4 个 Android APK（标准版、随身听兼容版、TV 版 64/32 位）和 1 个 Windows ZIP，共 5 个下载文件，文件名保持本页「下载」列表中的格式。请前往 [GitHub Releases](https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest) 获取正式发布版本。
 
-> 标准版使用内部 flavor `lite`，发布文件名仍为 `MD3Music-<版本>-standard-arm64-v8a.apk`。全功能 flavor `full` 仅保留手动构建能力，不进入 CI 默认构建和正式发布产物。
+> 标准版使用内部 flavor `lite`，发布文件名仍为 `酷播音碟-<版本>-standard-arm64-v8a.apk`。全功能 flavor `full` 仅保留手动构建能力，不进入 CI 默认构建和正式发布产物。
 
 > 公开仓库仅包含 `scripts/tasks/android.ps1`、`scripts/tasks/windows.ps1`、`scripts/tools/mcp_stdio_bridge.py` 三个脚本文件；构建 Windows 便携版请使用 `scripts/tasks/windows.ps1`，而不是上游仓库的 `scripts/md3.ps1`。
 
@@ -385,15 +383,15 @@ cargo test          # 本地测试
 
 **Q: 有没有 Windows 版本？**
 
-A: 有。可以直接从 [GitHub Releases](https://github.com/zzyoxml/md3Music/releases/latest) 下载 Windows 便携版 ZIP；也可以从公开源码自行构建。前置要求：
+A: 有。可以直接从 [GitHub Releases](https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest) 下载 Windows 便携版 ZIP；也可以从公开源码自行构建。前置要求：
 
 - **运行：Windows 10 1703（build 15063）或更高版本，x64**。更老的系统（如 Win10 1607 / LTSB 2016）缺少应用依赖的系统 API（`api-ms-win-core-console-l1-2-0.dll` 等），会提示「无法启动此程序，因为计算机中丢失 …」；便携版根目录启动器会提前拦截并给出明确提示。
 - 构建：Windows 10/11 x64 + Flutter（stable）+ Rust（stable，cargo ≥ 1.85）
 - Visual Studio Build Tools 2022：勾选「使用 C++ 的桌面开发」工作负载，并额外勾选 C++ ATL 组件（`flutter_secure_storage_windows` 需要 `atlstr.h`）
 - 构建期间可访问 NuGet（`permission_handler_windows` 需要下载相关构建依赖）
 
-> 便携版启动器会自动为 `App\md3Music.exe` 开启崩溃转储（WER LocalDumps，当前用户级，无需管理员权限），
-> 转储落在 `%LOCALAPPDATA%\MD3Music\crash-dumps`。若程序崩溃，请把该目录下的 `.dmp` 附到 issue 里。
+> 便携版启动器会自动为 `App\KuPod_MusicDisk.exe` 开启崩溃转储（WER LocalDumps，当前用户级，无需管理员权限），
+> 转储落在 `%LOCALAPPDATA%\酷播音碟\crash-dumps`。若程序崩溃，请把该目录下的 `.dmp` 附到 issue 里。
 
 公开仓库不含 `scripts/md3.ps1`，请从仓库根目录直接运行独立脚本：
 
@@ -401,7 +399,7 @@ A: 有。可以直接从 [GitHub Releases](https://github.com/zzyoxml/md3Music/r
 powershell -ExecutionPolicy Bypass -File .\scripts\tasks\windows.ps1
 ```
 
-脚本会构建 Rust 桌面版 `kugou_server.dll`、Flutter Windows 应用并打包 VC++ 运行库，产物为 `build\windows\md3music-windows-<版本>.zip`。解压后运行 `md3music.exe` 即可。Android 专属功能（如 USB 独占输出、主屏小组件）在 Windows 上不可用，属预期。默认产物不含 3D 封面（`kDepthCoverAvailable` 为 false）；需要时加 `-With3D`，脚本会按固定版本下载 ONNX Runtime 运行时并把深度模型一起打进包里。
+脚本会构建 Rust 桌面版 `kugou_server.dll`、Flutter Windows 应用并打包 VC++ 运行库，产物为 `build\windows\kupod_musicdisk-windows-<版本>.zip`。解压后运行 `KuPod_MusicDisk.exe` 即可。Android 专属功能（如 USB 独占输出、主屏小组件）在 Windows 上不可用，属预期。默认产物不含 3D 封面（`kDepthCoverAvailable` 为 false）；需要时加 `-With3D`，脚本会按固定版本下载 ONNX Runtime 运行时并把深度模型一起打进包里。
 
 私有开发仓还提供 `scripts/md3.ps1 windows-fast`（等价于 `scripts/tasks/windows_fast.ps1`）：复用 Flutter/CMake 增量缓存、按需构建 Rust，输出到 `build\windows-fast`，用于本地快速验证，不替代正式发布包。
 
@@ -464,7 +462,7 @@ A: 该开关仅在魅族 Flyme 机型上出现（由设备能力探测决定）�
 
 ## 👥 贡献者
 
-感谢所有为 MD3Music 做出贡献的朋友：
+感谢所有为 酷播音碟 做出贡献的朋友：
 
 <p align="center">
   <a href="https://github.com/zzyoxml"><img src="https://avatars.githubusercontent.com/u/137420502?v=4&s=80" width="80" height="80" alt="zzyoxml" title="zzyoxml" /></a>

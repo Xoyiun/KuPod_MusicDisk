@@ -9,7 +9,7 @@ import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 McpDispatcher _dispatcher({bool readOnly = false}) {
   final registry = McpToolRegistry(<McpTool>[
     McpTool(
-      name: 'md3_echo',
+      name: 'kupod_echo',
       description: '回显文本',
       inputSchema: <String, Object?>{
         'type': 'object',
@@ -22,7 +22,7 @@ McpDispatcher _dispatcher({bool readOnly = false}) {
           McpToolResult(<String, Object?>{'echo': args['text']}),
     ),
     McpTool(
-      name: 'md3_pause',
+      name: 'kupod_pause',
       description: '暂停播放',
       inputSchema: <String, Object?>{'type': 'object', 'properties': <String, Object?>{}},
       isMutating: true,
@@ -31,7 +31,7 @@ McpDispatcher _dispatcher({bool readOnly = false}) {
   ]);
   registry.readOnly = readOnly;
   return McpDispatcher(
-    serverName: 'MD3MusicTest',
+    serverName: 'KuPod_MusicDiskTest',
     serverVersion: '0.0.1',
     tools: registry,
   );
@@ -51,7 +51,7 @@ void main() {
       expect(result['protocolVersion'], '2025-03-26');
       expect(d.protocolVersion, '2025-03-26');
       expect((result['capabilities'] as Map)['tools'], isNotNull);
-      expect((result['serverInfo'] as Map)['name'], 'MD3MusicTest');
+      expect((result['serverInfo'] as Map)['name'], 'KuPod_MusicDiskTest');
     });
 
     test('未知版本回落到最新', () async {
@@ -76,13 +76,13 @@ void main() {
     final res = await d.handle(jsonDecode('{"jsonrpc":"2.0","id":2,"method":"tools/list"}'))
         as Map<String, Object?>;
     final tools = (res['result'] as Map)['tools'] as List;
-    expect(tools.map((t) => (t as Map)['name']), ['md3_echo']);
+    expect(tools.map((t) => (t as Map)['name']), ['kupod_echo']);
   });
 
   test('只读模式下调用写工具返回 isError 内容', () async {
     final d = _dispatcher(readOnly: true);
     final res = await d.handle(jsonDecode(
-      '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"md3_pause","arguments":{}}}',
+      '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"kupod_pause","arguments":{}}}',
     )) as Map<String, Object?>;
     final result = res['result'] as Map<String, Object?>;
     expect(result['isError'], isTrue);
@@ -139,12 +139,12 @@ void main() {
   group('resources', () {
     test('resources/list 列出全部资源', () async {
       final dispatcher = McpDispatcher(
-        serverName: 'MD3Music',
+        serverName: 'KuPod_MusicDisk',
         serverVersion: 'test',
         tools: McpToolRegistry(const []),
         resources: [
           McpResource(
-            uri: 'md3://player/state',
+            uri: 'kupod://player/state',
             name: '播放器状态',
             description: '当前播放状态 JSON',
             mimeType: 'application/json',
@@ -158,17 +158,17 @@ void main() {
         'method': 'resources/list',
       });
       final list = (res as Map)['result']['resources'] as List;
-      expect((list.first as Map)['uri'], 'md3://player/state');
+      expect((list.first as Map)['uri'], 'kupod://player/state');
     });
 
     test('resources/read 返回 contents 文本', () async {
       final dispatcher = McpDispatcher(
-        serverName: 'MD3Music',
+        serverName: 'KuPod_MusicDisk',
         serverVersion: 'test',
         tools: McpToolRegistry(const []),
         resources: [
           McpResource(
-            uri: 'md3://x',
+            uri: 'kupod://x',
             name: 'x',
             description: 'd',
             mimeType: 'text/plain',
@@ -180,7 +180,7 @@ void main() {
         'jsonrpc': '2.0',
         'id': 2,
         'method': 'resources/read',
-        'params': {'uri': 'md3://x'},
+        'params': {'uri': 'kupod://x'},
       });
       final contents = (res as Map)['result']['contents'] as List;
       expect((contents.first as Map)['text'], 'hello');
@@ -188,7 +188,7 @@ void main() {
 
     test('resources/read 未知 uri 报 -32002', () async {
       final dispatcher = McpDispatcher(
-        serverName: 'MD3Music',
+        serverName: 'KuPod_MusicDisk',
         serverVersion: 'test',
         tools: McpToolRegistry(const []),
         resources: const [],
@@ -197,21 +197,21 @@ void main() {
         'jsonrpc': '2.0',
         'id': 3,
         'method': 'resources/read',
-        'params': {'uri': 'md3://nope'},
+        'params': {'uri': 'kupod://nope'},
       });
       expect((res as Map)['error']['code'], -32002);
     });
 
     test('initialize capabilities 带 resources 与 prompts', () async {
       final dispatcher = McpDispatcher(
-        serverName: 'MD3Music',
+        serverName: 'KuPod_MusicDisk',
         serverVersion: 'test',
         tools: McpToolRegistry(const []),
         // 注：计划原文此处写 `resources: const []` 却断言 capabilities 带
         // resources，与实现（非空才声明）自相矛盾；按测试名语义改为带一个资源。
         resources: [
           McpResource(
-            uri: 'md3://player/state',
+            uri: 'kupod://player/state',
             name: '播放器状态',
             description: 'd',
             mimeType: 'application/json',
@@ -238,7 +238,7 @@ void main() {
     test('jsonEncode 一次完整信封（防回归）', () async {
       // 保证 handle 输出可直接 jsonEncode（信封形状不回归）。
       final dispatcher = McpDispatcher(
-        serverName: 'MD3Music',
+        serverName: 'KuPod_MusicDisk',
         serverVersion: 'test',
         tools: McpToolRegistry(const []),
         resources: const [],
@@ -253,7 +253,7 @@ void main() {
   group('prompts', () {
     test('prompts/list 与 prompts/get', () async {
       final dispatcher = McpDispatcher(
-        serverName: 'MD3Music',
+        serverName: 'KuPod_MusicDisk',
         serverVersion: 'test',
         tools: McpToolRegistry(const []),
         resources: const [],
@@ -280,7 +280,7 @@ void main() {
 
     test('prompts/get 未知模板报 InvalidParams', () async {
       final dispatcher = McpDispatcher(
-        serverName: 'MD3Music',
+        serverName: 'KuPod_MusicDisk',
         serverVersion: 'test',
         tools: McpToolRegistry(const []),
         resources: const [],

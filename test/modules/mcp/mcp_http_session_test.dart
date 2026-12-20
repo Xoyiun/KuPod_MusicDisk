@@ -31,7 +31,7 @@ void main() {
   test('initialize 下发会话 id；SSE 流收到 tools/list_changed', () async {
     final server = McpHttpServer();
     final dispatcher = McpDispatcher(
-      serverName: 'MD3Music',
+      serverName: 'KuPod_MusicDisk',
       serverVersion: 'test',
       tools: McpToolRegistry(const []),
       resources: const [],
@@ -101,7 +101,7 @@ void main() {
   test('无会话 id 的 GET /mcp 返回 400', () async {
     final server = McpHttpServer();
     final dispatcher = McpDispatcher(
-      serverName: 'MD3Music',
+      serverName: 'KuPod_MusicDisk',
       serverVersion: 'test',
       tools: McpToolRegistry(const []),
       resources: const [],

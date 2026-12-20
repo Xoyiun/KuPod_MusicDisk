@@ -143,7 +143,7 @@ class _WindowsUpdateDialogState extends State<_WindowsUpdateDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('MD3Music v${widget.release.version}'),
+            Text('酷播音碟 v${widget.release.version}'),
             const SizedBox(height: 8),
             Container(
               height: 250,

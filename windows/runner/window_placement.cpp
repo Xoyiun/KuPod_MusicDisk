@@ -4,7 +4,7 @@
 
 namespace {
 
-constexpr const wchar_t kWindowKey[] = L"Software\\md3Music\\Window";
+constexpr const wchar_t kWindowKey[] = L"Software\\KuPod_MusicDisk\\Window";
 constexpr const wchar_t kValueX[] = L"X";
 constexpr const wchar_t kValueY[] = L"Y";
 constexpr const wchar_t kValueWidth[] = L"W";

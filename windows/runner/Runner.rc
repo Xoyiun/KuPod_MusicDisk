@@ -104,7 +104,7 @@ BEGIN
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "KuPod_MusicDisk" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.kupod. All rights reserved." "\0"
-            VALUE "OriginalFilename", "md3Music.exe" "\0"
+            VALUE "OriginalFilename", "KuPod_MusicDisk.exe" "\0"
             VALUE "ProductName", "KuPod MusicDisk" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

@@ -96,7 +96,7 @@ class LyricAnimationPresetStore extends ChangeNotifier {
   static const String storageKey = 'lyric_animation_presets_v1';
 
   /// 导出文档标识（导入时不做强校验，仅作来源说明）。
-  static const String formatTag = 'md3music.lyric_animation';
+  static const String formatTag = 'kupod_musicdisk.lyric_animation';
 
   /// 导出文档版本。
   static const int formatVersion = 1;

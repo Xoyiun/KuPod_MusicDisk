@@ -27,7 +27,7 @@ import com.ryanheise.just_audio.AudioPlayer
  */
 @OptIn(UnstableApi::class)
 @SuppressLint("UnsafeOptInUsageError")
-class MD3MusicMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaSessionHost {
+class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaSessionHost {
 
     private var vivoBootstrapSession: VivoBootstrapSession? = null
 
@@ -414,7 +414,7 @@ class MD3MusicMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMed
                         nm?.createNotificationChannel(
                             android.app.NotificationChannel(
                                 DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID,
-                                "MD3Music",
+                                "酷播音碟",
                                 android.app.NotificationManager.IMPORTANCE_MIN,
                             )
                         )
@@ -427,7 +427,7 @@ class MD3MusicMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMed
                         DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
                     )
                         .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                        .setContentTitle("MD3Music")
+                        .setContentTitle("酷播音碟")
                         .setShowWhen(false)
                         .build()
                 )

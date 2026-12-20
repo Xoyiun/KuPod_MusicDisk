@@ -70,7 +70,7 @@ class SystemNotificationService {
       if (!await areEnabled()) return;
     }
     await post(
-      title: 'MD3Music · MCP 调用',
+      title: '酷播音碟 · MCP 调用',
       body: ok
           ? '$tool 成功'
           : (detail == null ? '$tool 失败' : '$tool 失败：$detail'),

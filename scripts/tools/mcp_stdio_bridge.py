@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""把只支持 stdio 的 MCP 客户端接到 MD3Music 的 HTTP MCP 端点。
+"""把只支持 stdio 的 MCP 客户端接到 酷播音碟 的 HTTP MCP 端点。
 
 用法（Claude Desktop 的 mcpServers 配置）：
 {
   "mcpServers": {
-    "md3music": {
+    "kupod_musicdisk": {
       "command": "python",
       "args": ["scripts/tools/mcp_stdio_bridge.py", "http://127.0.0.1:17888/mcp"],
-      "env": {"MD3MCP_TOKEN": "<设置页里的令牌>"}
+      "env": {"KUPOD_MCP_TOKEN": "<设置页里的令牌>"}
     }
   }
 }
@@ -23,7 +23,7 @@ def main() -> int:
         print("usage: mcp_stdio_bridge.py <url>", file=sys.stderr)
         return 2
     url = sys.argv[1]
-    token = os.environ.get("MD3MCP_TOKEN", "")
+    token = os.environ.get("KUPOD_MCP_TOKEN", "")
     for line in sys.stdin:
         line = line.strip()
         if not line:

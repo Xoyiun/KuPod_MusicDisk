@@ -10,14 +10,14 @@ List<McpResource> buildMcpResources({
 }) =>
     <McpResource>[
       McpResource(
-        uri: 'md3://player/state',
+        uri: 'kupod://player/state',
         name: '播放器状态',
-        description: '当前播放状态（与 md3_get_player_state 同形）',
+        description: '当前播放状态（与 kupod_get_player_state 同形）',
         mimeType: 'application/json',
         read: () async => jsonEncode(control.snapshot().toJson()),
       ),
       McpResource(
-        uri: 'md3://player/queue',
+        uri: 'kupod://player/queue',
         name: '播放队列',
         description: '当前播放队列（从当前曲目起最多 50 条）',
         mimeType: 'application/json',
@@ -27,7 +27,7 @@ List<McpResource> buildMcpResources({
             }),
       ),
       McpResource(
-        uri: 'md3://player/lyric',
+        uri: 'kupod://player/lyric',
         name: '当前曲目歌词',
         description: '正在播放曲目的 LRC 歌词（无曲目或无歌词时为说明文本）',
         mimeType: 'text/plain',

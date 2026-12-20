@@ -5,7 +5,7 @@ import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 void main() {
   test('confirm 挂起直到 resolve(true)', () async {
     final broker = McpConfirmationBroker();
-    final future = broker.confirm('md3_clear_queue', '清空 12 首歌的队列');
+    final future = broker.confirm('kupod_clear_queue', '清空 12 首歌的队列');
     expect(broker.pending.value, isNotNull);
     broker.resolve(broker.pending.value!.id, true);
     expect(await future, isTrue);

@@ -106,7 +106,7 @@ void main() {
 
   testWidgets('允许左右移动开关会更新服务并下发原生配置',
       (WidgetTester tester) async {
-    const channel = MethodChannel('com.md3music.md3music/floating_lyric');
+    const channel = MethodChannel('com.kupod.musicdisk/floating_lyric');
     final configCalls = <MethodCall>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
       call,

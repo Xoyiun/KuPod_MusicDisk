@@ -9,14 +9,14 @@ import 'package:kupod_musicdisk/modules/mcp/mcp_tool.dart';
 McpDispatcher _dispatcher() {
   final registry = McpToolRegistry(<McpTool>[
     McpTool(
-      name: 'md3_ping_tool',
+      name: 'kupod_ping_tool',
       description: 'ping',
       inputSchema: <String, Object?>{'type': 'object', 'properties': <String, Object?>{}},
       handler: (_) async => const McpToolResult.text('pong'),
     ),
   ]);
   return McpDispatcher(
-    serverName: 'MD3MusicTest',
+    serverName: 'KuPod_MusicDiskTest',
     serverVersion: '0.0.1',
     tools: registry,
   );

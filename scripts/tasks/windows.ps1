@@ -486,14 +486,14 @@ if (-not $crtBundled) {
 }
 
 # ---------- 7. 整理便携目录并压缩（本地与 CI 共用） ----------
-# Flutter runner 的插件 / 引擎 DLL 必须与真正的 md3Music.exe 同目录，
+# Flutter runner 的插件 / 引擎 DLL 必须与真正的 KuPod_MusicDisk.exe 同目录，
 # 所以把完整 Release 放到「App」中；zip 根目录放一个同名启动器，
-# 用户解压后第一眼就能看到并双击 md3Music.exe。
+# 用户解压后第一眼就能看到并双击 KuPod_MusicDisk.exe。
 Write-Step '整理目录并压缩便携版 zip'
 # onnxruntime.dll 与 depth_model\*.onnx 只在 -With3D 时才进必检项：那种构建带了
 # ENABLE_DEPTH_3D=true，缺任何一件都会打出一个「3D 封面能开但一按就报错」的残包，
 # 宁可在压缩前就失败。
-$requiredFiles = @('md3Music.exe', 'flutter_windows.dll', 'kugou_server.dll', 'data\flutter_assets')
+$requiredFiles = @('KuPod_MusicDisk.exe', 'flutter_windows.dll', 'kugou_server.dll', 'data\flutter_assets')
 if ($With3D) {
     $requiredFiles += @('onnxruntime.dll', 'depth_model\depth_anything_v2_vits_q4f16.onnx')
 }
@@ -533,12 +533,12 @@ try {
         # 暂存整目录拷贝会把它们混进 zip。在暂存副本上剔除所有非当前安装名单的字体。
         # 注意保留随字体分发的授权文本（OFL.txt）：SIL OFL 条件 2 要求授权文件与
         # 字体一同分发，剔除逻辑不能把它当"旧残留"删掉。
-        $keepEntries = @('MD3MusicSans.ttf', 'OFL.txt')
+        $keepEntries = @('KuPodMusicDiskSans.ttf', 'OFL.txt')
         foreach ($stale in @(Get-ChildItem -Path (Join-Path $appDir 'data/fonts/*') -File -ErrorAction SilentlyContinue)) {
             if ($keepEntries -notcontains $stale.Name) { Remove-ItemBypass $stale.FullName }
         }
     }
-    $launcherPath = Join-Path $stageDir 'md3Music.exe'
+    $launcherPath = Join-Path $stageDir 'KuPod_MusicDisk.exe'
     $launcherNamespace = 'Md3Portable' + [Guid]::NewGuid().ToString('N')
     $launcherSource = @"
 using System;
@@ -574,7 +574,7 @@ namespace $launcherNamespace {
       public string szCSDVersion;
     }
 
-    // App\md3Music.exe 的导入表真实依赖 api-ms-win-core-console-l1-2-0.dll 等 API set，
+    // App\KuPod_MusicDisk.exe 的导入表真实依赖 api-ms-win-core-console-l1-2-0.dll 等 API set，
     // 它们随 Windows 10 1703（build 15063）才进入系统。更老的系统（1607 / build 14393、
     // LTSB 2016）双击会直接弹「无法启动此程序，因为计算机中丢失
     // api-ms-win-core-console-l1-2-0.dll」，用户只会以为包坏了（issue #253）。
@@ -599,7 +599,7 @@ namespace $launcherNamespace {
       return true;
     }
 
-    /// 让系统在 App\md3Music.exe 崩溃（含 0xC0000409 __fastfail）时落一份 minidump。
+    /// 让系统在 App\KuPod_MusicDisk.exe 崩溃（含 0xC0000409 __fastfail）时落一份 minidump。
     ///
     /// 走 WER LocalDumps 的**当前用户**分支（HKCU），不需要管理员权限，也不动 HKLM。
     /// 只在用户尚未配置过同名键时写入，避免覆盖既有设置。
@@ -630,10 +630,10 @@ namespace $launcherNamespace {
     public static int Main(string[] args) {
       string root = AppDomain.CurrentDomain.BaseDirectory;
       string appDir = Path.Combine(root, "App");
-      string appPath = Path.Combine(appDir, "md3Music.exe");
+      string appPath = Path.Combine(appDir, "KuPod_MusicDisk.exe");
       if (args.Length == 1 && args[0] == "--md3-portable-check") return File.Exists(appPath) ? 0 : 2;
       if (!File.Exists(appPath)) {
-        MessageBox(IntPtr.Zero, "App\\md3Music.exe was not found. Please check the portable package.", "MD3Music", 0x10);
+        MessageBox(IntPtr.Zero, "App\\KuPod_MusicDisk.exe was not found. Please check the portable package.", "MD3Music", 0x10);
         return 2;
       }
 
@@ -748,7 +748,7 @@ Write-Ok "$zip  $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB"
 
 Write-Step '打包完成'
 Write-Host "便携版：$zip" -ForegroundColor Green
-Write-Host '解压后根目录直接双击 md3Music.exe；App 文件夹包含实际应用与全部运行依赖。' -ForegroundColor Green
+Write-Host '解压后根目录直接双击 KuPod_MusicDisk.exe；App 文件夹包含实际应用与全部运行依赖。' -ForegroundColor Green
 if (-not $crtBundled) {
     Write-Host '注意：本次未能随包 VC++ 运行库，目标机若未装「VC++ 2015-2022 可再发行组件包 (x64)」会启动失败。' -ForegroundColor Yellow
 }

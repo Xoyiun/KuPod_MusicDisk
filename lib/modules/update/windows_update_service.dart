@@ -77,7 +77,7 @@ class WindowsUpdateService {
 
     final tempDir = await getTemporaryDirectory();
     final updateDir = await Directory(
-      '${tempDir.path}${Platform.pathSeparator}md3music-update-${release.version}',
+      '${tempDir.path}${Platform.pathSeparator}kupod_musicdisk-update-${release.version}',
     ).create(recursive: true);
     final archive = File(
       '${updateDir.path}${Platform.pathSeparator}md3music-windows-${release.version}.zip',
@@ -159,13 +159,13 @@ class WindowsUpdateService {
     final statusFile = await _installStatusFile();
     final attempt = '$pid-${DateTime.now().microsecondsSinceEpoch}';
     final script = File(
-      '${tempDir.path}${Platform.pathSeparator}md3music-updater-$attempt.ps1',
+      '${tempDir.path}${Platform.pathSeparator}kupod_musicdisk-updater-$attempt.ps1',
     );
     final ready = File('${script.path}.ready');
     final failed = File('${script.path}.failed');
     debugPrint(
       '[WindowsUpdate] 启动安装器；更新日志：'
-      '${tempDir.path}${Platform.pathSeparator}md3music-updater-$pid.log',
+      '${tempDir.path}${Platform.pathSeparator}kupod_musicdisk-updater-$pid.log',
     );
     await script.writeAsBytes(utf8.encode('\uFEFF$_updaterScript'), flush: true);
     final updater = await Process.start(
@@ -214,7 +214,7 @@ class WindowsUpdateService {
         // Windows 上热读 + Move-Item 覆盖会互相争锁，导致错误 32。
         if (await failed.exists()) {
           throw StateError('更新包准备失败，当前版本未改动。日志：'
-              '${tempDir.path}${Platform.pathSeparator}md3music-updater-$pid.log');
+              '${tempDir.path}${Platform.pathSeparator}kupod_musicdisk-updater-$pid.log');
         }
         if (await ready.exists()) return;
         if (exitCode != null) {
@@ -276,10 +276,10 @@ $ErrorActionPreference = 'Stop'
 $TargetPath = [System.IO.Path]::GetFullPath($TargetPath)
 $ParentPath = Split-Path -Parent $TargetPath
 $Token = [Guid]::NewGuid().ToString('N')
-$StagePath = Join-Path $ParentPath ".md3music-update-$Token"
-$BackupPath = Join-Path $ParentPath ".md3music-backup-$Token"
+$StagePath = Join-Path $ParentPath ".kupod_musicdisk-update-$Token"
+$BackupPath = Join-Path $ParentPath ".kupod_musicdisk-backup-$Token"
 $ScriptPath = $PSCommandPath
-$LogPath = Join-Path $env:TEMP "md3music-updater-$AppProcessId.log"
+$LogPath = Join-Path $env:TEMP "kupod_musicdisk-updater-$AppProcessId.log"
 function Write-UpdateLog([string]$Message) {
   Add-Content -LiteralPath $LogPath -Value "$(Get-Date -Format o) $Message" -Encoding UTF8
 }
@@ -313,7 +313,7 @@ function Show-UpdateResult([string]$Message, [bool]$Failed) {
     $Notice = New-Object System.Windows.Forms.NotifyIcon
     $Notice.Icon = if ($Failed) { [System.Drawing.SystemIcons]::Error } else { [System.Drawing.SystemIcons]::Information }
     $Notice.Visible = $true
-    $Notice.ShowBalloonTip(5000, 'MD3Music 更新', $Message, [System.Windows.Forms.ToolTipIcon]::Info)
+    $Notice.ShowBalloonTip(5000, '酷播音碟更新', $Message, [System.Windows.Forms.ToolTipIcon]::Info)
     Start-Sleep -Seconds 6
     $Notice.Dispose()
   } catch { Write-UpdateLog "系统通知不可用：$($_.Exception.Message)" }
@@ -321,20 +321,20 @@ function Show-UpdateResult([string]$Message, [bool]$Failed) {
 try {
   Write-UpdateLog "开始更新；目标目录：$TargetPath；压缩包：$ArchivePath"
   if ($TargetPath -eq [System.IO.Path]::GetPathRoot($TargetPath) -or
-      -not (Test-Path -LiteralPath (Join-Path $TargetPath 'md3Music.exe'))) { throw '目标应用目录无效' }
+      -not (Test-Path -LiteralPath (Join-Path $TargetPath 'KuPod_MusicDisk.exe'))) { throw '目标应用目录无效' }
   Expand-Archive -LiteralPath $ArchivePath -DestinationPath $StagePath -Force
-  $PayloadPath = if (Test-Path (Join-Path $StagePath 'App\md3Music.exe')) {
+  $PayloadPath = if (Test-Path (Join-Path $StagePath 'App\KuPod_MusicDisk.exe')) {
     Join-Path $StagePath 'App'
-  } elseif (Test-Path (Join-Path $StagePath 'md3Music.exe')) {
+  } elseif (Test-Path (Join-Path $StagePath 'KuPod_MusicDisk.exe')) {
     $StagePath
   } else {
-    throw '更新包中找不到 md3Music.exe'
+    throw '更新包中找不到 KuPod_MusicDisk.exe'
   }
   $NewPath = "$TargetPath.new-$Token"
   New-Item -ItemType Directory -Path $NewPath | Out-Null
   Copy-Item -Path (Join-Path $PayloadPath '*') -Destination $NewPath -Recurse -Force
-  if (-not (Test-Path (Join-Path $NewPath 'md3Music.exe'))) { throw '更新文件复制不完整' }
-  $ActualVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $NewPath 'md3Music.exe')).ProductVersion.Split('+')[0]
+  if (-not (Test-Path (Join-Path $NewPath 'KuPod_MusicDisk.exe'))) { throw '更新文件复制不完整' }
+  $ActualVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $NewPath 'KuPod_MusicDisk.exe')).ProductVersion.Split('+')[0]
   if ($ActualVersion -ne $ExpectedVersion) { throw "更新包版本不匹配：预期 $ExpectedVersion，实际 $ActualVersion" }
   Write-UpdateLog "更新文件已暂存并校验为 v$ActualVersion，等待旧进程退出"
   [System.IO.File]::WriteAllText($ReadyPath, '')
@@ -353,7 +353,7 @@ try {
   }
   # 先落盘，重启后的应用可立即核对自身版本并提示结果；启动失败时覆盖为 failed。
   Write-UpdateStatus 'completed' "已安装 v$ActualVersion，正在启动应用"
-  $UpdatedProcess = Start-Process -FilePath (Join-Path $TargetPath 'md3Music.exe') -WorkingDirectory $TargetPath -PassThru
+  $UpdatedProcess = Start-Process -FilePath (Join-Path $TargetPath 'KuPod_MusicDisk.exe') -WorkingDirectory $TargetPath -PassThru
   Start-Sleep -Seconds 2
   if ($UpdatedProcess.HasExited) {
     throw "更新后的程序启动失败（退出码 $($UpdatedProcess.ExitCode)）"
@@ -371,7 +371,7 @@ try {
     Move-UpdateDirectory $BackupPath $TargetPath
     Write-UpdateLog '已回滚到更新前版本'
   }
-  $RollbackExe = Join-Path $TargetPath 'md3Music.exe'
+  $RollbackExe = Join-Path $TargetPath 'KuPod_MusicDisk.exe'
   if ((Test-Path $RollbackExe) -and -not (Get-Process -Id $AppProcessId -ErrorAction SilentlyContinue)) {
     try {
       Start-Process -FilePath $RollbackExe -WorkingDirectory $TargetPath | Out-Null

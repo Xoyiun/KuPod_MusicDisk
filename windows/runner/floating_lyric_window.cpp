@@ -16,7 +16,7 @@ namespace {
 inline constexpr auto& kFontFamily = md3_bundled_font::kFamily;
 inline void EnsureBundledFontLoaded() { md3_bundled_font::EnsureLoaded(); }
 
-constexpr wchar_t kWindowClass[] = L"MD3MUSIC_FLOATING_LYRIC";
+constexpr wchar_t kWindowClass[] = L"KUPOD_MUSICDISK_FLOATING_LYRIC";
 
 ///
 /// 整帧先填成这个色，GDI 以 TRANSPARENT 背景绘制后，
@@ -614,7 +614,7 @@ bool FloatingLyricWindow::Start(HWND owner, const std::wstring& lyric,
     // 表现为"点悬浮窗毫无反应"。改用 WS_EX_TOOLWINDOW（不进任务栏/Alt-Tab）。
     window_ = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, kWindowClass,
-        L"MD3Music 桌面歌词", WS_POPUP, 0, 0, 800, 96, nullptr, nullptr,
+        L"酷播音碟 桌面歌詞", WS_POPUP, 0, 0, 800, 96, nullptr, nullptr,
         GetModuleHandleW(nullptr), this);
     if (!window_) return false;
     SetTimer(window_, 1, 16, nullptr);
@@ -1381,7 +1381,7 @@ namespace {
 /// 悬浮窗位置持久化用的**生产**注册表键。
 /// 探针必须用 SetPositionKey() 换成自己的键，否则测试会把窗口位置
 /// 写进用户的真实注册表（症状：每次开App 都吸到左上角 (0,0)）。
-constexpr wchar_t kDefaultPositionKey[] = L"Software\\MD3Music\\FloatingLyric";
+constexpr wchar_t kDefaultPositionKey[] = L"Software\\KuPod_MusicDisk\\FloatingLyric";
 
 /// 取当前应使用的注册表键（未覆盖时回落到生产键）。
 const wchar_t* ActivePositionKey(const wchar_t* overridden) {

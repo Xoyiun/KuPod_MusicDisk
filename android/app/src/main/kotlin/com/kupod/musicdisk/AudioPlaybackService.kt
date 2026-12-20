@@ -1407,8 +1407,8 @@ class AudioPlaybackService : Service() {
         // v32/v33：绑定走专用内部 action（onBind 首分支代为解析标准 media3
         // SERVICE_INTERFACE，binder 等价；不进连车唤醒判定）。
         try {
-            val m3Intent = Intent(this, MD3MusicMediaSessionService::class.java)
-                .setAction(MD3MusicMediaSessionService.ACTION_INTERNAL_MEDIA_HOST_BIND)
+            val m3Intent = Intent(this, KuPodMediaSessionService::class.java)
+                .setAction(KuPodMediaSessionService.ACTION_INTERNAL_MEDIA_HOST_BIND)
             bindService(m3Intent, media3ServiceConnection, Context.BIND_AUTO_CREATE)
             media3ServiceBound = true
         } catch (_: Exception) {}
@@ -1750,7 +1750,7 @@ class AudioPlaybackService : Service() {
     /// MD3Music fork v40：原子随身听列表项点播——把岛点的 media id 送回 Dart，
     /// 由 Dart 按 `<来源>:<songId>` 从对应列表里找 Song 再播（稳定寻址，不受
     /// 队列位移影响）。action 与 playFromMediaId 钩子的链路见
-    /// MD3MusicMediaSessionService 的注释。
+    /// KuPodMediaSessionService 的注释。
     private fun dispatchVivoMixPlay(mediaId: String?) {
         if (mediaId.isNullOrEmpty()) return
         val engine = flutterEngine ?: staticFlutterEngine
@@ -1929,7 +1929,7 @@ class AudioPlaybackService : Service() {
     }
 
     /// 解决方案B阶段5：前台服务保活通知。
-    /// 展示层已由媒体3 now-playing 通知（MD3MusicMediaSessionService）承载，本服务仍需保持前台
+    /// 展示层已由媒体3 now-playing 通知（KuPodMediaSessionService）承载，本服务仍需保持前台
     /// （后台 Flutter 引擎/WakeLock 保活）。
     ///
     /// 阶段7（关键修复）：不再使用 Android 14+ 的 STOP_FOREGROUND_DETACH。
@@ -1953,7 +1953,7 @@ class AudioPlaybackService : Service() {
             // 1) 本次 startForeground 抛异常直接闪退；
             // 2) startForegroundService 已拉起服务但未成功 startForeground 时，
             //    5 秒后触发 RemoteServiceException("did not call startForeground") 二次崩溃。
-            // 播放本身由媒体3会话承载（MD3MusicMediaSessionService），本服务自停不影响播放。
+            // 播放本身由媒体3会话承载（KuPodMediaSessionService），本服务自停不影响播放。
             Log.w(TAG, "startForegroundDetached rejected: ${e.javaClass.simpleName}: ${e.message}")
             // MD3Music fork（方案B·封面修复）：仅当服务尚未成功进入前台时才自停
             // （防 startForegroundService 已拉起但未 startForeground 的 5 秒崩溃）。
@@ -1967,13 +1967,13 @@ class AudioPlaybackService : Service() {
     }
 
     /// 前台服务占位通知：唤醒场景下服务可能刚被 startForegroundService 拉起，
-    /// 需要尽快进入前台。媒体3会话通知接管内容渲染（MD3MusicMediaSessionService
+    /// 需要尽快进入前台。媒体3会话通知接管内容渲染（KuPodMediaSessionService
     /// 的 provider 链），本占位只负责在 5s 死线内完成 startForeground 登记并
     /// 在被系统拒绝时自停（startForegroundDetached 的 catch 崩溃防护依赖
     /// foregroundStarted 只在成功后置位）。
     ///
     /// 渠道必须与 showNotification/refreshKeepaliveForeground 一致用
-    /// KEEPALIVE_CHANNEL_ID（同一 ID 1002 覆盖更新）：旧的 md3music_audio_playback
+    /// KEEPALIVE_CHANNEL_ID（同一 ID 1002 覆盖更新）：旧的 kupod_musicdisk_audio_playback
     /// 渠道曾发「准备播放」占位，随后保活通知换渠道发布，两个渠道的通知被
     /// SystemUI 当成两条并存 —— 播放后「准备播放」仍滞留通知栏（issue #245）。
     private fun ensureForeground() {
@@ -2094,7 +2094,7 @@ class AudioPlaybackService : Service() {
         val candidates = listOfNotNull(
             flutterEngine,
             staticFlutterEngine,
-            FlutterEngineCache.getInstance().get("md3music_engine"),
+            FlutterEngineCache.getInstance().get("kupod_musicdisk_engine"),
         )
         for (engine in candidates) {
             if (engine.dartExecutor.isExecutingDart()) {
@@ -2195,13 +2195,13 @@ class AudioPlaybackService : Service() {
                         createdEngine[0] = null
                         return@run
                     }
-                    FlutterEngineCache.getInstance().put("md3music_engine", engine)
+                    FlutterEngineCache.getInstance().put("kupod_musicdisk_engine", engine)
                     staticFlutterEngine = engine
                     flutterEngine = engine
                     // 资源发布与超时取消使用同一状态门：超时先赢则撤销并销毁；
                     // 提交先赢则后续派发可以复用缓存引擎，不会重复创建。
                     if (!creationRequest.commit()) {
-                        FlutterEngineCache.getInstance().remove("md3music_engine")
+                        FlutterEngineCache.getInstance().remove("kupod_musicdisk_engine")
                         staticFlutterEngine = null
                         flutterEngine = null
                         MainActivity.unregisterPlaybackPlugins(engine)
@@ -2216,8 +2216,8 @@ class AudioPlaybackService : Service() {
             } catch (e: Exception) {
                 val engine = createdEngine[0]
                 if (engine != null && !engine.dartExecutor.isExecutingDart()) {
-                    if (FlutterEngineCache.getInstance().get("md3music_engine") === engine) {
-                        FlutterEngineCache.getInstance().remove("md3music_engine")
+                    if (FlutterEngineCache.getInstance().get("kupod_musicdisk_engine") === engine) {
+                        FlutterEngineCache.getInstance().remove("kupod_musicdisk_engine")
                     }
                     if (staticFlutterEngine === engine) staticFlutterEngine = null
                     if (flutterEngine === engine) flutterEngine = null
@@ -2759,7 +2759,7 @@ class AudioPlaybackService : Service() {
             // 并存导致通知栏残留（issue #245）。删除渠道会连带清除该渠道下已发布
             // 的通知，升级安装后旧残留一并消失；新占位已改用 KEEPALIVE_CHANNEL_ID。
             try {
-                manager.deleteNotificationChannel("md3music_audio_playback")
+                manager.deleteNotificationChannel("kupod_musicdisk_audio_playback")
             } catch (_: Exception) {}
 
             // 保活通知专用频道：最低重要度静默显示；用户可长按通知进入系统设置关闭。

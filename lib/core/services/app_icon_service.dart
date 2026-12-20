@@ -54,17 +54,17 @@ class AppIconService {
   static const List<AppIconVariant> variants = <AppIconVariant>[
     AppIconVariant(
       mode: 'modern',
-      label: '默认图标（KuPod 唱片）',
+      label: '默认图标（酷播音碟）',
       shortLabel: '默认',
       previewAsset: 'assets/images/app_icon.webp',
-      source: 'zzyoxml',
+      source: 'Xoyiun',
     ),
     AppIconVariant(
       mode: 'legacy',
       label: '旧版图标（紫底音符）',
       shortLabel: '旧版',
       previewAsset: 'assets/images/app_icon_legacy.webp',
-      source: 'zzyoxml',
+      source: 'Xoyiun',
     ),
     AppIconVariant(
       mode: 'minimal_red_note',

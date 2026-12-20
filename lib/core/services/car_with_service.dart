@@ -194,11 +194,11 @@ class CarWithService extends ChangeNotifier {
       _connected = false;
       _nightMode = -1;
     }
-    // 快照日志（规格 §七 探针：[MD3Music][carwith] / 连接= / 车机深浅=）。
+    // 快照日志（规格 §七 探针：[KuPod_MusicDisk][carwith] / 连接= / 车机深浅=）。
     // 心跳只在勾着「跟随CarWith」且原生可读时存在，2 秒一行不会刷屏；
     // 主题覆盖值的翻转另有 [MD3Music][theme] 一条（_emitIfChanged）。
     debugPrint(
-      '[MD3Music][carwith] 快照 连接=${_connected ? '连接' : '未连接'}, '
+      '[KuPod_MusicDisk][carwith] 快照 连接=${_connected ? '连接' : '未连接'}, '
       '车机深浅=$_nightMode',
     );
     _emitIfChanged();
@@ -229,7 +229,7 @@ class CarWithService extends ChangeNotifier {
     if (v == _lastReportedOverride) return;
     _lastReportedOverride = v;
     debugPrint(
-      '[MD3Music][carwith] 覆盖值 → $v '
+      '[KuPod_MusicDisk][carwith] 覆盖值 → $v '
       '(连接=${_connected ? '连接' : '未连接'}, 车机深浅=$_nightMode, '
       '系统深浅=${_systemDark ? '深' : '浅'}, 跟随=$_followDarkEnabled)',
     );

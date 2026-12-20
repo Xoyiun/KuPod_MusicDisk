@@ -589,7 +589,7 @@ Future<void> _restoreLyricPushPref() async {
         // 链路没起。这里只补通道标识本身，**不重复** 连接= / 车机深浅= 这两项
         // 读数（那是 `car_with_service.dart` 主题日志的字段，别处再打一份会
         // 变成两个真值源）。
-        debugPrint('[MD3Music][carwith] 开机恢复完成');
+        debugPrint('[KuPod_MusicDisk][carwith] 开机恢复完成');
       } catch (_) {}
     }
 

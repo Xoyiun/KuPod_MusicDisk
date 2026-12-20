@@ -38,7 +38,7 @@ void main() {
         Uri.parse('https://cmtimgbssdl.cloud.kugou.com/a/photo.jpg?x=1'),
         now,
       );
-      expect(name, matches(RegExp(r'^MD3Music_20260930_142530_[0-9a-f]{4}\.jpg$')));
+      expect(name, matches(RegExp(r'^KuPod_MusicDisk_20260930_142530_[0-9a-f]{4}\.jpg$')));
     });
 
     test('png/gif/webp 保留扩展名', () {

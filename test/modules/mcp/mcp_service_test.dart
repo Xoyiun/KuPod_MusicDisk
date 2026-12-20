@@ -166,12 +166,12 @@ void main() {
     final service = McpService(playerControl: _NoopPlayerControl());
     await service.settingsReady;
 
-    service.recordCall('md3_play_song', true);
+    service.recordCall('kupod_play_song', true);
     // 通知投递是异步平台通道往返，等它落地再断言。
     await Future<void>.delayed(const Duration(milliseconds: 100));
     final post = notifyCalls.lastWhere((c) => c['method'] == 'post');
-    expect((post['args'] as Map)['title'], 'MD3Music · MCP 调用');
-    expect((post['args'] as Map)['body'], contains('md3_play_song'));
+    expect((post['args'] as Map)['title'], '酷播音碟 · MCP 调用');
+    expect((post['args'] as Map)['body'], contains('kupod_play_song'));
     expect((post['args'] as Map)['body'], contains('成功'));
     await service.dispose();
   });
@@ -192,7 +192,7 @@ void main() {
     final service = McpService(playerControl: _NoopPlayerControl());
     await service.settingsReady;
 
-    service.recordCall('md3_play_song', true);
+    service.recordCall('kupod_play_song', true);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(notifyCalls.any((c) => c['method'] == 'requestPermission'), isTrue);
     expect(notifyCalls.any((c) => c['method'] == 'post'), isFalse);
@@ -207,7 +207,7 @@ void main() {
     await service.settingsReady;
     await service.update(service.settings!.copyWith(notifyOnCall: false));
 
-    service.recordCall('md3_get_player_state', true);
+    service.recordCall('kupod_get_player_state', true);
     expect(notifyCalls, isEmpty);
     await service.dispose();
   });
@@ -219,8 +219,8 @@ void main() {
     final service = McpService(playerControl: _NoopPlayerControl());
     await service.settingsReady;
 
-    service.recordCall('md3_get_player_state', true);
-    service.recordCall('md3_get_player_state', true);
+    service.recordCall('kupod_get_player_state', true);
+    service.recordCall('kupod_get_player_state', true);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(notifyCalls.where((c) => c['method'] == 'post'), hasLength(1));
     await service.dispose();
@@ -233,11 +233,11 @@ void main() {
     final service = McpService(playerControl: _NoopPlayerControl());
     await service.settingsReady;
 
-    service.recordCall('md3_play_song', false, '{"hash": "bad-hash"}');
+    service.recordCall('kupod_play_song', false, '{"hash": "bad-hash"}');
     await Future<void>.delayed(const Duration(milliseconds: 100));
     final post = notifyCalls.lastWhere((c) => c['method'] == 'post');
     final body = (post['args'] as Map)['body'] as String;
-    expect(body, contains('md3_play_song'));
+    expect(body, contains('kupod_play_song'));
     expect(body, contains('失败'));
     expect(body, contains('bad-hash'));
     await service.dispose();

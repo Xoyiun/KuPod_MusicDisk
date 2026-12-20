@@ -12,10 +12,10 @@ List<McpTool> buildLibraryWriteTools({
 }) =>
     <McpTool>[
       McpTool(
-        name: 'md3_add_song_to_playlist',
+        name: 'kupod_add_song_to_playlist',
         description: '把指定 hash 的歌曲加入指定歌单。listid 为歌单数字 ID，必须是'
-            '当前用户自己的歌单——从 md3_get_my_playlists 获取（md3_create_playlist '
-            '的回执也带 listid）；md3_search_playlists 是全网搜索，其 id 不能用于本工具。'
+            '当前用户自己的歌单——从 kupod_get_my_playlists 获取（kupod_create_playlist '
+            '的回执也带 listid）；kupod_search_playlists 是全网搜索，其 id 不能用于本工具。'
             '成功回执含歌名与歌单 id。',
         inputSchema: <String, Object?>{
           'type': 'object',
@@ -54,9 +54,9 @@ List<McpTool> buildLibraryWriteTools({
         },
       ),
       McpTool(
-        name: 'md3_create_playlist',
+        name: 'kupod_create_playlist',
         description: '创建一个新歌单（需要登录）。成功回执含新歌单的 listid，'
-            '可直接用于 md3_add_song_to_playlist。',
+            '可直接用于 kupod_add_song_to_playlist。',
         inputSchema: <String, Object?>{
           'type': 'object',
           'properties': <String, Object?>{

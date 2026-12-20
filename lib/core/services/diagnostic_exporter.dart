@@ -124,7 +124,7 @@ class DiagnosticExporter {
     final zip = await packageZip(
       sourceDir: workDir,
       outputDir: tmpRoot,
-      fileName: 'MD3Music_diagnostics_$stamp.zip',
+      fileName: 'KuPod_MusicDisk_diagnostics_$stamp.zip',
     );
     try {
       workDir.deleteSync(recursive: true);
@@ -147,8 +147,8 @@ class DiagnosticExporter {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(zip.path)],
-          subject: 'MD3Music 诊断日志',
-          text: 'MD3Music 诊断日志（包含设备信息，不包含账号数据）',
+          subject: '酷播音碟诊断日志',
+          text: '酷播音碟诊断日志（包含设备信息，不包含账号数据）',
         ),
       );
       return null;
@@ -175,8 +175,8 @@ class DiagnosticExporter {
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(zip.path)],
-        subject: 'MD3Music 诊断日志',
-        text: 'MD3Music 诊断日志（包含设备信息，不包含账号数据）',
+        subject: '酷播音碟诊断日志',
+        text: '酷播音碟诊断日志（包含设备信息，不包含账号数据）',
       ),
     );
     return null;
@@ -263,7 +263,7 @@ class DiagnosticExporter {
         'ERROR=${counts[DiagnosticLogLevel.error]}';
 
     final buffer = StringBuffer()
-      ..writeln('MD3Music 分级日志摘要')
+      ..writeln('酷播音碟分级日志摘要')
       ..writeln('生成时间: ${exportTime.toIso8601String()}')
       ..writeln('统计口径: 按带级别标记的日志行统计')
       ..writeln('')
@@ -338,7 +338,7 @@ class DiagnosticExporter {
     required DateTime exportTime,
   }) {
     final buffer = StringBuffer()
-      ..writeln('MD3Music 诊断报告')
+      ..writeln('酷播音碟诊断报告')
       ..writeln('导出时间: ${exportTime.toIso8601String()}')
       ..writeln('')
       ..writeln('[应用]')

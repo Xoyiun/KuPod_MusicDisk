@@ -225,7 +225,7 @@ class ThemeProvider extends ChangeNotifier {
   }
 
   /// 当前生效的 fontFamily（传给 AppTheme）：
-  /// - [FontSource.system]：Windows 优先内置 MD3MusicSans 字体，其他平台走系统字体链
+  /// - [FontSource.system]：Windows 优先内置 KuPodMusicDiskSans 字体，其他平台走系统字体链
   /// - [FontSource.bundled]：旧值等同 system（旧内置 SimHei 已移除）
   /// - [FontSource.custom]：返回 [_loadedCustomFontFamily]，
   ///   加载失败时降级为对应平台默认字体

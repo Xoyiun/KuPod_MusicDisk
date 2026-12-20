@@ -992,7 +992,10 @@ class OfflineCacheStore {
     return true;
     });
     if (runDataEnforce) {
-      await enforceCacheLimits();
+      await enforceDataCacheLimit(
+        maxBytes: _dataLimitBytes,
+        excludeSongId: songId,
+      );
     }
     return promoted;
   }
@@ -1146,7 +1149,10 @@ class OfflineCacheStore {
 
   /// Evicts oldest finalized songs (audio + artwork + lyric) when total data
   /// usage exceeds [maxBytes]. `maxBytes == 0` disables eviction (unlimited).
-  Future<void> enforceDataCacheLimit({int? maxBytes}) async {
+  Future<void> enforceDataCacheLimit({
+    int? maxBytes,
+    String? excludeSongId,
+  }) async {
     final limit = maxBytes ?? _dataLimitBytes;
     if (limit <= 0) return;
     final summaries = await listCachedSongSummaries();
@@ -1158,7 +1164,12 @@ class OfflineCacheStore {
 
     // Evict oldest finalized songs first, skipping actively playing songs.
     final candidates = summaries
-        .where((item) => item.hasComplete && !item.isActive)
+        .where(
+          (item) =>
+              item.hasComplete &&
+              !item.isActive &&
+              item.songId != excludeSongId,
+        )
         .toList()
       ..sort((a, b) => a.lastPlayedAt.compareTo(b.lastPlayedAt));
 

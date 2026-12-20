@@ -151,7 +151,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 10));
 
     await store.markActive('song-active', '320');
-    await writeFullPartial(store, 'song-active', '320', <int>[1, 2, 3, 4, 5, 6]);
+    await writeFullPartial(store, 'song-active', '320', <int>[1, 2, 3, 4, 5]);
     await store.promoteIfComplete('song-active', '320');
     await Future<void>.delayed(const Duration(milliseconds: 10));
 
@@ -300,7 +300,6 @@ void main() {
         where: 'song_id = ?',
         whereArgs: const <Object?>['song-fresh'],
       );
-      await db.close();
 
       // Not charging -> nothing purged.
       expect(await store.purgeExpiredTempCache(isCharging: false), 0);

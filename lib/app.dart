@@ -1235,7 +1235,7 @@ class _AppViewState extends State<_AppView> {
         backgroundColor: cs.surface.withValues(alpha: 0.96),
       ),
       bottomSheetTheme: base.bottomSheetTheme.copyWith(
-        backgroundColor: cs.surfaceContainerLow.withValues(alpha: 0.97),
+        backgroundColor: cs.surfaceContainerHigh.withValues(alpha: 0.97),
       ),
     );
     if (!themeProvider.useTextShadowEffective) return withTransparentSurfaces;

@@ -8,13 +8,9 @@ abstract final class IosColors {
   static const Color _lightBg = Colors.white;
   static const Color _darkBg = Color(0xFF000000);
   static const Color _lightCard = Colors.white;
-  static const Color _darkCard = Color(0xFF1C1C1E);
   static const Color _lightLabel = Color(0xFF1C1C1E);
-  static const Color _darkLabel = Colors.white;
   static const Color _lightSecondary = Color(0xFF8E8E93);
-  static const Color _darkSecondary = Color(0xFFAEAEB2);
   static const Color _lightSeparator = Color(0xFFE5E5E5);
-  static const Color _darkSeparator = Color(0xFF38383A);
 
   static bool _isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
@@ -23,20 +19,24 @@ abstract final class IosColors {
   static Color bg(BuildContext context) => _isDark(context) ? _darkBg : _lightBg;
 
   /// 卡片背景
-  static Color card(BuildContext context) =>
-      _isDark(context) ? _darkCard : _lightCard;
+  static Color card(BuildContext context) => _isDark(context)
+      ? Theme.of(context).colorScheme.surfaceContainer
+      : _lightCard;
 
   /// 主标签文字
-  static Color label(BuildContext context) =>
-      _isDark(context) ? _darkLabel : _lightLabel;
+  static Color label(BuildContext context) => _isDark(context)
+      ? Theme.of(context).colorScheme.onSurface
+      : _lightLabel;
 
   /// 副标签 / 说明文字
-  static Color secondary(BuildContext context) =>
-      _isDark(context) ? _darkSecondary : _lightSecondary;
+  static Color secondary(BuildContext context) => _isDark(context)
+      ? Theme.of(context).colorScheme.onSurfaceVariant
+      : _lightSecondary;
 
   /// 分隔线
-  static Color separator(BuildContext context) =>
-      _isDark(context) ? _darkSeparator : _lightSeparator;
+  static Color separator(BuildContext context) => _isDark(context)
+      ? Theme.of(context).colorScheme.outlineVariant
+      : _lightSeparator;
 
   /// 卡片圆角
   static const double radius = 12;

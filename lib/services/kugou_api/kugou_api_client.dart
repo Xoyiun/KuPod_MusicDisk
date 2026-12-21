@@ -4846,14 +4846,20 @@ class KugouApiClient {
   ///
   /// 与 [getUserHistory]（旧版 `/user/history`）是不同网关与协议，和
   /// [uploadYouthPlayHistory] 组成完整双向同步。登录态由 Rust 从 Cookie 取，
-  /// 概念版固定身份与签名在 Rust 侧完成；`type`（默认 1）也由 Rust 补齐。
+  /// 概念版固定身份与签名在 Rust 侧完成；`type`（默认 31，概念版手机端）也由 Rust 补齐。
   ///
   /// [bp] 为断点游标：首次不传；之后传上一次响应 `data.bp` 原样回传。
   /// 读操作也带 `noCache`：无 `bp` 的第一页若不绕过缓存，刚上传的记录可能看不到。
-  Future<Map<String, dynamic>?> getYouthHistory({String? bp}) async {
+  Future<Map<String, dynamic>?> getYouthHistory({
+    String? bp,
+    int? type,
+  }) async {
+    final params = <String, dynamic>{};
+    if (bp != null && bp.isEmpty == false) params['bp'] = bp;
+    if (type != null) params['type'] = type;
     return await _get(
       KugouEndpoints.youthPlayhistoryGet,
-      queryParameters: bp == null || bp.isEmpty ? null : {'bp': bp},
+      queryParameters: params.isEmpty ? null : params,
       noCache: true,
     );
   }
@@ -4914,12 +4920,14 @@ class KugouApiClient {
     String mxid, {
     int? playCount,
     int? ot,
+    int? type,
   }) async {
     final params = <String, dynamic>{
       'mxid': mxid,
       'ot': ot ?? DateTime.now().millisecondsSinceEpoch ~/ 1000, // 秒级时间戳
     };
     if (playCount != null) params['pc'] = playCount;
+    if (type != null) params['type'] = type;
     return await _get(
       KugouEndpoints.youthPlayhistoryUpload,
       queryParameters: params,

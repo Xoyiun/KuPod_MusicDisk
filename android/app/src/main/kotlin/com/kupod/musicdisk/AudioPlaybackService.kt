@@ -1473,7 +1473,7 @@ class AudioPlaybackService : Service() {
                     isNowPlayingUpdatedAt = SystemClock.elapsedRealtime()
                     LockScreenLyricActivity.dismiss()
                     stopSelf()
-                    SwipeExitPolicy.executeExit(applicationContext)
+                    SwipeExitPolicy.stopPlaybackServices(applicationContext)
                 }
             })
         } catch (_: Throwable) {}

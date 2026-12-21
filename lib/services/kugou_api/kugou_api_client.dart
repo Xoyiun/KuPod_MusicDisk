@@ -4874,6 +4874,25 @@ class KugouApiClient {
     );
   }
 
+  /// 获取概念版听歌时光机／排行（`/youth/listen/rank` → `listenservice /v3/get_list`）。
+  ///
+  /// [type] 0 = 最近一周前 120 首，1 = 全部累计前 120 首
+  Future<Map<String, dynamic>?> getYouthListenRanking({int type = 0}) async {
+    return await _get(
+      KugouEndpoints.youthListenRank,
+      queryParameters: {'type': type},
+      noCache: true,
+    );
+  }
+
+  /// 获取概念版听歌时光机总听歌数（`/youth/listen/rank/total` → `listenservice /v3/get_listen_total`）。
+  Future<Map<String, dynamic>?> getYouthListenRankTotal() async {
+    return await _get(
+      KugouEndpoints.youthListenRankTotal,
+      noCache: true,
+    );
+  }
+
   /// 提交听歌历史到云端（支持跨设备同步）。
   ///
   /// [mxid] 专辑音乐 id（album_audio_id 或 MixSongID）

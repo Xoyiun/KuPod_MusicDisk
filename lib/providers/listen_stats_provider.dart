@@ -103,7 +103,7 @@ class ListenStatsProvider extends ChangeNotifier {
     reset();
   }
 
-  // ---- 排行（由云端播放历史聚合派生）----
+  // ---- 排行（概念版听歌时光机 `/youth/listen/rank` → `listenservice /v3/get_list`）----
 
   List<KugouRankedSong> rankingSongs(int type) =>
       List.unmodifiable(_bucketOf(type).songs);
@@ -114,58 +114,55 @@ class ListenStatsProvider extends ChangeNotifier {
 
   Object? rankingError(int type) => _bucketOf(type).error;
 
-  /// 拉取排行：先确保历史翻到足够深度（最多 [rankingMaxHistoryPages] 页），
-  /// 再由历史条目聚合出两份排行（0=最近一周，1=全部累计）。
+  /// 上游榜单统计快照日期（格式化后，如 `2026-12-21`）。
+  String? rankingDataDate(int type) => _bucketOf(type).dataDate;
+
+  /// 上游服务器时间戳（秒，取自 `data.servertime`）。
+  int? rankingServerTimeSec(int type) => _bucketOf(type).serverTimeSec;
+
+  /// 拉取概念版听歌时光机排行（0=最近一周，1=全部累计）。
   ///
-  /// [force] true 时强制重拉历史（进页刷新）；false 时复用已有页。
+  /// [force] true 时强制重新请求；false 时复用缓存。
   Future<void> loadRanking(int type, {bool force = false}) async {
-    if (await _syncReadSource()) {
-      force = true;
-      notifyListeners();
+    final bucket = _bucketOf(type);
+    if (!force) {
+      if (bucket.loaded) return;
+      if (bucket.inFlight != null) return bucket.inFlight!;
     }
-    // 两份排行同源，正在拉取时共享同一 Future（防并发重复请求）
-    final existing = _bucketOf(type).inFlight ?? _bucketOf(1 - type).inFlight;
-    if (existing != null) return existing;
-    if (!force && isRankingLoaded(type) && isRankingLoaded(1 - type)) {
-      return Future.value();
-    }
-    final future = _doFetchRankings(force: force);
-    _bucketOf(type).inFlight = future;
-    _bucketOf(1 - type).inFlight = future;
+    if (bucket.inFlight != null) return bucket.inFlight!;
+    final future = _doFetchRanking(type == 1 ? 1 : 0);
+    bucket.inFlight = future;
     return future;
   }
 
-  Future<void> _doFetchRankings({required bool force}) async {
+  Future<void> _doFetchRanking(int type) async {
     final epoch = _fetchEpoch;
-    for (final b in _rankings.values) {
-      b.loading = true;
-      b.error = null;
-    }
+    final bucket = _bucketOf(type);
+    bucket.loading = true;
+    bucket.error = null;
     notifyListeners();
     try {
-      await _ensureHistoryPages(force: force);
+      final resp = await _apiClient.getYouthListenRanking(type: type);
       if (epoch != _fetchEpoch) return;
-      if (_historyError != null) {
-        for (final b in _rankings.values) {
-          b.error = _historyError;
-        }
+      final ranking = resp == null
+          ? null
+          : KugouListenRanking.fromJson(resp, type: type);
+      if (ranking == null || !ranking.ok) {
+        bucket.error = Exception(ranking == null ? '时光机排行请求失败' : '时光机排行返回错误');
       } else {
-        _rebuildRankings();
-        for (final b in _rankings.values) {
-          b.loaded = true;
-        }
+        bucket.songs
+          ..clear()
+          ..addAll(ranking.songs);
+        bucket.dataDate = ranking.formattedDataDate;
+        bucket.serverTimeSec = ranking.serverTimeSec;
+        bucket.loaded = true;
       }
     } catch (e) {
-      if (epoch != _fetchEpoch) return;
-      for (final b in _rankings.values) {
-        b.error = e;
-      }
+      if (epoch == _fetchEpoch) bucket.error = e;
     } finally {
       if (epoch == _fetchEpoch) {
-        for (final b in _rankings.values) {
-          b.loading = false;
-          b.inFlight = null;
-        }
+        bucket.loading = false;
+        bucket.inFlight = null;
         notifyListeners();
       }
     }
@@ -384,6 +381,8 @@ class _RankingBucket {
   bool loading = false;
   bool loaded = false;
   Object? error;
+  String? dataDate;
+  int? serverTimeSec;
   Future<void>? inFlight;
 
   void clear() {
@@ -391,6 +390,8 @@ class _RankingBucket {
     loading = false;
     loaded = false;
     error = null;
+    dataDate = null;
+    serverTimeSec = null;
     inFlight = null;
   }
 }

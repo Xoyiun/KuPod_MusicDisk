@@ -218,6 +218,9 @@ class AudioPlaybackService : Service() {
         /// 暂停"这类决策（2026-11-19 诊断包实证 15/15 次被它判死），只作日志字段；
         /// [isNowPlayingUpdatedAt] 让日志能自证这个值有多旧。
         @Volatile
+        var isServiceRunning = false
+
+        @Volatile
         var isNowPlaying = false
 
         /// [isNowPlaying] 最近一次被通知链写入的墙钟时间（ms）。
@@ -1345,6 +1348,7 @@ class AudioPlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning = true
         // 「划掉后台自动退出」：独立 stopWithTask 服务监听系统任务移除。
         SwipeExitPolicy.startTaskRemovalService(applicationContext)
         createNotificationChannel()
@@ -1472,8 +1476,12 @@ class AudioPlaybackService : Service() {
                     isNowPlaying = false
                     isNowPlayingUpdatedAt = SystemClock.elapsedRealtime()
                     LockScreenLyricActivity.dismiss()
+                    try {
+                        applicationContext.stopService(
+                            Intent(applicationContext, KuPodMediaSessionService::class.java)
+                        )
+                    } catch (_: Throwable) {}
                     stopSelf()
-                    SwipeExitPolicy.stopPlaybackServices(applicationContext)
                 }
             })
         } catch (_: Throwable) {}
@@ -3477,6 +3485,7 @@ class AudioPlaybackService : Service() {
             generation == metadataGeneration
 
     override fun onDestroy() {
+        isServiceRunning = false
         unregisterCarPowerReceiver()
         receiver?.let {
             try {

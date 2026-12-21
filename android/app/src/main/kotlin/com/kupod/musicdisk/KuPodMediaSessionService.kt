@@ -460,7 +460,7 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
                 // 起不来就自停，至少不给无意义的空转实例。
                 Log.w("CarAutoResume", "onStartCommand FGS guard failed", t)
                 stopSelf()
-                return START_STICKY
+                return START_NOT_STICKY
             }
         }
         val result = super.onStartCommand(intent, flags, startId)

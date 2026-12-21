@@ -261,6 +261,21 @@ class AudioPlaybackService : Service() {
             val favorites = parse("favorites", VivoMixLibrary.SOURCE_FAVORITE)
             val local = parse("local", VivoMixLibrary.SOURCE_LOCAL)
             VivoMixLibrary.replace(current, favorites, local)
+            // 同步目前播放佇列至標準 MediaSession Queue（Galaxy Watch / 藍牙 / 系統媒體控制共用）
+            val queueItems = current.mapIndexed { index, item ->
+                val desc = androidx.media3.session.legacy.MediaDescriptionCompat.Builder()
+                    .setMediaId(item.mediaId)
+                    .setTitle(item.title)
+                    .setSubtitle(item.artist)
+                    .setDescription(item.album)
+                    .build()
+                androidx.media3.session.legacy.MediaSessionCompat.QueueItem(desc, index.toLong())
+            }
+            androidx.media3.session.MediaSessionService.setExternalQueue(
+                if (queueItems.isEmpty()) null else queueItems,
+                "目前佇列",
+            )
+            com.ryanheise.just_audio.AudioPlayer.applyExternalQueueToActiveSession()
         }
 
         /// MD3Music fork v50：解析 Dart 推来的岛状态回显（循环模式 1/2/3 + 当前曲

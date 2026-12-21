@@ -484,6 +484,9 @@ import org.checkerframework.checker.initialization.qual.Initialized;
 
   @Override
   public void onPause() {
+    if (!sessionImpl.getPlayerWrapper().getPlayWhenReady()) {
+      return;
+    }
     dispatchSessionTaskWithPlayerCommand(
         COMMAND_PLAY_PAUSE,
         controller -> Util.handlePauseButtonAction(sessionImpl.getPlayerWrapper()),
@@ -493,31 +496,9 @@ import org.checkerframework.checker.initialization.qual.Initialized;
 
   @Override
   public void onStop() {
-    // MD3Music fork（issue #254 · 根因修复）：把 legacy 控制器的「停止」降级为「暂停」。
-    //
-    // 上游把 onStop 直接映射到 player.stop()，对「单源 + 换源切歌」的本 App 是
-    // 破坏性的：stop() 让 ExoPlayer 进 IDLE 并 abandonAudioFocus()，但 Dart 侧的
-    // 队列与播放意图完全不知道这件事。真机时间线（SU8M / Android 8.0，2026-11-28）：
-    //   桌面系统媒体小部件发 KEYCODE_MEDIA_STOP
-    //     → MediaSessionLegacyStub.onStop() → PlayerWrapper.stop()
-    //     → ExoPlayerImpl.stop() → updateAudioFocus(pwr, STATE_IDLE)
-    //     → abandonAudioFocus()（焦点栈清空）→ stopInternal → resetInternal
-    //     → disableRenderer → codec: release → setState(IDLE)
-    //   之后任何 play（界面 resume / MCP play_song / 媒体键）都会：
-    //     load() 取 shouldPlayWhenReady = getPlayWhenReady() = **false**
-    //     → setMediaSources + prepare 进 BUFFERING
-    //     → 没人把 pwr 置 true（IDLE 态下 setPlayWhenReady 也不申请焦点）
-    //     → pwr 恒 false → 永不 requestAudioFocus → 无声死锁，只能 force-stop
-    //   报告者实测：stop 之后 requestAudioFocus 计数恒为 1（停在 stop 之前那次），
-    //   pwr=false 心跳 28 次、pwr=true 仅 1 次。
-    //
-    // 语义上「停止」对本 App 就是「停止出声但保留可恢复性」，与 pause 等价：
-    // 用户按桌面小部件的停止/暂停，期望的是下次能接着播，而不是把会话拆掉。
-    // 因此这里调 pause（保留位置、会话与焦点），真正的销毁仍由 Dart 的 dispose
-    // 路径负责。
     dispatchSessionTaskWithPlayerCommand(
-        COMMAND_PLAY_PAUSE,
-        controller -> Util.handlePauseButtonAction(sessionImpl.getPlayerWrapper()),
+        COMMAND_STOP,
+        controller -> sessionImpl.getPlayerWrapper().stop(),
         sessionCompat.getCurrentControllerInfo(),
         /* callOnPlayerInteractionFinished= */ true);
   }
@@ -580,6 +561,10 @@ import org.checkerframework.checker.initialization.qual.Initialized;
   @Override
   public void onSkipToQueueItem(long queueId) {
     if (queueId < 0) {
+      return;
+    }
+    MediaSessionService.SkipToQueueItemHook hook = MediaSessionService.skipToQueueItemHook;
+    if (hook != null && hook.onSkipToQueueItem(queueId)) {
       return;
     }
     dispatchSessionTaskWithPlayerCommand(
@@ -1402,6 +1387,16 @@ import org.checkerframework.checker.initialization.qual.Initialized;
     }
 
     private void updateQueue(Timeline timeline) {
+      List<QueueItem> extQueue = MediaSessionService.externalQueue;
+      if (extQueue != null && !extQueue.isEmpty()) {
+        setQueue(sessionCompat, extQueue);
+        CharSequence extTitle = MediaSessionService.externalQueueTitle;
+        if (extTitle != null) {
+          setQueueTitle(sessionCompat, extTitle);
+        }
+        mirrorQueueToShadowSessionsIfActive(extQueue);
+        return;
+      }
       if (!isQueueEnabled() || timeline.isEmpty()) {
         setQueue(sessionCompat, /* queue= */ null);
         // MD3Music fork（方向3·队列镜像）：活跃会话的队列清空也要同步影子

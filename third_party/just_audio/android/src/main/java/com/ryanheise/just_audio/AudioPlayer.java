@@ -2891,6 +2891,32 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         sCustomActionListener = listener;
     }
 
+    /** 把 MediaSessionService.externalQueue 立即同步到當前活躍的 MediaSessionCompat。 */
+    public static void applyExternalQueueToActiveSession() {
+        try {
+            AudioPlayer p = sActivePlayer;
+            MediaSession session = p != null ? p.mediaSession : null;
+            if (p == null || session == null) return;
+            java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> queue =
+                    MediaSessionService.externalQueue;
+            CharSequence title = MediaSessionService.externalQueueTitle;
+            new Handler(p.getApplicationLooper()).post(() -> {
+                try {
+                    androidx.media3.session.legacy.MediaSessionCompat compat =
+                            session.getSessionCompat();
+                    compat.setQueue(queue != null && !queue.isEmpty() ? queue : null);
+                    if (title != null) {
+                        compat.setQueueTitle(title);
+                    }
+                } catch (Exception e) {
+                    Log.w("AudioFocusFork", "applyExternalQueueToActiveSession failed: " + e);
+                }
+            });
+        } catch (Exception e) {
+            Log.w("AudioFocusFork", "applyExternalQueueToActiveSession outer failed: " + e);
+        }
+    }
+
     /// 由 App 在元数据/开关变化时推送媒体3通知栏的自定义按钮（图标按开/关态切换）。
     /// 阶段6：下一首已改回原生按钮，这里保留收藏/桌面歌词两个固定自定义按钮。
     /// hasTranslation=true 时追加 ColorOS 翻译切换按钮（仅 Bridge 消费，播放器不处理

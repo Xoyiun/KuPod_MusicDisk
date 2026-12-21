@@ -316,6 +316,25 @@ public abstract class MediaSessionService extends Service {
   public static volatile PlayFromMediaIdHook playFromMediaIdHook;
 
   /**
+   * 外部播放佇列同步鉤子（供 Galaxy Watch / 藍牙 / 系統媒體控制讀取並點播佇列）：
+   * 因 ExoPlayer Timeline 僅承載當前曲目，佇列以 App 權威快照為準。
+   */
+  public interface SkipToQueueItemHook {
+    boolean onSkipToQueueItem(long queueId);
+  }
+
+  @Nullable public static volatile SkipToQueueItemHook skipToQueueItemHook;
+  @Nullable public static volatile java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> externalQueue;
+  @Nullable public static volatile CharSequence externalQueueTitle;
+
+  public static void setExternalQueue(
+      @Nullable java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> queue,
+      @Nullable CharSequence title) {
+    externalQueue = queue;
+    externalQueueTitle = title;
+  }
+
+  /**
    * MD3Music fork v66：playFromSearch 消费钩子（车机语音点歌）。
    *
    * <p>media3 1.4.1 的 {@link MediaSession.Callback} 没有 onPlayFromSearch，框架

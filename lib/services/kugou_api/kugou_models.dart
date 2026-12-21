@@ -4094,11 +4094,14 @@ class KugouHistoryEntry {
 class KugouHistorySnapshot {
   final List<KugouHistoryEntry> entries;
   final String? nextBp;
+  /// 服务端原样返回的 `data.bp` 断点（即使 `has_more == 0` 也保留，供增量同步续传）。
+  final String? rawBp;
   final bool ok;
 
   const KugouHistorySnapshot({
     this.entries = const [],
     this.nextBp,
+    this.rawBp,
     this.ok = true,
   });
 
@@ -4169,7 +4172,13 @@ class KugouHistorySnapshot {
         break;
       }
     }
+    final rawBp = nextBp;
     if (hasMore == false) nextBp = null;
-    return KugouHistorySnapshot(entries: entries, nextBp: nextBp, ok: ok);
+    return KugouHistorySnapshot(
+      entries: entries,
+      nextBp: nextBp,
+      rawBp: rawBp,
+      ok: ok,
+    );
   }
 }

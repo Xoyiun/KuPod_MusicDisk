@@ -102,6 +102,7 @@ class ListenStatsProvider extends ChangeNotifier {
       if (entries.isEmpty) return;
       _historyEntries = entries;
       _historyNextBp = decoded['nextBp'] as String?;
+      _historySyncBp = decoded['syncBp'] as String?;
       _historyPagesFetched =
           (decoded['pages'] is num) ? (decoded['pages'] as num).toInt() : 1;
       _historyLoaded = true;
@@ -124,6 +125,7 @@ class ListenStatsProvider extends ChangeNotifier {
             },
         ],
         'nextBp': _historyNextBp,
+        'syncBp': _historySyncBp,
         'pages': _historyPagesFetched,
       });
       await prefs.setString(key, payload);
@@ -242,6 +244,8 @@ class ListenStatsProvider extends ChangeNotifier {
 
   List<KugouHistoryEntry> _historyEntries = [];
   String? _historyNextBp;
+  /// 概念版持久化增量同步断点（即使 `has_more == 0` 也保留）。
+  String? _historySyncBp;
   bool _historyLoading = false;
   bool _historyLoaded = false;
   Object? _historyError;
@@ -450,15 +454,85 @@ class ListenStatsProvider extends ChangeNotifier {
     return future;
   }
 
+  /// 概念版 `/youth/playhistory/get` 单次同步拉取的最大页数（防游标异常死循环）。
+  static const int _conceptSyncMaxPages = 20;
+
   Future<void> _doFetchHistory({required bool force}) async {
     final epoch = _fetchEpoch;
     final source = _historyReadSource;
+    final isConcept = source == SettingsRepository.playHistoryReadSourceConcept;
     _historyLoading = true;
     _historyError = null;
     notifyListeners();
     try {
+      if (isConcept && (force || !_historyLoaded)) {
+        // 概念版 bp 为增量同步断点：若缓存已有记录与断点，仅拉取断点之后的新增/变更
+        // 并按歌曲 ID 合并；否则从头拉齐后统一按播放时间降序排序。
+        final bool incremental =
+            _historyEntries.isNotEmpty &&
+            _historySyncBp != null &&
+            _historySyncBp!.isNotEmpty;
+        final collected = <KugouHistoryEntry>[];
+        final seenBps = <String>{};
+        String? bp = incremental ? _historySyncBp : null;
+        if (bp != null) seenBps.add(bp);
+        String? latestSyncBp = _historySyncBp;
+        int pages = 0;
+        String? nextBp;
+        while (pages < _conceptSyncMaxPages) {
+          final resp = await _apiClient.getYouthHistory(bp: bp);
+          if (epoch != _fetchEpoch) return;
+          final snapshot =
+              resp == null ? null : KugouHistorySnapshot.fromJson(resp);
+          if (snapshot == null || !snapshot.ok) {
+            if (pages == 0) {
+              _historyError =
+                  Exception(snapshot == null ? '历史请求失败' : '历史业务失败');
+              if (force && !incremental) {
+                _historyEntries.clear();
+                _historyNextBp = null;
+                _historyPagesFetched = 0;
+              }
+              return;
+            }
+            nextBp = bp;
+            break;
+          }
+          if (snapshot.rawBp != null && snapshot.rawBp!.isNotEmpty) {
+            latestSyncBp = snapshot.rawBp;
+          }
+          collected.addAll(snapshot.entries);
+          pages += 1;
+          final candidate = snapshot.nextBp;
+          if (snapshot.entries.isEmpty ||
+              candidate == null ||
+              candidate.isEmpty ||
+              !seenBps.add(candidate)) {
+            nextBp = null;
+            break;
+          }
+          bp = candidate;
+          nextBp = candidate;
+        }
+        if (incremental) {
+          _mergeHistoryEntries(collected);
+        } else {
+          _historyEntries
+            ..clear()
+            ..addAll(collected);
+        }
+        _sortHistoryByTimeDesc();
+        _historySyncBp = latestSyncBp;
+        _historyPagesFetched = incremental ? _historyPagesFetched + pages : pages;
+        _historyNextBp = nextBp;
+        _historyLoaded = true;
+        // ignore: discarded_futures
+        _saveHistoryCache();
+        return;
+      }
+
       final bp = force ? null : _historyNextBp;
-      final resp = source == SettingsRepository.playHistoryReadSourceConcept
+      final resp = isConcept
           ? await _apiClient.getYouthHistory(bp: bp)
           : await _apiClient.getUserHistory(bp: bp);
       if (epoch != _fetchEpoch) return; // 已被切换数据源/重置淘汰
@@ -484,8 +558,10 @@ class ListenStatsProvider extends ChangeNotifier {
         _historyPagesFetched += 1;
         _historyNextBp = snapshot.nextBp;
         _historyLoaded = true;
-        // 上游没给游标或本页为空都视为无更多页
-        if (snapshot.entries.isEmpty) _historyNextBp = null;
+        // 上游没给游标、游标未前进或本页为空都视为无更多页
+        if (snapshot.entries.isEmpty || snapshot.nextBp == bp) {
+          _historyNextBp = null;
+        }
         // ignore: discarded_futures
         _saveHistoryCache();
       }
@@ -498,6 +574,32 @@ class ListenStatsProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// 增量合并新拉取的历史记录（按歌曲 ID 去重：时间取最新、次数取最大）。
+  void _mergeHistoryEntries(List<KugouHistoryEntry> incoming) {
+    if (incoming.isEmpty) return;
+    final byId = <String, KugouHistoryEntry>{};
+    for (final e in _historyEntries) {
+      if (e.song.id.isNotEmpty) byId[e.song.id] = e;
+    }
+    for (final e in incoming) {
+      final id = e.song.id;
+      if (id.isEmpty) continue;
+      final prev = byId[id];
+      if (prev == null) {
+        byId[id] = e;
+      } else {
+        final latest = e.timestampSec >= prev.timestampSec ? e : prev;
+        final maxPc = e.playCount > prev.playCount ? e.playCount : prev.playCount;
+        byId[id] = KugouHistoryEntry(
+          song: latest.song,
+          timestampSec: latest.timestampSec,
+          playCount: maxPc,
+        );
+      }
+    }
+    _historyEntries = byId.values.toList();
   }
 
   /// 按播放时间（ot）降序稳定排序；无时间戳（0）沉底。
@@ -533,6 +635,7 @@ class ListenStatsProvider extends ChangeNotifier {
     }
     _historyEntries = [];
     _historyNextBp = null;
+    _historySyncBp = null;
     _historyPagesFetched = 0;
     _historyLoading = false;
     _historyLoaded = false;

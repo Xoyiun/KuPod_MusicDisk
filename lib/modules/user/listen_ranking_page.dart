@@ -20,13 +20,9 @@ import '../../widgets/scroll_aware_app_bar.dart';
 
 /// 听歌排行页面（云端实现）。
 ///
-/// 数据来源：**云端播放历史 `/user/history` 聚合派生**（见 [ListenStatsProvider]）
-/// —— 最近一周 = 历史中 7 天窗口内曲目按累计次数排序；全部累计 = 全部历史
-/// 曲目按累计次数排序。[type] 与既有 UI 的「最近一周 / 全部累计」切换一一对应。
-///
-/// 不再使用 listenservice 榜单（`/user/listen`）：2026-10-11 实机核对确认其
-/// 不消费 `/playhistory/upload` 上传（周榜恒空、快照停在 2024 年），
-/// 而播放历史为同一写入路径、天然含官方 App 的跨设备收听记录。
+/// 数据来源：**概念版听歌时光机**（`/youth/listen/rank` → `listenservice /v3/get_list`），
+/// 见 [ListenStatsProvider]。[type] 与既有 UI 的「最近一周 / 全部累计」切换一一对应，
+/// 并展示上游返回的快照更新日期（`data.data_date`）。
 class ListenRankingPage extends StatefulWidget {
   const ListenRankingPage({super.key});
 
@@ -46,7 +42,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // ignore: discarded_futures
-      context.read<ListenStatsProvider>().loadRanking(_currentType, force: true);
+      context.read<ListenStatsProvider>().loadRanking(_currentType, force: false);
     });
   }
 
@@ -82,7 +78,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
         context,
         leading: glassBackLeading(context),
         maskHeight: glassAppBarMaskHeight(context),
-        title: const Text('听歌排行'),
+        title: const Text('听歌时光机'),
         actions: [
           AppIconButton(
             icon: const Icon(Icons.insights_outlined),
@@ -174,6 +170,8 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
       );
     }
     final songs = stats.rankingSongs(_currentType);
+    final dataDate = stats.rankingDataDate(_currentType);
+    final showGlassMeta = glass && dataDate != null;
     if (songs.isEmpty) return _buildEmpty(cs);
     final Widget list = Md3PullToRefresh(
       onRefresh: () => stats.loadRanking(_currentType, force: true),
@@ -194,31 +192,47 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
                 bottom: MediaQuery.paddingOf(context).bottom,
               )
             : null,
-        // 玻璃态**不塞计数行**：条数已挂在页签角标上（本地音乐同款口径），
-        // 首项直接是榜单，列表内容能滚到浮顶栏背后。非玻璃态仍由下面的
-        // Column 保留「共 N 首」那一行，逐像素不变。
-        itemCount: songs.length,
+        itemCount: songs.length + (showGlassMeta ? 1 : 0),
         itemBuilder: (context, index) {
-          return _buildRankingItem(context, songs, index, cs);
+          if (showGlassMeta && index == 0) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Text(
+                '更新于 $dataDate',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            );
+          }
+          final songIndex = showGlassMeta ? index - 1 : index;
+          return _buildRankingItem(context, songs, songIndex, cs);
         },
       ),
     );
     if (glass) return list;
     return Column(
       children: [
-        _buildHeader(cs, songs),
+        _buildHeader(cs, songs, dataDate),
         Expanded(child: list),
       ],
     );
   }
 
-  Widget _buildHeader(ColorScheme cs, List<KugouRankedSong> songs) {
+  Widget _buildHeader(
+    ColorScheme cs,
+    List<KugouRankedSong> songs,
+    String? dataDate,
+  ) {
+    final subtitle = dataDate == null
+        ? '共 ${songs.length} 首'
+        : '共 ${songs.length} 首 · 更新于 $dataDate';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
           Text(
-            '共 ${songs.length} 首',
+            subtitle,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: cs.onSurfaceVariant,
             ),

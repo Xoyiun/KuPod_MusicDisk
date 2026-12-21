@@ -82,7 +82,7 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // ignore: discarded_futures
-      context.read<ListenStatsProvider>().loadHistory(force: true);
+      context.read<ListenStatsProvider>().loadHistory(force: false);
     });
   }
 

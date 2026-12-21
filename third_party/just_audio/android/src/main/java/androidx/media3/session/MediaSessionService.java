@@ -334,6 +334,17 @@ public abstract class MediaSessionService extends Service {
     externalQueueTitle = title;
   }
 
+  public static void applyExternalQueue(MediaSession session) {
+    androidx.media3.session.legacy.MediaSessionCompat compat = session.getSessionCompat();
+    java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> queue =
+        externalQueue;
+    CharSequence title = externalQueueTitle;
+    compat.setQueue(queue != null && !queue.isEmpty() ? queue : null);
+    if (title != null) {
+      compat.setQueueTitle(title);
+    }
+  }
+
   /**
    * MD3Music fork v66：playFromSearch 消费钩子（车机语音点歌）。
    *

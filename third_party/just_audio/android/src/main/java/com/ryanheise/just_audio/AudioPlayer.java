@@ -2896,18 +2896,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         try {
             AudioPlayer p = sActivePlayer;
             MediaSession session = p != null ? p.mediaSession : null;
-            if (p == null || session == null) return;
-            java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> queue =
-                    MediaSessionService.externalQueue;
-            CharSequence title = MediaSessionService.externalQueueTitle;
-            new Handler(p.getApplicationLooper()).post(() -> {
+            if (p == null || p.player == null || session == null) return;
+            new Handler(p.player.getApplicationLooper()).post(() -> {
                 try {
-                    androidx.media3.session.legacy.MediaSessionCompat compat =
-                            session.getSessionCompat();
-                    compat.setQueue(queue != null && !queue.isEmpty() ? queue : null);
-                    if (title != null) {
-                        compat.setQueueTitle(title);
-                    }
+                    MediaSessionService.applyExternalQueue(session);
                 } catch (Exception e) {
                     Log.w("AudioFocusFork", "applyExternalQueueToActiveSession failed: " + e);
                 }

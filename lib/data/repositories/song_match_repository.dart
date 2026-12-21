@@ -163,7 +163,7 @@ class SongMatchInfo {
   /// 构造对应的在线歌曲（用于评论/专辑页/试听等在线能力）。
   Song toSong() {
     return Song(
-      id: hash,
+      id: hash.trim().toLowerCase(),
       title: title ?? '',
       artist: artist ?? '',
       album: album ?? '',

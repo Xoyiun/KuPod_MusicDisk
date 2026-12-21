@@ -588,7 +588,7 @@ class RoomSong {
   /// [playUrl] 非空时播放器直接播放该授权地址；为空则走常规在线解析。
   Song toSong({String? playUrl}) {
     return Song(
-      id: hash,
+      id: hash.trim().toLowerCase(),
       title: name.isEmpty ? '未知歌曲' : name,
       artist: singer.isEmpty ? '未知歌手' : singer,
       album: '',

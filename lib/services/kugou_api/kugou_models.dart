@@ -853,7 +853,7 @@ class KugouSongDetail {
       }
     }
     return Song(
-      id: hash,
+      id: hash.trim().toLowerCase(),
       title: cleanTitle,
       artist: (resolvedArtist != null && resolvedArtist.isNotEmpty)
           ? resolvedArtist

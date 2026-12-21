@@ -185,7 +185,7 @@ class _SongAccompanyViewState extends State<SongAccompanyView> {
     if (accompany == null || !accompany.hasMatch) return;
     final source = widget.song;
     final accompanySong = Song(
-      id: accompany.hash!,
+      id: accompany.hash!.trim().toLowerCase(),
       title: '${source.displayName} (伴奏)',
       artist: accompany.singerName ?? source.artist,
       album: source.album,

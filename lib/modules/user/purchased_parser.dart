@@ -100,7 +100,7 @@ Song? purchasedSongFromJson(Map<String, dynamic> item) {
   ]);
 
   return Song(
-    id: hash,
+    id: hash.trim().toLowerCase(),
     title:
         _firstString(<dynamic>[
           item['songname'],

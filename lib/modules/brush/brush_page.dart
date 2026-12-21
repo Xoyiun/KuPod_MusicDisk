@@ -306,7 +306,7 @@ class _BrushPageState extends State<BrushPage> {
     final hash = (rawHash ?? '').toString();
     if (hash.isNotEmpty) {
       song = Song(
-        id: hash,
+        id: hash.trim().toLowerCase(),
         title: title,
         artist: subtitle ?? '',
         album: '',

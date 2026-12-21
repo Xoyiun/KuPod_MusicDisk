@@ -401,7 +401,7 @@ Future<void> playRecognizedSong(
     print('[SongRecognition] 搜索到歌曲: ${matched.songName}, hash=${matched.hash}');
 
     final song = Song(
-      id: matched.hash,
+      id: matched.hash.trim().toLowerCase(),
       title: songName,
       artist: singerName,
       album: matched.albumName ?? '',
@@ -433,7 +433,7 @@ void _playWithHash(
   bool openFullPlayer = false,
 }) {
   final song = Song(
-    id: hash,
+    id: hash.trim().toLowerCase(),
     title: songName,
     artist: singerName,
     album: '',

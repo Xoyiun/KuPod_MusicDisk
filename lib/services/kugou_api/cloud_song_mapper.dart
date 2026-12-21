@@ -63,7 +63,7 @@ Song mapCloudApiItemToSong(Map<String, dynamic> item) {
   }
 
   return Song(
-    id: hash,
+    id: hash.trim().toLowerCase(),
     title: songname,
     artist: singer,
     album: '',

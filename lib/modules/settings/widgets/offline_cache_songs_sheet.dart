@@ -269,7 +269,7 @@ class _OfflineCacheSongsSheetState extends State<OfflineCacheSongsSheet> {
                       itemCount: _songs.length,
                       itemBuilder: (context, index) {
                         final item = _songs[index];
-                        final title = item.song?.title ?? item.songId;
+                        final title = item.song?.displayName ?? item.songId;
                         final artist = item.song?.artist ?? '未知歌手';
                         final sizeParts = <String>[];
                         if (item.totalDataBytes > 0) {

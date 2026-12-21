@@ -121,10 +121,39 @@ object VivoMixLibrary {
      * 构造一页 children。所有异常路径（未知父节点/越界/空树）一律回哨兵项，
      * 保证岛侧"停止加载"而不是转圈。
      */
+    /** 標準 MediaBrowserService 根節點 ID（對應 vendored MediaUtils.defaultBrowserRoot）。 */
+    private const val ROOT_MEDIA_LIBRARY_SERVICE = "androidx.media3.session.MediaLibraryService"
+    private const val ROOT_COMPAT = "__ROOT__"
+
+    private fun buildRootFolders(): List<MediaBrowserCompat.MediaItem> {
+        fun folder(id: String, title: String, count: Int): MediaBrowserCompat.MediaItem {
+            val desc = MediaDescriptionCompat.Builder()
+                .setMediaId(id)
+                .setTitle(title)
+                .setSubtitle("$count 首")
+                .build()
+            return MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_BROWSABLE)
+        }
+        val s = snapshot
+        return listOf(
+            folder(PARENT_CURRENT, "目前佇列", s.current.size),
+            folder(PARENT_FAVORITE, "雲端收藏", s.favorites.size),
+            folder(PARENT_LOCAL, "本地音樂", s.local.size),
+        )
+    }
+
     fun buildChildren(
         parentId: String?,
         options: Bundle?,
     ): List<MediaBrowserCompat.MediaItem> {
+        // Wear OS / Galaxy Watch / Android Auto 等標準 MediaBrowser 控制器會先請求根節點；
+        // 回傳三個可瀏覽資料夾（無背景輪詢、零額外耗電），且不影響 vivo 既有三個父節點 ID。
+        if (parentId.isNullOrEmpty() ||
+            parentId == ROOT_MEDIA_LIBRARY_SERVICE ||
+            parentId == ROOT_COMPAT
+        ) {
+            return buildRootFolders()
+        }
         val items = listOf(parentId)
         if (items == null || items.isEmpty()) return listOf(emptyItem())
         // 页号防御：岛端把页号写成 Long 时 getInt 会静默回默认值，这里按 Number 兜取；

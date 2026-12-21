@@ -2938,10 +2938,15 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                     // 收藏放在自定义布局首位，确保 SystemUI 的有限按钮槽位优先显示
                     // “我喜欢”；翻译仍保留在布局中，供 Bridge 按 command 识别并接管。
                     java.util.List<CommandButton> layout = new java.util.ArrayList<>(3);
+                    android.os.Bundle wearExtras = new android.os.Bundle();
+                    wearExtras.putBoolean(
+                            "android.support.wearable.media.extra.CUSTOM_ACTION_SHOW_ON_WEAR",
+                            true);
                     layout.add(new CommandButton.Builder()
                             .setSessionCommand(CMD_TOGGLE_FAVORITE)
                             .setDisplayName("收藏")
                             .setIconResId(isFavorited ? favoriteOnIcon : favoriteOffIcon)
+                            .setExtras(wearExtras)
                             .setEnabled(true)
                             .build());
                     layout.add(new CommandButton.Builder()

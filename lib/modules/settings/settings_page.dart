@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../update/release_version.dart';
 import '../update/update_web_links.dart';
+import '../../core/services/cache/sync_cache.dart';
 import '../../core/services/usb_audio_service.dart';
 import '../../core/services/accompany/accompany_source.dart';
 import '../../core/services/stem_separation_service.dart';
@@ -9120,6 +9121,9 @@ class _SettingsPageState extends State<SettingsPage>
             } catch (_) {}
           }
         }
+      } catch (_) {}
+      try {
+        await SyncCache.clear();
       } catch (_) {}
       // 3. 清 KugouProvider 内存
       if (mounted) {

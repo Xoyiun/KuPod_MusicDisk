@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
+import '../core/services/cache/sync_cache.dart';
 import '../data/models/album.dart';
 import '../data/models/artist.dart';
 import '../data/models/discover_concept.dart';
@@ -3564,8 +3564,7 @@ class KugouProvider extends ChangeNotifier {
     }
     if (!force && cacheKey != null) {
       try {
-        final prefs = await SharedPreferences.getInstance();
-        final cached = prefs.getString(cacheKey);
+        final cached = await SyncCache.read(cacheKey);
         if (cached != null && cached.isNotEmpty) {
           final decoded = jsonDecode(cached);
           if (decoded is Map) {
@@ -3585,8 +3584,7 @@ class KugouProvider extends ChangeNotifier {
         notifyListeners();
         if (cacheKey != null) {
           try {
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString(cacheKey, jsonEncode(r));
+            await SyncCache.write(cacheKey, jsonEncode(r));
           } catch (_) {}
         }
       }

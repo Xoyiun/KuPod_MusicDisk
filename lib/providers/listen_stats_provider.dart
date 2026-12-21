@@ -3,8 +3,8 @@ import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/services/cache/sync_cache.dart';
 import '../data/models/song.dart';
 import '../data/repositories/settings_repository.dart';
 import '../services/kugou_api/kugou_api_client.dart';
@@ -82,8 +82,7 @@ class ListenStatsProvider extends ChangeNotifier {
     final key = _historyCacheKey();
     if (key == null) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(key);
+      final raw = await SyncCache.read(key);
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
@@ -114,7 +113,6 @@ class ListenStatsProvider extends ChangeNotifier {
     final key = _historyCacheKey();
     if (key == null) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
       final payload = jsonEncode({
         'entries': [
           for (final e in _historyEntries)
@@ -128,7 +126,7 @@ class ListenStatsProvider extends ChangeNotifier {
         'syncBp': _historySyncBp,
         'pages': _historyPagesFetched,
       });
-      await prefs.setString(key, payload);
+      await SyncCache.write(key, payload);
     } catch (_) {}
   }
 
@@ -140,8 +138,7 @@ class ListenStatsProvider extends ChangeNotifier {
     final key = _rankingCacheKey(t);
     if (key == null) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(key);
+      final raw = await SyncCache.read(key);
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
@@ -175,7 +172,6 @@ class ListenStatsProvider extends ChangeNotifier {
     if (key == null) return;
     final bucket = _bucketOf(t);
     try {
-      final prefs = await SharedPreferences.getInstance();
       final payload = jsonEncode({
         'songs': [
           for (final r in bucket.songs)
@@ -184,7 +180,7 @@ class ListenStatsProvider extends ChangeNotifier {
         'dataDate': bucket.dataDate,
         'serverTimeSec': bucket.serverTimeSec,
       });
-      await prefs.setString(key, payload);
+      await SyncCache.write(key, payload);
     } catch (_) {}
   }
 

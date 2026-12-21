@@ -78,7 +78,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
         context,
         leading: glassBackLeading(context),
         maskHeight: glassAppBarMaskHeight(context),
-        title: const Text('听歌排行'),
+        title: const Text('听歌时光机'),
         actions: [
           AppIconButton(
             icon: const Icon(Icons.insights_outlined),

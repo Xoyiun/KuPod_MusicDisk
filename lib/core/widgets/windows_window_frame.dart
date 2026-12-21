@@ -81,7 +81,7 @@ class _WindowsWindowFrameState extends State<WindowsWindowFrame> {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      'md3Music',
+                                      '酷播音碟',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(

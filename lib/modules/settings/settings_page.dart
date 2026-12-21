@@ -357,7 +357,7 @@ class _SettingsPageState extends State<SettingsPage>
   // 记忆播放状态开关（默认开启）：冷启动恢复上次播放的歌曲与进度
   bool _restoreMemoryEnabled = true;
   // 划掉后台自动退出开关（默认关闭）：仅 Android 非 TV 显示；
-  // 开启后划掉后台 = 停播并退出进程（原生另有播放中不退出闸门）
+  // 开启后仅未播放时划掉后台才退出进程（原生另有播放中不退出闸门）
   bool _swipeExitOnTaskRemoved = false;
   // 常驻保活通知（1002）开关（默认关闭）：仅 Android 非 TV 显示
   bool _keepaliveNotificationEnabled = false;
@@ -7097,10 +7097,10 @@ class _SettingsPageState extends State<SettingsPage>
           },
         ),
         // 划掉后台自动退出：仅 Android 手机（非 TV）显示，默认关闭。
-        // 开启时所有手机从最近任务划掉 = 停止播放并退出进程（由原生
+        // 开启时所有手机仅未播放时从最近任务划掉才立即退出进程（由原生
         // stopWithTask 任务移除监听与 onTaskRemoved 双路径执行，不依赖 ROM
         // 的杀进程时机）；播放中由原生闸门兜底，不会被杀进程。关闭后走现状逻辑（划掉不停播）。
-        // search: 划掉 后台 清后台 上滑 退出 进程 三星 小米 OneUI MIUI 原生 停止播放 关闭应用
+        // search: 划掉 后台 清后台 上滑 退出 进程 三星 小米 OneUI MIUI 原生 关闭应用
         if (!kTvBuild && Platform.isAndroid)
           AppSwitchTile(
             title: const Text('划掉后台自动退出'),

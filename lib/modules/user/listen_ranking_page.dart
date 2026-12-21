@@ -42,7 +42,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // ignore: discarded_futures
-      context.read<ListenStatsProvider>().loadRanking(_currentType, force: true);
+      context.read<ListenStatsProvider>().loadRanking(_currentType, force: false);
     });
   }
 

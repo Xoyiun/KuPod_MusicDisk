@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../data/models/album.dart';
@@ -291,6 +294,34 @@ class KugouProvider extends ChangeNotifier {
   KugouUserVipDetail? _vipInfo;
   KugouGradeInfo? _gradeInfo;
   Map<String, dynamic>? _vipMonthRecord;
+  String? _vipMonthRecordKey;
+  StreamSubscription<List<ConnectivityResult>>? _vipCalendarConnSub;
+  bool _vipCalendarWasOnline = true;
+
+  void _ensureVipCalendarConnectivityWatch() {
+    if (_vipCalendarConnSub != null) return;
+    try {
+      _vipCalendarConnSub = Connectivity().onConnectivityChanged.listen((results) {
+        final online = results.any((r) => r != ConnectivityResult.none);
+        if (!_vipCalendarWasOnline && online && isLoggedIn) {
+          // ignore: discarded_futures
+          getVipMonthRecord(force: true);
+        }
+        _vipCalendarWasOnline = online;
+      });
+    } catch (_) {}
+  }
+
+  String _currentVipMonthKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}';
+  }
+
+  String? _vipMonthCachePrefsKey(String month) {
+    final uid = _apiClient.userid?.trim() ?? '';
+    if (uid.isEmpty) return null;
+    return 'vip_month_record_cache_v1_${uid}_$month';
+  }
   KugouUserPreference? _userPreference;
   // 本地打卡兜底：服务端 /youth/month/vip/record 有时不及时返回当天记录，
   // 用本地集合保证“今天签到后日历立即打勾”，并持久化跨重启。
@@ -2557,7 +2588,7 @@ class KugouProvider extends ChangeNotifier {
       } catch (_) {}
 
       try {
-        await getVipMonthRecord();
+        await getVipMonthRecord(force: true);
       } catch (_) {}
     } catch (_) {}
   }
@@ -2735,7 +2766,7 @@ class KugouProvider extends ChangeNotifier {
       debugPrint('[SIGN_IN] 刷新用户信息异常: $e');
     }
     try {
-      await getVipMonthRecord();
+      await getVipMonthRecord(force: true);
     } catch (e) {
       debugPrint('[SIGN_IN] 刷新打卡记录异常: $e');
     }
@@ -3523,15 +3554,41 @@ class KugouProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> getVipMonthRecord() async {
+  Future<void> getVipMonthRecord({bool force = false}) async {
+    _ensureVipCalendarConnectivityWatch();
+    // 传入当前年月，否则接口默认返回最早月份（如 4 月）的记录，导致当月打卡不显示
+    final month = _currentVipMonthKey();
+    final cacheKey = _vipMonthCachePrefsKey(month);
+    if (!force && _vipMonthRecord != null && _vipMonthRecordKey == cacheKey) {
+      return;
+    }
+    if (!force && cacheKey != null) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final cached = prefs.getString(cacheKey);
+        if (cached != null && cached.isNotEmpty) {
+          final decoded = jsonDecode(cached);
+          if (decoded is Map) {
+            _vipMonthRecord = Map<String, dynamic>.from(decoded);
+            _vipMonthRecordKey = cacheKey;
+            notifyListeners();
+            return;
+          }
+        }
+      } catch (_) {}
+    }
     try {
-      // 传入当前年月，否则接口默认返回最早月份（如 4 月）的记录，导致当月打卡不显示
-      final now = DateTime.now();
-      final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
       final r = await _apiClient.getYouthMonthVipRecord(month: month);
       if (r != null) {
         _vipMonthRecord = r;
+        _vipMonthRecordKey = cacheKey;
         notifyListeners();
+        if (cacheKey != null) {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(cacheKey, jsonEncode(r));
+          } catch (_) {}
+        }
       }
     } catch (_) {}
   }
@@ -3912,6 +3969,7 @@ class KugouProvider extends ChangeNotifier {
     // 未触发的登录后签到定时器必须取消，否则 provider 销毁后仍会跑一次签到
     // 请求（并可能 notifyListeners 抛「used after dispose」）。
     _cancelPendingSignIn();
+    _vipCalendarConnSub?.cancel();
     _hotSearch.dispose();
     super.dispose();
   }

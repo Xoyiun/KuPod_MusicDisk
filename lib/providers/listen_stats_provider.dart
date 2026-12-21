@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/song.dart';
 import '../data/repositories/settings_repository.dart';
@@ -28,6 +33,157 @@ class ListenStatsProvider extends ChangeNotifier {
     // 启动即同步读一次读取源，保证历史页首次 build 的按钮显示正确。
     // ignore: discarded_futures
     _syncReadSource();
+    _initConnectivityWatch();
+  }
+
+  static const String _historyCachePrefix = 'listen_stats_history_cache_v1';
+  static const String _rankingCachePrefix = 'listen_stats_ranking_cache_v1';
+
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  bool _wasOnline = true;
+  bool _historyCacheRestored = false;
+  final Map<int, bool> _rankingCacheRestored = {0: false, 1: false};
+
+  void _initConnectivityWatch() {
+    try {
+      _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+        final online = results.any((r) => r != ConnectivityResult.none);
+        if (!_wasOnline && online && _lastLoggedIn) {
+          // 离线恢复上线时自动刷新历史与时光机排行
+          // ignore: discarded_futures
+          loadHistory(force: true);
+          // ignore: discarded_futures
+          loadRanking(0, force: true);
+          // ignore: discarded_futures
+          loadRanking(1, force: true);
+        }
+        _wasOnline = online;
+      });
+    } catch (_) {
+      // 测试环境或平台无 connectivity 通道时忽略
+    }
+  }
+
+  String? _historyCacheKey() {
+    final uid = _lastUserid?.trim() ?? '';
+    if (uid.isEmpty) return null;
+    return '${_historyCachePrefix}_${uid}_$_historyReadSource';
+  }
+
+  String? _rankingCacheKey(int type) {
+    final uid = _lastUserid?.trim() ?? '';
+    if (uid.isEmpty) return null;
+    return '${_rankingCachePrefix}_${uid}_${type == 1 ? 1 : 0}';
+  }
+
+  Future<void> _restoreHistoryCacheIfNeeded() async {
+    if (_historyLoaded || _historyCacheRestored) return;
+    _historyCacheRestored = true;
+    final key = _historyCacheKey();
+    if (key == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final rawEntries = decoded['entries'];
+      if (rawEntries is! List) return;
+      final entries = <KugouHistoryEntry>[];
+      for (final item in rawEntries) {
+        if (item is! Map) continue;
+        final songMap = item['song'];
+        if (songMap is! Map) continue;
+        final song = Song.fromJson(Map<String, dynamic>.from(songMap));
+        final ts = (item['ts'] is num) ? (item['ts'] as num).toInt() : 0;
+        final pc = (item['pc'] is num) ? (item['pc'] as num).toInt() : 0;
+        entries.add(KugouHistoryEntry(song: song, timestampSec: ts, playCount: pc));
+      }
+      if (entries.isEmpty) return;
+      _historyEntries = entries;
+      _historyNextBp = decoded['nextBp'] as String?;
+      _historyPagesFetched =
+          (decoded['pages'] is num) ? (decoded['pages'] as num).toInt() : 1;
+      _historyLoaded = true;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _saveHistoryCache() async {
+    final key = _historyCacheKey();
+    if (key == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = jsonEncode({
+        'entries': [
+          for (final e in _historyEntries)
+            {
+              'song': e.song.toJson(),
+              'ts': e.timestampSec,
+              'pc': e.playCount,
+            },
+        ],
+        'nextBp': _historyNextBp,
+        'pages': _historyPagesFetched,
+      });
+      await prefs.setString(key, payload);
+    } catch (_) {}
+  }
+
+  Future<void> _restoreRankingCacheIfNeeded(int type) async {
+    final t = type == 1 ? 1 : 0;
+    final bucket = _bucketOf(t);
+    if (bucket.loaded || (_rankingCacheRestored[t] ?? false)) return;
+    _rankingCacheRestored[t] = true;
+    final key = _rankingCacheKey(t);
+    if (key == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final rawSongs = decoded['songs'];
+      if (rawSongs is! List) return;
+      final songs = <KugouRankedSong>[];
+      for (final item in rawSongs) {
+        if (item is! Map) continue;
+        final songMap = item['song'];
+        if (songMap is! Map) continue;
+        final song = Song.fromJson(Map<String, dynamic>.from(songMap));
+        final pc = item['pc'] is num ? (item['pc'] as num).toInt() : null;
+        songs.add(KugouRankedSong(song: song, playCount: pc));
+      }
+      if (songs.isEmpty) return;
+      bucket.songs
+        ..clear()
+        ..addAll(songs);
+      bucket.dataDate = decoded['dataDate'] as String?;
+      bucket.serverTimeSec = decoded['serverTimeSec'] is num
+          ? (decoded['serverTimeSec'] as num).toInt()
+          : null;
+      bucket.loaded = true;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _saveRankingCache(int type) async {
+    final t = type == 1 ? 1 : 0;
+    final key = _rankingCacheKey(t);
+    if (key == null) return;
+    final bucket = _bucketOf(t);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = jsonEncode({
+        'songs': [
+          for (final r in bucket.songs)
+            {'song': r.song.toJson(), 'pc': r.playCount},
+        ],
+        'dataDate': bucket.dataDate,
+        'serverTimeSec': bucket.serverTimeSec,
+      });
+      await prefs.setString(key, payload);
+    } catch (_) {}
   }
 
   String get historyReadSource => _historyReadSource;
@@ -101,6 +257,14 @@ class ListenStatsProvider extends ChangeNotifier {
     _lastLoggedIn = loggedIn;
     _lastUserid = userid;
     reset();
+    if (loggedIn && userid != null && userid.isNotEmpty) {
+      // ignore: discarded_futures
+      _restoreHistoryCacheIfNeeded();
+      // ignore: discarded_futures
+      _restoreRankingCacheIfNeeded(0);
+      // ignore: discarded_futures
+      _restoreRankingCacheIfNeeded(1);
+    }
   }
 
   // ---- 排行（概念版听歌时光机 `/youth/listen/rank` → `listenservice /v3/get_list`）----
@@ -124,13 +288,15 @@ class ListenStatsProvider extends ChangeNotifier {
   ///
   /// [force] true 时强制重新请求；false 时复用缓存。
   Future<void> loadRanking(int type, {bool force = false}) async {
-    final bucket = _bucketOf(type);
+    final t = type == 1 ? 1 : 0;
+    final bucket = _bucketOf(t);
     if (!force) {
+      if (!bucket.loaded) await _restoreRankingCacheIfNeeded(t);
       if (bucket.loaded) return;
       if (bucket.inFlight != null) return bucket.inFlight!;
     }
     if (bucket.inFlight != null) return bucket.inFlight!;
-    final future = _doFetchRanking(type == 1 ? 1 : 0);
+    final future = _doFetchRanking(t);
     bucket.inFlight = future;
     return future;
   }
@@ -156,6 +322,8 @@ class ListenStatsProvider extends ChangeNotifier {
         bucket.dataDate = ranking.formattedDataDate;
         bucket.serverTimeSec = ranking.serverTimeSec;
         bucket.loaded = true;
+        // ignore: discarded_futures
+        _saveRankingCache(type);
       }
     } catch (e) {
       if (epoch == _fetchEpoch) bucket.error = e;
@@ -256,6 +424,7 @@ class ListenStatsProvider extends ChangeNotifier {
       notifyListeners();
     }
     if (!force) {
+      if (!_historyLoaded) await _restoreHistoryCacheIfNeeded();
       if (_historyLoaded) return;
       final f = _historyInFlight;
       if (f != null) return f;
@@ -317,6 +486,8 @@ class ListenStatsProvider extends ChangeNotifier {
         _historyLoaded = true;
         // 上游没给游标或本页为空都视为无更多页
         if (snapshot.entries.isEmpty) _historyNextBp = null;
+        // ignore: discarded_futures
+        _saveHistoryCache();
       }
     } catch (e) {
       if (epoch == _fetchEpoch) _historyError = e;
@@ -367,12 +538,21 @@ class ListenStatsProvider extends ChangeNotifier {
     _historyLoaded = false;
     _historyError = null;
     _historyInFlight = null;
+    _historyCacheRestored = false;
+    _rankingCacheRestored[0] = false;
+    _rankingCacheRestored[1] = false;
   }
 
   /// 清空全部缓存（登录/登出/换号、切换读取数据源时触发）。
   void reset() {
     _clearData();
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _connectivitySub?.cancel();
+    super.dispose();
   }
 }
 

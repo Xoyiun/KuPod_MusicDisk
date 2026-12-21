@@ -55,6 +55,13 @@
              表明本应用按 media-history 兼容模式运行（协议 §10；不安装 Bridge
              时由 SystemUI 原生消费 lyricInfo）。仅影响 OPlus 管线，不影响其他 ROM。 -->
         <meta-data android:name="io.github.andrealtb.lockscreenlyrics.OPLUS_MEDIA_HISTORY" android:value="true" />
+        <!-- Android Auto 媒體應用宣告（搭配 KuPodMediaSessionService 的 MediaBrowserService） -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="com.google.android.gms.car.notification.SmallIcon"
+            android:resource="@drawable/ic_stat_kupod" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -86,6 +93,11 @@
                  同时接收 content://（MediaStore / SAF）与 file:// 两种 scheme；
                  MIME 覆盖 audio/* 与常见的 ogg/opus 容器类型。
                  命中后由 ExternalMediaBridge 解析并交给 Flutter 播放。 -->
+            <!-- 與 Samsung Music 16.2.46.0 對齊的舊式音樂播放器入口 -->
+            <intent-filter>
+                <action android:name="android.intent.action.MUSIC_PLAYER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -183,6 +195,7 @@
             android:enabled="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
+                <action android:name="com.samsung.android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
         <!-- 方案B阶段1：媒体3会话承载服务，渲染系统 now playing 通知。
@@ -353,5 +366,7 @@
         <package android:name="com.android.settings"/>
         <package android:name="miui.systemui.plugin"/>
         <package android:name="com.samsung.android.mdx.quickboard"/>
+        <!-- Bixby Agent 套件可見性（Android 11+） -->
+        <package android:name="com.samsung.android.bixby.agent"/>
     </queries>
 </manifest>

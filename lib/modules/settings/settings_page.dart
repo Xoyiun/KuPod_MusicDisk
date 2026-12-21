@@ -7105,7 +7105,7 @@ class _SettingsPageState extends State<SettingsPage>
           AppSwitchTile(
             title: const Text('划掉后台自动退出'),
             subtitle: const Text(
-              '立即停止播放并退出进程；开启时硬件解码自动让路',
+              '仅未播放时生效，划掉后立即退出进程；开启时硬件解码自动让路',
             ),
             value: _swipeExitOnTaskRemoved,
             onChanged: (value) async {

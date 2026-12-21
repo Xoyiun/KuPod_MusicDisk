@@ -28,7 +28,8 @@ object MediaSessionQueuePublisher {
 
     /** 預設佇列標題。 */
     const val DEFAULT_QUEUE_TITLE = "目前佇列"
-
+    private val UNKNOWN_QUEUE_ID: Long = MediaSessionCompat.QueueItem.UNKNOWN_ID.toLong()
+    
     @Volatile
     private var lastPublishedHash: Int = 0
 
@@ -55,7 +56,7 @@ object MediaSessionQueuePublisher {
         force: Boolean = false,
     ) {
         if (items.isEmpty()) {
-            val hash = Objects.hash(0, title, MediaSessionCompat.QueueItem.UNKNOWN_ID)
+            val hash = Objects.hash(0, title, UNKNOWN_QUEUE_ID)
             if (!force && hasPublishedOnce && hash == lastPublishedHash) return
             hasPublishedOnce = true
             lastPublishedHash = hash
@@ -63,7 +64,7 @@ object MediaSessionQueuePublisher {
             MediaSessionService.setExternalQueue(
                 null,
                 title,
-                MediaSessionCompat.QueueItem.UNKNOWN_ID,
+                UNKNOWN_QUEUE_ID,
             )
             AudioPlayer.applyExternalQueueToActiveSession()
             return
@@ -118,7 +119,7 @@ object MediaSessionQueuePublisher {
         val activeQueueId = if (safeActiveIndex >= 0 && idMap.containsKey(safeActiveIndex.toLong())) {
             safeActiveIndex.toLong()
         } else {
-            MediaSessionCompat.QueueItem.UNKNOWN_ID
+            UNKNOWN_QUEUE_ID
         }
         val finalHash = Objects.hash(contentHash, activeQueueId)
 
@@ -164,7 +165,7 @@ object MediaSessionQueuePublisher {
         MediaSessionService.setExternalQueue(
             null,
             null,
-            MediaSessionCompat.QueueItem.UNKNOWN_ID,
+            UNKNOWN_QUEUE_ID,
         )
     }
 

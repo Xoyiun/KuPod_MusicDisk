@@ -40,6 +40,7 @@
         android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:appCategory="audio"
         android:allowBackup="false"
         android:requestLegacyExternalStorage="true"
         android:enableOnBackInvokedCallback="true"
@@ -71,6 +72,16 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- 宣告為標準音樂／媒體應用（不影響 launcher activity-alias 切換桌面圖示） -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_MUSIC" />
+            </intent-filter>
+            <!-- 語音助理／系統例行程序搜尋並播放音樂入口 -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- 外部调用：文件管理器等以 ACTION_VIEW 打开音频文件。
                  同时接收 content://（MediaStore / SAF）与 file:// 两种 scheme；
                  MIME 覆盖 audio/* 与常见的 ogg/opus 容器类型。

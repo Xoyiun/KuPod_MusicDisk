@@ -245,7 +245,7 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
             actionFactory: MediaNotification.ActionFactory,
             onNotificationChangedCallback: MediaNotification.Provider.Callback
         ): MediaNotification {
-            delegate.setSmallIcon(R.drawable.ic_launcher_monochrome)
+            delegate.setSmallIcon(R.drawable.ic_stat_kupod)
             // 按机型选择：非 Flyme 机型直接原样透传 Callback，语义与 media3 默认 Provider
             // 完全一致（只多了上面那行小图标），绝不包装/改写通知对象。
             if (!FlymeLyricBridge.isSupported()) {
@@ -426,7 +426,7 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
                         this,
                         DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
                     )
-                        .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                        .setSmallIcon(R.drawable.ic_stat_kupod)
                         .setContentTitle("酷播音碟")
                         .setShowWhen(false)
                         .build()

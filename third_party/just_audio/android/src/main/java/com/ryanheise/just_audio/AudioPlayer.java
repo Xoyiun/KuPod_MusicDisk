@@ -1588,6 +1588,12 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                             Log.i("AudioFocusFork", "onPlayerCommandRequest SEEK_TO_PREVIOUS -> App previous");
                             listener.onPrevious();
                             return SessionResult.RESULT_INFO_SKIPPED;
+                        case Player.COMMAND_STOP:
+                            Log.i("AudioFocusFork", "onPlayerCommandRequest STOP -> stop background & dismiss notification");
+                            listener.onStop();
+                            // 仍回傳 RESULT_SUCCESS，讓 ExoPlayer 執行原生 stop() 進入 STATE_IDLE，
+                            // 觸發 MediaNotificationManager.maybeStopForegroundService(true) 移除通知並退出前台。
+                            return SessionResult.RESULT_SUCCESS;
                         default:
                             // 默认实现即返回 RESULT_SUCCESS，此处直接返回等价
                             return SessionResult.RESULT_SUCCESS;
@@ -2804,6 +2810,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         // Issue #190：Media3 媒体卡片/锁屏/蓝牙的恢复播放必须回传 App，
         // 否则原生只改 playWhenReady，Dart 侧播放请求仍为空。
         void onPlay();
+        // 滑掉媒體通知（deleteIntent → COMMAND_STOP）時通知 App 端同步暫停並停止後台服務。
+        void onStop();
     }
 
     private static volatile CustomActionListener sCustomActionListener;

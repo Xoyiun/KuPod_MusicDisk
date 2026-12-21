@@ -1446,6 +1446,19 @@ class AudioPlaybackService : Service() {
                     Log.i(TAG, "Media3 user play intent forwarded to Flutter")
                     handleMediaButtonCommand("play")
                 }
+                override fun onStop() {
+                    Log.i(TAG, "Media3 user stop/dismiss -> pause & stop background service")
+                    handleAction(ACTION_PAUSE)
+                    metadataRefreshHandler.removeCallbacksAndMessages(null)
+                    pendingMetadataRefresh = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    foregroundStarted = false
+                    releaseWakeLock()
+                    isNowPlaying = false
+                    isNowPlayingUpdatedAt = SystemClock.elapsedRealtime()
+                    LockScreenLyricActivity.dismiss()
+                    stopSelf()
+                }
             })
         } catch (_: Throwable) {}
     }
@@ -1504,6 +1517,8 @@ class AudioPlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                metadataRefreshHandler.removeCallbacksAndMessages(null)
+                pendingMetadataRefresh = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 // MD3Music fork v34：前台登记已撤销，必须复位标志——同实例后续
                 // 的 fg start（线控唤醒链）依赖 ensureForeground 重新登记，
@@ -1983,7 +1998,7 @@ class AudioPlaybackService : Service() {
         if (AudioPlayer.hasActiveMediaNotification()) return
         try {
             val builder = NotificationCompat.Builder(this, KEEPALIVE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setSmallIcon(R.drawable.ic_stat_kupod)
                 .setContentTitle("")
                 .setContentText(KEEPALIVE_NOTIFICATION_TEXT)
                 .setContentIntent(launchPendingIntent())
@@ -2019,7 +2034,7 @@ class AudioPlaybackService : Service() {
         try {
             val pendingIntent = launchPendingIntent()
             val builder = NotificationCompat.Builder(this, KEEPALIVE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setSmallIcon(R.drawable.ic_stat_kupod)
                 .setContentTitle("")
                 .setContentText(KEEPALIVE_NOTIFICATION_TEXT)
                 .setContentIntent(pendingIntent)
@@ -2390,6 +2405,8 @@ class AudioPlaybackService : Service() {
                         result.success(true)
                     }
                     "hideNotification" -> {
+                        metadataRefreshHandler.removeCallbacksAndMessages(null)
+                        pendingMetadataRefresh = false
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         // MD3Music fork v34：同 ACTION_STOP，前台登记撤销后复位标志。
                         foregroundStarted = false
@@ -3078,7 +3095,7 @@ class AudioPlaybackService : Service() {
         // 本服务仍须 startForeground 保持前台（Android 8+ 硬性要求），故构建静默保活通知。
         // 使用最低重要度频道常驻（不 DETACH），并给出关闭入口提示。
         val builder = NotificationCompat.Builder(this, KEEPALIVE_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_stat_kupod)
             .setContentTitle("")
             .setContentText(KEEPALIVE_NOTIFICATION_TEXT)
             .setContentIntent(pendingIntent)

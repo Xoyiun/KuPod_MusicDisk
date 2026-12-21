@@ -137,6 +137,8 @@ class AudioPlaybackService : Service() {
          */
         private const val PREF_CAR_POWER_OFF_PAUSE =
             "flutter.settings_car_mode_power_off_pause"
+        private const val PREF_KEEPALIVE_NOTIFICATION =
+            "flutter.settings_keepalive_notification_enabled"
 
         private const val TAG = "AudioPlaybackService"
 
@@ -681,6 +683,15 @@ class AudioPlaybackService : Service() {
         fun isCarPowerOffPauseEnabled(context: Context): Boolean = try {
             context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
                 .getBoolean(PREF_CAR_POWER_OFF_PAUSE, false)
+        } catch (_: Exception) {
+            false
+        }
+
+        /// 是否开启常驻保活通知（1002）。默认 **false**，每次现读 SP。
+        @JvmStatic
+        fun isKeepaliveNotificationEnabled(context: Context): Boolean = try {
+            context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .getBoolean(PREF_KEEPALIVE_NOTIFICATION, false)
         } catch (_: Exception) {
             false
         }
@@ -2046,9 +2057,9 @@ class AudioPlaybackService : Service() {
             try { stopSelf() } catch (_: Throwable) {}
             return
         }
-        // P0-3: 已有活跃媒体通知承载前台时不重建 1002；摘掉本服务旧的保活登记，
-        // 避免与 1001 并存。服务保留（仍承担歌词/车机回调转发），不 stopSelf。
-        if (AudioPlayer.hasActiveMediaNotification()) {
+        // P0-3: 用户关闭常驻保活通知，或已有活跃媒体通知承载前台时不重建 1002；
+        // 摘掉本服务旧的保活登记，避免与 1001 并存或残留通知。
+        if (!isKeepaliveNotificationEnabled(this) || AudioPlayer.hasActiveMediaNotification()) {
             try {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 foregroundStarted = false
@@ -3142,8 +3153,13 @@ class AudioPlaybackService : Service() {
         // 元数据由媒体3会话注入（见下），无需本服务发布 MediaSession 元数据。
         // P0-3: 已有活跃媒体3会话通知（1001）承载前台时，1002 保活通知冗余，
         // 不再 startForeground 发布；元数据刷新照常走 Media3 会话。
-        if (!AudioPlayer.hasActiveMediaNotification()) {
+        if (isKeepaliveNotificationEnabled(this) && !AudioPlayer.hasActiveMediaNotification()) {
             startForegroundDetached(builder)
+        } else if (!isKeepaliveNotificationEnabled(this) && foregroundStarted) {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                foregroundStarted = false
+            } catch (_: Throwable) {}
         }
         scheduleMetadataRefresh()
 

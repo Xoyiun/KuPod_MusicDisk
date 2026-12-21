@@ -1048,7 +1048,9 @@ class MainActivity : FlutterActivity() {
                             call.argument<Boolean>(AudioPlaybackService.EXTRA_IS_FAVORITED) ?: false
                         )
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        AudioPlaybackService.isKeepaliveNotificationEnabled(this)
+                    ) {
                         try {
                             startForegroundService(intent)
                         } catch (e: Exception) {

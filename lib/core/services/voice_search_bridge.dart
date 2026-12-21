@@ -172,7 +172,7 @@ class VoiceSearchBridge {
     final artist = (payload['artist'] as String?)?.trim();
     final durationMs = payload['durationMs'];
     final song = Song(
-      id: hash,
+      id: hash.trim().toLowerCase(),
       title: title == null || title.isEmpty ? '未知歌曲' : title,
       artist: artist == null || artist.isEmpty ? '未知歌手' : artist,
       album: payload['album'] as String? ?? '',

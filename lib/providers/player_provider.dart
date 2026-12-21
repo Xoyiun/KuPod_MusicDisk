@@ -4498,6 +4498,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// 因此无论「立即 seek」还是「轮询等 ready 再 seek」都会偶发失效
   /// （表现为「进房从 0 开始播，手动暂停再播放才跟上」）。只有
   /// `initialPosition` 是无竞态的。
+  void _stopPreviousOnlineSource(String? nextSongId) {
+    final prev = _currentSong;
+    if (prev != null && prev.isOnline && prev.id != nextSongId) {
+      PlayerProvider.onPlaybackSourceStopped?.call(prev.id);
+    }
+  }
+
   Future<void> playSong(Song song, {Duration? seekTo}) async {
     // 一起听听众：房间内点播其他歌曲时先弹确认窗。取消/点歌 → 直接返回，
     // 连播放请求代次都不占用；脱离/直接播放 → 置脱离标记后继续走原起播链路。
@@ -4526,6 +4533,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // 一起听房主：本地曲目不在房间歌单内，交由守卫拦截并提示
     if (onRoomOwnerInterceptPlayback?.call(song) ?? false) return;
 
+    _stopPreviousOnlineSource(song.id);
     _queueRevision++;
     _prefetchedUrlQuality.clear();
     _currentSong = song;
@@ -4654,6 +4662,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // 一起听房主：房间歌单外的曲目交由守卫拦截（本地队列播放不走此入口）
     if (onRoomOwnerInterceptPlayback?.call(song) ?? false) return;
     _resetAbnormalRetry();
+    _stopPreviousOnlineSource(song.id);
 
     // 可选扩展：播放前解析本地已持久化的音频（默认关闭，由宿主注入）
     ({String path, String quality})? cachedSource;
@@ -4837,6 +4846,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // 避免只拦下第一首、续播时又静默播出未上报的曲目
     if (onRoomOwnerInterceptPlayback?.call(songs[startIndex]) ?? false) return;
 
+    _stopPreviousOnlineSource(songs[startIndex].id);
     var playbackSongs = songs;
     var startCached = false;
     var cachedQuality = _audioQuality.value;
@@ -4975,6 +4985,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     // 一起听房主：房间歌单外的曲目整表拦截（见 onRoomOwnerInterceptPlayback）
     if (onRoomOwnerInterceptPlayback?.call(songs[startIndex]) ?? false) return;
+
+    _stopPreviousOnlineSource(songs[startIndex].id);
 
     // 可选扩展：播放前解析本地已持久化的音频（默认关闭）
     ({String path, String quality})? cachedSource;
@@ -5233,6 +5245,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     // 等待期被顶替则作罢，不入队不落盘。
     if (!_isPlaybackRequestCurrent(playbackRequest)) return;
+
+    _stopPreviousOnlineSource(songs[startIndex].id);
 
     // 来源标记与队列替换严格同步：await 门控中途 return 时不改动旧标记。
     _setPlayingSource(playingSourcePlaylistId);

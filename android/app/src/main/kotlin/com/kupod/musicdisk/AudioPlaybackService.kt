@@ -137,6 +137,8 @@ class AudioPlaybackService : Service() {
          */
         private const val PREF_CAR_POWER_OFF_PAUSE =
             "flutter.settings_car_mode_power_off_pause"
+        private const val PREF_KEEPALIVE_NOTIFICATION =
+            "flutter.settings_keepalive_notification_enabled"
 
         private const val TAG = "AudioPlaybackService"
 
@@ -218,6 +220,9 @@ class AudioPlaybackService : Service() {
         /// 暂停"这类决策（2026-11-19 诊断包实证 15/15 次被它判死），只作日志字段；
         /// [isNowPlayingUpdatedAt] 让日志能自证这个值有多旧。
         @Volatile
+        var isServiceRunning = false
+
+        @Volatile
         var isNowPlaying = false
 
         /// [isNowPlaying] 最近一次被通知链写入的墙钟时间（ms）。
@@ -261,6 +266,21 @@ class AudioPlaybackService : Service() {
             val favorites = parse("favorites", VivoMixLibrary.SOURCE_FAVORITE)
             val local = parse("local", VivoMixLibrary.SOURCE_LOCAL)
             VivoMixLibrary.replace(current, favorites, local)
+            // 同步目前播放佇列至標準 MediaSession Queue（Galaxy Watch / 藍牙 / 系統媒體控制共用）
+            val queueItems = current.mapIndexed { index, item ->
+                val desc = androidx.media3.session.legacy.MediaDescriptionCompat.Builder()
+                    .setMediaId(item.mediaId)
+                    .setTitle(item.title)
+                    .setSubtitle(item.artist)
+                    .setDescription(item.album)
+                    .build()
+                androidx.media3.session.legacy.MediaSessionCompat.QueueItem(desc, index.toLong())
+            }
+            androidx.media3.session.MediaSessionService.setExternalQueue(
+                if (queueItems.isEmpty()) null else queueItems,
+                "目前佇列",
+            )
+            com.ryanheise.just_audio.AudioPlayer.applyExternalQueueToActiveSession()
         }
 
         /// MD3Music fork v50：解析 Dart 推来的岛状态回显（循环模式 1/2/3 + 当前曲
@@ -663,6 +683,15 @@ class AudioPlaybackService : Service() {
         fun isCarPowerOffPauseEnabled(context: Context): Boolean = try {
             context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
                 .getBoolean(PREF_CAR_POWER_OFF_PAUSE, false)
+        } catch (_: Exception) {
+            false
+        }
+
+        /// 是否开启常驻保活通知（1002）。默认 **false**，每次现读 SP。
+        @JvmStatic
+        fun isKeepaliveNotificationEnabled(context: Context): Boolean = try {
+            context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .getBoolean(PREF_KEEPALIVE_NOTIFICATION, false)
         } catch (_: Exception) {
             false
         }
@@ -1330,6 +1359,7 @@ class AudioPlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning = true
         // 「划掉后台自动退出」：独立 stopWithTask 服务监听系统任务移除。
         SwipeExitPolicy.startTaskRemovalService(applicationContext)
         createNotificationChannel()
@@ -1457,6 +1487,11 @@ class AudioPlaybackService : Service() {
                     isNowPlaying = false
                     isNowPlayingUpdatedAt = SystemClock.elapsedRealtime()
                     LockScreenLyricActivity.dismiss()
+                    try {
+                        applicationContext.stopService(
+                            Intent(applicationContext, KuPodMediaSessionService::class.java)
+                        )
+                    } catch (_: Throwable) {}
                     stopSelf()
                 }
             })
@@ -2022,9 +2057,9 @@ class AudioPlaybackService : Service() {
             try { stopSelf() } catch (_: Throwable) {}
             return
         }
-        // P0-3: 已有活跃媒体通知承载前台时不重建 1002；摘掉本服务旧的保活登记，
-        // 避免与 1001 并存。服务保留（仍承担歌词/车机回调转发），不 stopSelf。
-        if (AudioPlayer.hasActiveMediaNotification()) {
+        // P0-3: 用户关闭常驻保活通知，或已有活跃媒体通知承载前台时不重建 1002；
+        // 摘掉本服务旧的保活登记，避免与 1001 并存或残留通知。
+        if (!isKeepaliveNotificationEnabled(this) || AudioPlayer.hasActiveMediaNotification()) {
             try {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 foregroundStarted = false
@@ -3118,8 +3153,13 @@ class AudioPlaybackService : Service() {
         // 元数据由媒体3会话注入（见下），无需本服务发布 MediaSession 元数据。
         // P0-3: 已有活跃媒体3会话通知（1001）承载前台时，1002 保活通知冗余，
         // 不再 startForeground 发布；元数据刷新照常走 Media3 会话。
-        if (!AudioPlayer.hasActiveMediaNotification()) {
+        if (isKeepaliveNotificationEnabled(this) && !AudioPlayer.hasActiveMediaNotification()) {
             startForegroundDetached(builder)
+        } else if (!isKeepaliveNotificationEnabled(this) && foregroundStarted) {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                foregroundStarted = false
+            } catch (_: Throwable) {}
         }
         scheduleMetadataRefresh()
 
@@ -3461,6 +3501,7 @@ class AudioPlaybackService : Service() {
             generation == metadataGeneration
 
     override fun onDestroy() {
+        isServiceRunning = false
         unregisterCarPowerReceiver()
         receiver?.let {
             try {

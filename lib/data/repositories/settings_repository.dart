@@ -2567,6 +2567,22 @@ class SettingsRepository {
     await prefs.setBool(_keySwipeExitOnTaskRemoved, value);
   }
 
+  // ===== 常驻保活通知（1002） =====
+  /// 原生 `AudioPlaybackService` 每次现读同一 key（带 `flutter.` 前缀），
+  /// 默认关闭：日常依赖 Media3 播放通知（1001），严格杀后台 ROM 可手动开启。
+  static const String _keyKeepaliveNotificationEnabled =
+      'settings_keepalive_notification_enabled';
+
+  Future<bool> getKeepaliveNotificationEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyKeepaliveNotificationEnabled) ?? false;
+  }
+
+  Future<void> setKeepaliveNotificationEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyKeepaliveNotificationEnabled, value);
+  }
+
   // ===== 记忆播放状态 =====
   static const String _keyRestoreMemory = 'settings_restore_memory';
 

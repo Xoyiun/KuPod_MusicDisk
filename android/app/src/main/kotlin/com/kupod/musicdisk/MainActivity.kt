@@ -1022,6 +1022,11 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "showNotification", "updateNotification" -> {
+                    val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                    if (!isPlaying && !AudioPlaybackService.isServiceRunning) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
                     val intent = Intent(this, AudioPlaybackService::class.java).apply {
                         putExtra(
                             AudioPlaybackService.EXTRA_MEDIA_ID,
@@ -1043,7 +1048,9 @@ class MainActivity : FlutterActivity() {
                             call.argument<Boolean>(AudioPlaybackService.EXTRA_IS_FAVORITED) ?: false
                         )
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        AudioPlaybackService.isKeepaliveNotificationEnabled(this)
+                    ) {
                         try {
                             startForegroundService(intent)
                         } catch (e: Exception) {
@@ -1097,6 +1104,10 @@ class MainActivity : FlutterActivity() {
                 }
                 // 蓝牙歌词兼容通道；原生端保持共享 MediaSession 的歌曲身份不变。
                 "updateBluetoothLyric" -> {
+                    if (!AudioPlaybackService.isServiceRunning) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
                     val intent = Intent(this, AudioPlaybackService::class.java).apply {
                         action = AudioPlaybackService.ACTION_UPDATE_BT_LYRIC
                         putExtra(
@@ -1111,6 +1122,10 @@ class MainActivity : FlutterActivity() {
                 // 落到 AudioPlaybackService.applyCarWithLyricLine（现读连接态刷门控
                 // → 300ms 合并窗口 → vendored 层写 ucar 歌词键）。
                 "updateCarWithLyricLine" -> {
+                    if (!AudioPlaybackService.isServiceRunning) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
                     val intent = Intent(this, AudioPlaybackService::class.java).apply {
                         action = AudioPlaybackService.ACTION_UPDATE_CAR_LYRIC
                         putExtra(
@@ -1127,6 +1142,10 @@ class MainActivity : FlutterActivity() {
                 }
                 // 蓝牙歌词：开关切换
                 "setBluetoothLyricEnabled" -> {
+                    if (!AudioPlaybackService.isServiceRunning) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
                     val intent = Intent(this, AudioPlaybackService::class.java).apply {
                         action = AudioPlaybackService.ACTION_SET_BT_LYRIC_ENABLED
                         putExtra(
@@ -1140,6 +1159,10 @@ class MainActivity : FlutterActivity() {
                 // LyricInfo 歌词转发：写入 MediaSession 元数据 extras.lyricInfo
                 // （空字符串表示移除，切歌/功能关闭时使用）
                 "updateLyricInfo" -> {
+                    if (!AudioPlaybackService.isServiceRunning) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
                     val intent = Intent(this, AudioPlaybackService::class.java).apply {
                         action = AudioPlaybackService.ACTION_UPDATE_LYRIC_INFO
                         putExtra(

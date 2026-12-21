@@ -142,6 +142,25 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         // 这里把静态字段同步接上。
         androidx.media3.session.MediaSessionService.playFromMediaIdHook =
             vivoMixPlayHook
+        // 標準 MediaSession onSkipToQueueItem：對應外部佇列索引，複用既有 ACTION_VIVO_MIX_PLAY。
+        androidx.media3.session.MediaSessionService.skipToQueueItemHook =
+            androidx.media3.session.MediaSessionService.SkipToQueueItemHook { queueId ->
+                val mediaId = VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.mediaId
+                if (mediaId.isNullOrEmpty()) {
+                    false
+                } else {
+                    val intent = Intent(hookAppContext, AudioPlaybackService::class.java)
+                        .setAction(AudioPlaybackService.ACTION_VIVO_MIX_PLAY)
+                        .putExtra(AudioPlaybackService.EXTRA_VIVO_MIX_MEDIA_ID, mediaId)
+                    try {
+                        hookAppContext.startService(intent)
+                        true
+                    } catch (t: Throwable) {
+                        Log.w("CarAutoResume", "skipToQueueItem forward failed", t)
+                        false
+                    }
+                }
+            }
         // MD3Music fork v66：车机语音点歌。framework
         // MediaController.TransportControls.playFromSearch() 在 media3 1.4.1 只能经
         // legacy stub 到达（MediaSession.Callback 根本没有该方法），这里接管为
@@ -441,7 +460,7 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
                 // 起不来就自停，至少不给无意义的空转实例。
                 Log.w("CarAutoResume", "onStartCommand FGS guard failed", t)
                 stopSelf()
-                return START_STICKY
+                return START_NOT_STICKY
             }
         }
         val result = super.onStartCommand(intent, flags, startId)

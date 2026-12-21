@@ -1355,30 +1355,8 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
             () -> sessionStub.seekBackForControllerInfo(controllerInfo, UNKNOWN_SEQUENCE_NUMBER);
         break;
       case KEYCODE_MEDIA_STOP:
-        // MD3Music fork（issue #254 · 第二条触发路径）：KEYCODE_MEDIA_STOP 上游映射到
-        // stopForControllerInfo → PlayerWrapper.stop()，与本 App「单源 + 换源切歌」
-        // 架构冲突：stop() 让 ExoPlayer 进 IDLE 并 abandonAudioFocus，Dart 侧队列与
-        // 播放意图却毫不知情，之后一切 play 都建立在错误前提上（详见
-        // MediaSessionLegacyStub.onStop 的完整注释）。
-        //
-        // 这条路径**独立于** MediaSessionCompat.Callback.onStop：真机实证（SU8M /
-        // Android 8.0，第三方 SystemUI com.jx.sysui）——
-        //   该 vendor SystemUI 持有 BIND_NOTIFICATION_LISTENER_SERVICE，把本 App 的
-        //   媒体通知反复 cancel（每秒多次，App 每次进度/封面更新都会 enqueue 一条）。
-        //   Android 8 的 MediaSessionService 在「媒体通知被移除」时向 session 派发
-        //   KEYCODE_MEDIA_STOP，于是落到这里。
-        //   报告者实测两条路径的差别：
-        //     手动 `input keyevent 86`（STOP）→ 走 LegacyStub.onStop → 已改 pause，
-        //       且 44ms 内焦点补回（IDLE 自愈生效）
-        //     通知清理派发的 STOP → 走本分支 → stopForControllerInfo → 仍然 stop()，
-        //       8s 后 abandon 且不再 re-request → 死亡
-        // 因此这里同样降级为 pause：保留渲染器、位置与会话，通知清理风暴就无害化。
         command =
-            () -> {
-              if (getPlayerWrapper().getPlayWhenReady()) {
-                sessionStub.pauseForControllerInfo(controllerInfo, UNKNOWN_SEQUENCE_NUMBER);
-              }
-            };
+            () -> sessionStub.stopForControllerInfo(controllerInfo, UNKNOWN_SEQUENCE_NUMBER);
         break;
       default:
         return false;

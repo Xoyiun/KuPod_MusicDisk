@@ -359,6 +359,8 @@ class _SettingsPageState extends State<SettingsPage>
   // 划掉后台自动退出开关（默认关闭）：仅 Android 非 TV 显示；
   // 开启后划掉后台 = 停播并退出进程（原生另有播放中不退出闸门）
   bool _swipeExitOnTaskRemoved = false;
+  // 常驻保活通知（1002）开关（默认关闭）：仅 Android 非 TV 显示
+  bool _keepaliveNotificationEnabled = false;
   // 后台播放可靠性检测结果：进入对应设置项时从原生通道查询，回系统页后刷新。
   BackgroundReliabilityStatus? _backgroundReliability;
   int _idleKeepaliveStopMinutes = 10;
@@ -1069,6 +1071,8 @@ class _SettingsPageState extends State<SettingsPage>
         .getRestoreMemoryEnabled();
     final swipeExitOnTaskRemoved = await _settingsRepository
         .getSwipeExitOnTaskRemoved();
+    final keepaliveNotificationEnabled = await _settingsRepository
+        .getKeepaliveNotificationEnabled();
     // 后台可靠性状态走原生通道（非 Android 直接兜底），不持久化。
     final backgroundReliability =
         await BackgroundReliabilityService.instance.check();
@@ -1241,6 +1245,7 @@ class _SettingsPageState extends State<SettingsPage>
       _mvAudioFallbackEnabled = mvAudioFallbackEnabled;
       _restoreMemoryEnabled = restoreMemoryEnabled;
       _swipeExitOnTaskRemoved = swipeExitOnTaskRemoved;
+      _keepaliveNotificationEnabled = keepaliveNotificationEnabled;
       _backgroundReliability = backgroundReliability;
       _idleKeepaliveStopMinutes = idleKeepaliveStopMinutes;
       _startupAutoPlayEnabled = startupAutoPlayEnabled;
@@ -7107,6 +7112,19 @@ class _SettingsPageState extends State<SettingsPage>
               setState(() => _swipeExitOnTaskRemoved = value);
               await _settingsRepository.setSwipeExitOnTaskRemoved(value);
               await AudioOffloadService.instance.setSwipeExitEnabled(value);
+            },
+          ),
+        // search: 保活 通知 后台 被杀 留存 1002
+        if (!kTvBuild && Platform.isAndroid)
+          AppSwitchTile(
+            title: const Text('常驻保活通知'),
+            subtitle: const Text(
+              '默认关闭，仅在严格杀后台的系统中播放易被回收时手动开启',
+            ),
+            value: _keepaliveNotificationEnabled,
+            onChanged: (value) async {
+              setState(() => _keepaliveNotificationEnabled = value);
+              await _settingsRepository.setKeepaliveNotificationEnabled(value);
             },
           ),
         // search: 暂停 保活 后台 耗电 省电 停止通知 恢复播放

@@ -429,12 +429,14 @@ class MediaNotificationService {
     required List<Map<String, dynamic>> current,
     required List<Map<String, dynamic>> favorites,
     required List<Map<String, dynamic>> local,
+    int? currentIndex,
   }) async {
     try {
       await _channel.invokeMethod('updateVivoMixLists', {
         'current': current,
         'favorites': favorites,
         'local': local,
+        if (currentIndex != null) 'currentIndex': currentIndex,
       });
     } catch (e) {
       debugPrint('[VivoMixSync] updateVivoMixLists failed: $e');
@@ -459,11 +461,13 @@ class MediaNotificationService {
   static Future<void> updateVivoMixState({
     required int loopMode,
     required bool? isFav,
+    int? currentIndex,
   }) async {
     try {
       await _channel.invokeMethod('updateVivoMixState', {
         'loopMode': loopMode,
         'isFav': isFav,
+        if (currentIndex != null) 'currentIndex': currentIndex,
       });
     } catch (e) {
       debugPrint('[VivoMixSync] updateVivoMixState failed: $e');

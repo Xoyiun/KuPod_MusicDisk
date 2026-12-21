@@ -326,12 +326,25 @@ public abstract class MediaSessionService extends Service {
   @Nullable public static volatile SkipToQueueItemHook skipToQueueItemHook;
   @Nullable public static volatile java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> externalQueue;
   @Nullable public static volatile CharSequence externalQueueTitle;
+  public static volatile long externalActiveQueueItemId =
+      androidx.media3.session.legacy.MediaSessionCompat.QueueItem.UNKNOWN_ID;
 
   public static void setExternalQueue(
       @Nullable java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> queue,
       @Nullable CharSequence title) {
+    setExternalQueue(
+        queue,
+        title,
+        androidx.media3.session.legacy.MediaSessionCompat.QueueItem.UNKNOWN_ID);
+  }
+
+  public static void setExternalQueue(
+      @Nullable java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> queue,
+      @Nullable CharSequence title,
+      long activeQueueItemId) {
     externalQueue = queue;
     externalQueueTitle = title;
+    externalActiveQueueItemId = activeQueueItemId;
   }
 
   public static void applyExternalQueue(MediaSession session) {
@@ -339,10 +352,18 @@ public abstract class MediaSessionService extends Service {
     java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> queue =
         externalQueue;
     CharSequence title = externalQueueTitle;
-    compat.setQueue(queue != null && !queue.isEmpty() ? queue : null);
+    java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> published =
+        queue != null && !queue.isEmpty() ? queue : null;
+    compat.setQueue(published);
     if (title != null) {
       compat.setQueueTitle(title);
     }
+    if (com.ryanheise.just_audio.AudioPlayer.isShadowPlaybackMirrorEnabled()
+        && session == com.ryanheise.just_audio.AudioPlayer.getActiveMediaSession()) {
+      androidx.media3.session.legacy.MediaSessionCompat.mirrorQueueToShadows(
+          published, title, compat);
+    }
+    compat.setPlaybackState(session.getImpl().getPlayerWrapper().createPlaybackStateCompat());
   }
 
   /**

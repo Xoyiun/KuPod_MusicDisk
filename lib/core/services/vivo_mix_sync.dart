@@ -46,6 +46,7 @@ class VivoMixSync {
   bool? _lastIsFav;
   // MD3Music fork v64: 当前曲 id 也进去重闸门（换曲要重推红心态）。
   String? _lastSongId;
+  int? _lastQueueIndex;
 
   /// App 首帧后调用（provider 均已创建）；重复调用为换绑（引擎重建场景）。
   void attach({
@@ -145,11 +146,11 @@ class VivoMixSync {
       current: currentSongs.map(_toMap).toList(growable: false),
       favorites: favoriteSongs.map(_toMap).toList(growable: false),
       local: localSongs.map(_toMap).toList(growable: false),
+      currentIndex: player.currentIndex,
     );
   }
 
-  /// v50：状态回显（循环模式 + 当前曲红心）——岛只认 metadata，变化即推。
-  /// 与列表共用去抖（provider 任一变化都会触发 _push）；值没变就不推。
+  /// v50：状态回显（循环模式 + 当前曲红心 + 目前佇列索引）——值没变就不推。
   void _pushState(PlayerProvider player, FavoritesProvider favorites) {
     final loopMode = player.roomPlayModeValue;
     final song = player.currentSong;
@@ -157,18 +158,24 @@ class VivoMixSync {
     // MD3Music fork v64: 曲目 id 进闸门——A->B 两首都已收藏时 isFav 不变，但 B 的
     // metadata 不带 RATING（红心写在上一首的 item 上），岛上红心会停在旧曲。
     final songId = song?.id;
+    final currentIndex = player.currentIndex;
     if (loopMode == _lastLoopMode &&
         isFav == _lastIsFav &&
-        songId == _lastSongId) {
+        songId == _lastSongId &&
+        currentIndex == _lastQueueIndex) {
       return;
     }
     _lastLoopMode = loopMode;
     _lastIsFav = isFav;
     _lastSongId = songId;
-    debugPrint('[VivoMixSync] pushState: loop=$loopMode isFav=$isFav song=$songId');
+    _lastQueueIndex = currentIndex;
+    debugPrint('[VivoMixSync] pushState: loop=$loopMode isFav=$isFav song=$songId idx=$currentIndex');
     // ignore: discarded_futures
     MediaNotificationService.updateVivoMixState(
-        loopMode: loopMode, isFav: isFav);
+      loopMode: loopMode,
+      isFav: isFav,
+      currentIndex: currentIndex,
+    );
   }
 
   String _fingerprint(List<Song> songs) =>

@@ -1,0 +1,202 @@
+package com.kupod.musicdisk
+
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.legacy.MediaDescriptionCompat
+import androidx.media3.session.legacy.MediaSessionCompat
+import com.ryanheise.just_audio.AudioPlayer
+import java.util.Objects
+
+/**
+ * 標準 MediaSession 播放佇列廣播控制器（對齊 YouTube Music `MediaSession` 佇列發布模型）。
+ *
+ * 設計重點：
+ * 1. **滑動視窗裁切**：比照 YouTube Music（預設上限 25 首），以當前播放索引為中心裁切，
+ *    避免大型歌單塞爆 Binder IPC、藍牙 AVRCP 與 Wear OS / 車機控制器記憶體。
+ * 2. **內容雜湊去重**：以視窗內條目、標題與 `activeQueueItemId` 的雜湊判斷是否真的變動，
+ *    避免重複呼叫 `setQueue` / `setPlaybackState` 造成系統端抖動。
+ * 3. **完整描述欄位**：補齊 `mediaId`、`title`、`subtitle`（歌手）、`description`（專輯）
+ *    與 `iconUri`（有效封面 URI），並保證每筆 `queueId` 唯一。
+ * 4. **權威播放項同步**：同步寫入 `activeQueueItemId` 與佇列本身，讓 `PlaybackState`
+ *    的 `activeQueueItemId` 與 `ACTION_SKIP_TO_QUEUE_ITEM` 精準對應外部佇列而非單曲 Timeline。
+ */
+object MediaSessionQueuePublisher {
+
+    /** 對齊 YouTube Music 預設佇列廣播上限。 */
+    const val MAX_QUEUE_WINDOW_SIZE = 25
+
+    /** 預設佇列標題。 */
+    const val DEFAULT_QUEUE_TITLE = "目前佇列"
+
+    @Volatile
+    private var lastPublishedHash: Int = 0
+
+    @Volatile
+    private var hasPublishedOnce: Boolean = false
+
+    @Volatile
+    private var publishedMediaIds: Map<Long, String> = emptyMap()
+
+    /**
+     * 發布播放佇列至活躍的 `MediaSession`。
+     *
+     * @param items 完整目前播放佇列快照。
+     * @param activeIndex 當前播放曲目在 [items] 中的索引（未知或無效時傳 `< 0`）。
+     * @param title 佇列標題。
+     * @param force 若為 `true`，略過雜湊去重強制重發。
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun publish(
+        items: List<VivoMixLibrary.Item>,
+        activeIndex: Int = -1,
+        title: CharSequence = DEFAULT_QUEUE_TITLE,
+        force: Boolean = false,
+    ) {
+        if (items.isEmpty()) {
+            val hash = Objects.hash(0, title, MediaSessionCompat.QueueItem.UNKNOWN_ID)
+            if (!force && hasPublishedOnce && hash == lastPublishedHash) return
+            hasPublishedOnce = true
+            lastPublishedHash = hash
+            publishedMediaIds = emptyMap()
+            MediaSessionService.setExternalQueue(
+                null,
+                title,
+                MediaSessionCompat.QueueItem.UNKNOWN_ID,
+            )
+            AudioPlayer.applyExternalQueueToActiveSession()
+            return
+        }
+
+        val safeActiveIndex = if (activeIndex in items.indices) activeIndex else -1
+        val (windowStart, windowEnd) = computeWindowBounds(
+            size = items.size,
+            activeIndex = safeActiveIndex,
+            maxWindowSize = MAX_QUEUE_WINDOW_SIZE,
+        )
+
+        val queueItems = ArrayList<MediaSessionCompat.QueueItem>(windowEnd - windowStart)
+        val idMap = HashMap<Long, String>(windowEnd - windowStart)
+        var contentHash = Objects.hash(windowStart, windowEnd, title)
+
+        for (index in windowStart until windowEnd) {
+            val item = items[index]
+            val queueId = index.toLong()
+            // 防禦重複 queueId（比照 MediaSessionCompat 唯一性約束）
+            if (!idMap.containsKey(queueId)) {
+                val iconUri = parseValidArtworkUri(item.artworkUri)
+                val extras = Bundle().apply {
+                    if (item.durationMs > 0L) {
+                        putLong("android.media.metadata.DURATION", item.durationMs)
+                    }
+                    putString("com.kupod.musicdisk.SONG_ID", item.songId)
+                }
+                val description = MediaDescriptionCompat.Builder()
+                    .setMediaId(item.mediaId)
+                    .setTitle(item.title)
+                    .setSubtitle(item.artist)
+                    .setDescription(item.album)
+                    .setIconUri(iconUri)
+                    .setExtras(extras)
+                    .build()
+                queueItems.add(MediaSessionCompat.QueueItem(description, queueId))
+                idMap[queueId] = item.mediaId
+                contentHash = Objects.hash(
+                    contentHash,
+                    queueId,
+                    item.mediaId,
+                    item.title,
+                    item.artist,
+                    item.album,
+                    iconUri?.toString(),
+                    item.durationMs,
+                )
+            }
+        }
+
+        val activeQueueId = if (safeActiveIndex >= 0 && idMap.containsKey(safeActiveIndex.toLong())) {
+            safeActiveIndex.toLong()
+        } else {
+            MediaSessionCompat.QueueItem.UNKNOWN_ID
+        }
+        val finalHash = Objects.hash(contentHash, activeQueueId)
+
+        if (!force && hasPublishedOnce && finalHash == lastPublishedHash) {
+            return
+        }
+
+        hasPublishedOnce = true
+        lastPublishedHash = finalHash
+        publishedMediaIds = idMap
+
+        MediaSessionService.setExternalQueue(queueItems, title, activeQueueId)
+        AudioPlayer.applyExternalQueueToActiveSession()
+    }
+
+    /**
+     * 當佇列清單本身未變、僅切換目前播放索引時呼叫；
+     * 自動滑動 25 首視窗並即時更新 `activeQueueItemId`。
+     */
+    @JvmStatic
+    fun updateActiveIndex(activeIndex: Int) {
+        val current = VivoMixLibrary.currentList()
+        if (current.isEmpty()) return
+        publish(current, activeIndex)
+    }
+
+    /**
+     * 將系統/藍牙/手錶/車機回傳的 `onSkipToQueueItem(queueId)` 對應回 `mediaId`。
+     */
+    @JvmStatic
+    fun resolveMediaIdForQueueId(queueId: Long): String? {
+        if (queueId < 0L) return null
+        return publishedMediaIds[queueId]
+            ?: VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.mediaId
+    }
+
+    /** 清除去重快取（例如登出或重置會話時呼叫）。 */
+    @JvmStatic
+    fun reset() {
+        hasPublishedOnce = false
+        lastPublishedHash = 0
+        publishedMediaIds = emptyMap()
+        MediaSessionService.setExternalQueue(
+            null,
+            null,
+            MediaSessionCompat.QueueItem.UNKNOWN_ID,
+        )
+    }
+
+    /**
+     * 以 `activeIndex` 為中心計算長度不超過 `maxWindowSize` 的半開區間 `[start, end)`。
+     * 對齊 YouTube Music `Lhex;->j` 的 `Math.max` / `Math.min` 視窗裁切策略。
+     */
+    internal fun computeWindowBounds(
+        size: Int,
+        activeIndex: Int,
+        maxWindowSize: Int = MAX_QUEUE_WINDOW_SIZE,
+    ): Pair<Int, Int> {
+        if (size <= 0 || maxWindowSize <= 0) return 0 to 0
+        if (size <= maxWindowSize) return 0 to size
+        if (activeIndex < 0) return 0 to maxWindowSize
+        val half = maxWindowSize / 2
+        val start = (activeIndex - half).coerceIn(0, size - maxWindowSize)
+        val end = (start + maxWindowSize).coerceAtMost(size)
+        return start to end
+    }
+
+    private fun parseValidArtworkUri(raw: String?): Uri? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        val uri = try {
+            Uri.parse(value)
+        } catch (_: Throwable) {
+            return null
+        }
+        val scheme = uri.scheme?.lowercase() ?: return null
+        return if (scheme in VALID_ICON_SCHEMES) uri else null
+    }
+
+    private val VALID_ICON_SCHEMES = setOf("http", "https", "content", "file", "android.resource")
+}

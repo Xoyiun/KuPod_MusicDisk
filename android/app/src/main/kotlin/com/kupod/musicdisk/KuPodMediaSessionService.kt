@@ -142,10 +142,10 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         // 这里把静态字段同步接上。
         androidx.media3.session.MediaSessionService.playFromMediaIdHook =
             vivoMixPlayHook
-        // 標準 MediaSession onSkipToQueueItem：對應外部佇列索引，複用既有 ACTION_VIVO_MIX_PLAY。
+        // 標準 MediaSession onSkipToQueueItem：透過 MediaSessionQueuePublisher 解析外部佇列 queueId。
         androidx.media3.session.MediaSessionService.skipToQueueItemHook =
             androidx.media3.session.MediaSessionService.SkipToQueueItemHook { queueId ->
-                val mediaId = VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.mediaId
+                val mediaId = MediaSessionQueuePublisher.resolveMediaIdForQueueId(queueId)
                 if (mediaId.isNullOrEmpty()) {
                     false
                 } else {

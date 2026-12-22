@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/repositories/history_repository.dart';
@@ -182,20 +183,17 @@ class PlayHistorySyncService {
       resp = await send();
     } catch (e) {
       threw = true;
-      // ignore: avoid_print
-      print('[PlayHistorySync] 上传异常 edition=$edition mxid=$mxid ot=$otSec err=$e');
+      debugPrint('[PlayHistorySync] 上传异常 edition=$edition mxid=$mxid ot=$otSec err=$e');
     }
     if (threw || resp == null || !KugouApiClient.isBizOk(resp)) {
-      // ignore: avoid_print
-      print(
+      debugPrint(
         '[PlayHistorySync] 上传失败，入队重试 edition=$edition mxid=$mxid ot=$otSec '
-        'resp=${resp == null ? 'null' : 'biz-failed'}',
+        'resp=$resp',
       );
       await _enqueue(edition, mxid, otSec: otSec, pc: pc);
       return;
     }
-    // ignore: avoid_print
-    print('[PlayHistorySync] 上传成功 edition=$edition mxid=$mxid ot=$otSec pc=$pc');
+    debugPrint('[PlayHistorySync] 上传成功 edition=$edition mxid=$mxid ot=$otSec pc=$pc');
   }
 
   /// 上传通道是否开启（默认开启）；每次上报前重读，设置页切换即时生效。
@@ -256,7 +254,8 @@ class PlayHistorySyncService {
       final list = _readPending(prefs.getString(key));
       if (list.isEmpty) return;
       final remaining = <Map<String, dynamic>>[];
-      for (final entry in list) {
+      for (var i = 0; i < list.length; i++) {
+        final entry = list[i];
         final mxid = entry['mxid']?.toString();
         if (mxid == null || mxid.isEmpty) continue;
         final ot = entry['ot'] is num
@@ -281,13 +280,16 @@ class PlayHistorySyncService {
                   ot: otParam,
                 );
           if (resp == null || !KugouApiClient.isBizOk(resp)) {
-            throw Exception('补传失败（resp=${resp == null ? 'null' : 'biz-failed'}）');
+            throw Exception('补传失败（resp=$resp）');
           }
-          // ignore: avoid_print
-          print('[PlayHistorySync] 补传成功 edition=$edition mxid=$mxid ot=$ot');
-        } catch (_) {
-          // 重试条目保留原始 ot（历史记录「什么时候播的」，不是重试时间）
-          remaining.add(entry);
+          debugPrint('[PlayHistorySync] 补传成功 edition=$edition mxid=$mxid ot=$ot');
+        } catch (e) {
+          // 重试条目保留原始 ot（历史记录「什么时候播的」，不是重试时间），并保留后续未尝试条目
+          debugPrint(
+            '[PlayHistorySync] 补传中断，保留剩余 ${list.length - i} 条 '
+            'edition=$edition mxid=$mxid ot=$ot err=$e',
+          );
+          remaining.addAll(list.sublist(i));
           break;
         }
       }

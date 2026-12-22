@@ -381,7 +381,7 @@ class _UpdatePageState extends State<UpdatePage> {
             controller: _scrollController,
             padding: EdgeInsets.fromLTRB(
               AppSpacing.lg,
-              AppSpacing.md + glassAppBarTopOffset(context),
+              AppSpacing.md + glassTopContentInset(context),
               AppSpacing.lg,
               AppSpacing.xl,
             ),

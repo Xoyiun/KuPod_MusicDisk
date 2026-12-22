@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/kugou_api/kugou_api_client.dart';
@@ -144,12 +145,14 @@ class ListenReportService {
         deviceModel: _deviceModel,
         systemVersion: _systemVersion,
       );
-      // ignore: avoid_print
-      print('[CSCC] start 上报 mixsongid=$mixsongid resp=$resp');
+      if (resp == null || !KugouApiClient.isBizOk(resp)) {
+        debugPrint('[CSCC] start 上报失败 mixsongid=$mixsongid resp=$resp');
+      } else {
+        debugPrint('[CSCC] start 上报成功 mixsongid=$mixsongid resp=$resp');
+      }
     } catch (e) {
-      // 事件不重试：失败即放弃，等下一次 start 重新建会话
-      // ignore: avoid_print
-      print('[CSCC] start 上报失败 mixsongid=$mixsongid err=$e');
+      // 比照概念版语义：不盲目重放，避免超时重复记账或触发 1203
+      debugPrint('[CSCC] start 上报异常 mixsongid=$mixsongid err=$e');
     }
   }
 
@@ -160,16 +163,14 @@ class ListenReportService {
     final segmentUid = _segmentUserid;
     final currentUid = KugouApiClient().userid;
     if (segmentUid != null && segmentUid != currentUid) {
-      // ignore: avoid_print
-      print(
+      debugPrint(
         '[CSCC] 丢弃 end（账号已切换）$segment '
         '段账号=$segmentUid 当前账号=$currentUid',
       );
       return;
     }
     if (!segment.reachesThreshold(minReportableMs)) {
-      // ignore: avoid_print
-      print('[CSCC] 跳过 end（时长不足）${segment.durationMs}ms < $minReportableMs');
+      debugPrint('[CSCC] 跳过 end（时长不足）${segment.durationMs}ms < $minReportableMs');
       return;
     }
     try {
@@ -181,11 +182,14 @@ class ListenReportService {
         deviceModel: _deviceModel,
         systemVersion: _systemVersion,
       );
-      // ignore: avoid_print
-      print('[CSCC] end 上报 $segment resp=$resp');
+      if (resp == null || !KugouApiClient.isBizOk(resp)) {
+        debugPrint('[CSCC] end 上报失败 $segment resp=$resp');
+      } else {
+        debugPrint('[CSCC] end 上报成功 $segment resp=$resp');
+      }
     } catch (e) {
-      // ignore: avoid_print
-      print('[CSCC] end 上报失败 $segment err=$e');
+      // 比照概念版语义：不盲目重放，避免超时重复记账或触发 1203
+      debugPrint('[CSCC] end 上报异常 $segment err=$e');
     }
   }
 

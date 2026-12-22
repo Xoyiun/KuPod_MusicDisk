@@ -1264,48 +1264,6 @@ class OfflineCacheStore {
     }
   }
 
-  /// Deletes non-active temporary cache files inside `tempCacheDirectoryPath()`.
-  /// Because the `temp` folder lives under the app data directory on Android,
-  /// OS "Clear Cache" will not touch it; app-level cache clearing calls this.
-  Future<void> clearTempCache() async {
-    final tempDir = Directory(await tempCacheDirectoryPath());
-    if (!await tempDir.exists()) return;
-    final db = await _open();
-    final rows = await db.query(
-      'offline_audio_cache',
-      where: 'state IN (?, ?)',
-      whereArgs: const <Object?>['partial', 'ephemeral'],
-    );
-    for (final row in rows) {
-      final entry = _entryFromRow(row);
-      if (_activeKeys.contains(_key(entry.songId, entry.quality))) continue;
-      await _withSongLock(entry.songId, () async {
-        await _deleteAudioRowAndFile(db, entry);
-      });
-    }
-    final assetRows = await db.query(
-      'offline_cache_assets',
-      columns: const <String>['song_id', 'asset_type', 'file_path'],
-      where: 'state != ?',
-      whereArgs: const <Object?>['complete'],
-    );
-    for (final row in assetRows) {
-      final songId = row['song_id']! as String;
-      final assetType = row['asset_type']! as String;
-      if (_activeKeysBySong.containsKey(songId)) continue;
-      final path = row['file_path'] as String?;
-      if (path != null && path.isNotEmpty) {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
-      }
-      await db.delete(
-        'offline_cache_assets',
-        where: 'song_id = ? AND asset_type = ?',
-        whereArgs: <Object?>[songId, assetType],
-      );
-    }
-  }
-
   /// One-time Android migration: rewrites existing `complete` offline files via
   /// copy-verify-rename so newly created inodes inherit the `filesDir` data
   /// quota label (`projid`) instead of retaining the legacy `cacheDir` label.

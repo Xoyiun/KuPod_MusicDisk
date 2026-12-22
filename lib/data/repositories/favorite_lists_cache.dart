@@ -1,25 +1,23 @@
 import 'dart:convert';
 
-import 'package:shared_preferences/shared_preferences.dart';
-
+import '../../core/services/cache/sync_cache.dart';
 import '../../services/kugou_api/kugou_models.dart';
 import '../models/song.dart';
 
-/// 「我的收藏」页相关数据的本地缓存仓库。
+/// 「我的收藏」与歌单数据的本地文件缓存仓库。
 ///
-/// 目的：电脑本地 Node 服务端不可达时（如关闭电脑、飞行模式、服务挂了），
-/// 仍然能看到上次成功同步过的歌单/专辑/歌手列表与歌单内歌曲。
-///
-/// 存储：所有数据用 SharedPreferences 字符串值（JSON 编码）。键名带 `_v1`
-/// 后缀，未来若发生破坏性结构变更可平滑升级到 `_v2`。
+/// 存储：全部通过 [SyncCache] 写入系统缓存目录（`getApplicationCacheDirectory()`
+/// 下的 `kupod_sync/`），可随「清除缓存」一并清理，不再占用 SharedPreferences。
+/// 旧版 SharedPreferences 键名（`fav_lists_*`）由 [SyncCache] 首次读取时自动清理。
 class FavoriteListsCache {
   static const String _kPlaylistsV1 = 'fav_lists_playlists_v1';
   static const String _kAlbumsV1 = 'fav_lists_albums_v1';
   static const String _kArtistsV1 = 'fav_lists_artists_v1';
-  static const String _kPlaylistSongsV1 = 'fav_lists_playlist_songs_v1';
+  static const String _kPlaylistSongsIndexV1 = 'fav_lists_playlist_songs_idx_v1';
+  static const String _kPlaylistSongsPrefixV1 = 'fav_lists_playlist_songs_v1_';
   static const String _kLastSyncV1 = 'fav_lists_last_sync_v1';
 
-  // 歌单歌曲缓存条目上限，防止单用户歌单过多撑爆 SharedPreferences。
+  // 歌单歌曲缓存条目上限，防止单用户歌单过多占用过多缓存空间。
   static const int _maxPlaylistSongsEntries = 200;
 
   // ==================== 歌单/专辑 列表 ====================
@@ -56,20 +54,23 @@ class FavoriteListsCache {
     await _writeList(_kArtistsV1, items);
   }
 
-  // ==================== 歌单歌曲（按 playlistKey） ====================
+  // ==================== 歌单歌曲（按 playlistKey 独立文件） ====================
+
+  static String _playlistSongsKey(String playlistKey) =>
+      '$_kPlaylistSongsPrefixV1$playlistKey';
 
   /// 读取某个歌单的歌曲缓存。playlistKey 与 [PlaylistPage._fetchSongs] 取
   /// `subscribedListId ?? listCreateListid ?? id` 保持一致。
   static Future<List<Song>> readPlaylistSongs(String playlistKey) async {
-    final map = await _readStringMap(_kPlaylistSongsV1);
-    final raw = map[playlistKey];
-    if (raw == null) return [];
     try {
-      final list = jsonDecode(raw) as List<dynamic>;
+      final raw = await SyncCache.read(_playlistSongsKey(playlistKey));
+      if (raw == null || raw.isEmpty) return [];
+      final list = jsonDecode(raw);
+      if (list is! List) return [];
       return list
           .map((e) {
             try {
-              return Song.fromJson(e as Map<String, dynamic>);
+              return Song.fromJson(Map<String, dynamic>.from(e as Map));
             } catch (_) {
               return null;
             }
@@ -81,25 +82,27 @@ class FavoriteListsCache {
     }
   }
 
-  /// 写入某个歌单的歌曲缓存。整体覆盖对应 key 的内容。
+  /// 写入某个歌单的歌曲缓存。每个歌单独立存为一个 JSON 文件，避免单次
+  /// 写入重新序列化全部歌单。
   static Future<void> savePlaylistSongs(
     String playlistKey,
     List<Song> songs,
   ) async {
-    final map = await _readStringMap(_kPlaylistSongsV1);
-    map[playlistKey] = jsonEncode(songs.map((s) => s.toJson()).toList());
-    // 限制总条目数，超出时按插入顺序丢弃最旧的 key。
-    if (map.length > _maxPlaylistSongsEntries) {
-      final keysToRemove = map.keys
-          .take(map.length - _maxPlaylistSongsEntries)
-          .toList();
-      for (final k in keysToRemove) {
-        map.remove(k);
-      }
-    }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kPlaylistSongsV1, jsonEncode(map));
+      await SyncCache.write(
+        _playlistSongsKey(playlistKey),
+        jsonEncode(songs.map((s) => s.toJson()).toList()),
+      );
+      final keys = await _readIndex();
+      keys.remove(playlistKey);
+      keys.add(playlistKey);
+      while (keys.length > _maxPlaylistSongsEntries) {
+        final oldest = keys.removeAt(0);
+        try {
+          await SyncCache.remove(_playlistSongsKey(oldest));
+        } catch (_) {}
+      }
+      await SyncCache.write(_kPlaylistSongsIndexV1, jsonEncode(keys));
     } catch (_) {
       // 写入失败忽略
     }
@@ -109,10 +112,9 @@ class FavoriteListsCache {
 
   static Future<DateTime?> readLastSyncTime() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_kLastSyncV1);
-      if (raw == null) return null;
-      final millis = int.tryParse(raw);
+      final raw = await SyncCache.read(_kLastSyncV1);
+      if (raw == null || raw.isEmpty) return null;
+      final millis = int.tryParse(raw.trim());
       if (millis == null) return null;
       return DateTime.fromMillisecondsSinceEpoch(millis);
     } catch (_) {
@@ -122,8 +124,7 @@ class FavoriteListsCache {
 
   static Future<void> saveLastSyncTime(DateTime time) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
+      await SyncCache.write(
         _kLastSyncV1,
         time.millisecondsSinceEpoch.toString(),
       );
@@ -134,20 +135,31 @@ class FavoriteListsCache {
 
   // ==================== 内部辅助 ====================
 
+  static Future<List<String>> _readIndex() async {
+    try {
+      final raw = await SyncCache.read(_kPlaylistSongsIndexV1);
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded.map((e) => e.toString()).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
   static Future<List<T>> _readList<T>(
     String key,
     T Function(Map<String, dynamic>) parse,
   ) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(key);
+      final raw = await SyncCache.read(key);
       if (raw == null || raw.isEmpty) return [];
       final decoded = jsonDecode(raw);
       if (decoded is! List) return [];
       return decoded
           .map((e) {
             try {
-              return parse(e as Map<String, dynamic>);
+              return parse(Map<String, dynamic>.from(e as Map));
             } catch (_) {
               return null;
             }
@@ -164,23 +176,9 @@ class FavoriteListsCache {
     List<Map<String, dynamic>> items,
   ) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, jsonEncode(items));
+      await SyncCache.write(key, jsonEncode(items));
     } catch (_) {
       // 忽略
-    }
-  }
-
-  static Future<Map<String, String>> _readStringMap(String key) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(key);
-      if (raw == null || raw.isEmpty) return {};
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return {};
-      return decoded.map((k, v) => MapEntry(k.toString(), v.toString()));
-    } catch (_) {
-      return {};
     }
   }
 

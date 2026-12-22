@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/services/cache/sync_cache.dart';
 import '../data/models/song.dart';
 import '../data/repositories/favorites_repository.dart';
 import '../services/kugou_api/kugou_api_client.dart';
@@ -92,6 +94,46 @@ class FavoritesProvider extends ChangeNotifier {
   /// 岛每页 50 条、界面深度远小于此值；上限只用于兜住超大收藏单（几千首）一次
   /// 序列化过 MethodChannel 时把主线程拖住，正常收藏量（几十~几百）不受影响。
   static const int _cloudFavoriteCap = 1000;
+  static const String _kCloudFavoriteSongsCacheKey = 'fav_cloud_songs_v1';
+  bool _cloudCacheRestored = false;
+
+  String _cloudFavoriteCacheKey() {
+    final uid = KugouApiClient().userid?.trim() ?? '';
+    return uid.isEmpty
+        ? _kCloudFavoriteSongsCacheKey
+        : '${_kCloudFavoriteSongsCacheKey}_$uid';
+  }
+
+  Future<void> _restoreCloudFavoriteSongsFromCache() async {
+    if (_cloudCacheRestored || _cloudFavoriteSongs != null) return;
+    _cloudCacheRestored = true;
+    try {
+      final raw = await SyncCache.read(_cloudFavoriteCacheKey());
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final songs = <Song>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        try {
+          songs.add(Song.fromJson(Map<String, dynamic>.from(item)));
+        } catch (_) {}
+      }
+      if (songs.isNotEmpty && _cloudFavoriteSongs == null) {
+        _lastCloudFavoriteSongs = songs;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveCloudFavoriteSongsToCache(List<Song> songs) async {
+    try {
+      await SyncCache.write(
+        _cloudFavoriteCacheKey(),
+        jsonEncode(songs.map((s) => s.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
 
   /// 云端「我喜欢」歌单的完整歌曲列表（点歌/加歌选择器用）。
   ///
@@ -117,6 +159,7 @@ class FavoritesProvider extends ChangeNotifier {
 
   Future<List<Song>> _fetchCloudFavoriteSongs() async {
     if (_cloudFavoriteSongs != null) return _cloudFavoriteSongs!;
+    await _restoreCloudFavoriteSongsFromCache();
     final playlist = await _getMyFavoritePlaylist();
     if (playlist == null) return const [];
     final api = KugouApiClient();
@@ -144,6 +187,8 @@ class FavoritesProvider extends ChangeNotifier {
       }
     }
     _cloudFavoriteSongs = songs;
+    _lastCloudFavoriteSongs = songs;
+    unawaited(_saveCloudFavoriteSongsToCache(songs));
     notifyListeners();
     return songs;
   }
@@ -171,6 +216,10 @@ class FavoritesProvider extends ChangeNotifier {
     if (last != null && last.any((s) => s.id == songId)) {
       _lastCloudFavoriteSongs =
           last.where((s) => s.id != songId).toList(growable: false);
+    }
+    final snapshot = _cloudFavoriteSongs ?? _lastCloudFavoriteSongs;
+    if (snapshot != null) {
+      unawaited(_saveCloudFavoriteSongsToCache(snapshot));
     }
   }
 

@@ -11,6 +11,7 @@ class SyncCache {
     'listen_stats_history_cache_v1_',
     'listen_stats_ranking_cache_v1_',
     'vip_month_record_cache_v1_',
+    'fav_lists_',
   ];
   static bool _legacyRemoved = false;
   static int _seq = 0;
@@ -46,6 +47,11 @@ class SyncCache {
     final tmp = File('${file.path}.${_seq++}.tmp');
     await tmp.writeAsString(value, flush: true);
     await tmp.rename(file.path);
+  }
+
+  static Future<void> remove(String key) async {
+    final file = await _file(key);
+    if (await file.exists()) await file.delete();
   }
 
   static Future<void> clear() async {

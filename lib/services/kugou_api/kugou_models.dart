@@ -3972,7 +3972,7 @@ class KugouRankedSong {
   const KugouRankedSong({required this.song, this.playCount});
 }
 
-/// `/user/listen`（listenservice /v2/get_list）的解析结果。
+/// `/user/listen` / `/youth/listen/rank`（listenservice `v2`/`v3/get_list`）的解析结果。
 /// [ok] 为 false 表示上游返回业务错误（如未登录 token 失效），songs 为空。
 class KugouListenRanking {
   /// 0 = 最近一周前 120 首，1 = 全部累计前 120 首
@@ -3980,11 +3980,29 @@ class KugouListenRanking {
   final List<KugouRankedSong> songs;
   final bool ok;
 
+  /// 上游榜单统计快照日期（如 `20261221` 或 `2026-12-21`，取自 `data.data_date`）。
+  final String? dataDate;
+
+  /// 上游服务器时间戳（秒，取自 `data.servertime`）。
+  final int? serverTimeSec;
+
   const KugouListenRanking({
     this.type = 0,
     this.songs = const [],
     this.ok = true,
+    this.dataDate,
+    this.serverTimeSec,
   });
+
+  /// 格式化后的快照日期（`YYYYMMDD` → `YYYY-MM-DD`，否则原样返回）。
+  String? get formattedDataDate {
+    final raw = dataDate?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    if (RegExp(r'^\d{8}$').hasMatch(raw)) {
+      return '${raw.substring(0, 4)}-${raw.substring(4, 6)}-${raw.substring(6, 8)}';
+    }
+    return raw;
+  }
 
   factory KugouListenRanking.fromJson(
     Map<String, dynamic> json, {
@@ -3994,6 +4012,33 @@ class KugouListenRanking {
     final status = json['status'];
     final ok = (errorCode == null || errorCode == 0 || errorCode == '0') &&
         (status == null || status == 1 || status == '1');
+    final data = json['data'];
+    final dataMap = data is Map
+        ? Map<String, dynamic>.from(data)
+        : const <String, dynamic>{};
+
+    String? dataDate;
+    for (final scope in <Map<String, dynamic>>[dataMap, json]) {
+      final v = scope['data_date'];
+      if (v == null) continue;
+      final s = v.toString().trim();
+      if (s.isNotEmpty && s != '0') {
+        dataDate = s;
+        break;
+      }
+    }
+
+    int? serverTimeSec;
+    for (final scope in <Map<String, dynamic>>[dataMap, json]) {
+      final v = scope['servertime'];
+      if (v == null) continue;
+      final n = v is num ? v.toInt() : int.tryParse(v.toString().trim());
+      if (n != null && n > 0) {
+        serverTimeSec = n;
+        break;
+      }
+    }
+
     final rawList = _findListenItemArray(json) ?? const [];
     final songs = <KugouRankedSong>[];
     for (final item in rawList) {
@@ -4012,7 +4057,13 @@ class KugouListenRanking {
         // 单条解析失败跳过，不影响整页
       }
     }
-    return KugouListenRanking(type: type, songs: songs, ok: ok);
+    return KugouListenRanking(
+      type: type,
+      songs: songs,
+      ok: ok,
+      dataDate: dataDate,
+      serverTimeSec: serverTimeSec,
+    );
   }
 }
 
@@ -4043,11 +4094,14 @@ class KugouHistoryEntry {
 class KugouHistorySnapshot {
   final List<KugouHistoryEntry> entries;
   final String? nextBp;
+  /// 服务端原样返回的 `data.bp` 断点（即使 `has_more == 0` 也保留，供增量同步续传）。
+  final String? rawBp;
   final bool ok;
 
   const KugouHistorySnapshot({
     this.entries = const [],
     this.nextBp,
+    this.rawBp,
     this.ok = true,
   });
 
@@ -4118,7 +4172,13 @@ class KugouHistorySnapshot {
         break;
       }
     }
+    final rawBp = nextBp;
     if (hasMore == false) nextBp = null;
-    return KugouHistorySnapshot(entries: entries, nextBp: nextBp, ok: ok);
+    return KugouHistorySnapshot(
+      entries: entries,
+      nextBp: nextBp,
+      rawBp: rawBp,
+      ok: ok,
+    );
   }
 }

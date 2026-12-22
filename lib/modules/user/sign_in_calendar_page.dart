@@ -27,6 +27,16 @@ class _SignInCalendarPageState extends State<SignInCalendarPage> {
   bool _captchaDialogShowing = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // ignore: discarded_futures
+      context.read<KugouProvider>().getVipMonthRecord(force: false);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
@@ -45,7 +55,7 @@ class _SignInCalendarPageState extends State<SignInCalendarPage> {
           }
           return Md3PullToRefresh(
             onRefresh: () async {
-              await kugou.getVipMonthRecord();
+              await kugou.getVipMonthRecord(force: true);
             },
             child: ListView(
               padding: const EdgeInsets.fromLTRB(

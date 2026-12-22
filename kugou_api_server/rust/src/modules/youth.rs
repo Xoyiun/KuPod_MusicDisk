@@ -547,7 +547,7 @@ pub fn handle_playhistory_upload(q: &Value, ctx: &Ctx) -> Result<ModuleResponse,
         ));
     }
 
-    let dev_type = concept::int_or(q, "type", 1);
+    let dev_type = concept::int_or(q, "type", 31);
     let mut uploaded_mix_ids: Vec<Value> = Vec::new();
     let mut upload_result: Vec<Value> = Vec::new();
     let mut last: Option<ModuleResponse> = None;
@@ -619,7 +619,7 @@ pub fn handle_playhistory_get(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, Mo
     }
     let clienttime = concept::client_time_secs();
     let mut query = concept::base_query(q, clienttime);
-    query.insert("type".into(), json!(concept::int_or(q, "type", 1)));
+    query.insert("type".into(), json!(concept::int_or(q, "type", 31)));
     query.insert("userid".into(), json!(uid));
     query.insert("token".into(), json!(c.token));
     if let Some(bp) = q.get("bp").map(|v| match v {

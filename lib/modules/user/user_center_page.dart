@@ -1273,22 +1273,22 @@ class _UserCenterPageState extends State<UserCenterPage> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _actionItem(cs, Icons.history, '历史', () {
+            _actionItem(cs, Icons.history, '歷史', () {
               AdaptiveNav.openDetail(context, (_) => const PlayHistoryPage());
             }),
-            _actionItem(cs, Icons.bar_chart, '排行', () {
+            _actionItem(cs, Icons.bar_chart, '時光機', () {
               AdaptiveNav.openDetail(context, (_) => const ListenRankingPage());
             }),
-            _actionItem(cs, Icons.auto_awesome, '年度总结', () {
+            _actionItem(cs, Icons.auto_awesome, '年度總結', () {
               AdaptiveNav.openDetail(
                 context,
                 (_) => const ListenWrappedPage(),
               );
             }),
-            _actionItem(cs, Icons.cloud, '云盘', () {
+            _actionItem(cs, Icons.cloud, '云盤', () {
               AdaptiveNav.openDetail(context, (_) => const CloudMusicPage());
             }),
-            _actionItem(cs, Icons.shopping_bag_outlined, '已购', () {
+            _actionItem(cs, Icons.shopping_bag_outlined, '已購', () {
               AdaptiveNav.openDetail(context, (_) => const PurchasedPage());
             }),
             // 可选扩展：宿主注入的额外操作项（默认无）

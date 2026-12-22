@@ -381,8 +381,14 @@ import org.checkerframework.checker.initialization.qual.Initialized;
   }
 
   private void maybeUpdateFlags(PlayerWrapper playerWrapper) {
+    List<QueueItem> extQueue = MediaSessionService.externalQueue;
+    boolean hasExtQueue =
+        extQueue != null
+            && !extQueue.isEmpty()
+            && sessionImpl.getInstanceForShadowMirrorIdentity()
+                == com.ryanheise.just_audio.AudioPlayer.getActiveMediaSession();
     int newFlags =
-        playerWrapper.isCommandAvailable(COMMAND_CHANGE_MEDIA_ITEMS)
+        (hasExtQueue || playerWrapper.isCommandAvailable(COMMAND_CHANGE_MEDIA_ITEMS))
             ? MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS
             : 0;
     if (sessionFlags != newFlags) {
@@ -496,9 +502,10 @@ import org.checkerframework.checker.initialization.qual.Initialized;
 
   @Override
   public void onStop() {
+    // issue #254: 外部 legacy 控制器送出的 onStop 降級為暫停，避免直接 stop() 破壞背景播放鏈。
     dispatchSessionTaskWithPlayerCommand(
-        COMMAND_STOP,
-        controller -> sessionImpl.getPlayerWrapper().stop(),
+        COMMAND_PLAY_PAUSE,
+        controller -> Util.handlePauseButtonAction(sessionImpl.getPlayerWrapper()),
         sessionCompat.getCurrentControllerInfo(),
         /* callOnPlayerInteractionFinished= */ true);
   }
@@ -1392,7 +1399,7 @@ import org.checkerframework.checker.initialization.qual.Initialized;
         setQueue(sessionCompat, extQueue);
         CharSequence extTitle = MediaSessionService.externalQueueTitle;
         if (extTitle != null) {
-          setQueueTitle(sessionCompat, extTitle);
+          sessionCompat.setQueueTitle(extTitle);
         }
         mirrorQueueToShadowSessionsIfActive(extQueue);
         return;

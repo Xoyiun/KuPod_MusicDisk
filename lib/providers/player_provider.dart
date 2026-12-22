@@ -8841,8 +8841,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _idleKeepaliveStopTimer = null;
     if (_isPlaying || !_idleKeepaliveEligible || _isDisposed) return;
     final prefs = await SharedPreferences.getInstance();
+    final keepaliveEnabled =
+        prefs.getBool('settings_keepalive_notification_enabled') ?? false;
     final minutes = prefs.getInt('settings_idle_keepalive_stop_minutes') ?? 10;
     if (generation != _idleKeepaliveStopTimerGeneration ||
+        !keepaliveEnabled ||
         minutes <= 0 ||
         _isPlaying ||
         !_idleKeepaliveEligible ||

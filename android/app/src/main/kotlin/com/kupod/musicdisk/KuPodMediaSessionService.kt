@@ -1,6 +1,7 @@
 package com.kupod.musicdisk
 
 import android.annotation.SuppressLint
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
@@ -36,6 +37,12 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         // 冷绑定 token 留给已经连接的原子组件，但不再参与宿主的通知竞争。
         if (session != null) {
             vivoBootstrapSession?.session?.let { if (isSessionAdded(it)) removeSession(it) }
+            // 冷啟動時佇列快照可能早於 MediaSession 建立；會話啟用當下立即補發外部佇列與 activeQueueItemId
+            try {
+                androidx.media3.session.MediaSessionService.applyExternalQueue(session)
+            } catch (t: Throwable) {
+                Log.w("KuPodQueue", "re-apply external queue on session change failed", t)
+            }
         }
     }
 
@@ -142,10 +149,10 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         // 这里把静态字段同步接上。
         androidx.media3.session.MediaSessionService.playFromMediaIdHook =
             vivoMixPlayHook
-        // 標準 MediaSession onSkipToQueueItem：對應外部佇列索引，複用既有 ACTION_VIVO_MIX_PLAY。
+        // 標準 MediaSession onSkipToQueueItem：透過 MediaSessionQueuePublisher 解析外部佇列 queueId。
         androidx.media3.session.MediaSessionService.skipToQueueItemHook =
             androidx.media3.session.MediaSessionService.SkipToQueueItemHook { queueId ->
-                val mediaId = VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.mediaId
+                val mediaId = MediaSessionQueuePublisher.resolveMediaIdForQueueId(queueId)
                 if (mediaId.isNullOrEmpty()) {
                     false
                 } else {
@@ -258,6 +265,22 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         private val context: Context
     ) : MediaNotification.Provider {
 
+        private fun buildDismissIntent(): PendingIntent {
+            val intent = Intent(context, AudioPlaybackService::class.java)
+                .setAction(AudioPlaybackService.ACTION_STOP)
+                .putExtra(AudioPlaybackService.EXTRA_PAUSE_AND_STOP_SESSION, true)
+            return PendingIntent.getService(
+                context,
+                REQUEST_CODE_NOTIFICATION_DISMISS,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        private fun attachDismissIntent(mediaNotification: MediaNotification) {
+            mediaNotification.notification.deleteIntent = buildDismissIntent()
+        }
+
         override fun createNotification(
             mediaSession: MediaSession,
             customLayout: ImmutableList<CommandButton>,
@@ -265,29 +288,26 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
             onNotificationChangedCallback: MediaNotification.Provider.Callback
         ): MediaNotification {
             delegate.setSmallIcon(R.drawable.ic_stat_kupod)
-            // 按机型选择：非 Flyme 机型直接原样透传 Callback，语义与 media3 默认 Provider
-            // 完全一致（只多了上面那行小图标），绝不包装/改写通知对象。
-            if (!FlymeLyricBridge.isSupported()) {
-                return delegate.createNotification(
-                    mediaSession, customLayout, actionFactory, onNotificationChangedCallback
-                )
-            }
-            // fork 的 MediaNotificationManager 会把这个 Callback 直接交给 delegate，
-            // 封面图异步加载完成后它会被触发并绕过本包装层直接重发通知（见
-            // MediaNotificationManager:167-176 → onNotificationUpdated → updateNotificationInternal）。
-            // 若不拦这一道，每次 artwork 刷新都会把 tickerText 与 Flyme flags 冲掉。
+            val flymeSupported = FlymeLyricBridge.isSupported()
             val wrapped = MediaNotification.Provider.Callback { mediaNotification ->
-                // 只贴歌词、不缓存：这条路径受 Media3 序列号守卫约束，对象可能被丢弃。
-                // 若在此 attach()，会缓存一个 Media3 已经扔掉的旧 Notification，
-                // 之后每句歌词都把它重发出来 —— 状态栏翻回上一首且永不自愈。
-                FlymeLyricBridge.decorateOnly(mediaNotification.notification)
+                attachDismissIntent(mediaNotification)
+                if (flymeSupported) {
+                    FlymeLyricBridge.decorateOnly(mediaNotification.notification)
+                }
                 onNotificationChangedCallback.onNotificationChanged(mediaNotification)
             }
             val result = delegate.createNotification(
                 mediaSession, customLayout, actionFactory, wrapped
             )
-            FlymeLyricBridge.attach(context, result.notificationId, result.notification)
+            attachDismissIntent(result)
+            if (flymeSupported) {
+                FlymeLyricBridge.attach(context, result.notificationId, result.notification)
+            }
             return result
+        }
+
+        private companion object {
+            const val REQUEST_CODE_NOTIFICATION_DISMISS = 9401
         }
 
         override fun handleCustomCommand(

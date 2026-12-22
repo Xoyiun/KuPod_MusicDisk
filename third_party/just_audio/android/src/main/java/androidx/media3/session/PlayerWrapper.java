@@ -1066,10 +1066,19 @@ import java.util.List;
     if (com.ryanheise.just_audio.AudioPlayer.isShadowPlaybackMirrorEnabled()) {
       actions |= PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID;
     }
+    java.util.List<MediaSessionCompat.QueueItem> externalQueue =
+        MediaSessionService.externalQueue;
+    boolean hasExternalQueue = externalQueue != null && !externalQueue.isEmpty();
+    if (hasExternalQueue) {
+      actions |= PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM;
+    }
+    long externalActiveId = MediaSessionService.externalActiveQueueItemId;
     long queueItemId =
-        isCommandAvailable(COMMAND_GET_TIMELINE)
-            ? LegacyConversions.convertToQueueItemId(getCurrentMediaItemIndex())
-            : MediaSessionCompat.QueueItem.UNKNOWN_ID;
+        hasExternalQueue
+            ? externalActiveId
+            : (isCommandAvailable(COMMAND_GET_TIMELINE)
+                ? LegacyConversions.convertToQueueItemId(getCurrentMediaItemIndex())
+                : MediaSessionCompat.QueueItem.UNKNOWN_ID);
     float playbackSpeed = getPlaybackParameters().speed;
     float sessionPlaybackSpeed = isPlaying() ? playbackSpeed : 0f;
     Bundle extras = legacyError != null ? new Bundle(legacyError.extras) : new Bundle();

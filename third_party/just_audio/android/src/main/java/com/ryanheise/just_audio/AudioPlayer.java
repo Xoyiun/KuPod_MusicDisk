@@ -1589,11 +1589,14 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                             listener.onPrevious();
                             return SessionResult.RESULT_INFO_SKIPPED;
                         case Player.COMMAND_STOP:
-                            Log.i("AudioFocusFork", "onPlayerCommandRequest STOP -> stop background & dismiss notification");
+                            Log.i(
+                                "AudioFocusFork",
+                                "onPlayerCommandRequest STOP -> downgrade to pause (controller="
+                                    + (controller != null ? controller.getPackageName() : "null")
+                                    + ")");
                             listener.onStop();
-                            // 仍回傳 RESULT_SUCCESS，讓 ExoPlayer 執行原生 stop() 進入 STATE_IDLE，
-                            // 觸發 MediaNotificationManager.maybeStopForegroundService(true) 移除通知並退出前台。
-                            return SessionResult.RESULT_SUCCESS;
+                            // 回傳 RESULT_INFO_SKIPPED，避免外部 STOP 讓 ExoPlayer 進入 STATE_IDLE 並丟失音訊焦點。
+                            return SessionResult.RESULT_INFO_SKIPPED;
                         default:
                             // 默认实现即返回 RESULT_SUCCESS，此处直接返回等价
                             return SessionResult.RESULT_SUCCESS;

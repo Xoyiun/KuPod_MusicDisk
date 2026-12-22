@@ -581,7 +581,7 @@ jobs:
             echo "- **kupod_musicdisk-windows-${VERSION}.zip** — Windows 便携版：解压后运行 \`KuPod_MusicDisk.exe\` 即可（自带 VC++ 运行库）"
             echo "- **KuPod_MusicDisk-${VERSION}-symbols.zip** — （普通用户无需下载）混淆符号表：仅供开发者用 \`flutter symbolize\` 还原崩溃堆栈，需与同版本 APK 配套"
             echo ""
-            echo "### 更新内容 (${RANGE:-最近 20 条})"
+            echo "### 更新內容 (${PREV_TAG} → ${CURRENT_TAG})"
             echo ""
             if [ -n "$NOTES" ]; then
               printf '%s\n' "$NOTES"

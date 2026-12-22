@@ -19,13 +19,10 @@ import 'windows_update_service.dart';
 /// 檢查狀態：明確區分「有最新版」與「是最新版」兩種結果（另有檢查中與連線失敗）。
 enum _CheckState { checking, hasUpdate, upToDate, failed }
 
-/// 獨立的「軟體更新」頁面：
-/// - 明確呈現「有最新版」／「是最新版」兩種檢查結果；
-/// - 自動鎖定當下安裝的變體（Windows 便攜版 / 標準版 / 隨身聽相容版 / TV 32·64 位元），
-///   不要求使用者自行挑選版本；
-/// - Windows 複用 [WindowsUpdateService] 下載、校驗並重啟安裝；
-/// - Android 支援使用者手動按下「下載更新」，下載完成後再手動點擊「前往安裝介面」
-///   拉起系統安裝器（不自動跳轉）。
+/// 參考 Mihon 更新頁面排版：
+/// - 上方：狀態區（有最新版 / 是最新版 / 檢查失敗 + 當前變體標籤）
+/// - 中間：可捲動的更新內容（只截取「更新內容」區塊到末尾）
+/// - 底部固定列：下載進度條、主要下載／安裝按鈕、前往 GitHub Releases 與專案首頁
 class UpdatePage extends StatefulWidget {
   const UpdatePage({
     super.key,
@@ -165,6 +162,42 @@ class _UpdatePageState extends State<UpdatePage> {
       );
     }
     return '目前版本';
+  }
+
+  /// 從 Release 說明中只截取「更新内容 / 更新內容」區塊到末尾，並清理多餘 Markdown 符號。
+  String _extractChangelog(String raw) {
+    final normalized = raw.replaceAll('\r\n', '\n').trim();
+    if (normalized.isEmpty) return '';
+
+    final match = RegExp(
+      r'^(?:#{1,6}\s*)?更新[内內]容.*$',
+      multiLine: true,
+    ).firstMatch(normalized);
+
+    final slice = match != null ? normalized.substring(match.start) : normalized;
+    final lines = <String>[];
+
+    for (final rawLine in slice.split('\n')) {
+      var line = rawLine.trimRight();
+      final trimmed = line.trim();
+
+      // 忽略空行與分隔線 ---
+      if (trimmed.isEmpty || RegExp(r'^-{3,}$').hasMatch(trimmed)) {
+        continue;
+      }
+
+      // 標題行：移除 ### 前綴並將 (v1.2.0..v1.2.1) 轉為 (v1.2.0 → v1.2.1)
+      if (trimmed.startsWith('#')) {
+        line = trimmed.replaceFirst(RegExp(r'^#{1,6}\s*'), '');
+        line = line.replaceAll('..', ' → ');
+      } else {
+        // 清單項：移除 commit hash 周圍的反引號
+        line = line.replaceAll('`', '');
+      }
+      lines.add(line);
+    }
+
+    return lines.join('\n').trim();
   }
 
   Future<void> _startDownload() async {
@@ -351,6 +384,7 @@ class _UpdatePageState extends State<UpdatePage> {
     final scheme = theme.colorScheme;
     final latest = _latest;
     final isChecking = _checkState == _CheckState.checking;
+    final changelog = latest != null ? _extractChangelog(latest.body) : '';
 
     return Scaffold(
       extendBodyBehindAppBar: glassAppBarFloats(),
@@ -373,56 +407,39 @@ class _UpdatePageState extends State<UpdatePage> {
           ),
         ],
       ),
-      body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
-          onRefresh: _checkUpdate,
-          child: ListView(
-            controller: _scrollController,
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md + glassTopContentInset(context),
-              AppSpacing.lg,
-              AppSpacing.xl,
-            ),
-            children: [
-              _buildStatusCard(theme, scheme),
-              if (_checkState == _CheckState.hasUpdate && latest != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                _buildUpdateActionCard(theme, scheme, latest),
-                const SizedBox(height: AppSpacing.md),
-                _buildReleaseNotesCard(theme, scheme, latest),
-              ] else if (_checkState == _CheckState.upToDate &&
-                  latest != null &&
-                  latest.body.trim().isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
-                _buildReleaseNotesCard(theme, scheme, latest),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                alignment: WrapAlignment.center,
+      body: Column(
+        children: [
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _checkUpdate,
+              child: ListView(
+                controller: _scrollController,
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md + glassTopContentInset(context),
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                ),
                 children: [
-                  M3ETextButton(
-                    onPressed: () =>
-                        openUpdateWebPage('$updateProjectUrl/releases'),
-                    child: const Text('前往 GitHub Releases'),
-                  ),
-                  M3ETextButton(
-                    onPressed: () => openUpdateWebPage(updateProjectUrl),
-                    child: const Text('專案首頁'),
-                  ),
+                  _buildStatusHeader(theme, scheme),
+                  if (latest != null) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    SelectableText(
+                      changelog.isEmpty ? '此版本未提供更新說明。' : changelog,
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
+                    ),
+                  ],
                 ],
               ),
-            ],
+            ),
           ),
-        ),
+          _buildBottomBar(theme, scheme, latest),
+        ],
       ),
     );
   }
 
-  Widget _buildStatusCard(ThemeData theme, ColorScheme scheme) {
+  Widget _buildStatusHeader(ThemeData theme, ColorScheme scheme) {
     final IconData icon;
     final Color iconColor;
     final String headline;
@@ -453,240 +470,162 @@ class _UpdatePageState extends State<UpdatePage> {
         subtitle = _loadError ?? '暫時無法連線到發布伺服器';
     }
 
-    return Card(
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: iconColor, size: 42),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          headline,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(icon, color: iconColor, size: 26),
+            Chip(
+              label: Text(_currentVariantLabel),
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    headline,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      Chip(
-                        label: Text(_currentVariantLabel),
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      if (_latest?.publishedAt != null)
-                        Chip(
-                          label: Text(
-                            '發布於 ${_formatDate(_latest!.publishedAt)}',
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                        ),
-                    ],
-                  ),
-                ],
+            if (_latest?.publishedAt != null)
+              Chip(
+                label: Text('發布於 ${_formatDate(_latest!.publishedAt)}'),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-            ),
           ],
         ),
-      ),
+      ],
     );
   }
 
-  Widget _buildUpdateActionCard(
+  /// 參考 Mihon：將下載進度、主要下載／安裝按鈕與 GitHub 連結集中放在畫面最底部。
+  Widget _buildBottomBar(
     ThemeData theme,
     ColorScheme scheme,
-    ReleaseInfo release,
+    ReleaseInfo? release,
   ) {
     final isWindows = !kIsWeb && Platform.isWindows;
     final isAndroid = !kIsWeb && Platform.isAndroid;
+    final hasUpdate = _checkState == _CheckState.hasUpdate && release != null;
 
-    final int? assetSize = isWindows
-        ? release.windowsZipSize
-        : _matchedAndroidAsset?.size;
-    final String? assetName = isWindows
-        ? 'kupod_musicdisk-windows-${release.version}.zip'
-        : _matchedAndroidAsset?.name;
-    final bool canDownload = isWindows
-        ? release.windowsZipUrl != null
-        : (isAndroid && _matchedAndroidAsset != null);
+    final int? assetSize = hasUpdate
+        ? (isWindows ? release.windowsZipSize : _matchedAndroidAsset?.size)
+        : null;
+    final bool canDownload = hasUpdate &&
+        (isWindows
+            ? release.windowsZipUrl != null
+            : (isAndroid && _matchedAndroidAsset != null));
 
     final progress = _total > 0 ? (_received / _total).clamp(0.0, 1.0) : null;
+    final releasePageUrl = release?.htmlUrl ?? '$updateProjectUrl/releases';
 
-    return Card(
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              _currentVariantLabel,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (assetName != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                '$assetName${assetSize != null ? '（${_formatBytes(assetSize)}）' : ''}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xs),
-            if (!canDownload)
-              Text(
-                '此版本未找到對應目前安裝包的更新檔，請前往 GitHub Releases 確認。',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.error,
-                ),
-              )
-            else if (_downloadedFile != null)
-              Text(
-                isWindows
-                    ? (_installing
-                          ? '正在解壓並校驗更新包，完成後將自動退出並重啟。'
-                          : '更新包已下載完成，點擊「立即安裝並重啟」覆蓋更新。')
-                    : '安裝包已下載並校驗完成，請點擊「前往安裝介面」手動啟動系統安裝。',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              )
-            else if (!_downloading)
-              Text(
-                isWindows
-                    ? '下載完成後會自動進行校驗，失敗時保留原版本。'
-                    : '下載完成後不會自動跳轉，需由你手動點擊前往安裝介面。',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            if (_downloading) ...[
-              const SizedBox(height: AppSpacing.md),
-              M3ELinearProgressIndicator(value: progress),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                '下載進度：${progress == null ? '準備中' : '${(progress * 100).round()}%'}'
-                '${_total > 0 ? '（${_formatBytes(_received)} / ${_formatBytes(_total)}）' : ''}',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-            if (_actionError != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                _actionError!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.error,
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              children: [
-                if (_downloading)
-                  M3ETextButton(
-                    onPressed: _cancelDownload,
-                    child: const Text('取消下載'),
-                  )
-                else if (_downloadedFile != null) ...[
-                  if (_needsInstallPermission && isAndroid)
-                    M3ETextButton(
-                      onPressed: _openPermissionSettings,
-                      child: const Text('開啟安裝權限'),
-                    ),
-                  M3EFilledButton(
-                    onPressed: _installing ? null : _triggerInstall,
-                    child: Text(
-                      isWindows
-                          ? (_installing ? '正在啟動更新…' : '立即安裝並重啟')
-                          : (_installing ? '正在開啟…' : '前往安裝介面'),
-                    ),
-                  ),
-                ] else if (canDownload)
-                  M3EFilledButton(
-                    onPressed: _startDownload,
-                    child: const Text('下載更新'),
-                  ),
-                M3ETextButton(
-                  onPressed: () => openUpdateWebPage(release.htmlUrl),
-                  child: const Text('瀏覽器開啟'),
-                ),
-              ],
-            ),
-          ],
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(
+          top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
         ),
       ),
-    );
-  }
-
-  Widget _buildReleaseNotesCard(
-    ThemeData theme,
-    ColorScheme scheme,
-    ReleaseInfo release,
-  ) {
-    final notes = release.body.trim();
-    return Card(
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${release.tagName} 更新說明',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_downloading) ...[
+                M3ELinearProgressIndicator(value: progress),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '下載進度：${progress == null ? '準備中' : '${(progress * 100).round()}%'}'
+                  '${_total > 0 ? '（${_formatBytes(_received)} / ${_formatBytes(_total)}）' : ''}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              if (_actionError != null) ...[
+                Text(
+                  _actionError!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              if (hasUpdate && !canDownload) ...[
+                Text(
+                  '此版本未找到對應目前安裝包的更新檔，請前往 GitHub Releases 確認。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              if (_downloading)
+                M3ETextButton(
+                  onPressed: _cancelDownload,
+                  child: const Text('取消下載'),
+                )
+              else if (_downloadedFile != null && hasUpdate) ...[
+                if (_needsInstallPermission && isAndroid) ...[
+                  M3ETextButton(
+                    onPressed: _openPermissionSettings,
+                    child: const Text('開啟安裝權限'),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+                M3EFilledButton(
+                  onPressed: _installing ? null : _triggerInstall,
+                  child: Text(
+                    isWindows
+                        ? (_installing ? '正在啟動更新…' : '立即安裝並重啟')
+                        : (_installing ? '正在開啟…' : '前往安裝介面'),
+                  ),
+                ),
+              ] else if (canDownload)
+                M3EFilledButton(
+                  onPressed: _startDownload,
+                  child: Text(
+                    assetSize != null && assetSize > 0
+                        ? '下載更新（${_formatBytes(assetSize)}）'
+                        : '下載更新',
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.sm,
+                alignment: WrapAlignment.center,
+                children: [
+                  M3ETextButton(
+                    onPressed: () => openUpdateWebPage(releasePageUrl),
+                    child: const Text('前往 GitHub Releases'),
+                  ),
+                  M3ETextButton(
+                    onPressed: () => openUpdateWebPage(updateProjectUrl),
+                    child: const Text('專案首頁'),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            SelectableText(
-              notes.isEmpty ? '此版本未提供更新說明。' : notes,
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

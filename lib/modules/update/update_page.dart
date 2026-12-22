@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
+import 'package:material_ui/material_ui.dart'
+    hide RoundedPolygon, CornerRounding;
 import 'package:m3e_core/m3e_core.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -22,7 +23,7 @@ enum _CheckState { checking, hasUpdate, upToDate, failed }
 /// 參考 Mihon 更新頁面排版：
 /// - 上方：狀態區（有最新版 / 是最新版 / 檢查失敗 + 當前變體標籤）
 /// - 中間：可捲動的更新內容（只截取「更新內容」區塊到末尾）
-/// - 底部固定列：下載進度條、主要下載／安裝按鈕、前往 GitHub Releases 與專案首頁
+/// - 底部固定列：下載／安裝按鈕（下載中切換為進度填充取消鈕） + 前往 GitHub Releases 與專案首頁
 class UpdatePage extends StatefulWidget {
   const UpdatePage({
     super.key,
@@ -61,7 +62,7 @@ class _UpdatePageState extends State<UpdatePage> {
   ReleaseInfo? _latest;
   ReleaseAsset? _matchedAndroidAsset;
 
-  // 下載與安裝狀態（Windows / Android 共用進度 UI）
+  // 下載與安裝狀態（Windows / Android 共用進度填充按鈕）
   CancelToken? _cancelToken;
   bool _downloading = false;
   bool _installing = false;
@@ -125,7 +126,8 @@ class _UpdatePageState extends State<UpdatePage> {
         return;
       }
 
-      final hasNew = _currentVersion.isNotEmpty &&
+      final hasNew =
+          _currentVersion.isNotEmpty &&
           isNewerRelease(latest.version, _currentVersion);
 
       ReleaseAsset? matchedApk;
@@ -174,7 +176,9 @@ class _UpdatePageState extends State<UpdatePage> {
       multiLine: true,
     ).firstMatch(normalized);
 
-    final slice = match != null ? normalized.substring(match.start) : normalized;
+    final slice = match != null
+        ? normalized.substring(match.start)
+        : normalized;
     final lines = <String>[];
 
     for (final rawLine in slice.split('\n')) {
@@ -186,18 +190,36 @@ class _UpdatePageState extends State<UpdatePage> {
         continue;
       }
 
-      // 標題行：移除 ### 前綴並將 (v1.2.0..v1.2.1) 轉為 (v1.2.0 → v1.2.1)
       if (trimmed.startsWith('#')) {
         line = trimmed.replaceFirst(RegExp(r'^#{1,6}\s*'), '');
-        line = line.replaceAll('..', ' → ');
+        // 整行標題加粗（先移除原有的 ** 避免重複）
+        line = '**${line.replaceAll('**', '')}**';
       } else {
         // 清單項：移除 commit hash 周圍的反引號
-        line = line.replaceAll('`', '');
+        line = line.replaceAll('`', '**');
       }
       lines.add(line);
     }
 
     return lines.join('\n').trim();
+  }
+
+  /// 將成對的 **文字** 轉為粗體，其餘內容照原樣顯示。
+  TextSpan _boldSpans(String text) {
+    final spans = <TextSpan>[];
+    var start = 0;
+    for (final match in RegExp(r'\*\*(.+?)\*\*').allMatches(text)) {
+      spans.add(TextSpan(text: text.substring(start, match.start)));
+      spans.add(
+        TextSpan(
+          text: match.group(1),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+      );
+      start = match.end;
+    }
+    spans.add(TextSpan(text: text.substring(start)));
+    return TextSpan(children: spans);
   }
 
   Future<void> _startDownload() async {
@@ -278,7 +300,7 @@ class _UpdatePageState extends State<UpdatePage> {
         },
       );
       if (!mounted) return;
-      // 下載完成後不自動跳轉，等待使用者手動點擊「前往安裝介面」
+      // 下載完成後直接切換為「前往安裝介面」按鈕，等待使用者手動點擊
       setState(() {
         _downloadedFile = apk;
         _downloading = false;
@@ -424,8 +446,8 @@ class _UpdatePageState extends State<UpdatePage> {
                   _buildStatusHeader(theme, scheme),
                   if (latest != null) ...[
                     const SizedBox(height: AppSpacing.lg),
-                    SelectableText(
-                      changelog.isEmpty ? '此版本未提供更新說明。' : changelog,
+                    SelectableText.rich(
+                      _boldSpans(changelog.isEmpty ? '此版本未提供更新說明。' : changelog),
                       style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
                     ),
                   ],
@@ -450,19 +472,20 @@ class _UpdatePageState extends State<UpdatePage> {
         icon = Icons.sync;
         iconColor = scheme.primary;
         headline = '正在檢查更新…';
-        subtitle = '目前版本：${_currentVersion.isEmpty ? '讀取中' : 'v$_currentVersion'}';
+        subtitle =
+            '目前版本：${_currentVersion.isEmpty ? '讀取中' : 'v$_currentVersion'}';
       case _CheckState.hasUpdate:
         icon = Icons.system_update_outlined;
         iconColor = scheme.primary;
         headline = '有最新版';
-        subtitle = 'v$_currentVersion → ${_latest!.tagName}';
+        subtitle = '${_latest!.tagName}';
       case _CheckState.upToDate:
         icon = Icons.verified_outlined;
         iconColor = scheme.tertiary;
         headline = '是最新版';
         subtitle = _currentVersion.isEmpty
             ? '目前已是最新版本'
-            : '目前版本 v$_currentVersion';
+            : '目前版本 $_currentVersion';
       case _CheckState.failed:
         icon = Icons.cloud_off_outlined;
         iconColor = scheme.error;
@@ -510,7 +533,7 @@ class _UpdatePageState extends State<UpdatePage> {
     );
   }
 
-  /// 參考 Mihon：將下載進度、主要下載／安裝按鈕與 GitHub 連結集中放在畫面最底部。
+  /// 底部固定列：下載／填充進度取消／安裝按鈕三態合一，下方放置 GitHub 連結。
   Widget _buildBottomBar(
     ThemeData theme,
     ColorScheme scheme,
@@ -523,12 +546,15 @@ class _UpdatePageState extends State<UpdatePage> {
     final int? assetSize = hasUpdate
         ? (isWindows ? release.windowsZipSize : _matchedAndroidAsset?.size)
         : null;
-    final bool canDownload = hasUpdate &&
+    final bool canDownload =
+        hasUpdate &&
         (isWindows
             ? release.windowsZipUrl != null
             : (isAndroid && _matchedAndroidAsset != null));
 
-    final progress = _total > 0 ? (_received / _total).clamp(0.0, 1.0) : null;
+    final double? progress = _total > 0
+        ? (_received / _total).clamp(0.0, 1.0)
+        : null;
     final releasePageUrl = release?.htmlUrl ?? '$updateProjectUrl/releases';
 
     return Container(
@@ -551,16 +577,6 @@ class _UpdatePageState extends State<UpdatePage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_downloading) ...[
-                M3ELinearProgressIndicator(value: progress),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  '下載進度：${progress == null ? '準備中' : '${(progress * 100).round()}%'}'
-                  '${_total > 0 ? '（${_formatBytes(_received)} / ${_formatBytes(_total)}）' : ''}',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-              ],
               if (_actionError != null) ...[
                 Text(
                   _actionError!,
@@ -579,19 +595,25 @@ class _UpdatePageState extends State<UpdatePage> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
-              if (_downloading)
+              if (_needsInstallPermission &&
+                  isAndroid &&
+                  _downloadedFile != null &&
+                  !_downloading) ...[
                 M3ETextButton(
+                  onPressed: _openPermissionSettings,
+                  child: const Text('開啟安裝權限'),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+              ],
+              if (_downloading)
+                _ProgressActionButton(
+                  label: progress == null
+                      ? '取消'
+                      : '取消（${(progress * 100).round()}%）',
+                  progress: progress ?? 0.0,
                   onPressed: _cancelDownload,
-                  child: const Text('取消下載'),
                 )
-              else if (_downloadedFile != null && hasUpdate) ...[
-                if (_needsInstallPermission && isAndroid) ...[
-                  M3ETextButton(
-                    onPressed: _openPermissionSettings,
-                    child: const Text('開啟安裝權限'),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
+              else if (_downloadedFile != null && hasUpdate)
                 M3EFilledButton(
                   onPressed: _installing ? null : _triggerInstall,
                   child: Text(
@@ -599,8 +621,8 @@ class _UpdatePageState extends State<UpdatePage> {
                         ? (_installing ? '正在啟動更新…' : '立即安裝並重啟')
                         : (_installing ? '正在開啟…' : '前往安裝介面'),
                   ),
-                ),
-              ] else if (canDownload)
+                )
+              else if (canDownload)
                 M3EFilledButton(
                   onPressed: _startDownload,
                   child: Text(
@@ -626,6 +648,113 @@ class _UpdatePageState extends State<UpdatePage> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 進度條與按鈕二合一元件：
+/// - `progress == 1.0`：完整實心主色按鈕（下載 / 安裝）
+/// - `0.0 <= progress < 1.0`：以主色由左至右填充背景，雙色裁切文字確保任意進度下都清晰可讀。
+class _ProgressActionButton extends StatelessWidget {
+  const _ProgressActionButton({
+    required this.label,
+    required this.progress,
+    required this.onPressed,
+  });
+
+  final String label;
+  final double progress;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final clamped = progress.clamp(0.0, 1.0);
+    final enabled = onPressed != null;
+
+    final fillColor = enabled
+        ? scheme.primary
+        : scheme.onSurface.withValues(alpha: 0.12);
+    final onFillColor = enabled
+        ? scheme.onPrimary
+        : scheme.onSurface.withValues(alpha: 0.38);
+    final trackColor = scheme.surfaceContainerHighest;
+    final onTrackColor = scheme.onSurface;
+
+    final textStyle = theme.textTheme.labelLarge?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Material(
+        color: trackColor,
+        child: Stack(
+          children: [
+            SizedBox(
+              height: 48,
+              width: double.infinity,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // 未填充底層文字
+                      Text(
+                        label,
+                        style: textStyle?.copyWith(color: onTrackColor),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      // 進度填充層（裁切同位置的反白文字）
+                      Positioned.fill(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween<double>(end: clamped),
+                            duration: const Duration(milliseconds: 160),
+                            curve: Curves.easeOut,
+                            builder: (context, value, child) {
+                              return ClipRect(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: value,
+                                  child: SizedBox(
+                                    width: constraints.maxWidth,
+                                    height: constraints.maxHeight,
+                                    child: ColoredBox(
+                                      color: fillColor,
+                                      child: Center(child: child),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Text(
+                              label,
+                              style: textStyle?.copyWith(color: onFillColor),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            // 水波紋放在最上層，避免被進度填充色蓋住
+            Positioned.fill(
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(onTap: onPressed),
+              ),
+            ),
+          ],
         ),
       ),
     );

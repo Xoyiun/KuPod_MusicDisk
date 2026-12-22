@@ -1059,7 +1059,8 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                        AudioPlaybackService.isKeepaliveNotificationEnabled(this)
+                        AudioPlaybackService.isKeepaliveNotificationEnabled(this) &&
+                        !com.ryanheise.just_audio.AudioPlayer.hasActiveMediaNotification()
                     ) {
                         try {
                             startForegroundService(intent)

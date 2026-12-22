@@ -1,6 +1,7 @@
 package com.kupod.musicdisk
 
 import android.annotation.SuppressLint
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
@@ -264,6 +265,22 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         private val context: Context
     ) : MediaNotification.Provider {
 
+        private fun buildDismissIntent(): PendingIntent {
+            val intent = Intent(context, AudioPlaybackService::class.java)
+                .setAction(AudioPlaybackService.ACTION_STOP)
+                .putExtra(AudioPlaybackService.EXTRA_PAUSE_AND_STOP_SESSION, true)
+            return PendingIntent.getService(
+                context,
+                REQUEST_CODE_NOTIFICATION_DISMISS,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        private fun attachDismissIntent(mediaNotification: MediaNotification) {
+            mediaNotification.notification.deleteIntent = buildDismissIntent()
+        }
+
         override fun createNotification(
             mediaSession: MediaSession,
             customLayout: ImmutableList<CommandButton>,
@@ -271,29 +288,26 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
             onNotificationChangedCallback: MediaNotification.Provider.Callback
         ): MediaNotification {
             delegate.setSmallIcon(R.drawable.ic_stat_kupod)
-            // 按机型选择：非 Flyme 机型直接原样透传 Callback，语义与 media3 默认 Provider
-            // 完全一致（只多了上面那行小图标），绝不包装/改写通知对象。
-            if (!FlymeLyricBridge.isSupported()) {
-                return delegate.createNotification(
-                    mediaSession, customLayout, actionFactory, onNotificationChangedCallback
-                )
-            }
-            // fork 的 MediaNotificationManager 会把这个 Callback 直接交给 delegate，
-            // 封面图异步加载完成后它会被触发并绕过本包装层直接重发通知（见
-            // MediaNotificationManager:167-176 → onNotificationUpdated → updateNotificationInternal）。
-            // 若不拦这一道，每次 artwork 刷新都会把 tickerText 与 Flyme flags 冲掉。
+            val flymeSupported = FlymeLyricBridge.isSupported()
             val wrapped = MediaNotification.Provider.Callback { mediaNotification ->
-                // 只贴歌词、不缓存：这条路径受 Media3 序列号守卫约束，对象可能被丢弃。
-                // 若在此 attach()，会缓存一个 Media3 已经扔掉的旧 Notification，
-                // 之后每句歌词都把它重发出来 —— 状态栏翻回上一首且永不自愈。
-                FlymeLyricBridge.decorateOnly(mediaNotification.notification)
+                attachDismissIntent(mediaNotification)
+                if (flymeSupported) {
+                    FlymeLyricBridge.decorateOnly(mediaNotification.notification)
+                }
                 onNotificationChangedCallback.onNotificationChanged(mediaNotification)
             }
             val result = delegate.createNotification(
                 mediaSession, customLayout, actionFactory, wrapped
             )
-            FlymeLyricBridge.attach(context, result.notificationId, result.notification)
+            attachDismissIntent(result)
+            if (flymeSupported) {
+                FlymeLyricBridge.attach(context, result.notificationId, result.notification)
+            }
             return result
+        }
+
+        private companion object {
+            const val REQUEST_CODE_NOTIFICATION_DISMISS = 9401
         }
 
         override fun handleCustomCommand(

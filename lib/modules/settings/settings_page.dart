@@ -7124,16 +7124,18 @@ class _SettingsPageState extends State<SettingsPage>
             ),
             value: _keepaliveNotificationEnabled,
             onChanged: (value) async {
+              final playerProvider = context.read<PlayerProvider>();
               setState(() => _keepaliveNotificationEnabled = value);
               await _settingsRepository.setKeepaliveNotificationEnabled(value);
+              if (mounted) {
+                playerProvider.refreshIdleKeepaliveStopTimer();
+              }
             },
           ),
         // search: 暂停 保活 后台 耗电 省电 停止通知 恢复播放
-        // 下拉框不能放 trailing：TvDropdownMenu 是字段式控件，会给自身撑出
-        // 接近整行的宽度，把 ListTile 的 title 挤到只剩一两字宽（真机表现为
-        // 标题逐字竖排、压住说明与下拉框）。与「轮播间隔」同款做法——控件下沉
-        // 到 subtitle，标题与说明保持整行宽度。
-        ListTile(
+        // 仅在启用「常驻保活通知」时才显示并生效，避免关闭保活时出现无意义的设置项。
+        if (!kTvBuild && Platform.isAndroid && _keepaliveNotificationEnabled)
+          ListTile(
           title: const Text('暂停后自动停止保活'),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -67,6 +67,7 @@ class AudioPlaybackService : Service() {
         const val ACTION_PAUSE = "com.kupod.musicdisk.ACTION_PAUSE"
         const val ACTION_NEXT = "com.kupod.musicdisk.ACTION_NEXT"
         const val ACTION_STOP = "com.kupod.musicdisk.ACTION_STOP"
+        const val EXTRA_PAUSE_AND_STOP_SESSION = "com.kupod.musicdisk.EXTRA_PAUSE_AND_STOP_SESSION"
         const val ACTION_TOGGLE_DESKTOP_LYRIC = "com.kupod.musicdisk.ACTION_TOGGLE_DESKTOP_LYRIC"
         const val ACTION_TOGGLE_FAVORITE = "com.kupod.musicdisk.ACTION_TOGGLE_FAVORITE"
         // 蓝牙歌词兼容通道；不得再改写 SystemUI 共用 MediaSession 的 TITLE/ARTIST。
@@ -1531,6 +1532,12 @@ class AudioPlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                val followNotificationDismiss =
+                    intent.getBooleanExtra(EXTRA_PAUSE_AND_STOP_SESSION, false)
+                if (followNotificationDismiss) {
+                    Log.i(TAG, "Notification dismissed -> pause & stop background session service")
+                    handleMediaButtonCommand("pause")
+                }
                 metadataRefreshHandler.removeCallbacksAndMessages(null)
                 pendingMetadataRefresh = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1544,6 +1551,13 @@ class AudioPlaybackService : Service() {
                 isNowPlayingUpdatedAt = SystemClock.elapsedRealtime()
                 // 停止播放/退出 App 后锁屏歌词不应残留
                 LockScreenLyricActivity.dismiss()
+                if (followNotificationDismiss) {
+                    try {
+                        applicationContext.stopService(
+                            Intent(applicationContext, KuPodMediaSessionService::class.java)
+                        )
+                    } catch (_: Throwable) {}
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -2007,9 +2021,6 @@ class AudioPlaybackService : Service() {
     /// SystemUI 当成两条并存 —— 播放后「准备播放」仍滞留通知栏（issue #245）。
     private fun ensureForeground() {
         if (foregroundStarted) return
-        // P0-3: 已有活跃 Media3 会话通知（1001）承载前台时，1002 保活通知冗余，
-        // 不再 startForeground 发布；仅无媒体会话（桌面歌词常驻等）才走占位前台。
-        if (AudioPlayer.hasActiveMediaNotification()) return
         try {
             val builder = NotificationCompat.Builder(this, KEEPALIVE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_kupod)
@@ -2022,7 +2033,15 @@ class AudioPlaybackService : Service() {
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setSilent(true)
+            // 先履行本 Service 的 startForegroundService 5 秒死線，避免 ForegroundServiceDidNotStartInTimeException；
+            // 若已有活躍 Media3 通知（1001）或使用者關閉保活，完成登記後立即撤掉冗餘的 1002 通知。
             startForegroundDetached(builder)
+            if (foregroundStarted &&
+                (AudioPlayer.hasActiveMediaNotification() || !isKeepaliveNotificationEnabled(this))
+            ) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                foregroundStarted = false
+            }
         } catch (_: Exception) {}
     }
 

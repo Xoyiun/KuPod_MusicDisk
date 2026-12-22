@@ -36,6 +36,12 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         // 冷绑定 token 留给已经连接的原子组件，但不再参与宿主的通知竞争。
         if (session != null) {
             vivoBootstrapSession?.session?.let { if (isSessionAdded(it)) removeSession(it) }
+            // 冷啟動時佇列快照可能早於 MediaSession 建立；會話啟用當下立即補發外部佇列與 activeQueueItemId
+            try {
+                androidx.media3.session.MediaSessionService.applyExternalQueue(session)
+            } catch (t: Throwable) {
+                Log.w("KuPodQueue", "re-apply external queue on session change failed", t)
+            }
         }
     }
 

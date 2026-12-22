@@ -1469,22 +1469,9 @@ class AudioPlaybackService : Service() {
                     handleMediaButtonCommand("play")
                 }
                 override fun onStop() {
-                    Log.i(TAG, "Media3 user stop/dismiss -> pause & stop background service")
-                    handleAction(ACTION_PAUSE)
-                    metadataRefreshHandler.removeCallbacksAndMessages(null)
-                    pendingMetadataRefresh = false
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    foregroundStarted = false
-                    releaseWakeLock()
-                    isNowPlaying = false
-                    isNowPlayingUpdatedAt = SystemClock.elapsedRealtime()
-                    LockScreenLyricActivity.dismiss()
-                    try {
-                        applicationContext.stopService(
-                            Intent(applicationContext, KuPodMediaSessionService::class.java)
-                        )
-                    } catch (_: Throwable) {}
-                    stopSelf()
+                    // 外部 Media3 COMMAND_STOP（SystemUI/藍牙/手錶等）僅降級為暫停，不拆掉會話宿主與背景服務。
+                    Log.i(TAG, "Media3 STOP -> downgrade to pause (keep session service alive)")
+                    handleMediaButtonCommand("pause")
                 }
             })
         } catch (_: Throwable) {}

@@ -1048,6 +1048,16 @@ class MainActivity : FlutterActivity() {
                             call.argument<Boolean>(AudioPlaybackService.EXTRA_IS_FAVORITED) ?: false
                         )
                     }
+                    val fallbackInjectCover = {
+                        AudioPlaybackService.injectCover(
+                            this@MainActivity,
+                            call.argument<String>("songId") ?: "",
+                            call.argument<String>("title") ?: "",
+                            call.argument<String>("artist") ?: "",
+                            call.argument<String>("artUrl"),
+                            call.argument<String>("fallbackFilePath")
+                        )
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                         AudioPlaybackService.isKeepaliveNotificationEnabled(this)
                     ) {
@@ -1061,17 +1071,15 @@ class MainActivity : FlutterActivity() {
                             // MD3Music fork（方案A·封面兜底）：服务启动被拒时媒体通知由
                             // media3 会话承载（不受影响），但封面注入依赖本服务前台启动——
                             // 直接调 AudioPlaybackService.injectCover 兜底注入封面到媒体3会话。
-                            AudioPlaybackService.injectCover(
-                                this@MainActivity,
-                                call.argument<String>("songId") ?: "",
-                                call.argument<String>("title") ?: "",
-                                call.argument<String>("artist") ?: "",
-                                call.argument<String>("artUrl"),
-                                call.argument<String>("fallbackFilePath")
-                            )
+                            fallbackInjectCover()
                         }
                     } else {
-                        startService(intent)
+                        try {
+                            startService(intent)
+                        } catch (e: Exception) {
+                            Log.w("MainActivity", "startService rejected: ${e.javaClass.simpleName}: ${e.message}")
+                            fallbackInjectCover()
+                        }
                     }
                     result.success(true)
                 }

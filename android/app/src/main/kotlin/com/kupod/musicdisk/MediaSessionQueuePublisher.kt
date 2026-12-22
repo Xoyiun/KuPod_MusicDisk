@@ -28,8 +28,10 @@ object MediaSessionQueuePublisher {
 
     /** 預設佇列標題。 */
     const val DEFAULT_QUEUE_TITLE = "目前佇列"
+
+    /** `UNKNOWN_QUEUE_ID` 在 Java 層為 `int (-1)`，轉成 `Long` 供 Kotlin 嚴格型別使用。 */
     private val UNKNOWN_QUEUE_ID: Long = MediaSessionCompat.QueueItem.UNKNOWN_ID.toLong()
-    
+
     @Volatile
     private var lastPublishedHash: Int = 0
 
@@ -131,6 +133,10 @@ object MediaSessionQueuePublisher {
         lastPublishedHash = finalHash
         publishedMediaIds = idMap
 
+        android.util.Log.i(
+            "KuPodQueue",
+            "publish: total=${items.size} window=[$windowStart,$windowEnd) activeId=$activeQueueId title=$title",
+        )
         MediaSessionService.setExternalQueue(queueItems, title, activeQueueId)
         AudioPlayer.applyExternalQueueToActiveSession()
     }

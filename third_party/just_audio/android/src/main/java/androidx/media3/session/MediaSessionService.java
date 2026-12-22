@@ -354,10 +354,22 @@ public abstract class MediaSessionService extends Service {
     CharSequence title = externalQueueTitle;
     java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> published =
         queue != null && !queue.isEmpty() ? queue : null;
+    if (published != null) {
+      compat.setFlags(
+          androidx.media3.session.legacy.MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS);
+    }
     compat.setQueue(published);
     if (title != null) {
       compat.setQueueTitle(title);
     }
+    android.util.Log.i(
+        "KuPodQueue",
+        "applyExternalQueue: items="
+            + (published == null ? 0 : published.size())
+            + " activeId="
+            + externalActiveQueueItemId
+            + " title="
+            + title);
     if (com.ryanheise.just_audio.AudioPlayer.isShadowPlaybackMirrorEnabled()
         && session == com.ryanheise.just_audio.AudioPlayer.getActiveMediaSession()) {
       androidx.media3.session.legacy.MediaSessionCompat.mirrorQueueToShadows(

@@ -1355,8 +1355,9 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
             () -> sessionStub.seekBackForControllerInfo(controllerInfo, UNKNOWN_SEQUENCE_NUMBER);
         break;
       case KEYCODE_MEDIA_STOP:
+        // issue #254: 降級為暫停，避免藍牙/耳機/手錶/SystemUI 送出 STOP 導致播放器進入 STATE_IDLE 丟失音訊焦點。
         command =
-            () -> sessionStub.stopForControllerInfo(controllerInfo, UNKNOWN_SEQUENCE_NUMBER);
+            () -> sessionStub.pauseForControllerInfo(controllerInfo, UNKNOWN_SEQUENCE_NUMBER);
         break;
       default:
         return false;

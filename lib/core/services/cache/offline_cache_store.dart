@@ -172,6 +172,7 @@ class OfflineCacheStore {
     await _open();
     await _backfillAssetSizes();
     await _deduplicateCompleteEntries();
+    await _migrateLegacyCacheQuotaFiles();
     await reconcileTempCache();
     await enforceDataCacheLimit(maxBytes: _dataLimitBytes);
     await purgeExpiredTempCache();
@@ -197,12 +198,15 @@ class OfflineCacheStore {
     return '${support.path}${Platform.pathSeparator}offline_cache';
   }
 
-  /// Ephemeral temporary cache directory (`Temporary/offline_cache`).
+  /// Ephemeral temporary cache directory (`Application Support/offline_cache/temp`).
+  /// Kept inside the persistent data directory so Android assigns the data
+  /// quota label (`projid`) at creation time and same-partition `rename()`
+  /// preserves it without double writes.
   Future<String> tempCacheDirectoryPath() async {
     final override = _tempCacheDirectoryPathOverride;
     if (override != null) return override;
-    final temp = await getTemporaryDirectory();
-    return '${temp.path}${Platform.pathSeparator}offline_cache';
+    final dataDir = await cacheDirectoryPath();
+    return '$dataDir${Platform.pathSeparator}temp';
   }
 
   Future<String> _databasePath() async {
@@ -1257,6 +1261,128 @@ class OfflineCacheStore {
       final songId = row['song_id']! as String;
       if (activeSongIds.contains(songId)) continue;
       await _deleteAssetsForSong(db, songId);
+    }
+  }
+
+  /// Deletes non-active temporary cache files inside `tempCacheDirectoryPath()`.
+  /// Because the `temp` folder lives under the app data directory on Android,
+  /// OS "Clear Cache" will not touch it; app-level cache clearing calls this.
+  Future<void> clearTempCache() async {
+    final tempDir = Directory(await tempCacheDirectoryPath());
+    if (!await tempDir.exists()) return;
+    final db = await _open();
+    final rows = await db.query(
+      'offline_audio_cache',
+      where: 'state IN (?, ?)',
+      whereArgs: const <Object?>['partial', 'ephemeral'],
+    );
+    for (final row in rows) {
+      final entry = _entryFromRow(row);
+      if (_activeKeys.contains(_key(entry.songId, entry.quality))) continue;
+      await _withSongLock(entry.songId, () async {
+        await _deleteAudioRowAndFile(db, entry);
+      });
+    }
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['song_id', 'asset_type', 'file_path'],
+      where: 'state != ?',
+      whereArgs: const <Object?>['complete'],
+    );
+    for (final row in assetRows) {
+      final songId = row['song_id']! as String;
+      final assetType = row['asset_type']! as String;
+      if (_activeKeysBySong.containsKey(songId)) continue;
+      final path = row['file_path'] as String?;
+      if (path != null && path.isNotEmpty) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      await db.delete(
+        'offline_cache_assets',
+        where: 'song_id = ? AND asset_type = ?',
+        whereArgs: <Object?>[songId, assetType],
+      );
+    }
+  }
+
+  /// One-time Android migration: rewrites existing `complete` offline files via
+  /// copy-verify-rename so newly created inodes inherit the `filesDir` data
+  /// quota label (`projid`) instead of retaining the legacy `cacheDir` label.
+  Future<void> _migrateLegacyCacheQuotaFiles() async {
+    if (!Platform.isAndroid) return;
+    final dataDir = await cacheDirectoryPath();
+    final marker = File('$dataDir${Platform.pathSeparator}.quota_migration_v1');
+    if (await marker.exists()) return;
+
+    final db = await _open();
+    var allSucceeded = true;
+
+    final audioRows = await db.query(
+      'offline_audio_cache',
+      columns: const <String>['song_id', 'quality', 'file_path'],
+      where: 'state = ?',
+      whereArgs: const <Object?>['complete'],
+    );
+    for (final row in audioRows) {
+      final songId = row['song_id']! as String;
+      final quality = row['quality']! as String;
+      final filePath = row['file_path'] as String?;
+      if (filePath == null || filePath.isEmpty) continue;
+      if (_activeKeys.contains(_key(songId, quality))) {
+        allSucceeded = false;
+        continue;
+      }
+      final ok = await _withSongLock(songId, () async {
+        return _rewriteFileWithFreshInode(File(filePath));
+      });
+      if (!ok) allSucceeded = false;
+    }
+
+    final assetRows = await db.query(
+      'offline_cache_assets',
+      columns: const <String>['song_id', 'file_path'],
+      where: 'state = ?',
+      whereArgs: const <Object?>['complete'],
+    );
+    for (final row in assetRows) {
+      final songId = row['song_id']! as String;
+      final filePath = row['file_path'] as String?;
+      if (filePath == null || filePath.isEmpty) continue;
+      if (_activeKeysBySong.containsKey(songId)) {
+        allSucceeded = false;
+        continue;
+      }
+      final ok = await _withSongLock(songId, () async {
+        return _rewriteFileWithFreshInode(File(filePath));
+      });
+      if (!ok) allSucceeded = false;
+    }
+
+    if (allSucceeded) {
+      await marker.writeAsString(DateTime.now().toIso8601String());
+    }
+  }
+
+  Future<bool> _rewriteFileWithFreshInode(File source) async {
+    if (!await source.exists()) return true;
+    final rebuilding = File('${source.path}.rebuilding');
+    try {
+      if (await rebuilding.exists()) await rebuilding.delete();
+      final expectedLength = await source.length();
+      await source.copy(rebuilding.path);
+      final actualLength = await rebuilding.length();
+      if (actualLength != expectedLength) {
+        if (await rebuilding.exists()) await rebuilding.delete();
+        return false;
+      }
+      await rebuilding.rename(source.path);
+      return true;
+    } catch (_) {
+      try {
+        if (await rebuilding.exists()) await rebuilding.delete();
+      } catch (_) {}
+      return false;
     }
   }
 

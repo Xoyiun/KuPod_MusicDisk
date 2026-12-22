@@ -1,8 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kupod_musicdisk/data/repositories/favorite_lists_cache.dart';
 import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+
+class _TestPathProvider extends PathProviderPlatform {
+  _TestPathProvider(this.cachePath);
+  final String cachePath;
+
+  @override
+  Future<String?> getApplicationCachePath() async => cachePath;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +53,13 @@ void main() {
 
   test('同歌手同名专辑的不同发行版本经过缓存仍保留各自编号', () async {
     SharedPreferences.setMockInitialValues({});
+    final tempDir = await Directory.systemTemp.createTemp('kupod_fav_cache_');
+    final originalProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TestPathProvider(tempDir.path);
+    addTearDown(() async {
+      PathProviderPlatform.instance = originalProvider;
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
     final version = {
       ...collected,
       'name': 'A Live Record',

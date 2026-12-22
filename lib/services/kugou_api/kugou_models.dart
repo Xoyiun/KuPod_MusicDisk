@@ -230,6 +230,16 @@ class KugouAlbumBrief {
   /// 兼容新碟上架测试与 UI 层对 `artist` 字段名的访问（与 artistName 等价）。
   String get artist => artistName ?? '';
 
+  Map<String, dynamic> toJson() => {
+    'albumid': id,
+    'albumname': name,
+    if (coverUrl != null) 'imgurl': coverUrl,
+    if (artistName != null) 'singername': artistName,
+    if (globalCollectionId != null) 'global_collection_id': globalCollectionId,
+    if (numericId != null) 'musiclib_id': numericId,
+    if (year != null) 'publish_time': '$year-01-01',
+  };
+
   factory KugouAlbumBrief.fromJson(Map<String, dynamic> json) {
     // 只认绝对 URL：歌手专辑接口（/artist/albums）里 cover 与 pic 是**裸文件名**
     // （如 `20260909032931659085.jpg`），真实地址在 sizable_cover。旧写法按顺序取到
@@ -832,6 +842,34 @@ class KugouSongDetail {
       curMark: curMark,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'hash': hash,
+    if (albumId != null) 'album_id': albumId,
+    if (albumName != null) 'album_name': albumName,
+    if (artistId != null) 'singerid': artistId,
+    if (artistName != null) 'author_name': artistName,
+    if (artistCredits.isNotEmpty)
+      'authors': [
+        for (final c in artistCredits)
+          {'author_id': c.id, 'author_name': c.name},
+      ],
+    'songname': songName,
+    'time_length': duration,
+    if (sqHash != null) 'hash_flac': sqHash,
+    if (hqHash != null) 'hash_320': hqHash,
+    if (hash320 != null) '320Hash': hash320,
+    if (hash128 != null) 'hash_128': hash128,
+    if (lyrics != null) 'lyrics': lyrics,
+    if (albumAudioId != null) 'album_audio_id': albumAudioId,
+    if (artworkUri != null) 'sizable_cover': artworkUri,
+    if (fileName != null) 'filename': fileName,
+    'privilege': privilege,
+    if (songId != null) 'songid': songId,
+    if (fileId != null) 'fileid': fileId,
+    if (playlistSort != null) 'sort': playlistSort,
+    if (curMark != null) 'cur_mark': curMark,
+  };
 
   Song toSong() {
     // 仅删除与接口歌手字段匹配的前缀，保留歌名中的 " - "（如版本后缀）。
@@ -2326,6 +2364,25 @@ class KugouUserDetail {
     );
   }
 
+  Map<String, dynamic> toJson() {
+    if (rawData != null && rawData!.isNotEmpty) {
+      return Map<String, dynamic>.from(rawData!);
+    }
+    return {
+      if (nickname != null) 'nickname': nickname,
+      if (avatar != null) 'avatar': avatar,
+      if (userid != null) 'userid': userid,
+      if (username != null) 'username': username,
+      if (signature != null) 'signature': signature,
+      if (sex != null) 'sex': sex,
+      if (birthday != null) 'birthday': birthday,
+      if (province != null) 'province': province,
+      if (city != null) 'city': city,
+      if (memo != null) 'memo': memo,
+      if (tags != null) 'tags': tags,
+    };
+  }
+
   static String? _firstTags(Map<String, dynamic> data) {
     final v = data['tags'];
     if (v == null) return null;
@@ -2543,6 +2600,13 @@ class KugouUserVipDetail {
       busiVipList: rawBusiList,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    if (nickname != null) 'nickname': nickname,
+    if (vipLevel != null) 'vip_level': vipLevel,
+    'is_vip': isVip ? 1 : 0,
+    'busi_vip': busiVipList,
+  };
 }
 
 /// 听歌等级信息（/user/grade/info，v2/lite 协议）。
@@ -2599,6 +2663,17 @@ class KugouGradeInfo {
       serverTime: _strNull(data['servertime'] ?? data['serverTime']),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    if (dSec != null) 'd_sec': dSec,
+    if (duration != null) 'duration': duration,
+    if (pGrade != null) 'p_grade': pGrade,
+    if (pCurrentPoint != null) 'p_current_point': pCurrentPoint,
+    if (pGradePoint != null) 'p_grade_point': pGradePoint,
+    if (pNextGrade != null) 'p_next_grade': pNextGrade,
+    if (pNextGradePoint != null) 'p_next_grade_point': pNextGradePoint,
+    if (serverTime != null) 'servertime': serverTime,
+  };
 }
 
 class KugouSongClimax {

@@ -322,6 +322,114 @@ class KugouProvider extends ChangeNotifier {
     if (uid.isEmpty) return null;
     return 'vip_month_record_cache_v1_${uid}_$month';
   }
+
+  // ==================== 发现 / 我的 文件缓存（SyncCache） ====================
+
+  static const String _kDiscoverDailyCacheKey = 'discover_daily_v1';
+  static const String _kDiscoverHomeCacheKey = 'discover_home_v1';
+  static const String _kDiscoverNewSongsCacheKey = 'discover_new_songs_v1';
+  static const String _kDiscoverTopAlbumsCacheKey = 'discover_top_albums_v1';
+  static const String _kDiscoverConceptNewSongsCacheKey =
+      'discover_concept_new_songs_v1';
+  static const String _kDiscoverCardsCacheKey = 'discover_cards_v1';
+
+  final Set<String> _restoredDiscoverCacheKeys = {};
+  String? _restoredUserDetailUid;
+  String? _restoredVipDetailUid;
+  String? _restoredGradeInfoUid;
+
+  String? _userScopedCacheKey(String prefix) {
+    final uid = _apiClient.userid?.trim() ?? '';
+    if (uid.isEmpty) return null;
+    return '${prefix}_$uid';
+  }
+
+  Future<List<KugouSongDetail>> _readCachedSongs(String key) async {
+    try {
+      final raw = await SyncCache.read(key);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is Map)
+            KugouSongDetail.fromJson(Map<String, dynamic>.from(item)),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _writeCachedSongs(String key, List<KugouSongDetail> songs) async {
+    try {
+      await SyncCache.write(
+        key,
+        jsonEncode([for (final s in songs) s.toJson()]),
+      );
+    } catch (_) {}
+  }
+
+  Future<List<KugouAlbumBrief>> _readCachedAlbums(String key) async {
+    try {
+      final raw = await SyncCache.read(key);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is Map)
+            KugouAlbumBrief.fromJson(Map<String, dynamic>.from(item)),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _writeCachedAlbums(
+    String key,
+    List<KugouAlbumBrief> albums,
+  ) async {
+    try {
+      await SyncCache.write(
+        key,
+        jsonEncode([for (final a in albums) a.toJson()]),
+      );
+    } catch (_) {}
+  }
+
+  Future<List<DiscoverCard>> _readCachedDiscoverCards(String key) async {
+    try {
+      final raw = await SyncCache.read(key);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is Map)
+            DiscoverCard.fromJson(Map<String, dynamic>.from(item)),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _writeCachedDiscoverCards(
+    String key,
+    List<DiscoverCard> cards,
+  ) async {
+    try {
+      await SyncCache.write(
+        key,
+        jsonEncode([for (final c in cards) c.toJson()]),
+      );
+    } catch (_) {}
+  }
+
+  void _resetUserCenterCacheRestoreFlags() {
+    _restoredUserDetailUid = null;
+    _restoredVipDetailUid = null;
+    _restoredGradeInfoUid = null;
+  }
   KugouUserPreference? _userPreference;
   // 本地打卡兜底：服务端 /youth/month/vip/record 有时不及时返回当天记录，
   // 用本地集合保证“今天签到后日历立即打勾”，并持久化跨重启。
@@ -634,6 +742,14 @@ class KugouProvider extends ChangeNotifier {
       await _topUpHomeDiscoverPreview();
       return;
     }
+    if (_homeDiscoverSongs.isEmpty &&
+        _restoredDiscoverCacheKeys.add(_kDiscoverHomeCacheKey)) {
+      final cached = await _readCachedSongs(_kDiscoverHomeCacheKey);
+      if (cached.isNotEmpty && _homeDiscoverSongs.isEmpty) {
+        _homeDiscoverSongs = cached;
+        notifyListeners();
+      }
+    }
     _beginLoading();
     _error = null;
     try {
@@ -651,6 +767,7 @@ class KugouProvider extends ChangeNotifier {
       if (result.isEmpty) return;
       _ingestHomeDiscoverSongs(result);
       _dataTimestamps['homeDiscover'] = DateTime.now();
+      unawaited(_writeCachedSongs(_kDiscoverHomeCacheKey, _homeDiscoverSongs));
       await _topUpHomeDiscoverPreview();
     } catch (e) {
       _error = e.toString();
@@ -797,6 +914,8 @@ class KugouProvider extends ChangeNotifier {
     _personalFmSongs = [];
     _fmHashLikeHashes.clear();
     _hasLoadedDiscoverData = false;
+    _restoredDiscoverCacheKeys.clear();
+    _resetUserCenterCacheRestoreFlags();
     _dataTimestamps.clear();
     _searchCache.clear();
     _searchResultsByType.clear();
@@ -1042,6 +1161,14 @@ class KugouProvider extends ChangeNotifier {
 
   Future<void> getRecommendDaily({bool forceRefresh = false}) async {
     if (!forceRefresh && _isDataFresh('recommendDaily')) return;
+    if (_recommendSongs.isEmpty &&
+        _restoredDiscoverCacheKeys.add(_kDiscoverDailyCacheKey)) {
+      final cached = await _readCachedSongs(_kDiscoverDailyCacheKey);
+      if (cached.isNotEmpty && _recommendSongs.isEmpty) {
+        _recommendSongs = cached;
+        notifyListeners();
+      }
+    }
     _beginLoading();
     _error = null;
     try {
@@ -1049,6 +1176,9 @@ class KugouProvider extends ChangeNotifier {
       if (result != null) {
         _recommendSongs = result;
         _dataTimestamps['recommendDaily'] = DateTime.now();
+        if (result.isNotEmpty) {
+          unawaited(_writeCachedSongs(_kDiscoverDailyCacheKey, result));
+        }
       } else {
         _error = '获取每日推荐失败';
       }
@@ -2145,17 +2275,42 @@ class KugouProvider extends ChangeNotifier {
 
   Future<void> refreshUserInfo() async {
     _isLoggedIn = _apiClient.isLoggedIn;
-    notifyListeners();
+    final uid = _apiClient.userid?.trim() ?? '';
+    if (_userInfo == null && uid.isNotEmpty && _restoredUserDetailUid != uid) {
+      _restoredUserDetailUid = uid;
+      try {
+        final raw = await SyncCache.read('user_detail_v1_$uid');
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map && _userInfo == null) {
+            _userInfo =
+                KugouUserDetail.fromJson(Map<String, dynamic>.from(decoded));
+            notifyListeners();
+          }
+        }
+      } catch (_) {}
+    } else {
+      notifyListeners();
+    }
     try {
       final userInfo = await _apiClient.getUserDetail();
       if (userInfo != null) {
         _userInfo = userInfo;
+        final resolvedUid = userInfo.userid ?? _apiClient.userid ?? '';
         // 回填账号列表中的昵称/头像（多账号展示）
         await _apiClient.updateAccountProfile(
-          userInfo.userid ?? _apiClient.userid ?? '',
+          resolvedUid,
           nickname: userInfo.nickname,
           avatar: userInfo.avatar,
         );
+        final cacheKey = resolvedUid.trim().isNotEmpty
+            ? 'user_detail_v1_${resolvedUid.trim()}'
+            : _userScopedCacheKey('user_detail_v1');
+        if (cacheKey != null) {
+          try {
+            await SyncCache.write(cacheKey, jsonEncode(userInfo.toJson()));
+          } catch (_) {}
+        }
         notifyListeners();
       }
     } catch (_) {}
@@ -2393,6 +2548,7 @@ class KugouProvider extends ChangeNotifier {
         return;
       }
       _isLoggedIn = false;
+      _resetUserCenterCacheRestoreFlags();
       await _loadLocalSignedDays();
       _clearAvatarCache();
     }
@@ -3269,6 +3425,14 @@ class KugouProvider extends ChangeNotifier {
 
   Future<void> getTopAlbum({int page = 1, bool forceRefresh = false}) async {
     if (!forceRefresh && _isDataFresh('topAlbum')) return;
+    if (_topAlbums.isEmpty &&
+        _restoredDiscoverCacheKeys.add(_kDiscoverTopAlbumsCacheKey)) {
+      final cached = await _readCachedAlbums(_kDiscoverTopAlbumsCacheKey);
+      if (cached.isNotEmpty && _topAlbums.isEmpty) {
+        _topAlbums = cached;
+        notifyListeners();
+      }
+    }
     try {
       final r = await _apiClient.getTopAlbum(page: page);
       if (r != null) {
@@ -3292,6 +3456,9 @@ class KugouProvider extends ChangeNotifier {
             .where((a) => a.id.isNotEmpty && a.name.isNotEmpty)
             .toList();
         _dataTimestamps['topAlbum'] = DateTime.now();
+        if (_topAlbums.isNotEmpty) {
+          unawaited(_writeCachedAlbums(_kDiscoverTopAlbumsCacheKey, _topAlbums));
+        }
         notifyListeners();
       }
     } catch (_) {}
@@ -3304,6 +3471,14 @@ class KugouProvider extends ChangeNotifier {
   /// 不盖则下次进页还能重试。与 [getHomeDiscover] 的「空批不写时间戳」同一条纪律。
   Future<void> getNewSongs({bool forceRefresh = false}) async {
     if (!forceRefresh && _isDataFresh('newSong')) return;
+    if (_newSongs.isEmpty &&
+        _restoredDiscoverCacheKeys.add(_kDiscoverNewSongsCacheKey)) {
+      final cached = await _readCachedSongs(_kDiscoverNewSongsCacheKey);
+      if (cached.isNotEmpty && _newSongs.isEmpty) {
+        _newSongs = cached;
+        notifyListeners();
+      }
+    }
     _beginLoading();
     _error = null;
     try {
@@ -3322,6 +3497,9 @@ class KugouProvider extends ChangeNotifier {
         _newSongs = _mergeNewSongs(list);
         _newSongHasMore = list.length >= newSongPageSize;
         _dataTimestamps['newSong'] = DateTime.now();
+        if (_newSongs.isNotEmpty) {
+          unawaited(_writeCachedSongs(_kDiscoverNewSongsCacheKey, _newSongs));
+        }
       }
     } catch (e) {
       _error = e.toString();
@@ -3396,6 +3574,14 @@ class KugouProvider extends ChangeNotifier {
   /// 直接跳过取数只留一个空区块。
   Future<void> getConceptNewSongs({bool forceRefresh = false}) async {
     if (!forceRefresh && _isDataFresh('conceptNewSong')) return;
+    if (_conceptNewSongs.isEmpty &&
+        _restoredDiscoverCacheKeys.add(_kDiscoverConceptNewSongsCacheKey)) {
+      final cached = await _readCachedSongs(_kDiscoverConceptNewSongsCacheKey);
+      if (cached.isNotEmpty && _conceptNewSongs.isEmpty) {
+        _conceptNewSongs = cached;
+        notifyListeners();
+      }
+    }
     _beginLoading();
     _error = null;
     try {
@@ -3420,6 +3606,12 @@ class KugouProvider extends ChangeNotifier {
           _conceptNewsongHasMore = batch.songs.length >= 50;
           if (_conceptNewSongs.isNotEmpty) {
             _dataTimestamps['conceptNewSong'] = DateTime.now();
+            unawaited(
+              _writeCachedSongs(
+                _kDiscoverConceptNewSongsCacheKey,
+                _conceptNewSongs,
+              ),
+            );
           }
         }
       }
@@ -3496,6 +3688,14 @@ class KugouProvider extends ChangeNotifier {
   /// 空卡片流不写 `discoverCards` 时间戳；单卡解析异常在模型层已容错，不会抛到这里。
   Future<void> getDiscoverCards({bool forceRefresh = false}) async {
     if (!forceRefresh && _isDataFresh('discoverCards')) return;
+    if (_discoverCards.isEmpty &&
+        _restoredDiscoverCacheKeys.add(_kDiscoverCardsCacheKey)) {
+      final cached = await _readCachedDiscoverCards(_kDiscoverCardsCacheKey);
+      if (cached.isNotEmpty && _discoverCards.isEmpty) {
+        _discoverCards = cached;
+        notifyListeners();
+      }
+    }
     _discoverCardsLoading = true;
     _error = null;
     try {
@@ -3508,6 +3708,9 @@ class KugouProvider extends ChangeNotifier {
             : <DiscoverCard>[];
         if (_discoverCards.isNotEmpty) {
           _dataTimestamps['discoverCards'] = DateTime.now();
+          unawaited(
+            _writeCachedDiscoverCards(_kDiscoverCardsCacheKey, _discoverCards),
+          );
         }
       }
     } catch (e) {
@@ -3520,10 +3723,31 @@ class KugouProvider extends ChangeNotifier {
   // ==================== User (用户) ====================
 
   Future<void> getVipDetail() async {
+    final uid = _apiClient.userid?.trim() ?? '';
+    if (_vipInfo == null && uid.isNotEmpty && _restoredVipDetailUid != uid) {
+      _restoredVipDetailUid = uid;
+      try {
+        final raw = await SyncCache.read('user_vip_detail_v1_$uid');
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map && _vipInfo == null) {
+            _vipInfo =
+                KugouUserVipDetail.fromJson(Map<String, dynamic>.from(decoded));
+            notifyListeners();
+          }
+        }
+      } catch (_) {}
+    }
     try {
       final r = await _apiClient.getUserVipDetail();
       if (r != null) {
         _vipInfo = r;
+        final cacheKey = _userScopedCacheKey('user_vip_detail_v1');
+        if (cacheKey != null) {
+          try {
+            await SyncCache.write(cacheKey, jsonEncode(r.toJson()));
+          } catch (_) {}
+        }
         notifyListeners();
       }
     } catch (_) {}
@@ -3534,10 +3758,31 @@ class KugouProvider extends ChangeNotifier {
   /// 返回是否成功拿到服务器数据 —— 供「同步云端时长」按钮给出真实反馈
   /// （此前该方法是 `void` 且静默吞异常，调用方无从判断成败）。
   Future<bool> getGradeInfo() async {
+    final uid = _apiClient.userid?.trim() ?? '';
+    if (_gradeInfo == null && uid.isNotEmpty && _restoredGradeInfoUid != uid) {
+      _restoredGradeInfoUid = uid;
+      try {
+        final raw = await SyncCache.read('user_grade_info_v1_$uid');
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map && _gradeInfo == null) {
+            _gradeInfo =
+                KugouGradeInfo.fromJson(Map<String, dynamic>.from(decoded));
+            notifyListeners();
+          }
+        }
+      } catch (_) {}
+    }
     try {
       final r = await _apiClient.getGradeInfo();
       if (r == null) return false;
       _gradeInfo = KugouGradeInfo.fromJson(r);
+      final cacheKey = _userScopedCacheKey('user_grade_info_v1');
+      if (cacheKey != null) {
+        try {
+          await SyncCache.write(cacheKey, jsonEncode(_gradeInfo!.toJson()));
+        } catch (_) {}
+      }
       // 打印服务器实际返回的 d_sec，用于确认服务器是否记账（排查用）
       // ignore: avoid_print
       debugPrint(

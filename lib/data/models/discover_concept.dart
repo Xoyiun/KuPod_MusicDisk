@@ -138,4 +138,26 @@ class DiscoverCard {
       songs: songs,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'card_id': cardId,
+    'title': title,
+    'songs': [for (final s in songs) s.toJson()],
+  };
+
+  factory DiscoverCard.fromJson(Map<String, dynamic> json) {
+    final rawSongs = json['songs'];
+    final songs = rawSongs is List
+        ? [
+            for (final entry in rawSongs)
+              if (entry is Map)
+                KugouSongDetail.fromJson(Map<String, dynamic>.from(entry)),
+          ]
+        : const <KugouSongDetail>[];
+    return DiscoverCard(
+      cardId: int.tryParse(json['card_id']?.toString() ?? '') ?? 0,
+      title: json['title']?.toString() ?? '',
+      songs: songs,
+    );
+  }
 }

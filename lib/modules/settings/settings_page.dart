@@ -131,8 +131,7 @@ import '../../core/layout/adaptive_navigator.dart' show DetailEmptyState;
 import 'home_tab_manager.dart';
 import 'mcp_agent_section.dart';
 import 'settings_search_index.g.dart';
-import '../update/windows_update_dialog.dart';
-import '../update/windows_update_service.dart';
+import '../update/update_page.dart';
 
 /// CI compile-time version injection via --dart-define=APP_VERSION=X
 /// Fallback display when runtime PackageInfo read fails.
@@ -255,7 +254,6 @@ class _SettingsPageState extends State<SettingsPage>
   bool _isRestarting = false;
   // 诊断日志导出进行中（关于区块显示加载态，防重复点击）
   bool _isExportingLogs = false;
-  bool _isCheckingWindowsUpdate = false;
   bool _isResettingSettings = false;
   bool _useDynamicColor = false;
   // 封面动态取色开关（与系统主题色独立、可叠加；开启时封面优先）
@@ -8870,13 +8868,15 @@ class _SettingsPageState extends State<SettingsPage>
           subtitle: Text(
             pendingVersion.isNotEmpty
                 ? '發現新版本 v$pendingVersion（點擊查看）'
-                : (Platform.isWindows ? '點擊檢查 Windows 最新版本' : '前往 GitHub Releases 下載'),
+                : '查看更新說明與下載最新版本',
           ),
           leading: const Icon(Icons.system_update_outlined),
-          trailing: const Icon(Icons.open_in_new, size: 18),
-          onTap: Platform.isWindows
-              ? _checkWindowsUpdateManually
-              : _openReleasesUrl,
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => UpdatePage(initialCurrentVersion: currentVersion),
+            ),
+          ),
         ),
         // search: 基於 md3Music commit 版本 編號 上游 github
         ListTile(
@@ -9020,34 +9020,6 @@ class _SettingsPageState extends State<SettingsPage>
         ),
       ],
     );
-  }
-
-  Future<void> _openReleasesUrl() =>
-      openUpdateWebPage('$updateProjectUrl/releases');
-
-  Future<void> _checkWindowsUpdateManually() async {
-    if (_isCheckingWindowsUpdate) return;
-    setState(() => _isCheckingWindowsUpdate = true);
-    try {
-      final release = await WindowsUpdateService.instance.checkForUpdate(
-        manual: true,
-      );
-      if (!mounted) return;
-      if (release == null) {
-        showToast('当前已是最新版本，或暂时无法连接发布服务器', long: true);
-        return;
-      }
-      await showWindowsUpdateDialog(
-        context,
-        release,
-        onExitForUpdate: finishWindowsAppExit,
-      );
-      if (mounted) {
-        setState(() => _pendingUpdateVersion = release.version);
-      }
-    } finally {
-      if (mounted) setState(() => _isCheckingWindowsUpdate = false);
-    }
   }
 
   /// 导出诊断日志：Android 走系统分享面板；Windows 便携版直接保存到「下载」目录。

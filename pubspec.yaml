@@ -101,7 +101,6 @@ dependencies:
   # 图标/文字与抬升折射体现焦点；上游 0.1.0 无配置字段且 0.1.2 行为相同。
   prism_ui:
     path: third_party/prism_ui
-
 dependency_overrides:
   # 显式锁版：1.8.0 起 material_ui 导出 RoundedPolygon/CornerRounding（src/shapes/），
   # 与 m3e_core 自带的 vendored 同名符号撞名。已在 96 个双导入文件上对 material_ui

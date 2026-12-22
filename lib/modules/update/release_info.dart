@@ -1,3 +1,26 @@
+/// 单个 Release 资产（APK / Windows ZIP / symbols 等）。
+class ReleaseAsset {
+  const ReleaseAsset({
+    required this.name,
+    required this.downloadUrl,
+    this.size,
+    this.digest,
+    this.contentType,
+  });
+
+  final String name;
+  final String downloadUrl;
+  final int? size;
+  final String? digest;
+  final String? contentType;
+
+  bool get isApk => name.toLowerCase().endsWith('.apk');
+  bool get isWindowsZip =>
+      name.toLowerCase().contains('windows') &&
+      name.toLowerCase().endsWith('.zip');
+  bool get isSymbols => name.toLowerCase().contains('symbols');
+}
+
 /// 一次 Release 查询的结果（纯数据，不依赖任何网络/Flutter 类型）。
 class ReleaseInfo {
   const ReleaseInfo({
@@ -5,6 +28,9 @@ class ReleaseInfo {
     required this.version,
     required this.htmlUrl,
     this.body = '',
+    this.publishedAt,
+    this.isPrerelease = false,
+    this.assets = const [],
     this.windowsZipUrl,
     this.windowsZipSize,
     this.windowsZipDigest,
@@ -15,6 +41,9 @@ class ReleaseInfo {
     required String tagName,
     required String htmlUrl,
     String body = '',
+    DateTime? publishedAt,
+    bool isPrerelease = false,
+    List<ReleaseAsset> assets = const [],
     String? windowsZipUrl,
     int? windowsZipSize,
     String? windowsZipDigest,
@@ -28,6 +57,9 @@ class ReleaseInfo {
       version: bare,
       htmlUrl: htmlUrl,
       body: body,
+      publishedAt: publishedAt,
+      isPrerelease: isPrerelease,
+      assets: assets,
       windowsZipUrl: windowsZipUrl,
       windowsZipSize: windowsZipSize,
       windowsZipDigest: windowsZipDigest,
@@ -43,8 +75,17 @@ class ReleaseInfo {
   /// Release 页面地址（供跳转下载）。
   final String htmlUrl;
 
-  /// Release 说明；Windows 更新提示中展示。
+  /// Release 说明；更新页与 Windows 更新提示中展示。
   final String body;
+
+  /// 发布时间（来自 REST API `published_at`）。
+  final DateTime? publishedAt;
+
+  /// 是否为预发布版本。
+  final bool isPrerelease;
+
+  /// Release 附带的全部资产列表（APK / Windows ZIP / symbols 等）。
+  final List<ReleaseAsset> assets;
 
   /// 当前 Release 的 Windows 便携版 ZIP 下载地址。
   final String? windowsZipUrl;

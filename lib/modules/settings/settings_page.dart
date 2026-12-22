@@ -9134,8 +9134,9 @@ class _SettingsPageState extends State<SettingsPage>
       // 4. 重置发现页日期标志
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('discover_last_date');
-      // 同步清理临时目录删除后残留的非固化 SQLite 记录
+      // 同步清理应用数据目錄下的 temp 暫存與殘留的非固化 SQLite 記錄
       try {
+        await OfflineCacheStore.instance.clearTempCache();
         await OfflineCacheStore.instance.reconcileTempCache();
         await _refreshOfflineCacheStats();
       } catch (_) {}

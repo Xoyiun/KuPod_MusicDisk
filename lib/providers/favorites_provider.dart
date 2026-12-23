@@ -161,9 +161,11 @@ class FavoritesProvider extends ChangeNotifier {
     if (_cloudFavoriteSongs != null) return _cloudFavoriteSongs!;
     await _restoreCloudFavoriteSongsFromCache();
     final playlist = await _getMyFavoritePlaylist();
-    if (playlist == null) return const [];
+    if (playlist == null) return _lastCloudFavoriteSongs ?? const [];
     final api = KugouApiClient();
     final songs = <Song>[];
+    var apiSucceeded = false;
+    var isComplete = true;
     final listid = playlist.listId;
     if (listid.isNotEmpty) {
       const int pageSize = 200;
@@ -173,7 +175,12 @@ class FavoritesProvider extends ChangeNotifier {
           page: page,
           pagesize: pageSize,
         );
-        if (r == null || r.songs.isEmpty) break;
+        if (r == null) {
+          if (page > 1) isComplete = false;
+          break;
+        }
+        apiSucceeded = true;
+        if (r.songs.isEmpty) break;
         songs.addAll(r.songs.map((s) => s.toSong()));
         if (r.songs.length < pageSize) break;
       }
@@ -182,9 +189,14 @@ class FavoritesProvider extends ChangeNotifier {
       final gid = playlist.globalCollectionId ?? playlist.id;
       if (gid.isNotEmpty) {
         final result = await api.getPlaylistSongs(gid, pagesize: 500);
-        songs.addAll(
-            (result?.songs ?? const <KugouSongDetail>[]).map((s) => s.toSong()));
+        if (result != null) {
+          apiSucceeded = true;
+          songs.addAll(result.songs.map((s) => s.toSong()));
+        }
       }
+    }
+    if (!apiSucceeded || !isComplete) {
+      return _lastCloudFavoriteSongs ?? songs;
     }
     _cloudFavoriteSongs = songs;
     _lastCloudFavoriteSongs = songs;

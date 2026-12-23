@@ -324,10 +324,10 @@ class _PlaylistPageState extends State<PlaylistPage> {
   /// `subscribedListId` 优先（用户订阅/收藏版本的 listid），其次 `listCreateListid`（自建），
   /// 最后 fallback 到 `id`。
   String? _cacheKey() {
-    if (!widget.isInMyFavorites) return null;
-    return widget.playlist.subscribedListId ??
-        widget.playlist.listCreateListid ??
-        widget.playlist.id;
+    return PlaylistSongsLoader.cacheKey(
+      widget.playlist,
+      isInMyFavorites: widget.isInMyFavorites,
+    );
   }
 
   /// 滚动监听：只更新量化后的渐变进度，跨档才通知（60 档/滚屏），
@@ -1157,7 +1157,8 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
   Future<void> _fetchSongs() async {
     setState(() {
-      _isLoading = true;
+      // 已有缓存歌曲时保持展示，仅在刷新完成后用最新结果替换，避免转圈盖住缓存。
+      if (_songs.isEmpty) _isLoading = true;
       _error = null;
     });
     try {

@@ -19,6 +19,7 @@ class FavoriteListsCache {
 
   // 歌单歌曲缓存条目上限，防止单用户歌单过多占用过多缓存空间。
   static const int _maxPlaylistSongsEntries = 200;
+  static Future<void> _indexWriteChain = Future<void>.value();
 
   // ==================== 歌单/专辑 列表 ====================
 
@@ -93,16 +94,20 @@ class FavoriteListsCache {
         _playlistSongsKey(playlistKey),
         jsonEncode(songs.map((s) => s.toJson()).toList()),
       );
-      final keys = await _readIndex();
-      keys.remove(playlistKey);
-      keys.add(playlistKey);
-      while (keys.length > _maxPlaylistSongsEntries) {
-        final oldest = keys.removeAt(0);
-        try {
-          await SyncCache.remove(_playlistSongsKey(oldest));
-        } catch (_) {}
-      }
-      await SyncCache.write(_kPlaylistSongsIndexV1, jsonEncode(keys));
+      final update = _indexWriteChain.then((_) async {
+        final keys = await _readIndex();
+        keys.remove(playlistKey);
+        keys.add(playlistKey);
+        while (keys.length > _maxPlaylistSongsEntries) {
+          final oldest = keys.removeAt(0);
+          try {
+            await SyncCache.remove(_playlistSongsKey(oldest));
+          } catch (_) {}
+        }
+        await SyncCache.write(_kPlaylistSongsIndexV1, jsonEncode(keys));
+      });
+      _indexWriteChain = update.catchError((_) {});
+      await update;
     } catch (_) {
       // 写入失败忽略
     }
@@ -191,6 +196,7 @@ class FavoriteListsCache {
       'imgurl': b.coverUrl,
       'songcount': b.songCount,
       'global_collection_id': b.globalCollectionId,
+      if (b.type == 1 && b.source == 2) 'musiclib_id': b.numericId,
       'albumid': b.numericId,
       'listid': b.listId,
       'list_create_userid': b.listCreateUserid,
@@ -199,6 +205,9 @@ class FavoriteListsCache {
       'type': b.type,
       'source': b.source,
       'intro': b.description,
+      'is_pri': b.isPri ? 1 : 0,
+      'sort': b.sort,
+      'total_ver': b.totalVer,
     };
   }
 }

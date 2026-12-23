@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dpad/dpad.dart';
 import 'package:flutter/material.dart';
 import 'package:m3e_core/m3e_core.dart';
@@ -568,10 +569,14 @@ class _SheetCard extends StatelessWidget {
               child: SizedBox(
                 width: 48,
                 height: 48,
-                child: Image.network(
-                  item.coverUrl!,
+                child: CachedNetworkImage(
+                  imageUrl: item.coverUrl!,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Container(
+                  placeholder: (_, _) => Container(
+                    color: colorScheme.surfaceContainerHighest,
+                    child: const Icon(Icons.library_music_outlined, size: 22),
+                  ),
+                  errorWidget: (_, _, _) => Container(
                     color: colorScheme.surfaceContainerHighest,
                     child: const Icon(Icons.library_music_outlined, size: 22),
                   ),

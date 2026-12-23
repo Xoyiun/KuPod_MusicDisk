@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/services/local_artwork_cache.dart';
@@ -135,23 +136,15 @@ class _LocalArtworkImageState extends State<LocalArtworkImage> {
             .clamp(32, 480);
     return ClipRRect(
       borderRadius: BorderRadius.circular(widget.borderRadius),
-      child: Image.network(
-        uri,
+      child: CachedNetworkImage(
+        imageUrl: uri,
         width: isFill ? double.infinity : widget.size,
         height: isFill ? double.infinity : widget.size,
         fit: BoxFit.cover,
-        cacheWidth: decodeWidth,
-        // tv: 与 SmartArtworkImage 的网络封面同款 fadeIn（200ms 淡入，
-        // 命中内存缓存不淡入），避免占位符到图片硬切突跳。
-        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          if (wasSynchronouslyLoaded) return child;
-          return AnimatedOpacity(
-            opacity: frame == null ? 0 : 1,
-            duration: const Duration(milliseconds: 200),
-            child: child,
-          );
-        },
-        errorBuilder: (_, _, _) {
+        memCacheWidth: decodeWidth,
+        fadeInDuration: const Duration(milliseconds: 200),
+        placeholder: (_, _) => _placeholder(colorScheme),
+        errorWidget: (_, _, _) {
           if (_bytes != null) {
             return Image.memory(
               _bytes!,

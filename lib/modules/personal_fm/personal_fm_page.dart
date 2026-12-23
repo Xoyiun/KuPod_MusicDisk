@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
 import 'package:m3e_core/m3e_core.dart';
@@ -1230,20 +1231,14 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
     final String? url = track?.artworkUri;
     Widget image;
     if (track != null && url != null && url.isNotEmpty) {
-      image = Image.network(
-        url,
+      image = CachedNetworkImage(
+        imageUrl: url,
         width: size,
         height: size,
         fit: BoxFit.cover,
-        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          if (wasSynchronouslyLoaded) return child;
-          return AnimatedOpacity(
-            opacity: frame == null ? 0 : 1,
-            duration: const Duration(milliseconds: 200),
-            child: child,
-          );
-        },
-        errorBuilder: (_, _, _) => _coverPlaceholder(cs, size),
+        fadeInDuration: const Duration(milliseconds: 200),
+        placeholder: (_, _) => _coverPlaceholder(cs, size),
+        errorWidget: (_, _, _) => _coverPlaceholder(cs, size),
       );
     } else {
       image = _coverPlaceholder(cs, size);

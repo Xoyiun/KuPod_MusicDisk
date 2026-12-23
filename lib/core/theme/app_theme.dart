@@ -62,7 +62,7 @@ class _BgSafeFadeForwardsBuilder extends PageTransitionsBuilder {
 /// 这里不再使用会挂每路由 observer 的 stock `PredictiveBackPageTransitionsBuilder`。
 class BgSafePredictiveBackBuilder extends PageTransitionsBuilder {
   const BgSafePredictiveBackBuilder({
-    this.style = PredictiveBackAnimationStyle.classic,
+    this.style = PredictiveBackAnimationStyle.systemDefault,
   });
 
   final PredictiveBackAnimationStyle style;
@@ -216,7 +216,7 @@ class AppTheme {
         NavigationDestinationLabelBehavior.alwaysHide,
     bool predictiveBack = false,
     PredictiveBackAnimationStyle predictiveBackStyle =
-        PredictiveBackAnimationStyle.classic,
+        PredictiveBackAnimationStyle.systemDefault,
     DynamicSchemeVariant schemeVariant = defaultSchemeVariant,
   }) {
     var colorScheme = ColorScheme.fromSeed(
@@ -259,7 +259,7 @@ class AppTheme {
         NavigationDestinationLabelBehavior.alwaysHide,
     bool predictiveBack = false,
     PredictiveBackAnimationStyle predictiveBackStyle =
-        PredictiveBackAnimationStyle.classic,
+        PredictiveBackAnimationStyle.systemDefault,
     DynamicSchemeVariant schemeVariant = defaultSchemeVariant,
   }) {
     var colorScheme = ColorScheme.fromSeed(
@@ -313,7 +313,7 @@ class AppTheme {
         NavigationDestinationLabelBehavior.alwaysHide,
     bool predictiveBack = false,
     PredictiveBackAnimationStyle predictiveBackStyle =
-        PredictiveBackAnimationStyle.classic,
+        PredictiveBackAnimationStyle.systemDefault,
     bool useOledBlack = false,
   }) {
     final isLight = brightness == Brightness.light;

@@ -38,6 +38,7 @@ import 'core/layout/tv_shell.dart';
 import 'core/layout/ui_density.dart';
 import 'core/navigation/back_coordinator.dart';
 import 'core/navigation/back_intent.dart';
+import 'core/navigation/predictive_back_style.dart';
 import 'core/remote/tv_exit_confirm_dialog.dart';
 import 'core/remote/tv_focus_highlight.dart';
 import 'core/remote/tv_ime_guard.dart';
@@ -391,7 +392,9 @@ class _AppViewState extends State<_AppView> {
     return !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android &&
         !kTvBuild &&
-        kPredictiveBackEnabled.value;
+        kPredictiveBackEnabled.value &&
+        kPredictiveBackAnimationStyle.value !=
+            PredictiveBackAnimationStyle.systemDefault;
   }
 
   @override

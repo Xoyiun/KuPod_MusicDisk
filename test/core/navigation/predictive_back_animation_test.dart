@@ -18,14 +18,14 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('未设置时默认经典', () async {
+    test('未设置时默认系统默认', () async {
       expect(
         await SettingsRepository().getPredictiveBackAnimation(),
-        PredictiveBackAnimationStyle.classic,
+        PredictiveBackAnimationStyle.systemDefault,
       );
     });
 
-    test('四种风格均可写入并读回', () async {
+    test('五种风格均可写入并读回', () async {
       final repo = SettingsRepository();
       for (final style in PredictiveBackAnimationStyle.values) {
         await repo.setPredictiveBackAnimation(style);
@@ -33,17 +33,17 @@ void main() {
       }
     });
 
-    test('未知/损坏的存量值回落到经典', () async {
+    test('未知/损坏的存量值回落到系统默认', () async {
       SharedPreferences.setMockInitialValues({
         SettingsRepository.predictiveBackAnimationPreferenceKey: 'removed-style',
       });
       expect(
         await SettingsRepository().getPredictiveBackAnimation(),
-        PredictiveBackAnimationStyle.classic,
+        PredictiveBackAnimationStyle.systemDefault,
       );
       expect(
         PredictiveBackAnimationStyle.fromStorage(null),
-        PredictiveBackAnimationStyle.classic,
+        PredictiveBackAnimationStyle.systemDefault,
       );
     });
   });
@@ -74,6 +74,12 @@ void main() {
     }
 
     testWidgets('各风格跟手中段视觉互不相同', (tester) async {
+      await pumpVisual(tester, PredictiveBackAnimationStyle.systemDefault, 0.5);
+      final defaultShift =
+          tester.widget<FractionalTranslation>(find.byType(FractionalTranslation)).translation.dx;
+      expect(defaultShift, closeTo(0.025, 0.001));
+      expect(find.byType(Opacity), findsNothing);
+
       await pumpVisual(tester, PredictiveBackAnimationStyle.classic, 0.5);
       final classicShift =
           tester.widget<FractionalTranslation>(find.byType(FractionalTranslation)).translation.dx;

@@ -14,7 +14,7 @@ import 'predictive_back_style.dart';
 /// 保持与改造前一致的页面转场观感。
 class AppPredictiveBackPageTransitionsBuilder extends PageTransitionsBuilder {
   const AppPredictiveBackPageTransitionsBuilder({
-    this.style = PredictiveBackAnimationStyle.classic,
+    this.style = PredictiveBackAnimationStyle.systemDefault,
   });
 
   final PredictiveBackAnimationStyle style;
@@ -27,6 +27,15 @@ class AppPredictiveBackPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (style == PredictiveBackAnimationStyle.systemDefault) {
+      return const PredictiveBackPageTransitionsBuilder().buildTransitions(
+        route,
+        context,
+        animation,
+        secondaryAnimation,
+        child,
+      );
+    }
     if (!route.popGestureInProgress) {
       return const FadeForwardsPageTransitionsBuilder().buildTransitions(
         route,
@@ -91,6 +100,10 @@ Widget buildAppPredictiveBackVisual({
   double flipAngle = 0.0;
 
   switch (style) {
+    case PredictiveBackAnimationStyle.systemDefault:
+      dx = sign * 0.05 * p;
+      scale = 1.0 - 0.10 * p;
+      opacity = 1.0;
     case PredictiveBackAnimationStyle.classic:
       dx = sign * 0.06 * p;
       scale = 1.0 - 0.08 * p;

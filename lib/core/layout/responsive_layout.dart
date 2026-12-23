@@ -212,7 +212,7 @@ final ValueNotifier<bool> kPredictiveBackEnabled = ValueNotifier<bool>(false);
 /// 设置页运行时写回；主题据此构建 Android 预测性返回转场 builder。
 final ValueNotifier<PredictiveBackAnimationStyle> kPredictiveBackAnimationStyle =
     ValueNotifier<PredictiveBackAnimationStyle>(
-      PredictiveBackAnimationStyle.classic,
+      PredictiveBackAnimationStyle.systemDefault,
     );
 
 /// 歌单封面连贯过渡（列表卡片封面 → 歌单详情页头封面的共享元素飞行）总开关。

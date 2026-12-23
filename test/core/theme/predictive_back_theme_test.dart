@@ -24,7 +24,7 @@ void main() {
       expect(builder, isA<BgSafePredictiveBackBuilder>());
       expect(
         (builder as BgSafePredictiveBackBuilder).style,
-        PredictiveBackAnimationStyle.classic,
+        PredictiveBackAnimationStyle.systemDefault,
       );
     });
 

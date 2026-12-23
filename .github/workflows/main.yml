@@ -1,4 +1,4 @@
-name: Build & Release Android APK
+name: Build & Release
 
 # 触发条件：
 #   1. 推送 v* 标签（如 v3.2.0）→ 自动构建并发布 Release
@@ -15,6 +15,11 @@ on:
         required: true
         type: string
         default: ''
+      create_tag:
+        description: 'tag 不存在时，自动在当前所选分支创建并推送'
+        required: false
+        type: boolean
+        default: true
 
 # 默认 GITHUB_TOKEN 权限
 permissions:
@@ -69,6 +74,30 @@ jobs:
             exit 1
           fi
           echo "公开树校验通过：无非公开目录/受限权限/本地配置"
+
+        # ============================================================
+        # 1.2 手动触发时自动创建并推送 tag（若 tag 已存在则跳过）
+        #     放在公开树校验之后，确保未通过校验时不会误推标签；
+        #     使用 GITHUB_TOKEN 推送不会重复触发 push tag workflow。
+        # ============================================================
+      - name: Create and push tag if missing (workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch' && inputs.create_tag
+        run: |
+          set -e
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            echo "::error::tag 不能为空"
+            exit 1
+          fi
+          if git rev-parse --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} 已存在，直接沿用重建"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Release $TAG"
+            git push origin "$TAG"
+            echo "已创建并推送 tag ${TAG}"
+          fi
 
       # ============================================================
       # 2. 解析版本号（从 git tag 派生，自动递增 versionCode）

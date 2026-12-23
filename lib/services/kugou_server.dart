@@ -116,8 +116,6 @@ class KugouApiServer {
       DiagnosticLogger.instance.w(
         '[LocalAPI] request could not reach the server; scheduling reconnect',
       );
-      // 釋放可能已僵死的舊 listener 埠號，避免重連繼續拿到同一個壞埠。
-      unawaited(_nativeTransitions.run(_stopNativeServer));
     }
     if (_startFuture == null) _scheduleAutoReconnect();
   }
@@ -138,7 +136,7 @@ class KugouApiServer {
       final port = await _nativeTransitions.run(_startNativeServer);
       if (generation != KugouApiClient.localServerGeneration) return;
       if (!await _waitForReady(port)) {
-        // 埠號就緒逾時時先關停舊 server，確保下次重試改綁新的可用埠號。
+        // 僅在 TCP 探測 30s 確認埠號本身無回應時關停舊 server，避免慢請求誤殺健康埠。
         await _nativeTransitions.run(_stopNativeServer);
         throw TimeoutException('本地 API 服务端口 $port 未就绪');
       }

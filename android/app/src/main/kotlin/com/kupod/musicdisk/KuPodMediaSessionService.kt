@@ -516,7 +516,6 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         // v67：把未结算的 legacy 搜索回包收口（回空列表）。不清会留下 Handler 回调
         // 持有已死服务的 Result；桥接端也永远等不到 onSearchResult。
         BrowseSearchRegistry.clearPending()
-        MediaSessionQueuePublisher.reset()
         super.onDestroy()
     }
 

@@ -41,9 +41,6 @@ object MediaSessionQueuePublisher {
     @Volatile
     private var publishedMediaIds: Map<Long, String> = emptyMap()
 
-    @Volatile
-    private var publishedSongIds: Map<Long, String> = emptyMap()
-
     /**
      * 發布播放佇列至活躍的 `MediaSession`。
      *
@@ -66,7 +63,6 @@ object MediaSessionQueuePublisher {
             hasPublishedOnce = true
             lastPublishedHash = hash
             publishedMediaIds = emptyMap()
-            publishedSongIds = emptyMap()
             MediaSessionService.setExternalQueue(
                 null,
                 title,
@@ -85,7 +81,6 @@ object MediaSessionQueuePublisher {
 
         val queueItems = ArrayList<MediaSessionCompat.QueueItem>(windowEnd - windowStart)
         val idMap = HashMap<Long, String>(windowEnd - windowStart)
-        val songIdMap = HashMap<Long, String>(windowEnd - windowStart)
         var contentHash = Objects.hash(windowStart, windowEnd, title)
 
         for (index in windowStart until windowEnd) {
@@ -109,10 +104,7 @@ object MediaSessionQueuePublisher {
                     .setExtras(extras)
                     .build()
                 queueItems.add(MediaSessionCompat.QueueItem(description, queueId))
-                idMap[queueId] = item.mediaId
-                if (item.songId.isNotEmpty()) {
-                    songIdMap[queueId] = item.songId
-                }
+                idMap[queueId] = if (item.songId.isNotEmpty()) "queue:${item.songId}" else item.mediaId
                 contentHash = Objects.hash(
                     contentHash,
                     queueId,
@@ -140,7 +132,6 @@ object MediaSessionQueuePublisher {
         hasPublishedOnce = true
         lastPublishedHash = finalHash
         publishedMediaIds = idMap
-        publishedSongIds = songIdMap
 
         android.util.Log.i(
             "KuPodQueue",
@@ -166,16 +157,11 @@ object MediaSessionQueuePublisher {
      */
     @JvmStatic
     fun resolveMediaIdForQueueId(queueId: Long): String? {
-        if (queueId < 0L) return null
-        // 優先回傳 queue:<songId> 穩定鍵，避免 title|artist 遇同名或含 '|' 曲目點錯。
-        publishedSongIds[queueId]?.takeIf { it.isNotEmpty() }?.let {
-            return "queue:$it"
-        }
-        VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.songId?.takeIf { it.isNotEmpty() }?.let {
-            return "queue:$it"
-        }
+        if (queueId < 0L || queueId > Int.MAX_VALUE) return null
         return publishedMediaIds[queueId]
-            ?: VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.mediaId
+            ?: VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.let {
+                if (it.songId.isNotEmpty()) "queue:${it.songId}" else it.mediaId
+            }
     }
 
     /** 清除去重快取（例如登出或重置會話時呼叫）。 */
@@ -184,7 +170,6 @@ object MediaSessionQueuePublisher {
         hasPublishedOnce = false
         lastPublishedHash = 0
         publishedMediaIds = emptyMap()
-        publishedSongIds = emptyMap()
         MediaSessionService.setExternalQueue(
             null,
             null,

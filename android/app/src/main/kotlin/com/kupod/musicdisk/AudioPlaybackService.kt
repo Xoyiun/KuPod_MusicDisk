@@ -1800,8 +1800,10 @@ class AudioPlaybackService : Service() {
         if (engine == null) {
             return
         }
-        MethodChannel(engine.dartExecutor.binaryMessenger, "com.kupod.musicdisk/floating_lyric")
-            .invokeMethod("vivoMixPlay", mapOf("mediaId" to mediaId))
+        runOnMainThread {
+            MethodChannel(engine.dartExecutor.binaryMessenger, "com.kupod.musicdisk/floating_lyric")
+                .invokeMethod("vivoMixPlay", mapOf("mediaId" to mediaId))
+        }
     }
 
     /// MD3Music fork v45：原子随身听循环模式切换——转发 Dart

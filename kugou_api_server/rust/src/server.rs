@@ -216,9 +216,17 @@ fn session_dev() -> String {
 pub fn start(port: u16, data_dir: String) -> Option<u16> {
     let mut state = server_state();
     if let Some(active) = state.active.as_ref() {
-        if active.generation == state.generation && !active.stop.load(Ordering::SeqCst) {
+        if active.generation == state.generation
+            && !active.stop.load(Ordering::SeqCst)
+            && !active.listener_thread.is_finished()
+        {
             return Some(active.port);
         }
+    }
+    if let Some(stale) = state.active.take() {
+        stale.stop.store(true, Ordering::SeqCst);
+        stale.server.unblock();
+        let _ = stale.listener_thread.join();
     }
     let _ = DATA_DIR.set(data_dir.clone());
     let _ = DeviceConfig::instance().load_cached(&data_dir);
@@ -291,10 +299,11 @@ pub fn stop() {
 
 pub fn is_running() -> bool {
     let state = server_state();
-    state
-        .active
-        .as_ref()
-        .is_some_and(|active| active.generation == state.generation)
+    state.active.as_ref().is_some_and(|active| {
+        active.generation == state.generation
+            && !active.stop.load(Ordering::SeqCst)
+            && !active.listener_thread.is_finished()
+    })
 }
 
 pub fn get_port() -> u16 {

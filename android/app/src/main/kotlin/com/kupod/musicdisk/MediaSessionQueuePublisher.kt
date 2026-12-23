@@ -104,7 +104,7 @@ object MediaSessionQueuePublisher {
                     .setExtras(extras)
                     .build()
                 queueItems.add(MediaSessionCompat.QueueItem(description, queueId))
-                idMap[queueId] = item.mediaId
+                idMap[queueId] = if (item.songId.isNotEmpty()) "queue:${item.songId}" else item.mediaId
                 contentHash = Objects.hash(
                     contentHash,
                     queueId,
@@ -157,9 +157,11 @@ object MediaSessionQueuePublisher {
      */
     @JvmStatic
     fun resolveMediaIdForQueueId(queueId: Long): String? {
-        if (queueId < 0L) return null
+        if (queueId < 0L || queueId > Int.MAX_VALUE) return null
         return publishedMediaIds[queueId]
-            ?: VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.mediaId
+            ?: VivoMixLibrary.currentList().getOrNull(queueId.toInt())?.let {
+                if (it.songId.isNotEmpty()) "queue:${it.songId}" else it.mediaId
+            }
     }
 
     /** 清除去重快取（例如登出或重置會話時呼叫）。 */

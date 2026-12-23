@@ -1402,6 +1402,7 @@ import org.checkerframework.checker.initialization.qual.Initialized;
           sessionCompat.setQueueTitle(extTitle);
         }
         mirrorQueueToShadowSessionsIfActive(extQueue);
+        sessionCompat.setPlaybackState(sessionImpl.getPlayerWrapper().createPlaybackStateCompat());
         return;
       }
       if (!isQueueEnabled() || timeline.isEmpty()) {

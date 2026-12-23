@@ -1537,10 +1537,6 @@ class _MainLayoutState extends State<_MainLayout>
   /// 一起听听众起播确认窗展示中标记：连点/多入口并发时只允许一个确认窗。
   bool _roomGuestPlayDialogOpen = false;
 
-  /// 二次返回退出：首次返回后置位，3 秒内再次返回触发真正退出。
-  bool _exitPressed = false;
-  Timer? _exitResetTimer;
-
   /// 退出中标记：置位后整页缩小动画并屏蔽交互，动画结束后回桌面。
   bool _isExiting = false;
 
@@ -2361,7 +2357,6 @@ class _MainLayoutState extends State<_MainLayout>
   void dispose() {
     _predictiveBackCoordinator?.clearResolver(_backIntentResolver);
     _predictiveBackCoordinator = null;
-    _exitResetTimer?.cancel();
     _exitController.dispose();
     // 桌面返回/前进出口成对注销：只清自己那一份（identical 校验），避免热重载或
     // 重建顺序上把新 State 注册的回调误清空。
@@ -3512,8 +3507,6 @@ class _MainLayoutState extends State<_MainLayout>
       // 主导航页面先返回首页，只有首页继续执行双击返回退出。
       debugPrint('[MainNavigation] back tab=${_currentTabId(visibleTabs)} -> home');
       setState(() => _selectedIndex = 0);
-      _exitResetTimer?.cancel();
-      _exitPressed = false;
       return true;
     }
     if (!allowExitAtRoot) return false;
@@ -4068,34 +4061,14 @@ class _MainLayoutState extends State<_MainLayout>
     );
   }
 
-  /// 二次返回退出：首次返回显示提示，3 秒内再次返回触发真正退出（不弹窗）。
+  /// 返回退出：TV 弹出确认菜单，其余平台直接回到桌面挂后台。
   void _onBackPressedForExit() {
     if (_isExiting) return;
     if (kTvBuild) {
       unawaited(_confirmTvExit());
       return;
     }
-    if (_exitPressed) {
-      _exitResetTimer?.cancel();
-      _exitPressed = false;
-      _doExit();
-      return;
-    }
-    _exitPressed = true;
-    _showDoubleBackToast();
-    _exitResetTimer?.cancel();
-    _exitResetTimer = Timer(
-      const Duration(seconds: 3),
-      () {
-        _exitPressed = false;
-        _exitResetTimer = null;
-      },
-    );
-  }
-
-  /// 显示「再按一次返回桌面」提示（Windows 端为页面顶部 SnackBar，其余平台原生 Toast）。
-  void _showDoubleBackToast() {
-    showToast('再按一次返回桌面');
+    unawaited(_doExit());
   }
 
   /// TV：弹出返回确认菜单（取消 / 后台播放 / 退出 App）。

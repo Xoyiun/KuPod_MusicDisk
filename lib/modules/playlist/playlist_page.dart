@@ -309,6 +309,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       if (cached.isNotEmpty && _songs.isEmpty) {
         setState(() {
           _songs = cached;
+          _invalidateDisplaySongs();
           _isLoading = false;
           // 兜底：清掉之前网络失败留下的错误文案（dio 失败通常比
           // SharedPreferences 快，会先写 _error 覆盖 UI）

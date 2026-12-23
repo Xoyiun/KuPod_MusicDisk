@@ -4955,11 +4955,12 @@ class _SettingsPageState extends State<SettingsPage>
                 AppSpacing.lg,
                 0,
               ),
-              // search-item: 返回动画 | 预测性返回 返回手势 动画 转场 经典 侧滑 缩放 翻页 predictive back animation
+              // search-item: 返回动画 | 预测性返回 返回手势 动画 转场 默认 系统默认 经典 侧滑 缩放 翻页 predictive back animation
               child: ValueListenableBuilder<PredictiveBackAnimationStyle>(
                 valueListenable: kPredictiveBackAnimationStyle,
                 builder: (context, style, _) => M3EToggleButtonGroup(
                   actions: const [
+                    M3EToggleButtonGroupAction(label: Text('默认')),
                     M3EToggleButtonGroupAction(label: Text('经典')),
                     M3EToggleButtonGroupAction(label: Text('侧滑')),
                     M3EToggleButtonGroupAction(label: Text('缩放')),

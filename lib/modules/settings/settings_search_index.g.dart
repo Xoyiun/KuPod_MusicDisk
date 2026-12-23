@@ -37,7 +37,7 @@ const List<({String label, String category, String subpage, String aliases})>
   (label: '缩到状态栏', category: '外观', subpage: '导航与布局', aliases: '窗口关闭行为 关闭按钮 缩到托盘 状态栏 最小化 后台常驻'),
   (label: '直接退出', category: '外观', subpage: '导航与布局', aliases: '窗口关闭行为 关闭按钮 直接退出 退出应用 关闭应用'),
   (label: '预测性返回手势', category: '外观', subpage: '导航与布局', aliases: '预测性返回 预测返回 返回手势 手势导航 系统返回 返回预览 predictive back 互斥'),
-  (label: '返回动画', category: '外观', subpage: '导航与布局', aliases: '预测性返回 返回手势 动画 转场 经典 侧滑 缩放 翻页 predictive back animation'),
+  (label: '返回动画', category: '外观', subpage: '导航与布局', aliases: '预测性返回 返回手势 动画 转场 默认 系统默认 经典 侧滑 缩放 翻页 predictive back animation'),
   (label: '封面连贯过渡', category: '外观', subpage: '导航与布局', aliases: '封面过渡 连贯过渡 共享元素 封面动画 卡片放大 歌单详情封面 专辑封面 大封面 hero flight 互斥'),
   (label: '字母索引条', category: '外观', subpage: '导航与布局', aliases: '字母索引 A-Z 滚动条 歌单排序 歌曲名称 字母条 拖动索引 az index bar'),
   (label: '导航与布局', category: '外观', subpage: '导航与布局', aliases: ''),

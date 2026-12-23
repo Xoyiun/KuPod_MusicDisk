@@ -30,9 +30,15 @@ class PlaylistSongsLoader {
   /// subscribedListId 优先，其次 listCreateListid，最后 id。
   static String? cacheKey(Playlist playlist, {required bool isInMyFavorites}) {
     if (!isInMyFavorites) return null;
-    final key =
-        playlist.subscribedListId ?? playlist.listCreateListid ?? playlist.id;
-    return key.isEmpty ? null : key;
+    for (final candidate in [
+      playlist.subscribedListId,
+      playlist.listCreateListid,
+      playlist.id,
+    ]) {
+      final value = candidate?.trim();
+      if (value != null && value.isNotEmpty) return value;
+    }
+    return null;
   }
 
   /// 读取本地缓存歌曲（无网络 / 秒开时先用）。失败或无缓存返回空列表。

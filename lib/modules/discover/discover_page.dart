@@ -5,6 +5,7 @@ import '../../core/platform_capabilities.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -168,7 +169,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       unawaited(
         precacheImage(
           ResizeImage(
-            NetworkImage(url),
+            CachedNetworkImageProvider(url),
             width: targetWidth,
           ),
           context,

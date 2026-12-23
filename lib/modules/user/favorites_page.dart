@@ -602,7 +602,9 @@ class _FavoritesPageState extends State<FavoritesPage>
     _sortByLatestClick = await _settingsRepository
         .getSortCollectedByLatestClick();
     if (!mounted) return;
-    if (showLoading) setState(() => _isLoadingPlaylists = true);
+    if (showLoading && _playlists.isEmpty) {
+      setState(() => _isLoadingPlaylists = true);
+    }
 
     try {
       final result = await _fetchCollections(
@@ -730,7 +732,9 @@ class _FavoritesPageState extends State<FavoritesPage>
 
   Future<void> _loadAlbums({bool noCache = false, bool showLoading = true}) async {
     if (!mounted) return;
-    if (showLoading) setState(() => _isLoadingAlbums = true);
+    if (showLoading && _albums.isEmpty) {
+      setState(() => _isLoadingAlbums = true);
+    }
 
     try {
       final result = await _fetchCollections(noCache: noCache);
@@ -785,7 +789,9 @@ class _FavoritesPageState extends State<FavoritesPage>
 
   Future<void> _loadArtists({bool noCache = false, bool showLoading = true}) async {
     if (!mounted) return;
-    if (showLoading) setState(() => _isLoadingArtists = true);
+    if (showLoading && _artists.isEmpty) {
+      setState(() => _isLoadingArtists = true);
+    }
 
     try {
       final api = KugouApiClient();

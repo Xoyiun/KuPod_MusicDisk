@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'local_artwork_image.dart';
@@ -8,7 +9,7 @@ import 'local_artwork_image.dart';
 /// 智能封面图组件：根据 artworkUri 类型选择不同的加载策略。
 ///
 /// 支持：
-/// - **http(s)://** 在线封面：使用 [Image.network]，加载失败时回查本地持久化封面兜底
+/// - **http(s)://** 在线封面：使用 [CachedNetworkImage] 持久化至系统图片缓存，加载失败时回查本地持久化封面兜底
 /// - **content://** MediaStore 封面：通过 fallbackFilePath 读内嵌封面
 /// - **local://<filePath>** 本地文件：使用 [LocalArtworkCache] 懒加载
 /// - **null** 或未知：显示占位符
@@ -187,26 +188,24 @@ class _SmartArtworkImageState extends State<SmartArtworkImage> {
           cacheWidth: decodeWidth,
         );
       } else {
-        child = Image.network(
-          uri,
+        child = CachedNetworkImage(
+          imageUrl: uri,
           width: isFill ? double.infinity : widget.size,
           height: isFill ? double.infinity : widget.size,
           fit: BoxFit.cover,
-          cacheWidth: decodeWidth,
-          // tv: 10-foot 图片占位审计补齐——占位符（loadingBuilder）与错误兜底
-          // （errorBuilder）原本就有，缺 fadeIn：首帧到达时从占位符硬切到图片，
-          // 电视上遍历长列表会成片突跳。frameBuilder 淡入 200ms；命中内存缓存
-          // （wasSynchronouslyLoaded）直接显示不淡入，滚动回访不闪。对触屏同样
-          // 是标准 Material 淡入行为，不按 kTvBuild 分叉。
-          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-            if (wasSynchronouslyLoaded) return child;
-            return AnimatedOpacity(
-              opacity: frame == null ? 0 : 1,
-              duration: const Duration(milliseconds: 200),
-              child: child,
-            );
-          },
-          errorBuilder: (_, _, _) {
+          memCacheWidth: decodeWidth,
+          fadeInDuration: const Duration(milliseconds: 200),
+          placeholder: (_, _) => Container(
+            width: isFill ? double.infinity : widget.size,
+            height: isFill ? double.infinity : widget.size,
+            color: colorScheme.surfaceContainerHighest,
+            child: Icon(
+              Icons.hourglass_empty,
+              size: isFill ? 40 : widget.size * 0.4,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          errorWidget: (_, _, _) {
             // 在线加载失败：先尝试本地持久化兜底，再退到 fallbackFilePath / 占位符
             if (!_hasTriedLocalFallback) {
               _hasTriedLocalFallback = true;
@@ -230,19 +229,6 @@ class _SmartArtworkImageState extends State<SmartArtworkImage> {
             }
             return _placeholder(colorScheme);
           },
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
-            return Container(
-              width: isFill ? double.infinity : widget.size,
-              height: isFill ? double.infinity : widget.size,
-              color: colorScheme.surfaceContainerHighest,
-              child: Icon(
-                Icons.hourglass_empty,
-                size: isFill ? 40 : widget.size * 0.4,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            );
-          },
         );
       }
     } else if (uri.startsWith('file://')) {
@@ -262,22 +248,15 @@ class _SmartArtworkImageState extends State<SmartArtworkImage> {
       }
     } else {
       // 兜底：当作普通 URL 处理
-      child = Image.network(
-        uri,
+      child = CachedNetworkImage(
+        imageUrl: uri,
         width: widget.size,
         height: widget.size,
         fit: BoxFit.cover,
-        cacheWidth: decodeWidth,
-        // tv: 与上方 http(s) 主路径同一 fadeIn（见那里的注释）。
-        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          if (wasSynchronouslyLoaded) return child;
-          return AnimatedOpacity(
-            opacity: frame == null ? 0 : 1,
-            duration: const Duration(milliseconds: 200),
-            child: child,
-          );
-        },
-        errorBuilder: (_, _, _) => _placeholder(colorScheme),
+        memCacheWidth: decodeWidth,
+        fadeInDuration: const Duration(milliseconds: 200),
+        placeholder: (_, _) => _placeholder(colorScheme),
+        errorWidget: (_, _, _) => _placeholder(colorScheme),
       );
     }
 

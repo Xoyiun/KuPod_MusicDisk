@@ -1,13 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../core/services/cache/sync_cache.dart';
 import '../data/models/song.dart';
+import '../data/repositories/favorite_lists_cache.dart';
 import '../data/repositories/favorites_repository.dart';
+import '../modules/playlist/playlist_songs_loader.dart';
 import '../services/kugou_api/kugou_api_client.dart';
 import '../services/kugou_api/kugou_models.dart';
+import '../utils/playlist_song_sort.dart';
 import '../utils/playlist_write_payload.dart';
 
 class FavoritesProvider extends ChangeNotifier {
@@ -94,45 +95,43 @@ class FavoritesProvider extends ChangeNotifier {
   /// 岛每页 50 条、界面深度远小于此值；上限只用于兜住超大收藏单（几千首）一次
   /// 序列化过 MethodChannel 时把主线程拖住，正常收藏量（几十~几百）不受影响。
   static const int _cloudFavoriteCap = 1000;
-  static const String _kCloudFavoriteSongsCacheKey = 'fav_cloud_songs_v1';
-  bool _cloudCacheRestored = false;
+  String? _restoredPlaylistCacheKey;
 
-  String _cloudFavoriteCacheKey() {
-    final uid = KugouApiClient().userid?.trim() ?? '';
-    return uid.isEmpty
-        ? _kCloudFavoriteSongsCacheKey
-        : '${_kCloudFavoriteSongsCacheKey}_$uid';
+  String? _myFavoriteCacheKey(KugouPlaylistBrief playlist) {
+    return PlaylistSongsLoader.cacheKey(
+      playlist.toPlaylist(),
+      isInMyFavorites: true,
+    );
   }
 
-  Future<void> _restoreCloudFavoriteSongsFromCache() async {
-    if (_cloudCacheRestored || _cloudFavoriteSongs != null) return;
-    _cloudCacheRestored = true;
+  Future<void> _restoreCloudFavoriteSongsFromCache(
+    KugouPlaylistBrief playlist,
+  ) async {
+    final key = _myFavoriteCacheKey(playlist);
+    if (key == null ||
+        _restoredPlaylistCacheKey == key ||
+        _cloudFavoriteSongs != null) {
+      return;
+    }
+    _restoredPlaylistCacheKey = key;
     try {
-      final raw = await SyncCache.read(_cloudFavoriteCacheKey());
-      if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      final songs = <Song>[];
-      for (final item in decoded) {
-        if (item is! Map) continue;
-        try {
-          songs.add(Song.fromJson(Map<String, dynamic>.from(item)));
-        } catch (_) {}
-      }
-      if (songs.isNotEmpty && _cloudFavoriteSongs == null) {
-        _lastCloudFavoriteSongs = songs;
+      final cached = sortSongsByPlaylistPosition(
+        await FavoriteListsCache.readPlaylistSongs(key),
+      );
+      if (cached.isNotEmpty && _cloudFavoriteSongs == null) {
+        _lastCloudFavoriteSongs = cached;
         notifyListeners();
       }
     } catch (_) {}
   }
 
-  Future<void> _saveCloudFavoriteSongsToCache(List<Song> songs) async {
-    try {
-      await SyncCache.write(
-        _cloudFavoriteCacheKey(),
-        jsonEncode(songs.map((s) => s.toJson()).toList()),
-      );
-    } catch (_) {}
+  Future<void> _saveCloudFavoriteSongsToCache(
+    KugouPlaylistBrief playlist,
+    List<Song> songs,
+  ) async {
+    final key = _myFavoriteCacheKey(playlist);
+    if (key == null) return;
+    await FavoriteListsCache.savePlaylistSongs(key, songs);
   }
 
   /// 云端「我喜欢」歌单的完整歌曲列表（点歌/加歌选择器用）。
@@ -159,9 +158,9 @@ class FavoritesProvider extends ChangeNotifier {
 
   Future<List<Song>> _fetchCloudFavoriteSongs() async {
     if (_cloudFavoriteSongs != null) return _cloudFavoriteSongs!;
-    await _restoreCloudFavoriteSongsFromCache();
     final playlist = await _getMyFavoritePlaylist();
     if (playlist == null) return _lastCloudFavoriteSongs ?? const [];
+    await _restoreCloudFavoriteSongsFromCache(playlist);
     final api = KugouApiClient();
     final songs = <Song>[];
     var apiSucceeded = false;
@@ -174,6 +173,7 @@ class FavoritesProvider extends ChangeNotifier {
           listid: listid,
           page: page,
           pagesize: pageSize,
+          noCache: true,
         );
         if (r == null) {
           if (page > 1) isComplete = false;
@@ -198,11 +198,16 @@ class FavoritesProvider extends ChangeNotifier {
     if (!apiSucceeded || !isComplete) {
       return _lastCloudFavoriteSongs ?? songs;
     }
-    _cloudFavoriteSongs = songs;
-    _lastCloudFavoriteSongs = songs;
-    unawaited(_saveCloudFavoriteSongsToCache(songs));
+    final sorted = sortSongsByPlaylistPosition(
+      songs.where((s) => s.title.isNotEmpty && s.title != '-').toList(),
+    );
+    _cloudFavoriteSongs = sorted;
+    _lastCloudFavoriteSongs = sorted;
+    if (sorted.isNotEmpty) {
+      unawaited(_saveCloudFavoriteSongsToCache(playlist, sorted));
+    }
     notifyListeners();
-    return songs;
+    return sorted;
   }
 
   /// 红心变动后使云端整表缓存失效。
@@ -230,8 +235,9 @@ class FavoritesProvider extends ChangeNotifier {
           last.where((s) => s.id != songId).toList(growable: false);
     }
     final snapshot = _cloudFavoriteSongs ?? _lastCloudFavoriteSongs;
-    if (snapshot != null) {
-      unawaited(_saveCloudFavoriteSongsToCache(snapshot));
+    final playlist = _myFavoritePlaylist;
+    if (snapshot != null && playlist != null) {
+      unawaited(_saveCloudFavoriteSongsToCache(playlist, snapshot));
     }
   }
 
@@ -292,6 +298,7 @@ class FavoritesProvider extends ChangeNotifier {
             listid: listid,
             page: page,
             pagesize: pageSize,
+            noCache: true,
           );
           if (r == null) break;
           for (final s in r.songs) {
@@ -431,15 +438,16 @@ class FavoritesProvider extends ChangeNotifier {
       // 重新收藏会生成新的歌单记录，旧记录 fileid 作废（否则下次
       // 取消收藏会拿着已删除的旧 fileid 去删，静默失败）
       _favoriteRecordFileIds.remove(song.id);
-      invalidateCloudFavoriteSongs();
 
       if (isLoggedIn) {
         final data = buildTrackAddData(song);
-        // 后台同步，不阻塞 UI；失败时静默记录，下次启动时重试
+        // 后台同步，不阻塞 UI；成功后才使云端整表缓存失效重拉，避免拉回旧快照
         api.addPlaylistTracks(listid, data).then((result) {
           if (result == null) {
             // 同步失败：记录日志，可后续扩展为待同步队列
             debugPrint('[Favorites] 同步到服务器失败，song=${song.id}, listid=$listid');
+          } else {
+            invalidateCloudFavoriteSongs();
           }
         }).catchError((_) {});
       }

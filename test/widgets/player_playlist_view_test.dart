@@ -5,6 +5,7 @@ import 'package:just_audio/just_audio.dart' as just_audio;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
 import 'package:kupod_musicdisk/data/models/song.dart';
 import 'package:kupod_musicdisk/data/repositories/history_repository.dart';
 import 'package:kupod_musicdisk/providers/player_provider.dart';
@@ -100,6 +101,8 @@ void main() {
     _ImmediateAudioService audio,
   ) async {
     player.dispose();
+    // 排序会推送通知并首次创建桌面歌词单例，其周期巡检 Timer 须在用例结束前取消。
+    DesktopLyricService.instance.cancelNativeSyncProbeForTesting();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() => HistoryRepository().flush());
     await tester.runAsync(audio.dispose);
@@ -355,5 +358,7 @@ class _ImmediateAudioService extends ControlledAudioService {
     List<just_audio.UriAudioSource> sources, {
     int startIndex = 0,
     Duration? initialPosition,
+    double? loudnessLufs,
+    double? loudnessPeakDb,
   }) async {}
 }

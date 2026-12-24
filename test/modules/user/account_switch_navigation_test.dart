@@ -198,7 +198,7 @@ class _FakeKugouProvider extends KugouProvider {
   Future<void> getVipDetail() async {}
 
   @override
-  Future<void> getVipMonthRecord() async {}
+  Future<void> getVipMonthRecord({bool force = false}) async {}
 
   @override
   Future<bool> getGradeInfo() async => false;

@@ -47,16 +47,6 @@
   <a href="https://trendshift.io/repositories/123225?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-123225" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/123225/monthly?language=Dart" alt="zzyoxml%2Fmd3Music | Trendshift" width="250" height="55"/></a>
 </p>
 
-## 📈 GitHub Star 趋势
-
-<p align="center">
-  <a href="https://kaiyuanbang.cn/zh-cn/repo/zzyoxml-md3music.html">
-    <img src="assets/star-trend.svg" alt="酷播音碟 最近 90 天 GitHub Star 趋势" />
-  </a>
-</p>
-
-> README 中展示的是静态趋势预览。点击图表打开开源榜交互页面后，可将鼠标悬停在曲线上查看对应日期、Stars 和单日增长。数据由 GitHub Actions 定时读取 GitHub API，并保存为仓库内的每日历史快照。
-
 ***
 
 ## ✨ 功能特性

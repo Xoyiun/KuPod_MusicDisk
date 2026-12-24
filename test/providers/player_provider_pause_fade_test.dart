@@ -235,7 +235,9 @@ void main() {
 
       // 用户点播放时本地缓存已可用（避免单测依赖登录/网络）；仍走重载装载链路。
       PlayerProvider.resolveLocalAudioPath = (hash, quality) async =>
-          hash == song.id ? 'C:/tmp/cold-start-fade.mp3' : null;
+          hash == song.id
+          ? (path: 'C:/tmp/cold-start-fade.mp3', quality: quality)
+          : null;
       audio.player.volumeWrites.clear();
       final prepareCallsBefore = audio.prepareUserResumeFadeCalls;
 

@@ -248,7 +248,8 @@ void main() {
       expect(rs.coverUrl, 'https://x/c.jpg');
 
       final Song s = rs.toSong(playUrl: 'https://x/play.m4a');
-      expect(s.id, 'HASH1');
+      // Song.id 统一归一为小写，避免同一首歌因大小写不同被当成两首。
+      expect(s.id, 'hash1');
       expect(s.isOnline, isTrue);
       expect(s.albumAudioId, '9001');
       expect(s.url, 'https://x/play.m4a');

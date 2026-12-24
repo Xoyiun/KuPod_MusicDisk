@@ -311,5 +311,7 @@ class _ImmediateAudioService extends ControlledAudioService {
     List<just_audio.UriAudioSource> sources, {
     int startIndex = 0,
     Duration? initialPosition,
+    double? loudnessLufs,
+    double? loudnessPeakDb,
   }) async {}
 }

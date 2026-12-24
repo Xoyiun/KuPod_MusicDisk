@@ -871,6 +871,10 @@ class KugouSongDetail {
     if (curMark != null) 'cur_mark': curMark,
   };
 
+  /// 與播放器／收藏中的 [song] 是否同一首（口徑見 [Song.isSameTrackAs]）。
+  bool isSameTrackAs(Song? song) =>
+      song != null && toSong().isSameTrackAs(song);
+
   Song toSong() {
     // 仅删除与接口歌手字段匹配的前缀，保留歌名中的 " - "（如版本后缀）。
     var cleanTitle = songName;

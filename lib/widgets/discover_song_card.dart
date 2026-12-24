@@ -183,7 +183,7 @@ class _DiscoverSongCardState extends State<DiscoverSongCard>
 
     final playbackState = context.select<PlayerProvider, (bool, bool)>(
       (provider) {
-        final isCurrent = provider.currentSong?.id == widget.song.id;
+        final isCurrent = provider.currentSong?.isSameTrackAs(widget.song) ?? false;
         return (isCurrent, isCurrent && provider.isPlaying);
       },
     );

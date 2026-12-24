@@ -616,6 +616,23 @@ class MainActivity : FlutterActivity() {
     override fun shouldDestroyEngineWithHost(): Boolean = false
 
 
+    /**
+     * 裝置總容量：優先取與系統設定一致的標示容量（如 512 GB）。
+     * StatFs 只量得到資料分割區，不含系統佔用，僅作為舊系統或讀取失敗時的退路。
+     */
+    private fun readDeviceTotalBytes(): Long {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            try {
+                val total = getSystemService(android.app.usage.StorageStatsManager::class.java)
+                    ?.getTotalBytes(android.os.storage.StorageManager.UUID_DEFAULT)
+                if (total != null && total > 0) return total
+            } catch (e: Exception) {
+                android.util.Log.w("MainActivity", "StorageStatsManager unavailable", e)
+            }
+        }
+        return android.os.StatFs(filesDir.path).totalBytes
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         val configureStartedAt = SystemClock.elapsedRealtime()
         Log.i("StartupTiming", "phase=configure_flutter_engine_enter elapsed_realtime_ms=$configureStartedAt")
@@ -1450,8 +1467,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "getTotalBytes" -> {
                     try {
-                        val stat = android.os.StatFs(filesDir.path)
-                        result.success(stat.totalBytes)
+                        result.success(readDeviceTotalBytes())
                     } catch (e: Throwable) {
                         result.error("STORAGE_ERROR", e.message, null)
                     }

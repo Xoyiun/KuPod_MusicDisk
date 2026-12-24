@@ -164,7 +164,7 @@ class HistoryRepository {
 
   void _applyHistoryInMemory(Song song) {
     final history = _historyCache!;
-    history.removeWhere((s) => s.id == song.id);
+    history.removeWhere(song.isSameTrackAs);
     history.insert(0, song);
     if (history.length > _maxCount) {
       history.removeRange(_maxCount, history.length);

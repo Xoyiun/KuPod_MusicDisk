@@ -375,7 +375,7 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
     final currentSong = player.currentSong;
     if (currentSong == null) return;
 
-    final index = songs.indexWhere((s) => s.hash == currentSong.id);
+    final index = songs.indexWhere((s) => s.isSameTrackAs(currentSong));
     if (index > 0) {
       kugou.moveToFirst(songs[index]);
     }
@@ -489,7 +489,8 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
     final songs = kugou.personalFmSongs;
     final currentTrack = songs.isNotEmpty ? songs[0] : null;
     final isPlaying =
-        player.currentSong?.id == currentTrack?.hash && player.isPlaying;
+        (currentTrack?.isSameTrackAs(player.currentSong) ?? false) &&
+        player.isPlaying;
     final sideTracks = songs.length > 1
         ? songs.sublist(1).take(_visibleSideCount).toList()
         : const <KugouSongDetail>[];
@@ -965,7 +966,7 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
     } else {
       heart = Selector<FavoritesProvider, bool>(
         // 红心：只订阅当前曲目那一个布尔值，点收藏不该把整块（含网络封面）重建一遍。
-        selector: (_, favorites) => favorites.isFavorite(currentTrack.hash),
+        selector: (_, favorites) => favorites.isFavoriteSong(currentTrack.toSong()),
         builder: (context, isFavorite, _) {
           return TvCardFocus(
             // tv: 单停点，OK = 原 onTap（红心双写）。

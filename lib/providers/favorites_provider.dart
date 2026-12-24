@@ -14,7 +14,17 @@ import '../utils/playlist_write_payload.dart';
 class FavoritesProvider extends ChangeNotifier {
   final FavoritesRepository _repository = FavoritesRepository();
   List<Song> _favorites = [];
+  /// 已收藏歌曲的 hash（一律小寫，見 [_normalizeId]）。
   Set<String> _favoriteIds = {};
+
+  /// MixSongID → 收藏記錄的 hash。
+  ///
+  /// 聽歌時光機等介面回傳的 hash 可能與「我喜歡」記錄的音質不同，靠它認回
+  /// 同一首；命中後仍須確認 hash 還在 [_favoriteIds]，故取消收藏不必清理。
+  final Map<String, String> _favoriteIdByMixSongId = {};
+
+  static String _normalizeId(String id) => id.trim().toLowerCase();
+
   bool _isLoading = false;
   KugouPlaylistBrief? _myFavoritePlaylist;
 
@@ -30,7 +40,9 @@ class FavoritesProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     _favorites = await _repository.getFavorites();
-    _favoriteIds = _favorites.map((s) => s.id).toSet();
+    _favoriteIds = {};
+    _favoriteIdByMixSongId.clear();
+    _favorites.forEach(_rememberFavorite);
     await _syncFavoritesFromKugou();
     _isLoading = false;
     notifyListeners();
@@ -40,17 +52,40 @@ class FavoritesProvider extends ChangeNotifier {
     unawaited(loadCloudFavoriteSongs());
   }
 
-  bool isFavorite(String songId) => _favoriteIds.contains(songId);
+  bool isFavorite(String songId) =>
+      _favoriteIds.contains(_normalizeId(songId));
+
+  /// 歌曲是否已收藏；hash 不同但為同一首曲目時同樣算已收藏。
+  bool isFavoriteSong(Song song) =>
+      isFavorite(song.id) || _favoriteIdOf(song) != null;
+
+  /// 該曲目在收藏中實際記錄的 hash，未收藏回傳 null。
+  String? _favoriteIdOf(Song song) {
+    final id = _normalizeId(song.id);
+    if (_favoriteIds.contains(id)) return id;
+    final recorded = _favoriteIdByMixSongId[song.trackMixSongId];
+    return recorded != null && _favoriteIds.contains(recorded)
+        ? recorded
+        : null;
+  }
+
+  void _rememberFavorite(Song song) {
+    final id = _normalizeId(song.id);
+    if (id.isEmpty) return;
+    _favoriteIds.add(id);
+    final mixSongId = song.trackMixSongId;
+    if (mixSongId != null) _favoriteIdByMixSongId[mixSongId] = id;
+  }
 
   /// 同步收藏 ID 集合（用于"我喜欢"歌单加载后同步本地状态）
   void syncFavoriteIds(Set<String> ids) {
-    _favoriteIds = ids;
+    _favoriteIds = ids.map(_normalizeId).toSet();
     notifyListeners();
   }
 
-  /// 批量添加收藏 ID（用于"我喜欢"歌单加载时同步）
-  void addFavoriteIds(List<String> ids) {
-    _favoriteIds.addAll(ids);
+  /// 批量添加收藏歌曲（用于"我喜欢"歌单加载时同步）
+  void addFavoriteSongs(Iterable<Song> songs) {
+    songs.forEach(_rememberFavorite);
     notifyListeners();
   }
 
@@ -225,14 +260,14 @@ class FavoritesProvider extends ChangeNotifier {
   /// 取消收藏后立即从云端快照里摘掉该歌（重拉完成前桥上不再残留）。
   void _dropFromCloudSnapshot(String songId) {
     final cur = _cloudFavoriteSongs;
-    if (cur != null && cur.any((s) => s.id == songId)) {
+    if (cur != null && cur.any((s) => _normalizeId(s.id) == songId)) {
       _cloudFavoriteSongs =
-          cur.where((s) => s.id != songId).toList(growable: false);
+          cur.where((s) => _normalizeId(s.id) != songId).toList(growable: false);
     }
     final last = _lastCloudFavoriteSongs;
-    if (last != null && last.any((s) => s.id == songId)) {
+    if (last != null && last.any((s) => _normalizeId(s.id) == songId)) {
       _lastCloudFavoriteSongs =
-          last.where((s) => s.id != songId).toList(growable: false);
+          last.where((s) => _normalizeId(s.id) != songId).toList(growable: false);
     }
     final snapshot = _cloudFavoriteSongs ?? _lastCloudFavoriteSongs;
     final playlist = _myFavoritePlaylist;
@@ -242,7 +277,7 @@ class FavoritesProvider extends ChangeNotifier {
   }
 
   /// 原子随身听（vivomusicmix）「收藏列表」树的数据源：云端「我喜欢」整表
-  /// + App 内红心歌曲，按 [Song.id] 去重合并。
+  /// + App 内红心歌曲，按 [Song.id] 与 MixSongID 去重合并。
   ///
   /// [_favorites] 只装 App 内点过红心的歌（云端收藏同步只喂 [_favoriteIds]），
   /// 直接推它就会表现为岛上收藏列表只有很少几首（真机 21 首只显示 1 首）。
@@ -252,16 +287,27 @@ class FavoritesProvider extends ChangeNotifier {
     final local = _favorites;
     if (cloud == null || cloud.isEmpty) return local;
     final seen = <String>{};
+    final seenMixSongIds = <String>{};
+    bool addIfNew(Song song) {
+      final mixSongId = song.trackMixSongId;
+      if (seen.contains(song.id) || seenMixSongIds.contains(mixSongId)) {
+        return false;
+      }
+      seen.add(song.id);
+      if (mixSongId != null) seenMixSongIds.add(mixSongId);
+      return true;
+    }
+
     final out = <Song>[];
     for (final song in local) {
       if (song.id.isEmpty) continue;
-      if (seen.add(song.id)) out.add(song);
+      if (addIfNew(song)) out.add(song);
     }
     var cloudAdded = 0;
     for (final song in cloud) {
       if (cloudAdded >= _cloudFavoriteCap) break;
       if (song.id.isEmpty) continue;
-      if (seen.add(song.id)) {
+      if (addIfNew(song)) {
         out.add(song);
         cloudAdded++;
       }
@@ -302,7 +348,7 @@ class FavoritesProvider extends ChangeNotifier {
           );
           if (r == null) break;
           for (final s in r.songs) {
-            _favoriteIds.add(s.hash);
+            _rememberFavorite(s.toSong());
             _rememberRecordFileId(s);
           }
           if (_favoriteIds.length >= maxSongs) break;
@@ -316,7 +362,7 @@ class FavoritesProvider extends ChangeNotifier {
           final result = await api.getPlaylistSongs(gid, pagesize: 500);
           if (result != null && result.songs.isNotEmpty) {
             for (final s in result.songs) {
-              _favoriteIds.add(s.hash);
+              _rememberFavorite(s.toSong());
               _rememberRecordFileId(s);
             }
             notifyListeners();
@@ -331,7 +377,7 @@ class FavoritesProvider extends ChangeNotifier {
   void _rememberRecordFileId(KugouSongDetail detail) {
     final fileId = detail.fileId;
     if (fileId != null && fileId > 0) {
-      _favoriteRecordFileIds[detail.hash] = fileId;
+      _favoriteRecordFileIds[_normalizeId(detail.hash)] = fileId;
     }
   }
 
@@ -339,20 +385,24 @@ class FavoritesProvider extends ChangeNotifier {
   ///
   /// 上游删除接口只认歌单记录 fileid（见 [_favoriteRecordFileIds] 说明），
   /// 搜索/每日推荐/刷歌等来源的 Song 没有该字段，这里按 hash 反查。
-  Future<String> _resolveFavoriteRecordFileId(String listid, Song song) async {
+  Future<String> _resolveFavoriteRecordFileId(
+    String listid,
+    Song song,
+    String favoriteId,
+  ) async {
     // 1) 启动同步缓存的映射（常用路径，零额外请求）
-    final cached = _favoriteRecordFileIds[song.id];
+    final cached = _favoriteRecordFileIds[favoriteId];
     if (cached != null && cached > 0) return cached.toString();
 
     // 2) 现场反查：同会话内刚收藏的歌，同步时它还没进列表
-    final fetched = await _lookupFavoriteRecordFileId(listid, song.id);
+    final fetched = await _lookupFavoriteRecordFileId(listid, favoriteId);
     if (fetched != null && fetched > 0) return fetched.toString();
 
     // 3) 歌曲自带 fileid：从「我喜欢」歌单页进来时即为该歌单的记录 id
     if (song.fileId != null && song.fileId! > 0) return song.fileId.toString();
 
     // 4) 找不到记录（如服务器上从未收藏成功）：退回 hash，本地状态照常清理
-    return song.id;
+    return favoriteId;
   }
 
   /// 分页反查记录 fileid：先探首页、再探末页。
@@ -385,7 +435,7 @@ class FavoritesProvider extends ChangeNotifier {
 
   int? _matchRecordFileId(List<KugouSongDetail> songs, String hash) {
     for (final s in songs) {
-      if (s.hash == hash && s.fileId != null && s.fileId! > 0) {
+      if (_normalizeId(s.hash) == hash && s.fileId != null && s.fileId! > 0) {
         return s.fileId;
       }
     }
@@ -408,11 +458,17 @@ class FavoritesProvider extends ChangeNotifier {
     final playlist = await _getMyFavoritePlaylist();
     final listid = playlist?.listId ?? '2';
 
-    if (_favoriteIds.contains(song.id)) {
+    // 取消收藏要針對實際記錄的 hash，它可能與當前這份 song.id 音質不同
+    final favoriteId = _favoriteIdOf(song);
+    if (favoriteId != null) {
       // 先调 API，成功后再更新本地状态
       if (isLoggedIn) {
         try {
-          final fileIds = await _resolveFavoriteRecordFileId(listid, song);
+          final fileIds = await _resolveFavoriteRecordFileId(
+            listid,
+            song,
+            favoriteId,
+          );
           final resp = await api.deletePlaylistTracks(listid, fileIds);
           // 上游按 fileid 匹配，未命中时不报错也不删除；留日志便于对照
           if (resp == null || (resp['status'] != null && resp['status'] != 1)) {
@@ -425,19 +481,19 @@ class FavoritesProvider extends ChangeNotifier {
           return;
         }
       }
-      _favoriteIds.remove(song.id);
-      _favorites.removeWhere((s) => s.id == song.id);
-      await _repository.removeFavorite(song.id);
-      _favoriteRecordFileIds.remove(song.id);
+      _favoriteIds.remove(favoriteId);
+      _favorites.removeWhere((s) => _normalizeId(s.id) == favoriteId);
+      await _repository.removeFavorite(favoriteId);
+      _favoriteRecordFileIds.remove(favoriteId);
       invalidateCloudFavoriteSongs();
-      _dropFromCloudSnapshot(song.id);
+      _dropFromCloudSnapshot(favoriteId);
     } else {
-      _favoriteIds.add(song.id);
+      _rememberFavorite(song);
       _favorites.insert(0, song);
       await _repository.addFavorite(song);
       // 重新收藏会生成新的歌单记录，旧记录 fileid 作废（否则下次
       // 取消收藏会拿着已删除的旧 fileid 去删，静默失败）
-      _favoriteRecordFileIds.remove(song.id);
+      _favoriteRecordFileIds.remove(_normalizeId(song.id));
 
       if (isLoggedIn) {
         final data = buildTrackAddData(song);
@@ -457,8 +513,9 @@ class FavoritesProvider extends ChangeNotifier {
 
   Future<void> removeFavorite(String songId) async {
     await _repository.removeFavorite(songId);
-    _favoriteIds.remove(songId);
-    _favorites.removeWhere((s) => s.id == songId);
+    final id = _normalizeId(songId);
+    _favoriteIds.remove(id);
+    _favorites.removeWhere((s) => _normalizeId(s.id) == id);
     invalidateCloudFavoriteSongs();
     notifyListeners();
   }

@@ -156,9 +156,9 @@ class VivoMixSync {
     FavoritesProvider favorites,
   ) async {
     final loopMode = player.roomPlayModeValue;
-    final songId = player.currentSong?.id;
-    final isFav =
-        songId == null ? null : favorites.favoriteIds.contains(songId);
+    final song = player.currentSong;
+    final songId = song?.id;
+    final isFav = song == null ? null : favorites.isFavoriteSong(song);
     final currentIndex = player.currentIndex;
     final state = (loopMode, isFav, songId, currentIndex);
     if (state == _lastState) return;
@@ -277,7 +277,7 @@ class VivoMixSync {
     if (player == null || favorites == null) return;
     final song = player.currentSong;
     if (song == null) return;
-    final isFav = favorites.favoriteIds.contains(song.id);
+    final isFav = favorites.isFavoriteSong(song);
     if (isFav == favorite) return; // 已是目标态，无需变更
     debugPrint('[VivoMixSync] vivoMixRating: favorite=$favorite song=${song.id}');
     await favorites.toggleFavorite(song);

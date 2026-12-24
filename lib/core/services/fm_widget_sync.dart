@@ -68,7 +68,7 @@ class FmWidgetSync {
     _scheduleSync();
     final song = _player?.currentSong;
     if (song == null) return;
-    final favorited = _favorites?.isFavorite(song.id) ?? false;
+    final favorited = _favorites?.isFavoriteSong(song) ?? false;
     final songChanged = song.id != _favoriteBaselineSongId;
     if (!songChanged && favorited == _lastCurrentSongFavorited) return;
     _favoriteBaselineSongId = song.id;
@@ -164,10 +164,8 @@ class FmWidgetSync {
     // 卡片渲染的是播放器当前那一首（列表顺序不随播放移动），与发现页
     // PersonalFmSection.build 同一套计算。
     final songs = kugou.personalFmSongs;
-    final playingId = player.currentSong?.id;
-    final playingIndex = playingId == null
-        ? -1
-        : songs.indexWhere((s) => s.hash == playingId);
+    final playingSong = player.currentSong;
+    final playingIndex = songs.indexWhere((s) => s.isSameTrackAs(playingSong));
     final currentIndex = playingIndex >= 0 ? playingIndex : 0;
     final currentTrack = songs.isEmpty ? null : songs[currentIndex];
     final isPlaying = playingIndex >= 0 && player.isPlaying;
@@ -187,7 +185,7 @@ class FmWidgetSync {
       'isLoading': _fmLoading,
       'isPlaying': isPlaying,
       'isFavorite': currentTrack != null &&
-          favorites.isFavorite(currentTrack.hash),
+          favorites.isFavoriteSong(currentTrack.toSong()),
       'title': currentTrack?.songName ?? '点播放，开启你的电台',
       'artist': currentTrack?.artistName ?? '',
       // Intent extras 传不了 null：空串表示「无」，原生侧据此回退占位/缓存

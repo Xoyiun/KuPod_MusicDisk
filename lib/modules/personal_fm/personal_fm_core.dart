@@ -585,10 +585,10 @@ class PersonalFmWidgetActions {
       return;
     }
 
-    final playingId = player.currentSong?.id;
-    final isOnThisStation =
-        playingId != null &&
-        kugou.personalFmSongs.any((s) => s.hash == playingId);
+    final playingSong = player.currentSong;
+    final isOnThisStation = kugou.personalFmSongs.any(
+      (s) => s.isSameTrackAs(playingSong),
+    );
     if (isOnThisStation) {
       // 槽位空着说明这条队列已经没有续播器了（区块重建过、或上一个续播器退场
       // 了）。直接 resume 出来的是一条永远不会补货的队列。先把续播器补挂回去。
@@ -614,7 +614,6 @@ class PersonalFmWidgetActions {
     required PlayerProvider player,
     required String hash,
   }) async {
-    if (player.currentSong?.id == hash) return;
     KugouSongDetail? track;
     for (final s in kugou.personalFmSongs) {
       if (s.hash == hash) {
@@ -622,7 +621,7 @@ class PersonalFmWidgetActions {
         break;
       }
     }
-    if (track == null) return;
+    if (track == null || track.isSameTrackAs(player.currentSong)) return;
     final stationIndex = await restoreStationIndex();
     await playSong(kugou, player, stationIndex, track);
   }
@@ -636,14 +635,12 @@ class PersonalFmWidgetActions {
   }) async {
     final songs = kugou.personalFmSongs;
     if (songs.isEmpty) return;
-    final playingId = player.currentSong?.id;
-    final playingIndex = playingId == null
-        ? -1
-        : songs.indexWhere((s) => s.hash == playingId);
+    final playingSong = player.currentSong;
+    final playingIndex = songs.indexWhere((s) => s.isSameTrackAs(playingSong));
     final currentIndex = playingIndex >= 0 ? playingIndex : 0;
     final track = songs[currentIndex];
     // action 取切换**前**的状态：已经红心 → 这一次点的是取消红心。
-    final isFavorite = favorites.isFavorite(track.hash);
+    final isFavorite = favorites.isFavoriteSong(track.toSong());
     await favorites.toggleFavorite(track.toSong());
     // ignore: discarded_futures
     _reportStationFeedback(

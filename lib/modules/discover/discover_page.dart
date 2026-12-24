@@ -1241,7 +1241,7 @@ class _DiscoverPageState extends State<DiscoverPage>
           songs: all,
           cover: first?.artworkUri,
           songId: first?.id,
-          playing: first != null && player.currentSong?.id == first.id && player.isPlaying,
+          playing: first != null && (player.currentSong?.isSameTrackAs(first) ?? false) && player.isPlaying,
         );
       },
       builder: (context, data, _) {
@@ -1647,7 +1647,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       songId: first?.id,
       size: size,
       playing: first != null &&
-          context.read<PlayerProvider>().currentSong?.id == first.id &&
+          (context.read<PlayerProvider>().currentSong?.isSameTrackAs(first) ?? false) &&
           context.read<PlayerProvider>().isPlaying,
       emptyText: songs.isEmpty ? '暂无内容' : null,
       semanticLabel: card.title,

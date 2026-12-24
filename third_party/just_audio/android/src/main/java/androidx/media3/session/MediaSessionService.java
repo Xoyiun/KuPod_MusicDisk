@@ -664,6 +664,28 @@ public abstract class MediaSessionService extends Service {
   }
 
   /**
+   * MD3Music fork: called on the main thread when the media notification enters or leaves the
+   * foreground, and with {@code false} when the system refused to let it enter.
+   */
+  protected void onForegroundStateChanged(boolean inForeground) {}
+
+  /**
+   * MD3Music fork: whether playback is paused by an interruption (e.g. a phone call) and will
+   * resume by itself. The foreground is kept meanwhile.
+   */
+  protected boolean isResumeExpected() {
+    return false;
+  }
+
+  /**
+   * MD3Music fork: removes the media notification and leaves the foreground immediately. It comes
+   * back when playback starts again. Must be called on the main thread.
+   */
+  public final void dismissMediaNotification() {
+    getMediaNotificationManager().dismiss();
+  }
+
+  /**
    * Pauses the player of each session managed by the service and calls {@link #stopSelf()}.
    *
    * <p>This terminates the service lifecycle and triggers {@link #onDestroy()} that an app can

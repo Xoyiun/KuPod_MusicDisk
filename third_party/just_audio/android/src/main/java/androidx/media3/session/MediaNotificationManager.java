@@ -68,6 +68,7 @@ import java.util.concurrent.TimeoutException;
   private int totalNotificationCount;
   @Nullable private MediaNotification mediaNotification;
   private boolean startedInForeground;
+  private boolean dismissedUntilPlaying;
 
   public MediaNotificationManager(
       MediaSessionService mediaSessionService,
@@ -147,6 +148,9 @@ import java.util.concurrent.TimeoutException;
   public void updateNotification(MediaSession session, boolean startInForegroundRequired) {
     if (!mediaSessionService.isSessionAdded(session) || !shouldShowNotification(session)) {
       maybeStopForegroundService(/* removeNotifications= */ true);
+      return;
+    }
+    if (dismissedUntilPlaying && !startInForegroundRequired) {
       return;
     }
 
@@ -231,26 +235,55 @@ import java.util.concurrent.TimeoutException;
   }
 
   /**
-   * Stops the service from the foreground, if no player is actively playing content.
+   * Leaves the foreground once playback has ceased.
    *
-   * @param removeNotifications Whether to remove notifications, if the service is stopped from the
+   * <p>MD3Music fork: when playback was really paused, the foreground is left at once so that the
+   * user can swipe the notification away. A gap between two tracks, a session hand-over during a
+   * crossfade or an interruption that ends by itself is not a pause, and Android 12+ refuses to
+   * re-enter the foreground from the background, so the foreground is then kept for as long as
+   * the notification exists.
+   *
+   * @param removeNotifications Whether to remove notifications, if the service is not kept in the
    *     foreground.
    */
   private void maybeStopForegroundService(boolean removeNotifications) {
-    List<MediaSession> sessions = mediaSessionService.getSessions();
-    for (int i = 0; i < sessions.size(); i++) {
-      if (shouldRunInForeground(sessions.get(i), /* startInForegroundWhenPaused= */ false)) {
-        return;
-      }
+    if (isAnySessionPlaying()) {
+      return;
+    }
+    if (startedInForeground && isPlaybackExpectedToContinue()) {
+      return;
     }
     stopForeground(removeNotifications);
-    if (removeNotifications && mediaNotification != null) {
-      notificationManagerCompat.cancel(mediaNotification.notificationId);
-      // Update the notification count so that if a pending notification callback arrives (e.g., a
-      // bitmap is loaded), we don't show the notification.
-      totalNotificationCount++;
-      mediaNotification = null;
+  }
+
+  private boolean isPlaybackExpectedToContinue() {
+    List<MediaSession> sessions = mediaSessionService.getSessions();
+    if (!sessions.isEmpty() && mediaSessionService.isResumeExpected()) {
+      return true;
     }
+    for (MediaSession session : sessions) {
+      @Nullable MediaController controller = getConnectedControllerForSession(session);
+      // A session that was just added has no connected controller yet.
+      if (controller == null || controller.getPlayWhenReady()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Removes the notification and leaves the foreground now, until playback starts again. */
+  /* package */ void dismiss() {
+    dismissedUntilPlaying = true;
+    stopForeground(/* removeNotifications= */ true);
+  }
+
+  private boolean isAnySessionPlaying() {
+    for (MediaSession session : mediaSessionService.getSessions()) {
+      if (shouldRunInForeground(session, /* startInForegroundWhenPaused= */ false)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private boolean shouldShowNotification(MediaSession session) {
@@ -363,28 +396,30 @@ import java.util.concurrent.TimeoutException;
 
   @SuppressLint("InlinedApi") // Using compile time constant FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
   private void startForeground(MediaNotification mediaNotification) {
-    try {
-      ContextCompat.startForegroundService(mediaSessionService, startSelfIntent);
-    } catch (Throwable e) {
-      // MD3Music fork：后台切歌/跨fade 时 startForegroundService 被系统拒绝
-      // （ForegroundServiceStartNotAllowedException，mAllowStartForeground=false）。
-      // 若就此中止，通知内容（封面/标题）在后台永远无法刷新，媒体卡片停在旧歌。
-      // 这里降级为普通 notify() 更新通知内容：进程保活由 AudioPlaybackService
-      // 的前台服务承担，本服务无需置前台；回到前台后下一次更新会自动恢复
-      // startForegroundService 成功路径。
-      try {
-        notificationManagerCompat.notify(
-            mediaNotification.notificationId, mediaNotification.notification);
-      } catch (Throwable ignore) {}
+    dismissedUntilPlaying = false;
+    if (startedInForeground) {
+      // Updating by id keeps the foreground state and is not subject to background start limits.
+      notificationManagerCompat.notify(
+          mediaNotification.notificationId, mediaNotification.notification);
       return;
     }
-    Util.setForegroundServiceNotification(
-        mediaSessionService,
-        mediaNotification.notificationId,
-        mediaNotification.notification,
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-        "mediaPlayback");
-    startedInForeground = true;
+    try {
+      ContextCompat.startForegroundService(mediaSessionService, startSelfIntent);
+      Util.setForegroundServiceNotification(
+          mediaSessionService,
+          mediaNotification.notificationId,
+          mediaNotification.notification,
+          ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+          "mediaPlayback");
+      startedInForeground = true;
+    } catch (IllegalStateException | SecurityException e) {
+      // Rejected by the system (e.g. ForegroundServiceStartNotAllowedException). Keep the content
+      // up to date and report it, so that the app can use its fallback foreground service.
+      Log.w(TAG, "Media notification could not enter the foreground", e);
+      notificationManagerCompat.notify(
+          mediaNotification.notificationId, mediaNotification.notification);
+    }
+    mediaSessionService.onForegroundStateChanged(startedInForeground);
   }
 
   private void stopForeground(boolean removeNotifications) {
@@ -397,7 +432,17 @@ import java.util.concurrent.TimeoutException;
       // that prevents the media notification from being undismissable.
       mediaSessionService.stopForeground(removeNotifications || Util.SDK_INT < 21);
     }
-    startedInForeground = false;
+    if (removeNotifications && mediaNotification != null) {
+      notificationManagerCompat.cancel(mediaNotification.notificationId);
+      // Update the notification count so that if a pending notification callback arrives (e.g., a
+      // bitmap is loaded), we don't show the notification.
+      totalNotificationCount++;
+      mediaNotification = null;
+    }
+    if (startedInForeground) {
+      startedInForeground = false;
+      mediaSessionService.onForegroundStateChanged(/* inForeground= */ false);
+    }
   }
 
   @RequiresApi(24)

@@ -1,12 +1,10 @@
 package com.kupod.musicdisk
 
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
-import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.common.Rating
 import androidx.media3.common.SimpleBasePlayer
@@ -39,12 +37,8 @@ internal class VivoBootstrapSession(context: Context) {
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
             // prepare / bind / pause 都不能隐式续播；只有明确 play 才拉起既有唤醒链。
             if (playWhenReady) {
-                val intent = Intent(appContext, AudioPlaybackService::class.java)
-                    .setAction(AudioPlaybackService.ACTION_MEDIA_BUTTON)
-                    .putExtra(AudioPlaybackService.EXTRA_MEDIA_COMMAND, "play")
-                    .putExtra(AudioPlaybackService.EXTRA_WAKE_ORIGIN, "car")
                 try {
-                    ContextCompat.startForegroundService(appContext, intent)
+                    AudioPlaybackService.dispatchMediaCommand(appContext, "play")
                 } catch (e: RuntimeException) {
                     Log.w("CarAutoResume", "vivo bootstrap play wake failed", e)
                     return Futures.immediateFailedFuture<Void>(e)

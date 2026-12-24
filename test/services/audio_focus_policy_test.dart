@@ -3,22 +3,9 @@ import 'package:kupod_musicdisk/core/services/audio_service_io.dart';
 
 void main() {
   group('焦点策略映射 mapFocusPolicy（D3）', () {
-    test('忽略焦点：任意中断模式 → FocusPolicy.ignore', () {
-      for (final mode in AudioFocusInterruptionMode.values) {
-        expect(
-          mapFocusPolicy(ignoreAudioFocus: true, mode: mode),
-          FocusPolicy.ignore,
-        );
-      }
-    });
-
-    test('未忽略：三模式一律 → FocusPolicy.dartManaged', () {
-      for (final mode in AudioFocusInterruptionMode.values) {
-        expect(
-          mapFocusPolicy(ignoreAudioFocus: false, mode: mode),
-          FocusPolicy.dartManaged,
-        );
-      }
+    test('忽略焦点 → FocusPolicy.ignore，否则 dartManaged', () {
+      expect(mapFocusPolicy(ignoreAudioFocus: true), FocusPolicy.ignore);
+      expect(mapFocusPolicy(ignoreAudioFocus: false), FocusPolicy.dartManaged);
     });
 
     test('策略名与原生 parseFocusPolicy 取值一致', () {
@@ -32,124 +19,12 @@ void main() {
     });
   });
 
-  group('通话级中断（callStart / callEnd）', () {
-    test('callStart + playing → PauseForCall', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callStart,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: false,
-        playing: true,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: false,
-      );
-      expect(a, isA<FocusPauseForCall>());
-    });
-
-    test('callStart + 未播放 → None', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callStart,
-        mode: AudioFocusInterruptionMode.duckAndRestore,
-        ignore: false,
-        playing: false,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: false,
-      );
-      expect(a, isA<FocusNone>());
-    });
-
-    test('callEnd + pausedByCall && !playing → ResumeAfterCall', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callEnd,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: false,
-        playing: false,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: true,
-      );
-      expect(a, isA<FocusResumeAfterCall>());
-    });
-
-    test('callEnd + 未置通话暂停标记 → None（用户已主动暂停，挂断不自动恢复）', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callEnd,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: false,
-        playing: false,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: false,
-      );
-      expect(a, isA<FocusNone>());
-    });
-
-    test('callEnd + 中断暂停标记但非通话暂停 → None', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callEnd,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: false,
-        playing: false,
-        pausedByInterruption: true,
-        duckedByInterruption: false,
-        pausedByCall: false,
-      );
-      expect(a, isA<FocusNone>());
-    });
-
-    test('callEnd + 正在播放 → None（不覆盖用户播放）', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callEnd,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: false,
-        playing: true,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: true,
-      );
-      expect(a, isA<FocusNone>());
-    });
-
-    test('忽略开关不豁免通话：callStart 仍 PauseForCall', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callStart,
-        mode: AudioFocusInterruptionMode.keepPlaying,
-        ignore: true,
-        playing: true,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: false,
-      );
-      expect(a, isA<FocusPauseForCall>());
-    });
-
-    test('忽略开关不豁免通话：callEnd 仍 ResumeAfterCall', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callEnd,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: true,
-        playing: false,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: true,
-      );
-      expect(a, isA<FocusResumeAfterCall>());
-    });
-
-    test('通话中 GAIN 不动作：callStart 后重复 gain → None', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.gain,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: false,
-        playing: false,
-        pausedByInterruption: true,
-        duckedByInterruption: false,
-        pausedByCall: true,
-      );
-      // 通话优先：不因暂停中断标记触发恢复。
-      expect(a, isA<FocusNone>());
-    });
+  test('focusChange 分类：-3 交给系统压低音量，不触发任何处理', () {
+    expect(focusEventKindOf(1), FocusEventKind.gain);
+    expect(focusEventKindOf(-1), FocusEventKind.loss);
+    expect(focusEventKindOf(-2), FocusEventKind.transient);
+    expect(focusEventKindOf(-3), FocusEventKind.none);
+    expect(focusEventKindOf(0), FocusEventKind.none);
   });
 
   group('永久抢占（LOSS, focusChange=-1）', () {
@@ -161,7 +36,6 @@ void main() {
         playing: true,
         pausedByInterruption: true,
         duckedByInterruption: true,
-        pausedByCall: true,
       );
       expect(a, isA<FocusPausePermanent>());
     });
@@ -174,7 +48,6 @@ void main() {
         playing: false,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
     });
@@ -187,7 +60,6 @@ void main() {
         playing: false,
         pausedByInterruption: true,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusPausePermanent>());
     });
@@ -200,20 +72,6 @@ void main() {
         playing: false,
         pausedByInterruption: false,
         duckedByInterruption: true,
-        pausedByCall: false,
-      );
-      expect(a, isA<FocusPausePermanent>());
-    });
-
-    test('LOSS + 通话暂停标记且未播放 → PausePermanent', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.loss,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: false,
-        playing: false,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: true,
       );
       expect(a, isA<FocusPausePermanent>());
     });
@@ -226,13 +84,12 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
     });
   });
 
-  group('短暂中断（TRANSIENT, -2 / -3）', () {
+  group('短暂中断（TRANSIENT, -2）', () {
     test('keepPlaying + playing → None（保持播放与音量）', () {
       final a = classifyFocusAction(
         kind: FocusEventKind.transient,
@@ -241,7 +98,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
     });
@@ -254,7 +110,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusPauseForInterruption>());
     });
@@ -267,7 +122,6 @@ void main() {
         playing: false,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
     });
@@ -280,7 +134,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusDuck>());
     });
@@ -293,7 +146,6 @@ void main() {
         playing: false,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
     });
@@ -306,7 +158,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: true,
-        pausedByCall: false,
       );
       expect(a, isA<FocusDuck>());
     });
@@ -321,7 +172,6 @@ void main() {
         playing: false,
         pausedByInterruption: true,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusResume>());
     });
@@ -334,7 +184,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
     });
@@ -347,22 +196,8 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: true,
-        pausedByCall: false,
       );
       expect(a, isA<FocusRestoreVolume>());
-    });
-
-    test('duckAndRestore + 通话暂停态 → None（不还原 duck，恢复走通话结束链路）', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.gain,
-        mode: AudioFocusInterruptionMode.duckAndRestore,
-        ignore: false,
-        playing: false,
-        pausedByInterruption: false,
-        duckedByInterruption: true,
-        pausedByCall: true,
-      );
-      expect(a, isA<FocusNone>());
     });
 
     test('duckAndRestore + 未 duck → None', () {
@@ -373,7 +208,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
     });
@@ -386,7 +220,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
     });
@@ -401,7 +234,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(duck, isA<FocusDuck>());
       final loss = classifyFocusAction(
@@ -411,7 +243,6 @@ void main() {
         playing: true,
         pausedByInterruption: false,
         duckedByInterruption: true,
-        pausedByCall: false,
       );
       expect(loss, isA<FocusPausePermanent>());
     });
@@ -426,22 +257,8 @@ void main() {
         playing: false,
         pausedByInterruption: true,
         duckedByInterruption: false,
-        pausedByCall: false,
       );
       expect(a, isA<FocusNone>());
-    });
-
-    test('用户中断中点播：callStart 优先于手动播放', () {
-      final a = classifyFocusAction(
-        kind: FocusEventKind.callStart,
-        mode: AudioFocusInterruptionMode.pauseAndResume,
-        ignore: false,
-        playing: true,
-        pausedByInterruption: false,
-        duckedByInterruption: false,
-        pausedByCall: false,
-      );
-      expect(a, isA<FocusPauseForCall>());
     });
   });
 }

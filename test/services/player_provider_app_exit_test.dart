@@ -13,6 +13,10 @@ class _FakeAudioService {
 
   Future<void> init() async {}
 
+  bool get volumeNormalizationEnabled => false;
+
+  void abortCrossfade({bool keepVolume = false}) {}
+
   Future<void> stop() async {
     stopCalls++;
     final error = stopError;
@@ -85,6 +89,15 @@ void main() {
     });
 
     expect(fake.stopCalls, 1);
+    expect(calls.map((call) => call.method), contains('hideNotification'));
+  });
+
+  test('清空播放列表会收掉播放服务与媒体通知', () async {
+    await runAppExit(_FakeAudioService(), (player) async {
+      calls.clear();
+      await player.clearPlaylist();
+    });
+
     expect(calls.map((call) => call.method), contains('hideNotification'));
   });
 }

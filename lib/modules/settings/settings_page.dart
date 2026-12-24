@@ -1311,11 +1311,11 @@ class _SettingsPageState extends State<SettingsPage>
   String _audioFocusModeDescription(AudioFocusInterruptionMode mode) {
     switch (mode) {
       case AudioFocusInterruptionMode.keepPlaying:
-        return '导航、提示音等短暂打断时不暂停；来电与微信/视频通话仍会暂停并自动恢复';
+        return '不暂停也不降低音量，来电时音乐会继续播放';
       case AudioFocusInterruptionMode.pauseAndResume:
-        return '中断时暂停播放，结束后自动恢复';
+        return '暂停播放，结束后自动恢复';
       case AudioFocusInterruptionMode.duckAndRestore:
-        return '中断时降低音量，结束后恢复原音量';
+        return '降低音量，结束后恢复，来电时音乐会继续播放';
     }
   }
 
@@ -7119,16 +7119,13 @@ class _SettingsPageState extends State<SettingsPage>
           AppSwitchTile(
             title: const Text('常驻保活通知'),
             subtitle: const Text(
-              '默认关闭，仅在严格杀后台的系统中播放易被回收时手动开启',
+              '默认关闭；开启后暂停时仍保留后台保活通知，适合严格杀后台的系统',
             ),
             value: _keepaliveNotificationEnabled,
             onChanged: (value) async {
-              final playerProvider = context.read<PlayerProvider>();
               setState(() => _keepaliveNotificationEnabled = value);
               await _settingsRepository.setKeepaliveNotificationEnabled(value);
-              if (mounted) {
-                playerProvider.refreshIdleKeepaliveStopTimer();
-              }
+              await MediaNotificationService.refreshKeepalive();
             },
           ),
         // search: 暂停 保活 后台 耗电 省电 停止通知 恢复播放
@@ -7164,14 +7161,11 @@ class _SettingsPageState extends State<SettingsPage>
                 onSelectionChanged: (selected) async {
                   if (selected.isEmpty) return;
                   final minutes = selected.first.value;
-                  final playerProvider = context.read<PlayerProvider>();
                   setState(() => _idleKeepaliveStopMinutes = minutes);
                   await _settingsRepository.setIdleKeepaliveStopMinutes(
                     minutes,
                   );
-                  if (mounted) {
-                    playerProvider.refreshIdleKeepaliveStopTimer();
-                  }
+                  await MediaNotificationService.refreshKeepalive();
                 },
               ),
             ],
@@ -7318,10 +7312,11 @@ class _SettingsPageState extends State<SettingsPage>
             context.read<PlayerProvider>().refreshLiveFilterSettings();
           },
         ),
-        // 「失去音频焦点时」是下面这个开关的从属策略：忽略焦点关闭时才有意义
+        // 「短暂打断时」是下面这个开关的从属策略：忽略焦点关闭时才有意义
         // search: 音频焦点 忽略焦点 同时播放 共存 不被打断 焦点
         AppSwitchTile(
           title: const Text('允许与其他应用同时播放音频'),
+          subtitle: const Text('开启后不响应任何打断，来电时也不会暂停'),
           value: _ignoreAudioFocus,
           onChanged: (value) {
             setState(() {
@@ -7341,7 +7336,7 @@ class _SettingsPageState extends State<SettingsPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 与「默认音质」一致的标题排版
-              const SettingsSubGroupLabel('失去音频焦点时'),
+              const SettingsSubGroupLabel('来电、语音助手等短暂打断时'),
               const Gap(AppSpacing.sm),
               // 与「默认音质」同款 M3E 按钮组；横排 + xs 尺寸 + 紧凑密度，文字过长省略
               M3EToggleButtonGroup(
@@ -7356,7 +7351,7 @@ class _SettingsPageState extends State<SettingsPage>
                   ),
                   M3EToggleButtonGroupAction(
                     label: Text(
-                      '暂停后恢复',
+                      '暂停（推荐）',
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                       softWrap: false,
@@ -7364,7 +7359,7 @@ class _SettingsPageState extends State<SettingsPage>
                   ),
                   M3EToggleButtonGroupAction(
                     label: Text(
-                      '降音量恢复',
+                      '降低音量',
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                       softWrap: false,

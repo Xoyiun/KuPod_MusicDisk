@@ -169,9 +169,6 @@ String? safePlaybackErrorMessage(String? error) {
 bool kMiniPlayerSkipNextEntrance = false;
 
 class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
-  Timer? _idleKeepaliveStopTimer;
-  int _idleKeepaliveStopTimerGeneration = 0;
-  bool _idleKeepaliveEligible = false;
   static int _nextDiagnosticSessionId = 0;
   final String _diagnosticSessionId = (++_nextDiagnosticSessionId)
       .toRadixString(36);
@@ -1175,6 +1172,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     return true;
   }
 
+  /// 自动恢复已放弃：明确暂停播放器。
+  ///
+  /// 原生只凭播放意图决定是否保住前台；这里不撤回意图，媒体通知会一直滑不掉。
+  Future<void> _settleFailedPlayback() async {
+    try {
+      await _audioService?.pause();
+    } catch (_) {}
+  }
+
   /// 登记并驱动一次网络自愈会话。
   ///
   /// 完全断网：立即重试没有意义，等「断网→恢复」事件自动续播，只 toast 一次；
@@ -1850,7 +1856,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       final audioServiceModule = await _loadAudioService();
       _ensureNotDisposed();
       _audioService = audioServiceModule;
-      // 焦点 GAIN / 通话挂断的自动恢复也回到 provider 的 resume()，复用暂停淡入
+      // 焦点 GAIN 的自动恢复也回到 provider 的 resume()，复用暂停淡入
       // （0.01 起步 → playCommand → 500ms 斜坡）；否则 AudioService 直调
       // playCommand() 会按暂停时已还原的满音量直接起播，听感「恢复没有淡入」。
       // 测试替身不是真实 AudioService 且用 noSuchMethod 兜底，故按真实类型注册。
@@ -2062,6 +2068,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final recoveryPosition = _failedPlaybackPosition ?? _position;
     if (_autoRecoveryBlockedByPlatformError) {
       _stopRetryFailedTimer();
+      await _settleFailedPlayback();
       return;
     }
     final apiClient = KugouApiClient();
@@ -2085,6 +2092,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         _clearNetworkRecoverySession();
       }
       _stopRetryFailedTimer();
+      if (failureKind != PlaybackRecoveryFailureKind.networkUnavailable) {
+        await _settleFailedPlayback();
+      }
       return;
     }
     if (!_failedRecoveryBudget.tryConsume(song.id)) {
@@ -2100,6 +2110,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         );
       }
       _stopRetryFailedTimer();
+      await _settleFailedPlayback();
       return;
     }
     final token = _retryFailedFlight.tryStart();
@@ -2174,7 +2185,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final delay = _failedRecoveryBudget.nextDelay(
       background: _isAppBackgrounded,
     );
-    if (delay == null) return;
+    if (delay == null) {
+      unawaited(_settleFailedPlayback());
+      return;
+    }
     final sequence = _retryFailedFlight.sequence;
     _retryFailedTimer = Timer(delay, () {
       _retryFailedTimer = null;
@@ -2788,7 +2802,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         _isPlaying = isPlaying;
         // 平台真的开始播了：收掉「等待起播」提示（本监听随后就会 notifyListeners）。
         if (isPlaying) _clearPlayStartWatch();
-        _syncIdleKeepaliveStopTimer();
         _updatePlaybackDiagnosticSampling(isPlaying);
         WakelockService.instance.setSongPlaying(isPlaying);
         // CSCC 时长计时：暂停时停表、恢复时续表（墙钟累计，天然扣除暂停）。
@@ -4935,6 +4948,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             // 自动切会疯狂刷日志且无意义，由用户手动选择。
             if (_playlist.length > 1 && !failedSong.isLongAudio) {
               await next(autoPlay: true);
+            } else {
+              await _settleFailedPlayback();
             }
           }
         }
@@ -5103,6 +5118,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             // 自动切会疯狂刷日志且无意义，由用户手动选择。
             if (_playlist.length > 1 && !failedSong.isLongAudio) {
               await next(autoPlay: true);
+            } else {
+              await _settleFailedPlayback();
             }
           }
         }
@@ -6092,7 +6109,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       final fadeTargetVolume = _originalTrackVolume;
       int? fadeToken;
       if (fadeReload) {
-        // 与正常恢复一致：先同步清中断/通话/duck 标记并取消在途 duck 斜坡；
+        // 与正常恢复一致：先同步清中断/duck 标记并取消在途 duck 斜坡；
         // 打开音量保护，阻止 setUrl 收尾/晚到响度在装载与斜坡期间写满音量。
         _audioService!.prepareUserResumeFade();
         _audioService!.setUserResumeFadeVolumeGuard(true);
@@ -6180,7 +6197,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final fadeEnabled = await SettingsRepository().getPauseFadeEnabled();
     if (!_isPlaybackRequestCurrent(playbackRequest) || _isDisposed) return;
     if (fadeEnabled && _audioService != null) {
-      // v3 修复：先同步清中断/通话/duck 标记并取消在途 duck 斜坡，再读目标音量。
+      // v3 修复：先同步清中断/duck 标记并取消在途 duck 斜坡，再读目标音量。
       // 否则：1) focusDuckFactor 仍为 0.5 时淡入终点只有半音量；2) 随后
       // playCommand() 的 _clearInterruptionFlags 会启动 150ms 还原斜坡把刚设的
       // 0.01 拉回满值，听感「恢复播放没有淡入」。
@@ -6855,7 +6872,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     // 所有歌曲都试过仍失败：队尾这首若属网络类，转入静默自愈（只 toast
     // 一次），不留常驻红色条；确定性失败照旧展示。
-    _failResolution(_currentSong, _resolveErrorText(_currentSong));
+    if (!_failResolution(_currentSong, _resolveErrorText(_currentSong))) {
+      await _settleFailedPlayback();
+    }
 
     _updateNotification();
     notifyListeners();
@@ -6923,7 +6942,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       );
     }
     // 整圈都失败：末曲若属网络类转静默自愈，只 toast 一次。
-    _failResolution(_currentSong, _resolveErrorText(_currentSong));
+    if (!_failResolution(_currentSong, _resolveErrorText(_currentSong))) {
+      await _settleFailedPlayback();
+    }
     _saveState();
     notifyListeners();
   }
@@ -6985,6 +7006,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         // 自动切会疯狂刷日志且无意义，由用户手动选择。
         if (_playlist.length > 1 && !failedSong.isLongAudio) {
           await next(autoPlay: autoPlay);
+        } else {
+          await _settleFailedPlayback();
         }
       }
     }
@@ -7027,7 +7050,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _duration = null;
     _clearResolveError();
     _observeStateWrite(_stateRepo.clearState(), 'clear');
-    _updateNotification();
+    // 没有可播内容了：播放服务与媒体通知一并收掉。
+    await MediaNotificationService.hideNotification();
     notifyListeners();
   }
 
@@ -8803,14 +8827,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
       _isAppBackgrounded = true;
-      _idleKeepaliveEligible = state == AppLifecycleState.paused;
-      if (_idleKeepaliveEligible) {
-        _syncIdleKeepaliveStopTimer();
-      } else {
-        _idleKeepaliveStopTimer?.cancel();
-        _idleKeepaliveStopTimer = null;
-        _idleKeepaliveStopTimerGeneration++;
-      }
       // App 进入后台或即将被杀死，立即保存播放状态
       _saveState();
       _saveDebounce?.cancel();
@@ -8826,45 +8842,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       // 回到前台：停止兜底定时器，立即重试一次失败的当前歌曲
       _isAppBackgrounded = false;
-      _idleKeepaliveEligible = false;
-      _idleKeepaliveStopTimer?.cancel();
-      _idleKeepaliveStopTimer = null;
-      _idleKeepaliveStopTimerGeneration++;
       _stopRetryFailedTimer();
       _retryFailedPlayback();
     }
-  }
-
-  Future<void> _syncIdleKeepaliveStopTimer() async {
-    final generation = ++_idleKeepaliveStopTimerGeneration;
-    _idleKeepaliveStopTimer?.cancel();
-    _idleKeepaliveStopTimer = null;
-    if (_isPlaying || !_idleKeepaliveEligible || _isDisposed) return;
-    final prefs = await SharedPreferences.getInstance();
-    final keepaliveEnabled =
-        prefs.getBool('settings_keepalive_notification_enabled') ?? false;
-    final minutes = prefs.getInt('settings_idle_keepalive_stop_minutes') ?? 10;
-    if (generation != _idleKeepaliveStopTimerGeneration ||
-        !keepaliveEnabled ||
-        minutes <= 0 ||
-        _isPlaying ||
-        !_idleKeepaliveEligible ||
-        _isDisposed) {
-      return;
-    }
-    _idleKeepaliveStopTimer = Timer(Duration(minutes: minutes), () async {
-      if (generation != _idleKeepaliveStopTimerGeneration ||
-          _isPlaying ||
-          !_idleKeepaliveEligible ||
-          _isDisposed) {
-        return;
-      }
-      await MediaNotificationService.hideNotification();
-    });
-  }
-
-  void refreshIdleKeepaliveStopTimer() {
-    _syncIdleKeepaliveStopTimer();
   }
 
   @override
@@ -8878,9 +8858,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_isDisposed) return;
     _logPlaybackResourceSnapshot();
     _isDisposed = true;
-    _idleKeepaliveStopTimer?.cancel();
-    _idleKeepaliveStopTimer = null;
-    _idleKeepaliveStopTimerGeneration++;
     _playbackDiagnosticSampleTimer?.cancel();
     _playbackDiagnosticSampleTimer = null;
     _invalidatePlaybackRequest(

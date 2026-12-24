@@ -790,10 +790,6 @@ class MainActivity : FlutterActivity() {
             android.util.Log.w("StemSep", "端侧分离插件不可用（flavor 不含或注册失败）：$it")
         }
 
-        // MD3Music fork（方向1）：前台 UI 引擎恢复启用媒体3会话（headless 引擎曾关闭），
-        // 保证系统媒体会话始终=前台 UI 播放器。
-        try { com.ryanheise.just_audio.AudioPlayer.setMediaSessionEnabled(true) } catch (_: Throwable) {}
-
         // 缓存引擎：Service 端没有 FlutterEngine 时（app 进程被回收场景），能复用
         FlutterEngineCache.getInstance().put("kupod_musicdisk_engine", flutterEngine)
         cachedEngine = flutterEngine
@@ -823,6 +819,9 @@ class MainActivity : FlutterActivity() {
 
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FLOATING_CHANNEL)
         channel.setMethodCallHandler { call, result ->
+            if (AudioPlaybackService.handlePlaybackCall(this, call, result)) {
+                return@setMethodCallHandler
+            }
             when (call.method) {
                 // MD3Music fork v21 车机卡片：冷启动残留深链在 Dart 侧主动拉取
                 "consumePendingOpenCardLyric" -> {
@@ -871,7 +870,7 @@ class MainActivity : FlutterActivity() {
                             putExtra(FloatingLyricService.EXTRA_LYRIC, call.argument<String>("lyric") ?: "")
                             putExtra(FloatingLyricService.EXTRA_TITLE, call.argument<String>("title") ?: "")
                         }
-                        // v33：与 showNotification 调用点同构——前台被 ROM 拒时吞掉
+                        // v33：前台被 ROM 拒时吞掉
                         // ForegroundServiceStartNotAllowedException（悬浮窗自身
                         // 台账已按失败路径自停，无 5s duty）。
                         try {
@@ -1020,179 +1019,6 @@ class MainActivity : FlutterActivity() {
                 }
                 "seekTo" -> {
                     // seekTo 由 MediaSession 直接调用，无需额外处理
-                    result.success(true)
-                }
-                "showNotification", "updateNotification" -> {
-                    val isPlaying = call.argument<Boolean>("isPlaying") ?: false
-                    if (!isPlaying && !AudioPlaybackService.isServiceRunning) {
-                        result.success(true)
-                        return@setMethodCallHandler
-                    }
-                    val intent = Intent(this, AudioPlaybackService::class.java).apply {
-                        putExtra(
-                            AudioPlaybackService.EXTRA_MEDIA_ID,
-                            call.argument<String>("songId") ?: ""
-                        )
-                        putExtra(AudioPlaybackService.EXTRA_TITLE, call.argument<String>("title") ?: "")
-                        putExtra(AudioPlaybackService.EXTRA_ARTIST, call.argument<String>("artist") ?: "")
-                        putExtra(AudioPlaybackService.EXTRA_ART_URL, call.argument<String>("artUrl"))
-                        putExtra(AudioPlaybackService.EXTRA_FALLBACK_FILE_PATH, call.argument<String>("fallbackFilePath"))
-                        putExtra(AudioPlaybackService.EXTRA_IS_PLAYING, call.argument<Boolean>("isPlaying") ?: false)
-                        putExtra(AudioPlaybackService.EXTRA_POSITION, call.argument<Number>("position")?.toLong() ?: 0L)
-                        putExtra(AudioPlaybackService.EXTRA_DURATION, call.argument<Number>("duration")?.toLong() ?: 0L)
-                        putExtra(
-                            AudioPlaybackService.EXTRA_DESKTOP_LYRIC_ENABLED,
-                            call.argument<Boolean>(AudioPlaybackService.EXTRA_DESKTOP_LYRIC_ENABLED) ?: false
-                        )
-                        putExtra(
-                            AudioPlaybackService.EXTRA_IS_FAVORITED,
-                            call.argument<Boolean>(AudioPlaybackService.EXTRA_IS_FAVORITED) ?: false
-                        )
-                    }
-                    val fallbackInjectCover = {
-                        AudioPlaybackService.injectCover(
-                            this@MainActivity,
-                            call.argument<String>("songId") ?: "",
-                            call.argument<String>("title") ?: "",
-                            call.argument<String>("artist") ?: "",
-                            call.argument<String>("artUrl"),
-                            call.argument<String>("fallbackFilePath")
-                        )
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                        AudioPlaybackService.isKeepaliveNotificationEnabled(this) &&
-                        !com.ryanheise.just_audio.AudioPlayer.hasActiveMediaNotification()
-                    ) {
-                        try {
-                            startForegroundService(intent)
-                        } catch (e: Exception) {
-                            // 阶段6修复：App 转后台（导航等夺焦点）时后台启动前台服务会被系统
-                            // 拒绝（ForegroundServiceStartNotAllowedException）。吞掉避免崩溃，
-                            // 媒体通知由 media3 会话承载，保活服务稍后回到前台再恢复。
-                            Log.w("MainActivity", "startForegroundService rejected: ${e.javaClass.simpleName}: ${e.message}")
-                            // MD3Music fork（方案A·封面兜底）：服务启动被拒时媒体通知由
-                            // media3 会话承载（不受影响），但封面注入依赖本服务前台启动——
-                            // 直接调 AudioPlaybackService.injectCover 兜底注入封面到媒体3会话。
-                            fallbackInjectCover()
-                        }
-                    } else {
-                        try {
-                            startService(intent)
-                        } catch (e: Exception) {
-                            Log.w("MainActivity", "startService rejected: ${e.javaClass.simpleName}: ${e.message}")
-                            fallbackInjectCover()
-                        }
-                    }
-                    result.success(true)
-                }
-                // 封面预取：切歌前把接下来数首封面下载到内存/磁盘缓存，切歌时命中秒显。
-                // 该方法在 headless 引擎通道有处理，但 MainActivity 正常运行时的主通道缺失
-                // → 预取静默失败。此处补注册，复用 AudioPlaybackService.prefetchCovers。
-                "prefetchCover" -> {
-                    val urls = call.argument<List<String>>("urls").orEmpty()
-                    AudioPlaybackService.prefetchCovers(this, urls)
-                    result.success(true)
-                }
-                // MD3Music fork v40：原子随身听三棵列表快照——headless 通道已有处理，
-                // 但前台主通道（本 handler）缺失会让前台推送全部 notImplemented 被 Dart
-                // 空 catch 吞掉（第六轮审查 P0）。补注册，转发 APS 的静态解析。
-                "updateVivoMixLists" -> {
-                    AudioPlaybackService.updateVivoMixLists(call.arguments)
-                    result.success(true)
-                }
-                // MD3Music fork v50：岛状态回显——同上，前台主通道补注册（第六轮
-                // 审查同款教训：headless 有而主通道缺 → 前台推送 notImplemented 被吞）。
-                "updateVivoMixState" -> {
-                    AudioPlaybackService.updateVivoMixState(call.arguments)
-                    result.success(true)
-                }
-                // MD3Music fork v63：点歌后强制岛列表重拉（高亮立即跟随）——
-                // 同 v50 教训：headless 通道有而主通道缺 → 前台推送被吞。
-                "refreshVivoMixChildren" -> {
-                    AudioPlaybackService.refreshVivoMixChildren()
-                    result.success(true)
-                }
-                // 蓝牙歌词兼容通道；原生端保持共享 MediaSession 的歌曲身份不变。
-                "updateBluetoothLyric" -> {
-                    if (!AudioPlaybackService.isServiceRunning) {
-                        result.success(true)
-                        return@setMethodCallHandler
-                    }
-                    val intent = Intent(this, AudioPlaybackService::class.java).apply {
-                        action = AudioPlaybackService.ACTION_UPDATE_BT_LYRIC
-                        putExtra(
-                            AudioPlaybackService.EXTRA_BT_LYRIC_TEXT,
-                            call.argument<String>("lyric") ?: ""
-                        )
-                    }
-                    startService(intent)
-                    result.success(true)
-                }
-                // 适配 CarWith：车机投屏逐句歌词推送——与蓝牙歌词同款 Intent 转发，
-                // 落到 AudioPlaybackService.applyCarWithLyricLine（现读连接态刷门控
-                // → 300ms 合并窗口 → vendored 层写 ucar 歌词键）。
-                "updateCarWithLyricLine" -> {
-                    if (!AudioPlaybackService.isServiceRunning) {
-                        result.success(true)
-                        return@setMethodCallHandler
-                    }
-                    val intent = Intent(this, AudioPlaybackService::class.java).apply {
-                        action = AudioPlaybackService.ACTION_UPDATE_CAR_LYRIC
-                        putExtra(
-                            AudioPlaybackService.EXTRA_CAR_LYRIC_TEXT,
-                            call.argument<String>("lyric") ?: ""
-                        )
-                        putExtra(
-                            AudioPlaybackService.EXTRA_CAR_LYRIC_ENABLED,
-                            call.argument<Boolean>("enabled") ?: false
-                        )
-                    }
-                    startService(intent)
-                    result.success(true)
-                }
-                // 蓝牙歌词：开关切换
-                "setBluetoothLyricEnabled" -> {
-                    if (!AudioPlaybackService.isServiceRunning) {
-                        result.success(true)
-                        return@setMethodCallHandler
-                    }
-                    val intent = Intent(this, AudioPlaybackService::class.java).apply {
-                        action = AudioPlaybackService.ACTION_SET_BT_LYRIC_ENABLED
-                        putExtra(
-                            AudioPlaybackService.EXTRA_BT_LYRIC_ENABLED,
-                            call.argument<Boolean>("enabled") ?: false
-                        )
-                    }
-                    startService(intent)
-                    result.success(true)
-                }
-                // LyricInfo 歌词转发：写入 MediaSession 元数据 extras.lyricInfo
-                // （空字符串表示移除，切歌/功能关闭时使用）
-                "updateLyricInfo" -> {
-                    if (!AudioPlaybackService.isServiceRunning) {
-                        result.success(true)
-                        return@setMethodCallHandler
-                    }
-                    val intent = Intent(this, AudioPlaybackService::class.java).apply {
-                        action = AudioPlaybackService.ACTION_UPDATE_LYRIC_INFO
-                        putExtra(
-                            AudioPlaybackService.EXTRA_LYRIC_INFO,
-                            call.argument<String>("lyricInfo") ?: ""
-                        )
-                        putExtra(
-                            AudioPlaybackService.EXTRA_MEDIA_ID,
-                            call.argument<String>("songId") ?: ""
-                        )
-                        putExtra(
-                            AudioPlaybackService.EXTRA_LYRIC_SESSION_GENERATION,
-                            call.argument<Int>("sessionGeneration") ?: 0
-                        )
-                        putExtra(
-                            AudioPlaybackService.EXTRA_HAS_LYRIC_TRANSLATION,
-                            call.argument<Boolean>("hasTranslation") ?: false
-                        )
-                    }
-                    startService(intent)
                     result.success(true)
                 }
                 // 锁屏歌词：开关 / 数据推送（headless 唤醒场景由 AudioPlaybackService 兜底）
@@ -1607,16 +1433,7 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "exitApp" -> {
-                    // AudioPlaybackService 在 Manifest 里是 stopWithTask=false，
-                    // 只 finish 会让它带着前台通知残留在后台，必须显式停。
-                    try {
-                        stopService(Intent(this, AudioPlaybackService::class.java))
-                    } catch (_: Throwable) {
-                    }
-                    try {
-                        stopService(Intent(this, KuPodMediaSessionService::class.java))
-                    } catch (_: Throwable) {
-                    }
+                    AudioPlaybackService.stopPlayback(this)
                     Log.i("MainActivity", "exitApp: playback services stopped, finishing task")
                     result.success(true)
                     finishAndRemoveTask()

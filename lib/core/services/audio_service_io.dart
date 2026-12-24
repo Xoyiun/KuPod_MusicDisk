@@ -15,7 +15,9 @@ import 'stem_separation_service.dart';
 import 'playback_command_dispatcher.dart';
 import 'volume_normalization_service.dart';
 
-/// 短暂失去音频焦点（如来电、语音助手等临时中断）时的处理策略。
+/// 短暂失去音频焦点（-2：来电、语音助手等）时的处理策略。
+///
+/// 只要求降低音量的中断（-3：提示音、导航播报）由系统自动压低并还原，不经过这里。
 enum AudioFocusInterruptionMode {
   /// 保持当前音量与播放状态：不暂停、不降音量、不做任何响应。
   keepPlaying,
@@ -40,40 +42,36 @@ enum FocusPolicy {
   ignore,
 }
 
-/// 纯函数：按「是否忽略焦点 + 中断模式」映射原生进程级焦点策略。
+/// 纯函数：按「是否忽略焦点」映射原生进程级焦点策略。
 ///
-/// 无副作用、不触碰播放器，便于单测；与原生 `FocusRegistry`/`AudioFocusManager`
-/// 的策略口径保持一致。三模式统一 `dartManaged`（原生只记账本 + 转发，决策由
-/// Dart 唯一执行）；忽略开关映射 `ignore`。
+/// 未忽略时一律 `dartManaged`：原生只记账本 + 转发，决策由 Dart 唯一执行。
 @visibleForTesting
-FocusPolicy mapFocusPolicy({
-  required bool ignoreAudioFocus,
-  required AudioFocusInterruptionMode mode,
-}) {
-  if (ignoreAudioFocus) return FocusPolicy.ignore;
-  return FocusPolicy.dartManaged;
-}
+FocusPolicy mapFocusPolicy({required bool ignoreAudioFocus}) =>
+    ignoreAudioFocus ? FocusPolicy.ignore : FocusPolicy.dartManaged;
 
-/// 焦点 / 通话事件分类（D6 纯函数输入）。
+/// 焦点事件分类（D6 纯函数输入）。
 enum FocusEventKind {
-  /// 通话开始（蜂窝接通 / VoIP 进入通话态）。
-  callStart,
-
-  /// 通话结束（音频模式回到 NORMAL）。
-  callEnd,
-
   /// 永久抢占（另开音乐 App / 视频通话等，focusChange=-1）。
   loss,
 
-  /// 短暂中断（导航播报 / 提示音 / 微信语音，-2 / -3）。
+  /// 短暂中断（来电 / 语音助手 / 微信语音，focusChange=-2）。
   transient,
 
   /// 短暂中断结束（focusChange=+1）。
   gain,
 
-  /// 无事件。
+  /// 无需处理（含 -3：系统自动压低音量）。
   none,
 }
+
+/// AudioManager 原始 focusChange 值 → 事件分类。
+@visibleForTesting
+FocusEventKind focusEventKindOf(int focusChange) => switch (focusChange) {
+      1 => FocusEventKind.gain,
+      -1 => FocusEventKind.loss,
+      -2 => FocusEventKind.transient,
+      _ => FocusEventKind.none,
+    };
 
 /// 焦点决策动作（纯逻辑层，便于单测）；副作用由服务层翻译执行。
 sealed class FocusAction {
@@ -95,19 +93,9 @@ class FocusPauseForInterruption extends FocusAction {
   const FocusPauseForInterruption();
 }
 
-/// 通话暂停：置 `_pausedByCall`，挂断（且用户未手动操作）后自动恢复。
-class FocusPauseForCall extends FocusAction {
-  const FocusPauseForCall();
-}
-
 /// 短暂中断结束，恢复被中断暂停的播放（走 playCommand 自愈链）。
 class FocusResume extends FocusAction {
   const FocusResume();
-}
-
-/// 通话结束，恢复通话暂停的播放（走 playCommand 自愈链）。
-class FocusResumeAfterCall extends FocusAction {
-  const FocusResumeAfterCall();
 }
 
 /// duck：把输出目标乘 [kDuckVolumeRatio]（150ms 短斜坡，Dart 统一音量）。
@@ -142,8 +130,7 @@ bool canRestoreVolumeAfterSilence({required bool crossfading}) => !crossfading;
 /// 无副作用、不触碰播放器；服务层只负责把返回的动作翻译为播放器调用，
 /// 使三模式矩阵可独立单测。
 ///
-/// 通话级中断（[FocusEventKind.callStart]/[callEnd]）独立于三模式：忽略开关
-/// 不豁免通话；其余事件在忽略模式下一律不响应。
+/// 来电与其他短暂中断同样对待；忽略模式下一律不响应。
 @visibleForTesting
 FocusAction classifyFocusAction({
   required FocusEventKind kind,
@@ -152,28 +139,18 @@ FocusAction classifyFocusAction({
   required bool playing,
   required bool pausedByInterruption,
   required bool duckedByInterruption,
-  required bool pausedByCall,
 }) {
-  if (ignore && kind != FocusEventKind.callStart && kind != FocusEventKind.callEnd) {
-    return const FocusNone();
-  }
+  if (ignore) return const FocusNone();
   switch (kind) {
-    case FocusEventKind.callStart:
-      return playing ? const FocusPauseForCall() : const FocusNone();
-    case FocusEventKind.callEnd:
-      return (pausedByCall && !playing)
-          ? const FocusResumeAfterCall()
-          : const FocusNone();
     case FocusEventKind.none:
       return const FocusNone();
     case FocusEventKind.loss:
       // 永久抢占：三模式都暂停，且不置可自动恢复标记。即便当前未播放，
-      // 只要此前是被中断/通话暂停（TRANSIENT→暂停后又收到 LOSS）也返回 PausePermanent：
+      // 只要此前是被中断暂停（TRANSIENT→暂停后又收到 LOSS）也返回 PausePermanent：
       // 执行层在 !playing 时只清标不放音，避免残留标记在之后 GAIN 误恢复（矩阵 #8）。
       return playing ||
               pausedByInterruption ||
-              duckedByInterruption ||
-              pausedByCall
+              duckedByInterruption
           ? const FocusPausePermanent()
           : const FocusNone();
     case FocusEventKind.transient:
@@ -191,13 +168,11 @@ FocusAction classifyFocusAction({
         case AudioFocusInterruptionMode.keepPlaying:
           return const FocusNone();
         case AudioFocusInterruptionMode.pauseAndResume:
-          // 通话优先：仍处于通话暂停态时不因中断 GAIN 自动恢复。
-          return pausedByInterruption && !playing && !pausedByCall
+          return pausedByInterruption && !playing
               ? const FocusResume()
               : const FocusNone();
         case AudioFocusInterruptionMode.duckAndRestore:
-          // 通话暂停态不因中断 GAIN 还原 duck 音量（恢复走通话结束链路）。
-          return duckedByInterruption && !pausedByCall
+          return duckedByInterruption
               ? const FocusRestoreVolume()
               : const FocusNone();
       }
@@ -303,8 +278,7 @@ class _VnState {
 /// - [_pausedByInterruption]：标记“暂停是由音频焦点丢失引起的”。
 ///   仅在这种情况下才在重新获得焦点时自动恢复播放，
 ///   避免覆盖用户主动的暂停。
-/// - 区分临时中断（pause / unknown → 之后会自动恢复）和永久丢失
-///   （如电话来电、强制中断），后者由 audio_session 标记 `dispose` 状态。
+/// - 区分短暂中断（-2，如来电 → 之后会自动恢复）和永久丢失（-1，如另开音乐 App）。
 /// - 交叉淡化需要两路音频同时出声，因此内部持有**两个** [AudioPlayer]
 ///   （主 + 辅），轮流承担"当前歌曲"。对外暴露的所有 stream 都从
 ///   [_activePlayer] 转发，上层（PlayerProvider）一次订阅、角色互换时无需重连。
@@ -750,14 +724,14 @@ class AudioService {
     );
   }
 
-  /// 是否完全忽略音频焦点：开启后不响应焦点事件（导航 / 另开播放器等），
-  /// 但**不豁免通话级中断**（接通电话仍暂停，见 [FocusEventKind.callStart]）。
+  /// 是否完全忽略音频焦点：开启后不申请焦点，收不到任何中断，来电也不会暂停。
   bool _ignoreAudioFocus = false;
   bool get ignoreAudioFocus => _ignoreAudioFocus;
   void setIgnoreAudioFocus(bool value) {
     _ignoreAudioFocus = value;
-    // 切开关：清中断 / 通话暂停标记（duck 中先还原音量再清标记），不自动恢复播放。
-    _clearInterruptionFlags(restoreDuckVolume: true);
+    // 切开关：清中断标记（duck 中先还原音量再清标记），不自动恢复播放。
+    _clearInterruptionFlags();
+    _releaseResumeHold();
     debugPrint('[AudioFocus] mode switched ignore=$value '
         'mode=${_interruptionMode.name}');
     _syncNativeFocusFlags();
@@ -769,9 +743,9 @@ class AudioService {
   AudioFocusInterruptionMode get interruptionMode => _interruptionMode;
   void setInterruptionMode(AudioFocusInterruptionMode mode) {
     _interruptionMode = mode;
-    // 切模式：清中断 / 通话暂停标记（duck 中先还原音量再清标记），不自动恢复播放；
-    // 通话中切模式不清 [_pausedByCall]（用户通话状态优先）。
-    _clearInterruptionFlags(restoreDuckVolume: true, keepCallFlag: true);
+    // 切模式：清中断标记（duck 中先还原音量再清标记），不自动恢复播放。
+    _clearInterruptionFlags();
+    _releaseResumeHold();
     debugPrint('[AudioFocus] mode switched mode=${mode.name} '
         'ignore=$_ignoreAudioFocus');
     _syncNativeFocusFlags();
@@ -782,21 +756,12 @@ class AudioService {
   /// 只发给主播放器：fork 的 Java 侧策略是全进程单点持有，
   /// 辅播放器本身也不请求焦点，重复下发没有意义。
   ///
-  /// 三模式统一 `dartManaged`：原生只记账本 + 转发事件，决策由 Dart 唯一执行；
-  /// 忽略开关映射 `ignore`。
-  ///
-  /// forced willPauseWhenDucked：所有非 ignore 模式都传 true——系统对 MAY_DUCK
-  /// 请求派发 LOSS_TRANSIENT 事件（而非系统级自动 duck 音量），duck 由 Dart 统一
-  /// 用音量目标乘 0.5 实现。
+  /// 未忽略时统一 `dartManaged`：原生只记账本 + 转发事件，决策由 Dart 唯一执行。
   void _syncNativeFocusFlags() {
-    final policy = mapFocusPolicy(
-      ignoreAudioFocus: _ignoreAudioFocus,
-      mode: _interruptionMode,
-    );
-    // D1：合并配置单次下发（policy + forceWpd），原生只走一轮脏标记合并，
-    // 避免两轮 abandon→request。
     // ignore: discarded_futures
-    _mainPlayer.setFocusConfig(policy.name, !_ignoreAudioFocus);
+    _mainPlayer.setFocusPolicy(
+      mapFocusPolicy(ignoreAudioFocus: _ignoreAudioFocus).name,
+    );
   }
 
   /// Media3 AudioFocusManager 原始焦点事件订阅（真实系统事件，先于 Media3
@@ -806,12 +771,6 @@ class AudioService {
   /// 不请求焦点），所以事件源固定是主播放器，不随角色互换改变。
   StreamSubscription<int>? _media3FocusSub;
 
-  /// 通话模式监听（D8）：API 31+ 走原生 OnModeChangedListener；低版本或监听不可用
-  /// 时由 2s 轮询兜底（仅播放中或通话暂停态轮询）。
-  StreamSubscription<int>? _callModeSub;
-  Timer? _callModePollTimer;
-  int _lastCallMode = 0; // AudioManager.MODE_NORMAL
-
   Future<void> init() async {
     await _mainPlayer.setLoopMode(LoopMode.off);
     await _configureAudioSession();
@@ -820,67 +779,6 @@ class AudioService {
     _media3FocusSub = _mainPlayer.audioFocusChangeStream.listen(
       _handleMedia3FocusChange,
     );
-    await _startCallModeWatch();
-  }
-
-  /// AudioManager 模式值：2=MODE_IN_CALL, 3=MODE_IN_COMMUNICATION（同等暂停）。
-  bool _isCallMode(int mode) => mode == 2 || mode == 3;
-
-  Future<void> _startCallModeWatch() async {
-    try {
-      // ignore: discarded_futures
-      _mainPlayer.setCallModeWatch(true);
-      _callModeSub = _mainPlayer.callModeChangeStream.listen(_onCallModeEvent);
-    } catch (_) {
-      // 通道不可用：仅靠轮询兜底。
-    }
-    _callModePollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      // 仅播放中或通话暂停态轮询；其余时刻空转，避免无谓通道调用。
-      if (!_activePlayer.playing && !_pausedByCall) return;
-      // ignore: discarded_futures
-      _pollCallMode();
-    });
-  }
-
-  Future<void> _pollCallMode() async {
-    try {
-      final mode = await _mainPlayer.getAudioMode();
-      if (mode != null) _onCallModeEvent(mode);
-    } catch (_) {}
-  }
-
-  void _onCallModeEvent(int mode) {
-    if (mode == _lastCallMode) return;
-    final wasCall = _isCallMode(_lastCallMode);
-    _lastCallMode = mode;
-    final isCall = _isCallMode(mode);
-    if (isCall && !wasCall) {
-      debugPrint('[CallMode] mode=$mode → callStart');
-      // 统一走纯函数决策：未播放 / 原本暂停时 no-op（不置 _pausedByCall）。
-      final action = classifyFocusAction(
-        kind: FocusEventKind.callStart,
-        mode: _interruptionMode,
-        ignore: _ignoreAudioFocus,
-        playing: _activePlayer.playing,
-        pausedByInterruption: _pausedByInterruption,
-        duckedByInterruption: _duckedByInterruption,
-        pausedByCall: _pausedByCall,
-      );
-      _executeFocusAction(action);
-    } else if (!isCall && wasCall && mode == 0) {
-      // callEnd 仅在音频模式回到 NORMAL(0) 时判定；其它非通话 mode 不误触发恢复。
-      debugPrint('[CallMode] mode=$mode → callEnd');
-      final action = classifyFocusAction(
-        kind: FocusEventKind.callEnd,
-        mode: _interruptionMode,
-        ignore: _ignoreAudioFocus,
-        playing: _activePlayer.playing,
-        pausedByInterruption: _pausedByInterruption,
-        duckedByInterruption: _duckedByInterruption,
-        pausedByCall: _pausedByCall,
-      );
-      _executeFocusAction(action);
-    }
   }
 
   /// 是否因为短暂中断而暂停（pauseAndResume 模式）。GAIN 时可自动恢复。
@@ -889,21 +787,18 @@ class AudioService {
   /// 是否处于 duck（被短暂压低音量）状态；目标音量由 [_duckFactor] 乘到各音量计算点。
   bool _duckedByInterruption = false;
 
-  /// 是否因为通话（蜂窝接通 / VoIP）而暂停。挂断且用户未手动操作时自动恢复。
-  bool _pausedByCall = false;
-
   /// duck 因子：duck 中为 [kDuckVolumeRatio]，否则 1.0。
   double get _duckFactor =>
       _duckedByInterruption ? kDuckVolumeRatio : 1.0;
 
-  /// 上层注册的「焦点 GAIN / 通话挂断自动恢复」回调。
+  /// 上层注册的「焦点 GAIN 自动恢复」回调。
   ///
   /// PlayerProvider 启动时注册为自己的 `resume()`，让自动恢复复用暂停淡入
   /// （低音量起步 → playCommand → 500ms 斜坡）。未注册时退回 [playCommand]
   /// 直接满音量起播（旧行为）。
   Future<void> Function()? autoResumeRequest;
 
-  /// 用户主动恢复淡入前调用：同步清掉全部中断/通话/duck 标记并取消在途 duck
+  /// 用户主动恢复淡入前调用：同步清掉全部中断/duck 标记并取消在途 duck
   /// 斜坡，但不写音量。这样：
   /// 1) 上层紧接着读 [focusDuckFactor] 得到 1.0，不会把 duck 目标 0.5 当作淡入终点；
   /// 2) 随后 [playCommand] 里的 [_clearInterruptionFlags] 不会再启动 150ms 还原
@@ -957,90 +852,58 @@ class AudioService {
     _userResumeFadeVolumeGuard = active;
   }
 
-  /// 取消在途 duck 斜坡并清掉全部中断 / 通话标记（不写音量）。
+  /// 取消在途 duck 斜坡并清掉全部中断标记（不写音量）。
   ///
   /// 用于暂停 / 停止：紧跟着就会静音或进入暂停态，`_restoreVolumeAfterSilence()`
   /// 会在静音态写回目标音量；这里若再起 150ms 斜坡，用户快速点恢复时旧斜坡会
   /// 延续进淡入窗口把音量拉到满值（听感「恢复播放没有淡入」）。
-  void _cancelDuckRampAndClearFlags({bool keepCallFlag = false}) {
+  void _cancelDuckRampAndClearFlags() {
     _duckRampToken++;
     _pausedByInterruption = false;
     _duckedByInterruption = false;
-    if (!keepCallFlag) _pausedByCall = false;
   }
 
-  /// 清中断标记；duck 中先还原音量再清。[keepCallFlag] 为 true 时保留通话暂停标记。
-  void _clearInterruptionFlags({
-    required bool restoreDuckVolume,
-    bool keepCallFlag = false,
-  }) {
-    if (restoreDuckVolume && _duckedByInterruption) {
+  /// 清中断标记；duck 中先还原音量再清。
+  void _clearInterruptionFlags() {
+    if (_duckedByInterruption) {
       // ignore: discarded_futures
       _restoreDuckVolume();
     }
     _pausedByInterruption = false;
     _duckedByInterruption = false;
-    if (!keepCallFlag) _pausedByCall = false;
+  }
+
+  /// 不再等待自动恢复：允许原生在暂停态放开媒体通知的前台。
+  ///
+  /// 恢复成功时不调用——平台真正起播会自行清除；提前清除会让前台在起播前掉线，
+  /// 而 Android 12+ 不允许从后台重新进入。
+  void _releaseResumeHold() {
+    // ignore: discarded_futures
+    _mainPlayer.setResumeExpected(false);
   }
 
   /// Media3 焦点事件入口（Android AudioManager 原始 focusChange 值）：
   /// 1=GAIN, -1=LOSS, -2=LOSS_TRANSIENT, -3=LOSS_TRANSIENT_CAN_DUCK。
   ///
-  /// 本方法只做翻译：事件到来时异步查一次当前音频模式（计划第二保险，失败回退缓存），
-  /// 先消化 mode 变化（进通话→callStart；回 NORMAL→callEnd），再按模式分类事件，
-  /// 交 [classifyFocusAction] 纯函数决策，最后由 [_executeFocusAction] 执行副作用。
+  /// 本方法只做翻译：分类后交 [classifyFocusAction] 纯函数决策，最后由
+  /// [_executeFocusAction] 执行副作用。
   /// 暂停/恢复一律作用于 [_activePlayer]：交叉淡化后活动播放器可能是辅播放器，
   /// 而焦点事件仍从主播放器来。
-  Future<void> _handleMedia3FocusChange(int focusChange) async {
-    int mode = _lastCallMode;
-    try {
-      final queried = await _mainPlayer.getAudioMode();
-      if (queried != null) mode = queried;
-    } catch (_) {
-      // 查询失败：回退缓存模式。
-    }
-    if (mode != _lastCallMode) {
-      // 分类前先消化 mode 变化：进入通话 / 离开通话。
-      _onCallModeEvent(mode);
-    }
-    final kind = _classifyFocusEvent(focusChange, mode);
+  void _handleMedia3FocusChange(int focusChange) {
     final action = classifyFocusAction(
-      kind: kind,
+      kind: focusEventKindOf(focusChange),
       mode: _interruptionMode,
       ignore: _ignoreAudioFocus,
       playing: _activePlayer.playing,
       pausedByInterruption: _pausedByInterruption,
       duckedByInterruption: _duckedByInterruption,
-      pausedByCall: _pausedByCall,
     );
     // D7：结构化日志，分支与状态一并留痕。
-    debugPrint('[AudioFocus] event=$focusChange callMode=$mode '
-        'mode=${_interruptionMode.name} '
-        'policy=${mapFocusPolicy(ignoreAudioFocus: _ignoreAudioFocus, mode: _interruptionMode).name} '
+    debugPrint('[AudioFocus] event=$focusChange '
+        'mode=${_interruptionMode.name} ignore=$_ignoreAudioFocus '
         'playing=${_activePlayer.playing} pausedByInt=$_pausedByInterruption '
-        'ducked=$_duckedByInterruption pausedByCall=$_pausedByCall '
-        'action=${action.runtimeType}');
+        'ducked=$_duckedByInterruption action=${action.runtimeType}');
     _executeFocusAction(action);
-  }
-
-  /// 焦点事件分类：通话态优先归 callStart；其余按 focusChange 值映射。
-  FocusEventKind _classifyFocusEvent(int focusChange, int callMode) {
-    if (_isCallMode(callMode)) {
-      // 通话态到达的 GAIN(+1) 只记 none（不动作）：通话中点播成功后收到的
-      // 系统 GAIN 不能再被当成 callStart 二次暂停；其余通话事件仍归 callStart。
-      return focusChange == 1 ? FocusEventKind.none : FocusEventKind.callStart;
-    }
-    switch (focusChange) {
-      case 1:
-        return FocusEventKind.gain;
-      case -1:
-        return FocusEventKind.loss;
-      case -2:
-      case -3:
-        return FocusEventKind.transient;
-      default:
-        return FocusEventKind.none;
-    }
   }
 
   /// 执行焦点决策动作（副作用翻译层）。
@@ -1052,29 +915,20 @@ class AudioService {
         // 永久抢占：暂停 + 清全部自动恢复标记，不自动恢复。
         // ignore: discarded_futures
         _pauseForFocus(clearFlags: true);
+        _releaseResumeHold();
         return;
       case FocusPauseForInterruption():
+        // 必须先于暂停下发，否则原生会把这次暂停当成用户暂停而放开前台。
+        // ignore: discarded_futures
+        _mainPlayer.setResumeExpected(true);
         // ignore: discarded_futures
         _pauseForFocus(clearFlags: false);
         _pausedByInterruption = true;
-        return;
-      case FocusPauseForCall():
-        // ignore: discarded_futures
-        _pauseForFocus(clearFlags: false);
-        _pausedByInterruption = false;
-        // 通话暂停前若在 duck，先还原音量再置通话标记。
-        _restoreDuckVolumeIfDucked();
-        _pausedByCall = true;
         return;
       case FocusResume():
         _pausedByInterruption = false;
         // 恢复走 playCommand() 自愈链（含命令派发错误归属与伴唱轨跟随），
         // 不再裸调 _activePlayer.play()。
-        // ignore: discarded_futures
-        _resumeActiveAfterInterruption();
-        return;
-      case FocusResumeAfterCall():
-        _pausedByCall = false;
         // ignore: discarded_futures
         _resumeActiveAfterInterruption();
         return;
@@ -1089,7 +943,7 @@ class AudioService {
     }
   }
 
-  /// 焦点 / 通话路径暂停：先收淡化（keepVolume），暂停后做不可闻音量还原。
+  /// 焦点路径暂停：先收淡化（keepVolume），暂停后做不可闻音量还原。
   Future<void> _pauseForFocus({required bool clearFlags}) async {
     // 任何动作前先 abortCrossfade(keepVolume:true)，避免被淡出的那一路继续响；
     // 不立即拉满 incoming，防止「切歌时音量突然变大」。
@@ -1113,7 +967,6 @@ class AudioService {
       }
       _pausedByInterruption = false;
       _duckedByInterruption = false;
-      _pausedByCall = false;
     }
     // 暂停已生效：不可闻时把音量放回目标值（issue #254 残留态修复）。
     await _restoreVolumeAfterSilence();
@@ -1188,14 +1041,6 @@ class AudioService {
     }
   }
 
-  /// duck 中先还原音量（清标记前调用）；非 duck 空操作。
-  void _restoreDuckVolumeIfDucked() {
-    if (_duckedByInterruption) {
-      // ignore: discarded_futures
-      _restoreDuckVolume();
-    }
-  }
-
   /// 中断结束后恢复当前活动播放器：内部走 [playCommand] 自愈链，
   /// 避免绕过命令派发 / 错误归属 / 伴唱轨跟随；恢复后由 owner 重新申请焦点。
   /// D2b：由焦点 owner（主播放器）代发一次「只申请焦点、不改播放状态」的请求；
@@ -1209,10 +1054,11 @@ class AudioService {
     final handler = autoResumeRequest;
     if (handler != null) {
       try {
-        // 焦点 GAIN / 通话挂断的自动恢复也必须走上层 resume()：那里才有
+        // 焦点 GAIN 的自动恢复也必须走上层 resume()：那里才有
         // 「暂停淡入淡出」的 0.01 起步 + 500ms 斜坡；此前直调 playCommand()
         // 会以暂停时已还原的满音量直接起播，听感是恢复没有淡入。
         await handler();
+        if (!_activePlayer.playing) _releaseResumeHold();
         return;
       } catch (e) {
         // 上层回调异常不吞掉自动恢复：回退旧路径。
@@ -1243,9 +1089,9 @@ class AudioService {
   }
 
   Future<void> play() async {
-    // 用户主动播放：清除中断 / 通话暂停标记（避免后续无关 GAIN 误恢复）；
+    // 用户主动播放：清除中断标记（避免后续无关 GAIN 误恢复）；
     // duck 中先还原音量再清标记。
-    _clearInterruptionFlags(restoreDuckVolume: true);
+    _clearInterruptionFlags();
     await _activePlayer.play();
     await _playAccompany();
     // D2b：用户点播后由 owner 代发一次焦点请求（owner 已持有焦点时为空操作）。
@@ -1257,8 +1103,8 @@ class AudioService {
   Future<void> playCommand({
     void Function(Object error, StackTrace stackTrace)? onError,
   }) async {
-    // 矩阵 #7：用户中断中 / 通话中点播接管——清中断、通话暂停标记并还原 duck 音量。
-    _clearInterruptionFlags(restoreDuckVolume: true);
+    // 矩阵 #7：用户中断中点播接管——清中断标记并还原 duck 音量。
+    _clearInterruptionFlags();
     final player = _activePlayer;
     await dispatchPlaybackCommand(
       player.play(),
@@ -1296,13 +1142,13 @@ class AudioService {
   }
 
   Future<void> pause() async {
-    // 用户主动暂停：清全部自动恢复标记（含通话暂停标记——通话中用户点暂停，
-    // 挂断后不再自动恢复）；中断引起的暂停不在 GAIN 时自动恢复。
+    // 用户主动暂停：清全部自动恢复标记，中断结束后不再自动恢复。
     // 不在这里起 duck 还原斜坡：紧跟着就会暂停，下面的 _restoreVolumeAfterSilence()
     // 会在静音态直接写回目标音量；若起 150ms 斜坡，用户快速点恢复时旧斜坡会延续
     // 进淡入窗口把音量拉到满值（听感「恢复播放没有淡入」）。
     // 注意：用户主动暂停**不释放**焦点（原生侧不 abandon）。
     _cancelDuckRampAndClearFlags();
+    _releaseResumeHold();
     // 淡化进行中被暂停：先收掉正在淡出的那一路，否则它会继续响。
     // keepVolume：紧接着就 pause，恢复音量只会让淡入中的一路先"升上去"再停
     // （用户实测报的「点暂停时音量突然变大」）。
@@ -1337,10 +1183,11 @@ class AudioService {
   }
 
   Future<void> stop() async {
-    // 用户主动停止：清全部中断 / 通话 / duck 标记并取消在途 duck 斜坡；
+    // 用户主动停止：清全部中断 / duck 标记并取消在途 duck 斜坡；
     // 停止后由下方 _restoreVolumeAfterSilence() 在静音态写回目标音量（无需 150ms 斜坡）。
     // 停止后不因残留标记被后续 GAIN 误恢复（矩阵 #6 / §4.1）。
     _cancelDuckRampAndClearFlags();
+    _releaseResumeHold();
     abortCrossfade(keepVolume: true);
     await _mainPlayer.stop();
     final aux = _auxPlayer;
@@ -2542,14 +2389,6 @@ class AudioService {
       await StemSeparationService.instance.setEnabled(false);
     }
     await _media3FocusSub?.cancel();
-    await _callModeSub?.cancel();
-    _callModeSub = null;
-    _callModePollTimer?.cancel();
-    _callModePollTimer = null;
-    try {
-      // ignore: discarded_futures
-      _mainPlayer.setCallModeWatch(false);
-    } catch (_) {}
     await _accompanyDriftSub?.cancel();
     _accompanyDriftSub = null;
     await _accompanyStateSub?.cancel();
@@ -2567,7 +2406,8 @@ class AudioService {
     // 退出焦点体系：策略复位为 ignore（原生侧不再 request/持有）；
     // 原生 AudioPlayer.dispose 不再各自复位静态量。
     // ignore: discarded_futures
-    _mainPlayer.setFocusConfig(FocusPolicy.ignore.name, false);
+    _mainPlayer.setFocusPolicy(FocusPolicy.ignore.name);
+    _releaseResumeHold();
     await _auxPlayer?.dispose();
     await _accompanyPlayer?.dispose();
     await _mainPlayer.dispose();

@@ -106,12 +106,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private final BetterEventChannel dataEventChannel;
     // MD3Music fork: 音频焦点原始事件通道（Media3 AudioFocusManager 转发）
     private final BetterEventChannel focusEventChannel;
-    // MD3Music fork（D8）：音频模式（通话）变化事件通道，转发 AudioManager 模式值。
-    private final BetterEventChannel callModeEventChannel;
     // MD3Music fork: 焦点事件监听引用（dispose 时按同一引用注销）
     private AudioFocusManager.AudioFocusEventListener focusEventListener;
-    // MD3Music fork（D8）：API 31+ 音频模式监听引用（dispose 时注销）。
-    private AudioManager.OnModeChangedListener modeChangedListener;
 
     private ProcessingState processingState;
     private long updatePosition;
@@ -185,24 +181,6 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private void applyFocusConfigIfReady() {
       if (player != null) {
         player.applyFocusConfig();
-      }
-    }
-
-    /// 读取系统 AudioManager（懒取）。
-    private AudioManager getAudioManager() {
-      return (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-    }
-
-    /// MD3Music fork（D8）：注册/注销音频模式监听。API<31 无该监听器，由 Dart 轮询兜底。
-    private void setCallModeWatch(boolean enabled) {
-      if (enabled) {
-        if (modeChangedListener != null || Util.SDK_INT < 31) return;
-        final AudioManager am = getAudioManager();
-        modeChangedListener = mode -> callModeEventChannel.success(mode);
-        am.addOnModeChangedListener(new Handler(Looper.getMainLooper())::post, modeChangedListener);
-      } else if (modeChangedListener != null) {
-        getAudioManager().removeOnModeChangedListener(modeChangedListener);
-        modeChangedListener = null;
       }
     }
 
@@ -300,7 +278,6 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         // MD3Music fork（诊断·方向1）：打印每个播放器实例构造，定位"第二个播放器"来源
         Log.i("AudioFocusFork", "AudioPlayer ctor id=" + id
                 + " createMediaSession=" + createMediaSession
-                + " sMediaSessionEnabled=" + sMediaSessionEnabled
                 + " stack=" + (new Throwable().getStackTrace().length > 5
                     ? new Throwable().getStackTrace()[4].getClassName() + "." + new Throwable().getStackTrace()[4].getMethodName()
                     : "?"));
@@ -340,9 +317,6 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 messenger, "com.ryanheise.just_audio.focus_events." + id);
         focusEventListener = focusChange -> focusEventChannel.success(focusChange);
         AudioFocusManager.addAudioFocusEventListener(focusEventListener);
-        // MD3Music fork（D8）：音频模式（通话）事件通道。
-        callModeEventChannel = new BetterEventChannel(
-                messenger, "com.ryanheise.just_audio.call_mode_events." + id);
         processingState = ProcessingState.idle;
         if (audioLoadConfiguration != null) {
             Map<?, ?> loadControlMap = (Map<?, ?>)audioLoadConfiguration.get("androidLoadControl");
@@ -808,28 +782,6 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 result.success(new HashMap<String, Object>());
                 break;
             }
-            case "setForceWillPauseWhenDucked":
-                // MD3Music fork: 三模式「保持播放与音量」时把 duck 事件转为 pause 语义，
-                // 由 Dart 侧对抗自动 pause，保持音量不变。
-                Boolean force = (Boolean) call.argument("force");
-                android.util.Log.i("AudioFocusFork", "setForcedWillPauseWhenDucked=" + force);
-                AudioFocusManager.setForcedWillPauseWhenDucked(force);
-                applyFocusConfigIfReady();
-                result.success(new HashMap<String, Object>());
-                break;
-            case "setFocusConfig": {
-                // MD3Music fork（D1）：一次性合并下发策略 + forced WPD；Dart 单次通道调用，
-                // 原生只走一轮脏标记合并，避免两轮 abandon→request。
-                String cfgPolicyName = (String) call.argument("policy");
-                AudioFocusManager.FocusPolicy cfgPolicy = parseFocusPolicy(cfgPolicyName);
-                Boolean cfgForce = (Boolean) call.argument("forceWillPauseWhenDucked");
-                android.util.Log.i("AudioFocusFork",
-                    "setFocusConfig policy=" + cfgPolicy + " forceWpd=" + cfgForce);
-                AudioFocusManager.setFocusConfig(cfgPolicy, Boolean.TRUE.equals(cfgForce));
-                applyFocusConfigIfReady();
-                result.success(new HashMap<String, Object>());
-                break;
-            }
             case "setFocusPolicy":
                 // MD3Music fork（P1-1 / D1）：下发进程级焦点策略（NATIVE / DART_MANAGED / IGNORE）。
                 // 旧的三个 static 标志（忽略 / 保持播放 / Dart 托管短暂中断）已收敛为该策略。
@@ -845,17 +797,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 FocusRegistry.reacquireOwnerFocus();
                 result.success(new HashMap<String, Object>());
                 break;
-            case "getAudioMode":
-                // MD3Music fork（D8）：读取当前音频模式（0=NORMAL, 2=IN_CALL, 3=IN_COMMUNICATION）。
-                result.success(getAudioManager().getMode());
-                break;
-            case "setCallModeWatch": {
-                // MD3Music fork（D8）：注册/注销音频模式监听（API 31+）；低版本由 Dart 轮询兜底。
-                Boolean enabled = (Boolean) call.argument("enabled");
-                setCallModeWatch(Boolean.TRUE.equals(enabled));
+            case "setResumeExpected":
+                setResumeExpected(Boolean.TRUE.equals(call.argument("expected")));
                 result.success(new HashMap<String, Object>());
                 break;
-            }
             case "getSourceFormat":
                 result.success(getSourceFormat());
                 break;
@@ -1469,13 +1414,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             // 关联后系统识别播放器、不自动 duck，焦点事件正常进入 AudioFocusManager。
             // 焦点仍由 ExoPlayer 的 AudioFocusManager 管理（handleAudioFocus=true），
             // MediaSession 仅作关联标识（不请求焦点、不绑定通知栏）。
-            // MD3Music fork（方向1）：createMediaSession=false（headless 播放器）或进程级
-            // 媒体会话开关关闭时，整体跳过建会话，使系统只暴露前台 UI 播放器的一个媒体会话，
-            // 杜绝跨引擎播放/暂停不同步。
             // MD3Music fork（伴唱·静默会话）：伴唱轨不建自己的 MediaSession（它改为共享
             // 活动播放器的 audio session id，靠对方的会话拿到 hasUid），否则媒体栈里会
             // 多出第二个会话、通知栏可能跳到伴奏。
-            if (createMediaSession && sMediaSessionEnabled && !silentSession) {
+            if (createMediaSession && !silentSession) {
                 buildAndHostMediaSession();
             }
         }
@@ -1674,10 +1616,6 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     // MD3Music fork（方向1）：是否创建媒体3会话。后台 headless 引擎播放器为 false → 不建会话
     private final boolean createMediaSession;
 
-    // MD3Music fork（方向1）：进程级「媒体3会话总开关」。headless 引擎创建时由原生置 false，
-    // 前台 UI 引擎置 true；配合 createMediaSession 双条件，确保系统只暴露前台 UI 播放器的一个会话。
-    private static volatile boolean sMediaSessionEnabled = true;
-
     // MD3Music fork（伴唱·静默会话）：本播放器是否为「背景伴唱」角色。
     //
     // 伴唱播放器（伴奏轨）与主播放器**同时出声**，但它不应出现在系统媒体会话里：
@@ -1721,15 +1659,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         }
     }
 
-    /// 由 App 设置：headless 引擎传 false（禁用媒体会话），前台 UI 引擎传 true。
-    public static void setMediaSessionEnabled(boolean enabled) {
-        sMediaSessionEnabled = enabled;
-    }
-
     // ==== MD3Music fork: 硬件解码播放（audio offload）总开关 ====
     //
     // 为什么是「进程级静态开关 + 广播」而不是 per-player 通道方法：
-    // 1) 与本 fork 既有做法一致（setMediaSessionEnabled / NormalizationGainAudioSink
+    // 1) 与本 fork 既有做法一致（NormalizationGainAudioSink
     //    .setGlobalGainDb 都是静态广播），不污染 just_audio 上游 Dart API；
     // 2) 主播放器、交叉淡化辅播放器、以及 headless 引擎的播放器都能被一次调用覆盖；
     // 3) 新创建的播放器在 ensurePlayerInitialized 里按同一静态标志初始化，不存在漏配。
@@ -1897,19 +1830,33 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         }
     }
 
-    /// MD3Music fork: 是否已有活跃的媒体3会话通知（1001）在承载前台。
-    /// 判据：活跃会话存在，且其播放器状态不是 STATE_IDLE。供 AudioPlaybackService
-    /// 决定是否还需要发布 1002 保活通知；为 true 时 1002 属冗余，不再发布。
-    public static boolean hasActiveMediaNotification() {
-        AudioPlayer p = sActivePlayer;
-        if (p == null || p.mediaSession == null) return false;
-        final ExoPlayer pl = p.player;
-        if (pl == null) return false;
-        try {
-            return pl.getPlaybackState() != Player.STATE_IDLE;
-        } catch (Throwable ignore) {
-            return false;
-        }
+    /// MD3Music fork: 媒体3通知（1001）是否真正承载着前台服务。
+    public static boolean isMediaNotificationForeground() {
+        MediaSessionService host = sSessionHost;
+        return host != null && host.isPlaybackOngoing();
+    }
+
+    // 当前暂停由会自行结束的中断造成，Dart 之后会自动恢复播放。
+    private static volatile boolean sResumeExpected = false;
+
+    private static void setResumeExpected(boolean expected) {
+        if (sResumeExpected == expected) return;
+        sResumeExpected = expected;
+        if (expected) return;
+        // 不再等待恢复：让通知按当前播放状态重新决定是否留在前台。
+        MediaSessionService host = sSessionHost;
+        if (host != null) host.refreshNotification(getActiveMediaSession());
+    }
+
+    /// MD3Music fork: 当前暂停是否会自动恢复。
+    public static boolean isResumeExpected() {
+        return sResumeExpected;
+    }
+
+    /// MD3Music fork: 立即移除媒体3通知并退出前台，直到再次播放。须在主线程调用。
+    public static void dismissMediaNotification() {
+        MediaSessionService host = sSessionHost;
+        if (host != null) host.dismissMediaNotification();
     }
 
     /// MD3Music fork: 进程内是否有任意播放器处于「播放意图且未结束 / 未 idle」。
@@ -3493,6 +3440,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
 
     public void play(Result result) {
         everPlayed = true;
+        sResumeExpected = false;
         if (player.getPlayWhenReady()) {
             // MD3Music fork（CarWith·活跃实例认领，2026-11）：连车唤醒/冷恢复时
             // 播放器往往已经自行处于 playWhenReady=true，这里过去的 early return
@@ -3828,12 +3776,6 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             AudioFocusManager.removeAudioFocusEventListener(focusEventListener);
             focusEventListener = null;
         }
-        // MD3Music fork（D8）：注销音频模式监听并关闭通道。
-        if (modeChangedListener != null) {
-            getAudioManager().removeOnModeChangedListener(modeChangedListener);
-            modeChangedListener = null;
-        }
-        callModeEventChannel.endOfStream();
         // MD3Music fork（阶段6·收敛单一会话）：注销实例登记。
         unregisterPlayer(this);
         // P1-1：不再在 dispose 各自复位进程级焦点策略——策略由 Dart 侧在最后一个

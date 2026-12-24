@@ -181,6 +181,11 @@ android {
             }
         }
         debug {
+            // 除錯版包名加 .debug，可與正式版並存安裝（tv 為 .tv.debug）。
+            // 以 md3ApplicationId 換成其他包名時（隨身聽相容版）不加：該包依賴完整包名才能被系統識別。
+            if (defaultConfig.applicationId == "com.kupod.musicdisk") {
+                applicationIdSuffix = ".debug"
+            }
             // Disable symbol stripping for Gradle 9.x compatibility
             ndk {
                 debugSymbolLevel = "none"

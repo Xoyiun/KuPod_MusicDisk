@@ -137,7 +137,12 @@ jobs:
           fi
           echo "OK ($(du -h "$apk" | cut -f1))"
           aapt2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
-          test "$("$aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")" = "${{ matrix.application_id }}"
+          want_id="${{ matrix.application_id }}"
+          # 除錯版帶 .debug 後綴；隨身聽相容版維持原包名（見 build.gradle.kts）
+          if [[ "${{ inputs.build_type }}" == "debug" && "${{ matrix.package }}" == "lite" ]]; then
+            want_id+=".debug"
+          fi
+          test "$("$aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")" = "$want_id"
           # 校验最终 APK 只含 arm64-v8a，并已启用 Impeller。
           test "$("$aapt2" dump badging "$apk" | sed -n "s/^native-code: //p")" = "'arm64-v8a'"
           "$aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"

@@ -545,6 +545,8 @@ foreach ($apk in $produced) {
         $badging = @(& $Aapt2 dump badging $apk.FullName 2>$null) | Select-Object -First 1
         if ($badging -match "^package: name='([^']+)'") {
             $wantPkg = if ($isAm) { 'com.apple.android.music' } elseif ($isTv) { 'com.kupod.musicdisk.tv' } else { 'com.kupod.musicdisk' }
+            # 除錯版帶 .debug 後綴；Apple Music 相容包覆寫了 applicationId，不帶（見 build.gradle.kts）
+            if ($BuildType -eq 'debug' -and -not $isAm) { $wantPkg += '.debug' }
             if ($Matches[1] -ne $wantPkg) { $problems += "包名 $($Matches[1])（应为 $wantPkg）" }
         } else { $problems += 'aapt2 未能读出包名' }
     }

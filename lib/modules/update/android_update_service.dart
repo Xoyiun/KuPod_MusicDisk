@@ -42,6 +42,15 @@ class AndroidUpdateService {
     }
   }
 
+  /// 正規化包名並去掉除錯版的 `.debug` 後綴，讓除錯版沿用同變體的判斷。
+  static String _basePackageName(String packageName) {
+    final pkg = packageName.trim().toLowerCase();
+    const debugSuffix = '.debug';
+    return pkg.endsWith(debugSuffix)
+        ? pkg.substring(0, pkg.length - debugSuffix.length)
+        : pkg;
+  }
+
   /// 依目前安裝包 `packageName` 與裝置支援 ABI 選出唯一對應的 APK 資產。
   ReleaseAsset? matchAssetForCurrentBuild(
     ReleaseInfo release, {
@@ -51,7 +60,7 @@ class AndroidUpdateService {
     final apks = release.assets.where((a) => a.isApk).toList();
     if (apks.isEmpty) return null;
 
-    final pkg = packageName.trim().toLowerCase();
+    final pkg = _basePackageName(packageName);
 
     if (pkg == 'com.apple.android.music') {
       return _findFirst(apks, 'apple-music-arm64-v8a') ??
@@ -78,7 +87,7 @@ class AndroidUpdateService {
     String packageName, {
     List<String> supportedAbis = const [],
   }) {
-    final pkg = packageName.trim().toLowerCase();
+    final pkg = _basePackageName(packageName);
     if (pkg == 'com.apple.android.music') {
       return '隨身聽相容版（arm64-v8a）';
     }

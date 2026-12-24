@@ -85,6 +85,7 @@ import androidx.media3.session.MediaSession.MediaItemsWithStartPosition;
 import androidx.media3.session.SequencedFutureManager.SequencedFuture;
 import androidx.media3.session.legacy.MediaBrowserServiceCompat;
 import androidx.media3.session.legacy.MediaSessionCompat;
+import com.google.common.base.Supplier;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
@@ -119,6 +120,7 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 
   private final Uri sessionUri;
   private final PlayerInfoChangedHandler onPlayerInfoChangedHandler;
+  @Nullable private Object lastSentExternalQueue;
   private final MediaPlayPauseKeyHandler mediaPlayPauseKeyHandler;
   private final MediaSession.Callback callback;
   private final Context context;
@@ -588,6 +590,59 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
   public void broadcastCustomCommand(SessionCommand command, Bundle args) {
     dispatchRemoteControllerTaskWithoutReturn(
         (controller, seq) -> controller.sendCustomCommand(seq, command, args));
+  }
+
+  /** App 佇列更新後，把新的 Timeline 送給 Media3 控制端。 */
+  /* package */ void onExternalQueueChanged() {
+    @Nullable Object queue = MediaSessionService.externalQueue;
+    if (queue == lastSentExternalQueue) {
+      return;
+    }
+    lastSentExternalQueue = queue;
+    onPlayerInfoChangedHandler.sendPlayerInfoChangedMessage(
+        /* excludeTimeline= */ false, /* excludeTracks= */ true);
+  }
+
+  /** 控制端的畫面已過期時，補送一次實際狀態。 */
+  /* package */ void resyncControllers() {
+    onPlayerInfoChangedHandler.sendPlayerInfoChangedMessage(
+        /* excludeTimeline= */ false, /* excludeTracks= */ true);
+  }
+
+  /**
+   * 指令交給 App 執行後，等狀態真的改變才回報完成。
+   *
+   * <p>控制端送出指令後會先顯示預期結果，收到完成才套用後續狀態。太早回報，控制端會先被拉回舊歌
+   * 再跳到新歌。App 逾時沒有反應時同樣回報完成並補送實際狀態，避免控制端停在錯誤的畫面。
+   */
+  /* package */ void completeAfterAppCommand(@Player.Command int command, Runnable complete) {
+    boolean isPlayPause = command == Player.COMMAND_PLAY_PAUSE || command == Player.COMMAND_STOP;
+    boolean playWhenReady = playerWrapper.getPlayWhenReady();
+    String songId = MediaSessionService.externalCurrentSongId;
+    @Nullable Object source = playerWrapper.getPlayerWindowUid();
+    onPlayerInfoChangedHandler.addAppCommand(
+        new AppCommand(
+            () ->
+                isPlayPause
+                    ? playerWrapper.getPlayWhenReady() != playWhenReady
+                    : !songId.equals(MediaSessionService.externalCurrentSongId)
+                        && !Util.areEqual(source, playerWrapper.getPlayerWindowUid()),
+            complete),
+        isPlayPause ? PLAY_PAUSE_TIMEOUT_MS : SONG_CHANGE_TIMEOUT_MS);
+  }
+
+  private static final long PLAY_PAUSE_TIMEOUT_MS = 1_000;
+  private static final long SONG_CHANGE_TIMEOUT_MS = 3_000;
+
+  /** 已交給 App、還沒向控制端回報完成的指令。 */
+  private static final class AppCommand {
+    final Supplier<Boolean> isSettled;
+    final Runnable complete;
+
+    AppCommand(Supplier<Boolean> isSettled, Runnable complete) {
+      this.isSettled = isSettled;
+      this.complete = complete;
+    }
   }
 
   private void dispatchOnPlayerInfoChanged(
@@ -1544,7 +1599,10 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
       }
 
       session.playerInfo =
-          session.playerInfo.copyWithPositionInfos(oldPosition, newPosition, reason);
+          session.playerInfo.copyWithPositionInfos(
+              player.toSessionPositionInfo(oldPosition),
+              player.toSessionPositionInfo(newPosition),
+              reason);
       session.onPlayerInfoChangedHandler.sendPlayerInfoChangedMessage(
           /* excludeTimeline= */ true, /* excludeTracks= */ true);
       session.dispatchRemoteControllerTaskToLegacyStub(
@@ -1619,7 +1677,9 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
       }
       session.playerInfo =
           session.playerInfo.copyWithTimelineAndSessionPositionInfo(
-              timeline, player.createSessionPositionInfoForBundling(), reason);
+              player.getCurrentTimelineWithCommandCheck(),
+              player.createSessionPositionInfoForBundling(),
+              reason);
       session.onPlayerInfoChangedHandler.sendPlayerInfoChangedMessage(
           /* excludeTimeline= */ false, /* excludeTracks= */ true);
       session.dispatchRemoteControllerTaskToLegacyStub(
@@ -1928,6 +1988,9 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
   private class PlayerInfoChangedHandler extends Handler {
 
     private static final int MSG_PLAYER_INFO_CHANGED = 1;
+    private static final int MSG_APP_COMMAND_TIMEOUT = 2;
+
+    private final List<AppCommand> appCommands = new ArrayList<>();
 
     private boolean excludeTimeline;
     private boolean excludeTracks;
@@ -1941,6 +2004,14 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
     @Override
     public void handleMessage(Message msg) {
       if (msg.what == MSG_PLAYER_INFO_CHANGED) {
+        // 先回報完成再送狀態，控制端才會套用這一次的狀態。
+        for (int i = appCommands.size() - 1; i >= 0; i--) {
+          if (appCommands.get(i).isSettled.get()) {
+            AppCommand settled = appCommands.remove(i);
+            removeMessages(MSG_APP_COMMAND_TIMEOUT, settled);
+            settled.complete.run();
+          }
+        }
         playerInfo =
             playerInfo.copyWithTimelineAndSessionPositionInfo(
                 getPlayerWrapper().getCurrentTimelineWithCommandCheck(),
@@ -1949,9 +2020,19 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
         dispatchOnPlayerInfoChanged(playerInfo, excludeTimeline, excludeTracks);
         excludeTimeline = true;
         excludeTracks = true;
+      } else if (msg.what == MSG_APP_COMMAND_TIMEOUT) {
+        AppCommand expired = (AppCommand) msg.obj;
+        appCommands.remove(expired);
+        expired.complete.run();
+        sendPlayerInfoChangedMessage(/* excludeTimeline= */ false, /* excludeTracks= */ true);
       } else {
         throw new IllegalStateException("Invalid message what=" + msg.what);
       }
+    }
+
+    public void addAppCommand(AppCommand command, long timeoutMs) {
+      appCommands.add(command);
+      sendMessageDelayed(obtainMessage(MSG_APP_COMMAND_TIMEOUT, command), timeoutMs);
     }
 
     public boolean hasPendingPlayerInfoChangedUpdate() {

@@ -441,6 +441,9 @@ import org.checkerframework.checker.initialization.qual.Initialized;
 
   @Override
   public void onPlay() {
+    if (sessionImpl.getPlayerWrapper().getPlayWhenReady()) {
+      return;
+    }
     dispatchSessionTaskWithPlayerCommand(
         COMMAND_PLAY_PAUSE,
         controller ->

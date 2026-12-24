@@ -326,6 +326,13 @@ public abstract class MediaSessionService extends Service {
   @Nullable public static volatile SkipToQueueItemHook skipToQueueItemHook;
   @Nullable public static volatile java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> externalQueue;
   @Nullable public static volatile CharSequence externalQueueTitle;
+  /**
+   * App 正在播放的歌曲 id，換歌時隨通知資料更新，比防抖後才送達的佇列索引更早。
+   *
+   * <p>播放器的 MediaItem 不帶歌曲 id，只能由 App 告知。
+   */
+  public static volatile String externalCurrentSongId = "";
+
   public static volatile long externalActiveQueueItemId =
       androidx.media3.session.legacy.MediaSessionCompat.QueueItem.UNKNOWN_ID;
 
@@ -376,6 +383,7 @@ public abstract class MediaSessionService extends Service {
           published, title, compat);
     }
     compat.setPlaybackState(session.getImpl().getPlayerWrapper().createPlaybackStateCompat());
+    session.getImpl().onExternalQueueChanged();
   }
 
   /**

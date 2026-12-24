@@ -1810,6 +1810,12 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         return p != null ? p.mediaSession : null;
     }
 
+    /// 該 ExoPlayer 是否屬於目前活躍的播放器；預載中的播放器不應呈現 App 佇列。
+    public static boolean isActivePlayer(Player candidate) {
+        AudioPlayer p = sActivePlayer;
+        return p != null && p.player == candidate;
+    }
+
     /// MD3Music fork（P1-1）：返回当前活跃播放器（供 FocusRegistry 判读共享焦点状态）。
     public static AudioPlayer getActivePlayer() {
         return sActivePlayer;
@@ -2210,6 +2216,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     public static void prewriteActiveSessionTitleArtist(
             String expectedMediaId, long generation, String title, String artist,
             String artUri) {
+        MediaSessionService.externalCurrentSongId = expectedMediaId;
         updateActiveSessionTitleArtist(expectedMediaId, generation, title, artist,
                 /* prewrite= */ true, artUri);
     }

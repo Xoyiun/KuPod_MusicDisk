@@ -334,7 +334,7 @@ class _NowPlayingExtras extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final favorites = context.watch<FavoritesProvider>();
-    final isFav = favorites.isFavorite(song.id);
+    final isFav = favorites.isFavoriteSong(song);
     // 云盘歌曲不显示红心（Song.supportsLibraryWrite：云盘 hash 写不进「我喜欢」）。
     final canFavorite = song is Song && song.supportsLibraryWrite;
     return Row(

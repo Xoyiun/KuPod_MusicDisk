@@ -112,26 +112,29 @@ List<int> buildOfflineCacheLimitStops(int deviceTotalBytes) {
 }
 
 /// Formats a byte count using SI decimal units (B, KB, MB, GB).
+///
+/// Values that round up to 1000 carry into the next unit (`1 GB`, never
+/// `1000 MB`), and trailing zeros are dropped.
 String formatDecimalBytes(int bytes) {
   if (bytes <= 0) return '0 MB';
-  if (bytes >= kDecimalGB) {
-    final gb = bytes / kDecimalGB;
-    final formatted = gb >= 10 || gb == gb.roundToDouble()
-        ? gb.toStringAsFixed(gb == gb.roundToDouble() ? 0 : 1)
-        : gb.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
-    return '$formatted GB';
-  }
-  if (bytes >= kDecimalMB) {
-    final mb = bytes / kDecimalMB;
-    final formatted = mb >= 100 || mb == mb.roundToDouble()
-        ? mb.toStringAsFixed(0)
-        : mb.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
-    return '$formatted MB';
-  }
-  if (bytes >= kDecimalKB) {
-    return '${(bytes / kDecimalKB).toStringAsFixed(1)} KB';
-  }
-  return '$bytes B';
+  if (bytes < kDecimalKB) return '$bytes B';
+  final kb = _roundedUnitValue(bytes / kDecimalKB, 1);
+  if (kb < 1000) return '${_trimZeros(kb, 1)} KB';
+  final rawMb = bytes / kDecimalMB;
+  final mbDigits = rawMb >= 100 ? 0 : 1;
+  final mb = _roundedUnitValue(rawMb, mbDigits);
+  if (mb < 1000) return '${_trimZeros(mb, mbDigits)} MB';
+  final rawGb = bytes / kDecimalGB;
+  final gbDigits = rawGb >= 10 ? 1 : 2;
+  return '${_trimZeros(rawGb, gbDigits)} GB';
+}
+
+double _roundedUnitValue(double value, int digits) =>
+    double.parse(value.toStringAsFixed(digits));
+
+String _trimZeros(double value, int digits) {
+  final text = value.toStringAsFixed(digits);
+  return digits == 0 ? text : text.replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
 /// Formats a cache limit stop (`0` means unlimited).

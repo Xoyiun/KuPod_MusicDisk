@@ -712,7 +712,7 @@ class DesktopLyricService {
         player.refreshNotification();
         // 锁屏歌词卡片只增量同步红心态：整包重推会重置原生侧进度外推基线，
         // 表现为锁屏进度条回跳。
-        _pushLockScreenFavorite(song.id, favorites.isFavorite(song.id));
+        _pushLockScreenFavorite(song.id, favorites.isFavoriteSong(song));
       }
     } catch (_) {}
   }
@@ -721,12 +721,12 @@ class DesktopLyricService {
   ///
   /// 读不到 Navigator 上下文或 provider 未装配时按未收藏处理：收藏态只影响
   /// 一个图标的填充与否，不值得让整包推送失败。
-  bool _isCurrentSongFavorited(String? songId) {
-    if (songId == null || songId.isEmpty) return false;
+  bool _isCurrentSongFavorited(Song? song) {
+    if (song == null || song.id.isEmpty) return false;
     final ctx = appNavigatorKey.currentContext;
     if (ctx == null) return false;
     try {
-      return ctx.read<FavoritesProvider>().isFavorite(songId);
+      return ctx.read<FavoritesProvider>().isFavoriteSong(song);
     } catch (_) {
       return false;
     }
@@ -752,7 +752,7 @@ class DesktopLyricService {
     if (!_lockScreenLyricEnabled) return;
     final song = _player?.currentSong;
     if (song == null) return;
-    _pushLockScreenFavorite(song.id, _favorites?.isFavorite(song.id) ?? false);
+    _pushLockScreenFavorite(song.id, _favorites?.isFavoriteSong(song) ?? false);
   }
 
   void _handleFloatingAction(String action) {
@@ -1316,7 +1316,7 @@ class DesktopLyricService {
               : line.translation,
         },
     ];
-    final favorited = _isCurrentSongFavorited(song?.id);
+    final favorited = _isCurrentSongFavorited(song);
     // 整包已带上收藏态：同步回流基线，避免紧接着的 FavoritesProvider 通知再推一次同一值
     _lockFavoriteSongId = song?.id;
     _lockFavoriteValue = favorited;

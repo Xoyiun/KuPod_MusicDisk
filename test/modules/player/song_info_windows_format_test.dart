@@ -157,7 +157,7 @@ void main() {
           // 在真实异步域内完成文件 I/O，避免 FakeAsync 挂住打开的文件句柄。
           await Future<void>.delayed(const Duration(milliseconds: 1200));
           await tester.pump();
-          expect(find.text('1.0 MB'), findsWidgets);
+          expect(find.text('1 MB'), findsWidgets);
           await tester.pumpWidget(const SizedBox());
         } finally {
           await tester.pumpWidget(const SizedBox());

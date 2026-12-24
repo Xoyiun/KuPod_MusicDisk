@@ -79,6 +79,20 @@ void main() {
     expect(effectiveTempSongCacheLimitBytes(0), 4 * kDecimalGB);
   });
 
+  test('sizes are formatted with decimal units and carry over', () {
+    expect(formatDecimalBytes(0), '0 MB');
+    expect(formatDecimalBytes(999), '999 B');
+    expect(formatDecimalBytes(1000), '1 KB');
+    expect(formatDecimalBytes(999960), '1 MB');
+    expect(formatDecimalBytes(1048576), '1 MB');
+    expect(formatDecimalBytes(31500000), '31.5 MB');
+    expect(formatDecimalBytes(99960000), '100 MB');
+    expect(formatDecimalBytes(999600000), '1 GB');
+    expect(formatDecimalBytes(1250000000), '1.25 GB');
+    expect(formatDecimalBytes(10010000000), '10 GB');
+    expect(formatDecimalBytes(100 * kDecimalGB), '100 GB');
+  });
+
   test('merges written intervals and promotes into data directory', () async {
     await store.ensurePartial('song-a', '320');
     final handle = await store.openPartForWrite('song-a', '320');

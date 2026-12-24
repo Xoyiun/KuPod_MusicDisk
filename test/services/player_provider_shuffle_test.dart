@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -62,6 +64,42 @@ void main() {
     } finally {
       player.dispose();
       await tester.pump(const Duration(seconds: 5));
+    }
+  });
+
+  testWidgets('下一首播放：同一首的另一音質移動既有項目，不重複加入', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    Song online(String id, String mixSongId) => Song(
+      id: id,
+      title: id,
+      artist: 'artist',
+      album: 'album',
+      duration: const Duration(seconds: 60),
+      url: 'https://audio.invalid/$id.mp3',
+      isOnline: true,
+      albumAudioId: mixSongId,
+    );
+    final player = PlayerProvider();
+    try {
+      // 線上起播要等音訊後端，測試環境不會完成；佇列在此之前已同步就位
+      unawaited(
+        player.playPlaylist([
+          online('a', '1'),
+          online('b', '2'),
+          online('c', '3'),
+        ], 0),
+      );
+      await tester.pump();
+
+      await player.insertAfterCurrent([online('c-flac', '3')]);
+      expect(player.playlist.map((s) => s.id), ['a', 'c', 'b']);
+
+      await player.insertAfterCurrent([online('a-flac', '1')]);
+      expect(player.playlist.map((s) => s.id), ['a', 'c', 'b']);
+      expect(player.currentIndex, 0);
+    } finally {
+      player.dispose();
+      await tester.pump(const Duration(minutes: 5)); // 起播逾時計時器
     }
   });
 }

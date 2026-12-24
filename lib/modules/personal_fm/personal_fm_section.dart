@@ -169,12 +169,11 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
     }
 
     final kugou = Provider.of<KugouProvider>(context, listen: false);
-    final playingId = Provider.of<PlayerProvider>(
+    final playingSong = Provider.of<PlayerProvider>(
       context,
       listen: false,
-    ).currentSong?.id;
-    if (playingId != null &&
-        kugou.personalFmSongs.any((s) => s.hash == playingId)) {
+    ).currentSong;
+    if (kugou.personalFmSongs.any((s) => s.isSameTrackAs(playingSong))) {
       return;
     }
     if (kugou.personalFmSongs.isNotEmpty) return;
@@ -259,7 +258,7 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
   /// 同步设好了 currentSong，详情页立刻能显示这首歌。
   void _openTrack(KugouSongDetail track) {
     final player = Provider.of<PlayerProvider>(context, listen: false);
-    if (player.currentSong?.id != track.hash) {
+    if (!track.isSameTrackAs(player.currentSong)) {
       _playSong(track);
     }
     _openPlayerDetail();
@@ -294,10 +293,10 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
       return;
     }
 
-    final playingId = player.currentSong?.id;
-    final isOnThisStation =
-        playingId != null &&
-        kugou.personalFmSongs.any((s) => s.hash == playingId);
+    final playingSong = player.currentSong;
+    final isOnThisStation = kugou.personalFmSongs.any(
+      (s) => s.isSameTrackAs(playingSong),
+    );
     if (isOnThisStation) {
       // 槽位空着说明这条队列已经没有续播器了（区块重建过、或上一个续播器退场
       // 了）。直接 resume 出来的是一条永远不会补货的队列——放完最后一首就走
@@ -327,7 +326,7 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
     setState(() => _isLoading = true);
     final kugou = Provider.of<KugouProvider>(context, listen: false);
     final player = Provider.of<PlayerProvider>(context, listen: false);
-    final onThisTrack = player.currentSong?.id == track.hash;
+    final onThisTrack = track.isSameTrackAs(player.currentSong);
     try {
       final fresh = await dislikeFmTrack(
         kugou: kugou,
@@ -369,10 +368,8 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
 
     // 卡片渲染的是播放器当前那一首，不是 songs.first：电台自己续到下一首时列表
     // 顺序不变，只有播放器的当前曲目在动。播放器不在本电台上时退回列表第一首。
-    final playingId = player.currentSong?.id;
-    final playingIndex = playingId == null
-        ? -1
-        : songs.indexWhere((s) => s.hash == playingId);
+    final playingSong = player.currentSong;
+    final playingIndex = songs.indexWhere((s) => s.isSameTrackAs(playingSong));
     final currentIndex = playingIndex >= 0 ? playingIndex : 0;
     final currentTrack = songs.isEmpty ? null : songs[currentIndex];
     final isPlaying = playingIndex >= 0 && player.isPlaying;
@@ -942,7 +939,7 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
       );
     }
     return Selector<FavoritesProvider, bool>(
-      selector: (_, favorites) => favorites.isFavorite(currentTrack.hash),
+      selector: (_, favorites) => favorites.isFavoriteSong(currentTrack.toSong()),
       builder: (context, isFavorite, _) {
         return IconButton(
           tooltip: isFavorite ? '取消收藏' : '收藏',

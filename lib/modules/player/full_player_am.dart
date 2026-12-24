@@ -5066,7 +5066,7 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
     final isFavorited =
         song != null &&
         (isOnline
-            ? context.watch<FavoritesProvider>().isFavorite(song.id)
+            ? context.watch<FavoritesProvider>().isFavoriteSong(song)
             : context.watch<LocalFavoritesProvider>().isFavorite(song.id));
 
     // tv: 传输三键 + 播放模式 + 收藏 = 控制 chrome 的核心，整行包进作用域。
@@ -5318,7 +5318,7 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
     bool isFavorited = false;
     if (curSong != null) {
       try {
-        isFavorited = context.read<FavoritesProvider>().isFavorite(curSong.id);
+        isFavorited = context.read<FavoritesProvider>().isFavoriteSong(curSong);
       } catch (_) {}
     }
     await MediaNotificationService.updateNotification(

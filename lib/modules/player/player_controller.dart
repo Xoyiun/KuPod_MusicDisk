@@ -82,7 +82,7 @@ class PlayerController extends StatelessWidget {
   }
 
   static bool isCurrentSong(BuildContext context, Song song) {
-    return context.watch<PlayerProvider>().currentSong?.id == song.id;
+    return context.watch<PlayerProvider>().currentSong?.isSameTrackAs(song) ?? false;
   }
 
   @override

@@ -829,7 +829,7 @@ Future<void> toggleDesktopLyricFromBar(BuildContext context) async {
   bool isFavorited = false;
   if (song != null) {
     try {
-      isFavorited = context.read<FavoritesProvider>().isFavorite(song.id);
+      isFavorited = context.read<FavoritesProvider>().isFavoriteSong(song);
     } catch (_) {}
   }
   await MediaNotificationService.updateNotification(

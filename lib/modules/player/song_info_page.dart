@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
 import '../../core/platform_capabilities.dart';
+import '../../core/services/cache/offline_cache_policy.dart' show formatDecimalBytes;
 import '../../core/services/usb_audio_service.dart';
 import '../../core/utils/audio_format_utils.dart';
 import '../../core/utils/audio_scanner.dart' show audioExtensions;
@@ -534,10 +535,8 @@ class _SongInfoPageState extends State<SongInfoPage> {
 
   String _formatFileSize(int bytes) {
     if (bytes <= 0) return '—';
-    if (bytes >= 1024 * 1024 * 1024) {
-      return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2)} GB';
-    }
-    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+    // 與離線快取頁同一套十進位單位，避免同一檔案兩處顯示不同大小
+    return formatDecimalBytes(bytes);
   }
 
   /// Media3 编码常量 → 位深（bit）。

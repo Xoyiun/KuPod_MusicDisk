@@ -405,10 +405,10 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     if (currentSong == null) return;
 
     final displayList = _displaySongs;
-    final index = displayList.indexWhere((s) => s.id == currentSong.id);
+    final index = currentSong.indexInTracks(displayList);
     if (index == -1) return;
 
-    setState(() => _highlightSongId = currentSong.id);
+    setState(() => _highlightSongId = displayList[index].id);
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) setState(() => _highlightSongId = null);
     });

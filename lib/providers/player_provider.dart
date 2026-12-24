@@ -1405,8 +1405,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (candidates.isEmpty) return;
     final songs = candidates.map((e) => e.toSong()).toList();
-    final currentId = _currentSong?.id;
-    if (currentId != null) songs.removeWhere((s) => s.id == currentId);
+    final current = _currentSong;
+    if (current != null) songs.removeWhere(current.isSameTrackAs);
     if (songs.isEmpty) return;
     if (resetQueue) {
       _playlist = [if (_currentSong != null) _currentSong!, ...songs];
@@ -1415,7 +1415,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _savePlaylistIfChanged();
       return;
     }
-    _playlist.removeWhere((s) => songs.any((n) => n.id == s.id));
+    _playlist.removeWhere((s) => songs.any(s.isSameTrackAs));
     _playlist.addAll(songs);
     _originalPlaylist = List.from(_playlist);
     _savePlaylistIfChanged();
@@ -7058,7 +7058,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> appendPlaylist(List<Song> songs) async {
     final newSongs = <Song>[];
     for (final song in songs) {
-      if (!_playlist.any((s) => s.id == song.id)) {
+      if (!_playlist.any(song.isSameTrackAs)) {
         newSongs.add(song);
         _playlist.add(song);
       }
@@ -7124,10 +7124,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final moveSongs = <Song>[]; // 已在列表中：需移动
     for (final song in songs) {
       // 当前正在播放的歌曲本身就是"当前"，无需移动
-      if (song.id == currentId) continue;
-      if (_playlist.any((s) => s.id == song.id)) {
-        moveSongs.add(song);
-      } else {
+      if (song.isSameTrackAs(_playlist[_currentIndex])) continue;
+      final existing = song.indexInTracks(_playlist);
+      if (existing != -1) {
+        // 移動佇列中既有的那一份（hash 可能不同），避免同一首出現兩次
+        final queued = _playlist[existing];
+        if (!moveSongs.any((s) => s.id == queued.id)) moveSongs.add(queued);
+      } else if (!newSongs.any(song.isSameTrackAs)) {
         newSongs.add(song);
       }
     }
@@ -8168,7 +8171,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final ctx = appNavigatorKey.currentContext;
       if (ctx != null) {
-        isFavorited = ctx.read<FavoritesProvider>().isFavorite(song.id);
+        isFavorited = ctx.read<FavoritesProvider>().isFavoriteSong(song);
       }
     } catch (_) {}
     _pushNotification(song, isFavorited);

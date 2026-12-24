@@ -346,7 +346,7 @@ class SongListItem extends StatelessWidget {
                   final favorited = forceFavorited
                       ? true
                       : (song.isOnline
-                          ? favorites.isFavorite(song.id)
+                          ? favorites.isFavoriteSong(song)
                           : localFavorites.isFavorite(song.id));
                   return MenuActionCell(
                     icon: favorited
@@ -702,7 +702,7 @@ class SongListItem extends StatelessWidget {
     final playbackRowState = context.select<PlayerProvider, (bool, bool)>((
       provider,
     ) {
-      final isCurrent = provider.currentSong?.id == song.id;
+      final isCurrent = provider.currentSong?.isSameTrackAs(song) ?? false;
       // 非当前行不展示播放动画，不需要跟随全局播放/暂停状态重建。
       return (isCurrent, isCurrent && provider.isPlaying);
     });
@@ -712,7 +712,7 @@ class SongListItem extends StatelessWidget {
         ? true
         : (song.isOnline
               ? context.select<FavoritesProvider, bool>(
-                  (provider) => provider.isFavorite(song.id),
+                  (provider) => provider.isFavoriteSong(song),
                 )
               : context.select<LocalFavoritesProvider, bool>(
                   (provider) => provider.isFavorite(song.id),

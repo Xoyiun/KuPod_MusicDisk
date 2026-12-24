@@ -376,6 +376,32 @@ class Song {
     );
   }
 
+  /// 可跨介面比對的 MixSongID；雲盤／本地歌曲與空值、`0` 一律視為無。
+  String? get trackMixSongId {
+    if (!isOnline || isCloud) return null;
+    final value = albumAudioId?.trim();
+    return value == null || value.isEmpty || value == '0' ? null : value;
+  }
+
+  /// 是否為同一首曲目。
+  ///
+  /// 線上歌曲的 [id] 是音檔 hash，不同介面（聽歌時光機、歌單、搜尋）可能對
+  /// 同一首歌回傳不同音質的 hash，只比 [id] 會誤判成不同首；此時以
+  /// MixSongID 為準。`==` 維持只比 [id]，避免影響佇列與快取的鍵。
+  bool isSameTrackAs(Song other) {
+    if (id == other.id) return true;
+    if (!isOnline || !other.isOnline) return false;
+    if (id.toLowerCase() == other.id.toLowerCase()) return true;
+    final mixSongId = trackMixSongId;
+    return mixSongId != null && mixSongId == other.trackMixSongId;
+  }
+
+  /// 在 [songs] 中定位本曲：優先 [id] 完全相同，其次才是 [isSameTrackAs]。
+  int indexInTracks(List<Song> songs) {
+    final exact = songs.indexWhere((s) => s.id == id);
+    return exact != -1 ? exact : songs.indexWhere(isSameTrackAs);
+  }
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

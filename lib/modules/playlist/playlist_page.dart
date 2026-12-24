@@ -711,7 +711,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     if (currentSong == null) return;
 
     final displayList = _displaySongs;
-    final index = displayList.indexWhere((s) => s.id == currentSong.id);
+    final index = currentSong.indexInTracks(displayList);
     // 随机播放 / 跨歌单场景：当前歌曲可能不在本歌单显示列表中，提示而非静默失败
     if (index == -1) {
       showToast('当前播放歌曲不在本歌单中', long: true);
@@ -720,7 +720,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
     // 高亮提示
     setState(() {
-      _highlightSongId = currentSong.id;
+      _highlightSongId = displayList[index].id;
       // 每次定位新建 GlobalKey 挂到目标项（itemBuilder 使用），
       // 避免旧 key 残留导致重复 GlobalKey 冲突
       _targetItemKey = GlobalKey();
@@ -1186,9 +1186,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       // 「我喜欢的」歌单：本歌单里的歌都算已收藏，直接把 hash 喂给
       // FavoritesProvider，红心无需等待启动同步即可显示为红色。
       if (widget.isDefaultFavorite && _songs.isNotEmpty) {
-        context.read<FavoritesProvider>().addFavoriteIds(
-          _songs.map((s) => s.id).toList(),
-        );
+        context.read<FavoritesProvider>().addFavoriteSongs(_songs);
       }
       // 缓存写入已由 PlaylistSongsLoader.fetch 处理（同 key）。网络失败
       // （apiSucceeded=false）时：有 cache 保留显示；无 cache 报错。

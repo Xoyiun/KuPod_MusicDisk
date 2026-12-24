@@ -18,7 +18,7 @@ class FavoritesRepository {
   Future<void> addFavorite(Song song) async {
     final prefs = await SharedPreferences.getInstance();
     final favorites = await getFavorites();
-    if (favorites.any((s) => s.id == song.id)) return;
+    if (favorites.any(song.isSameTrackAs)) return;
     favorites.insert(0, song);
     if (favorites.length > _maxCount) {
       favorites.removeRange(_maxCount, favorites.length);
@@ -30,7 +30,9 @@ class FavoritesRepository {
   Future<void> removeFavorite(String songId) async {
     final prefs = await SharedPreferences.getInstance();
     final favorites = await getFavorites();
-    favorites.removeWhere((s) => s.id == songId);
+    // 舊版寫入的 id 可能含大寫
+    final target = songId.toLowerCase();
+    favorites.removeWhere((s) => s.id.toLowerCase() == target);
     final jsonList = favorites.map((s) => jsonEncode(s.toJson())).toList();
     await prefs.setStringList(_key, jsonList);
   }

@@ -5927,7 +5927,7 @@ class _SettingsPageState extends State<SettingsPage>
             ListTile(
               title: const Text('清理深度图缓存'),
               subtitle: Text(
-                '当前占用 ${(_depthCacheBytes / 1048576).toStringAsFixed(1)} MB',
+                '当前占用 ${formatDecimalBytes(_depthCacheBytes)}',
               ),
               onTap: _depthCacheBytes > 0 ? _clearDepthCache : null,
             ),

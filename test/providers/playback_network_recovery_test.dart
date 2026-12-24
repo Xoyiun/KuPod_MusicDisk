@@ -179,6 +179,12 @@ void main() {
         expect(player.resolveError, isNotNull);
         expect(player.resolveError, contains('无法获取播放链接'));
         expect(player.currentSong?.id, 'recover-target');
+
+        // 预算耗尽即放弃：必须明确暂停，否则原生会一直保住前台、通知滑不掉。
+        for (var i = 0; i < 300 && audio.pauseCommandCount == 0; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(audio.pauseCommandCount, greaterThan(0));
       } finally {
         player.dispose();
         await audio.dispose();

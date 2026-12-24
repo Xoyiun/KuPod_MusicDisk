@@ -93,16 +93,8 @@ class MediaButtonReceiver : BroadcastReceiver() {
     }
 
     private fun dispatch(context: Context, command: String) {
-        val intent = Intent(context, AudioPlaybackService::class.java).apply {
-            action = AudioPlaybackService.ACTION_MEDIA_BUTTON
-            putExtra(AudioPlaybackService.EXTRA_MEDIA_COMMAND, command)
-        }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            AudioPlaybackService.dispatchMediaCommand(context, command)
         } catch (e: Exception) {
             Log.w(TAG, "dispatch failed: $command", e)
         }

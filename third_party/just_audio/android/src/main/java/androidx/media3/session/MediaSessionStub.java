@@ -169,9 +169,17 @@ import java.util.concurrent.ExecutionException;
       if (sessionImpl.isReleased()) {
         return Futures.immediateVoidFuture();
       }
-      task.run(sessionImpl.getPlayerWrapper(), controller);
-      sendSessionResult(
-          controller, sequenceNumber, new SessionResult(SessionResult.RESULT_SUCCESS));
+      PlayerWrapper player = sessionImpl.getPlayerWrapper();
+      task.run(player, controller);
+      Runnable complete =
+          () ->
+              sendSessionResult(
+                  controller, sequenceNumber, new SessionResult(SessionResult.RESULT_SUCCESS));
+      if (player.consumeAppSongChangeRequest()) {
+        sessionImpl.completeAfterAppCommand(COMMAND_SEEK_TO_MEDIA_ITEM, complete);
+      } else {
+        complete.run();
+      }
       return Futures.immediateVoidFuture();
     };
   }
@@ -324,7 +332,19 @@ import java.util.concurrent.ExecutionException;
             int resultCode = sessionImpl.onPlayerCommandRequestOnHandler(controller, command);
             if (resultCode != SessionResult.RESULT_SUCCESS) {
               // Don't run rejected command.
-              sendSessionResult(controller, sequenceNumber, new SessionResult(resultCode));
+              if (resultCode == SessionResult.RESULT_INFO_SKIPPED) {
+                // SKIPPED 代表 App 會自行處理。Media3 控制端（至少到 1.10.1）無法解析這個代碼，
+                // 會一直等待結果並擋住後續所有狀態更新，所以對外回報成功。
+                sessionImpl.completeAfterAppCommand(
+                    command,
+                    () ->
+                        sendSessionResult(
+                            controller,
+                            sequenceNumber,
+                            new SessionResult(SessionResult.RESULT_SUCCESS)));
+              } else {
+                sendSessionResult(controller, sequenceNumber, new SessionResult(resultCode));
+              }
               return;
             }
             if (command == COMMAND_SET_VIDEO_SURFACE) {
@@ -717,11 +737,40 @@ import java.util.concurrent.ExecutionException;
     }
   }
 
+  /**
+   * 執行播放或暫停；已經是目標狀態時只補送實際狀態。
+   *
+   * <p>App 的指令回呼只收到「切換播放」，控制端畫面過期時重複的播放會被當成暫停，反之亦然。
+   */
+  private void setPlayWhenReadyForControllerInfo(
+      ControllerInfo controller,
+      int sequenceNumber,
+      boolean playWhenReady,
+      SessionTask<ListenableFuture<Void>, MediaSessionImpl> task) {
+    @Nullable MediaSessionImpl sessionImpl = this.sessionImpl.get();
+    if (sessionImpl == null || sessionImpl.isReleased()) {
+      return;
+    }
+    postOrRun(
+        sessionImpl.getApplicationHandler(),
+        () -> {
+          if (!sessionImpl.isReleased()
+              && sessionImpl.getPlayerWrapper().getPlayWhenReady() == playWhenReady) {
+            sendSessionResult(
+                controller, sequenceNumber, new SessionResult(SessionResult.RESULT_SUCCESS));
+            sessionImpl.resyncControllers();
+            return;
+          }
+          queueSessionTaskWithPlayerCommandForControllerInfo(
+              controller, sequenceNumber, COMMAND_PLAY_PAUSE, task);
+        });
+  }
+
   public void playForControllerInfo(ControllerInfo controller, int sequenceNumber) {
-    queueSessionTaskWithPlayerCommandForControllerInfo(
+    setPlayWhenReadyForControllerInfo(
         controller,
         sequenceNumber,
-        COMMAND_PLAY_PAUSE,
+        /* playWhenReady= */ true,
         sendSessionResultSuccess(
             player -> {
               @Nullable MediaSessionImpl impl = sessionImpl.get();
@@ -746,8 +795,11 @@ import java.util.concurrent.ExecutionException;
   }
 
   public void pauseForControllerInfo(ControllerInfo controller, int sequenceNumber) {
-    queueSessionTaskWithPlayerCommandForControllerInfo(
-        controller, sequenceNumber, COMMAND_PLAY_PAUSE, sendSessionResultSuccess(Player::pause));
+    setPlayWhenReadyForControllerInfo(
+        controller,
+        sequenceNumber,
+        /* playWhenReady= */ false,
+        sendSessionResultSuccess(Player::pause));
   }
 
   @Override
@@ -1657,11 +1709,15 @@ import java.util.concurrent.ExecutionException;
     if (caller == null) {
       return;
     }
-    queueSessionTaskWithPlayerCommand(
-        caller,
-        sequenceNumber,
-        COMMAND_PLAY_PAUSE,
-        sendSessionResultSuccess(player -> player.setPlayWhenReady(playWhenReady)));
+    @Nullable
+    ControllerInfo controller = connectedControllersManager.getController(caller.asBinder());
+    if (controller != null) {
+      setPlayWhenReadyForControllerInfo(
+          controller,
+          sequenceNumber,
+          playWhenReady,
+          sendSessionResultSuccess(player -> player.setPlayWhenReady(playWhenReady)));
+    }
   }
 
   @Override

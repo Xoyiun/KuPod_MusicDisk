@@ -267,8 +267,7 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
 
         private fun buildDismissIntent(): PendingIntent {
             val intent = Intent(context, AudioPlaybackService::class.java)
-                .setAction(AudioPlaybackService.ACTION_STOP)
-                .putExtra(AudioPlaybackService.EXTRA_PAUSE_AND_STOP_SESSION, true)
+                .setAction(AudioPlaybackService.ACTION_NOTIFICATION_DISMISSED)
             return PendingIntent.getService(
                 context,
                 REQUEST_CODE_NOTIFICATION_DISMISS,
@@ -317,6 +316,12 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         ): Boolean = delegate.handleCustomCommand(session, action, extras)
     }
 
+    override fun isResumeExpected(): Boolean = AudioPlayer.isResumeExpected()
+
+    override fun onForegroundStateChanged(inForeground: Boolean) {
+        AudioPlaybackService.onMediaForegroundChanged()
+    }
+
     override fun onBind(intent: Intent?): IBinder? {
         // MD3Music fork v32：本进程自绑定（AudioPlaybackService onCreate 的媒体3
         // 通知承载装配）走专用内部 action，不参与连车唤醒判定——onBind 回调语境
@@ -352,11 +357,7 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
      * 等价于"车机来了但 App 还什么都没有"——走既有线控唤醒链拉起进程并自动续播。
      * 排除项：原子随身听的 vivo 专用 action（进程活着时它常驻绑定，放行会变成变相
      * 开机自播）、本进程自绑定（专用 action，见 onBind）。15s 节流防重试风暴；
-     * flutter.settings_autoplay_on_car_connect 默认开可关。拉起链：
-     * startForegroundService(AudioPlaybackService, ACTION_MEDIA_BUTTON,
-     * command="play", wakeOrigin=car) → ensureForeground → headless 引擎恢复 →
-     * playerReady 后派发 play（同时头侧按 wakeOrigin 放开媒体会话创建，车机卡片
-     * 才有内容）。
+     * flutter.settings_autoplay_on_car_connect 默认开可关。
      */
     private fun maybeWakeForCarConnect(action: String?) {
         if (action == ACTION_INTERNAL_MEDIA_HOST_BIND) return
@@ -387,17 +388,8 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
             "CarAutoResume",
             "external bind action=$action without active session → wake & auto play"
         )
-        val svc = Intent(this, AudioPlaybackService::class.java).apply {
-            this.action = AudioPlaybackService.ACTION_MEDIA_BUTTON
-            putExtra(AudioPlaybackService.EXTRA_MEDIA_COMMAND, "play")
-            putExtra(AudioPlaybackService.EXTRA_WAKE_ORIGIN, "car")
-        }
         try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                startForegroundService(svc)
-            } else {
-                startService(svc)
-            }
+            AudioPlaybackService.dispatchMediaCommand(this, "play")
         } catch (t: Throwable) {
             Log.w("CarAutoResume", "wake dispatch failed", t)
         }

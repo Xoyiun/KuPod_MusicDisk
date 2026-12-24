@@ -124,9 +124,6 @@ class AudioPlayer {
   // MD3Music fork: Media3 AudioFocusManager 原始焦点事件（Android）
   final _audioFocusSubject = BehaviorSubject<int>.seeded(0);
   StreamSubscription<int>? _audioFocusSubscription;
-  // MD3Music fork（D8）：通话模式变化事件（Android AudioManager.getMode）
-  final _callModeSubject = BehaviorSubject<int>.seeded(0);
-  StreamSubscription<int>? _callModeSubscription;
 
   String? _id;
   final _proxy = _ProxyHttpServer();
@@ -586,15 +583,6 @@ class AudioPlayer {
     return _audioFocusSubject.stream;
   }
 
-  /// 通话模式变化流（Android）：值为 AudioManager 模式常量
-  /// （0=NORMAL, 2=IN_CALL, 3=IN_COMMUNICATION）。API 31+ 走原生
-  /// OnModeChangedListener；低版本由上层轮询 [getAudioMode] 兜底。
-  /// 仅 Android 有效，其他平台恒为 0。
-  Stream<int> get callModeChangeStream {
-    _ensureAudioFocusSubscription();
-    return _callModeSubject.stream;
-  }
-
   void _ensureAudioFocusSubscription() {
     final id = _id;
     if (!_isAndroid() || id == null) return;
@@ -607,62 +595,17 @@ class AudioPlayer {
             .receiveBroadcastStream()
             .cast<int>()
             .listen(_audioFocusSubject.add);
-    if (_callModeSubscription == null) {
-      _callModeSubscription =
-          EventChannel('com.ryanheise.just_audio.call_mode_events.$id')
-              .receiveBroadcastStream()
-              .cast<int>()
-              .listen(_callModeSubject.add);
-    }
-    // MD3Music fork（D1）: 优先补发合并配置（policy + forceWpd 单次下发）；
-    // 合并配置存在时跳过下面两个旧接口的补发，避免一轮内发两次旧接口。
-    final pendingConfig = _pendingFocusConfig;
-    if (pendingConfig != null) {
-      _pendingFocusConfig = null;
+    // MD3Music fork（P1-1）: 播放器就绪后补发启动阶段缓存的进程级焦点策略
+    final pendingPolicy = _pendingFocusPolicy;
+    if (pendingPolicy != null) {
       _pendingFocusPolicy = null;
-      _pendingForceWillPauseWhenDucked = null;
       // ignore: avoid_print
-      print('[AudioFocusFork] flush pending config=${pendingConfig.$1} '
-          'forceWpd=${pendingConfig.$2} id=$id');
+      print('[AudioFocusFork] flush pending policy=$pendingPolicy id=$id');
       // ignore: discarded_futures
       MethodChannel('com.ryanheise.just_audio.methods.$id')
-          .invokeMethod('setFocusConfig', {
-        'policy': pendingConfig.$1,
-        'forceWillPauseWhenDucked': pendingConfig.$2,
-      });
-    } else {
-      // MD3Music fork: 播放器就绪后补发启动阶段缓存的 forced willPauseWhenDucked
-      final pending = _pendingForceWillPauseWhenDucked;
-      if (pending != null) {
-        _pendingForceWillPauseWhenDucked = null;
-        // ignore: avoid_print
-        print('[AudioFocusFork] flush pending force=$pending id=$id');
-        // ignore: discarded_futures
-        MethodChannel('com.ryanheise.just_audio.methods.$id')
-            .invokeMethod('setForceWillPauseWhenDucked', {'force': pending});
-      }
-      // MD3Music fork（P1-1）: 补发缓存的进程级焦点策略（与 forced 同理）
-      final pendingPolicy = _pendingFocusPolicy;
-      if (pendingPolicy != null) {
-        _pendingFocusPolicy = null;
-        // ignore: avoid_print
-        print('[AudioFocusFork] flush pending policy=$pendingPolicy id=$id');
-        // ignore: discarded_futures
-        MethodChannel('com.ryanheise.just_audio.methods.$id')
-            .invokeMethod('setFocusPolicy', {'policy': pendingPolicy});
-      }
+          .invokeMethod('setFocusPolicy', {'policy': pendingPolicy});
     }
-    // MD3Music fork（D8）: 补发缓存的通话监听开关（与 forced 同理）
-    final pendingWatch = _pendingCallModeWatch;
-    if (pendingWatch != null) {
-      _pendingCallModeWatch = null;
-      // ignore: avoid_print
-      print('[AudioFocusFork] flush pending callModeWatch=$pendingWatch id=$id');
-      // ignore: discarded_futures
-      MethodChannel('com.ryanheise.just_audio.methods.$id')
-          .invokeMethod('setCallModeWatch', {'enabled': pendingWatch});
-    }
-    // MD3Music fork（伴唱·静默会话）：补发缓存的静默会话标志（与 forced 同理）
+    // MD3Music fork（伴唱·静默会话）：补发缓存的静默会话标志（与焦点策略同理）
     final pendingSilent = _pendingSilentSession;
     if (pendingSilent != null) {
       _pendingSilentSession = null;
@@ -1427,32 +1370,6 @@ class AudioPlayer {
     return null;
   }
 
-  /// MD3Music fork: 强制 Media3 的 willPauseWhenDucked。
-  /// true → duck 型中断按 pause 处理（音量不变，供「保持播放与音量」「暂停后自动恢复」）；
-  /// false → 恢复 Media3 默认（duck 型中断自动降音量，供「降低音量后自动恢复」）。
-  /// 仅 Android 有效。播放器未初始化（_id 为 null）时缓存，就绪后自动补发。
-  Future<void> setForceWillPauseWhenDucked(bool force) async {
-    if (_disposed) return;
-    if (!_isAndroid()) return;
-    // ignore: avoid_print
-    print('[AudioFocusFork] setForceWillPauseWhenDucked force=$force id=$_id');
-    _pendingForceWillPauseWhenDucked = force;
-    if (_id == null ||
-        _platformValue == null ||
-        _platformValue is _IdleAudioPlayer) return;
-    try {
-      final channel = MethodChannel('com.ryanheise.just_audio.methods.$_id');
-      await channel
-          .invokeMethod('setForceWillPauseWhenDucked', {'force': force});
-    } catch (e) {
-      // ignore: avoid_print
-      print('[AudioFocusFork] setForceWillPauseWhenDucked failed: $e');
-    }
-  }
-
-  /// MD3Music fork: 播放器未初始化时缓存的 forced 值，_ensureAudioFocusSubscription 补发。
-  bool? _pendingForceWillPauseWhenDucked;
-
   /// MD3Music fork（P1-1）：下发进程级焦点策略。
   ///
   /// [policy] 取值：`native`（Media3 默认行为）、`dartManaged`（只转发事件、
@@ -1479,76 +1396,19 @@ class AudioPlayer {
   /// MD3Music fork: 播放器未初始化时缓存的焦点策略，_ensureAudioFocusSubscription 补发。
   String? _pendingFocusPolicy;
 
-  /// MD3Music fork（D1）：一次性合并下发策略 + forced WPD。
-  ///
-  /// [policy] 取值同 [setFocusPolicy]；[forceWillPauseWhenDucked] 同
-  /// [setForceWillPauseWhenDucked]。Dart 侧单次通道调用，原生只走一轮脏标记合并，
-  /// 避免两次 setter 各触发一轮 abandon→request。仅 Android 有效。
-  Future<void> setFocusConfig(String policy, bool forceWillPauseWhenDucked) async {
-    if (_disposed) return;
-    if (!_isAndroid()) return;
-    // ignore: avoid_print
-    print('[AudioFocusFork] setFocusConfig policy=$policy '
-        'forceWpd=$forceWillPauseWhenDucked id=$_id');
-    _pendingFocusConfig = (policy, forceWillPauseWhenDucked);
-    // 合并接口覆盖旧缓存：补发时不再顺序发两次旧接口。
-    _pendingFocusPolicy = null;
-    _pendingForceWillPauseWhenDucked = null;
+  /// MD3Music fork：当前暂停是否由会自行结束的中断造成、之后会自动恢复。
+  /// 为 true 时媒体通知在暂停态仍保住前台；平台起播时自动清除。仅 Android 有效。
+  Future<void> setResumeExpected(bool expected) async {
+    if (_disposed || !_isAndroid()) return;
     if (_id == null ||
         _platformValue == null ||
         _platformValue is _IdleAudioPlayer) return;
     try {
       final channel = MethodChannel('com.ryanheise.just_audio.methods.$_id');
-      await channel.invokeMethod('setFocusConfig', {
-        'policy': policy,
-        'forceWillPauseWhenDucked': forceWillPauseWhenDucked,
-      });
-      // 成功即清 pending（避免就绪后重复补发）。
-      _pendingFocusConfig = null;
+      await channel.invokeMethod('setResumeExpected', {'expected': expected});
     } catch (e) {
       // ignore: avoid_print
-      print('[AudioFocusFork] setFocusConfig failed: $e');
-    }
-  }
-
-  /// MD3Music fork（D1）：播放器未初始化时缓存的合并配置（policy, forceWpd）。
-  (String, bool)? _pendingFocusConfig;
-
-  /// MD3Music fork（D8）：读取当前音频模式（0=NORMAL, 2=IN_CALL, 3=IN_COMMUNICATION）。
-  /// 仅 Android 有效；其他平台恒返回 0。播放器未就绪时返回 null。
-  Future<int?> getAudioMode() async {
-    if (_disposed || !_isAndroid()) return 0;
-    if (_id == null ||
-        _platformValue == null ||
-        _platformValue is _IdleAudioPlayer) return null;
-    try {
-      final channel = MethodChannel('com.ryanheise.just_audio.methods.$_id');
-      final mode = await channel.invokeMethod('getAudioMode');
-      return mode is int ? mode : 0;
-    } catch (e) {
-      // ignore: avoid_print
-      print('[AudioFocusFork] getAudioMode failed: $e');
-      return 0;
-    }
-  }
-
-  /// MD3Music fork（D8）：注册/注销音频模式监听（API 31+）；低版本由 Dart 轮询兜底。
-  /// 仅 Android 有效。播放器未初始化时缓存，就绪后自动补发。
-  Future<void> setCallModeWatch(bool enabled) async {
-    if (_disposed) return;
-    if (!_isAndroid()) return;
-    // ignore: avoid_print
-    print('[AudioFocusFork] setCallModeWatch enabled=$enabled id=$_id');
-    _pendingCallModeWatch = enabled;
-    if (_id == null ||
-        _platformValue == null ||
-        _platformValue is _IdleAudioPlayer) return;
-    try {
-      final channel = MethodChannel('com.ryanheise.just_audio.methods.$_id');
-      await channel.invokeMethod('setCallModeWatch', {'enabled': enabled});
-    } catch (e) {
-      // ignore: avoid_print
-      print('[AudioFocusFork] setCallModeWatch failed: $e');
+      print('[AudioFocusFork] setResumeExpected failed: $e');
     }
   }
 
@@ -1567,9 +1427,6 @@ class AudioPlayer {
       print('[AudioFocusFork] reacquireOwnerFocus failed: $e');
     }
   }
-
-  /// MD3Music fork（D8）：播放器未初始化时缓存的通话监听开关，_ensureAudioFocusSubscription 补发。
-  bool? _pendingCallModeWatch;
 
   /// MD3Music fork（伴唱·静默会话）：把本播放器标记为「背景伴唱」角色。
   ///
@@ -2288,8 +2145,6 @@ class AudioPlayer {
         // MD3Music fork: 取消焦点事件订阅（id 失效）
         await _audioFocusSubscription?.cancel();
         _audioFocusSubscription = null;
-        await _callModeSubscription?.cancel();
-        _callModeSubscription = null;
       }
     }
   }

@@ -39,14 +39,11 @@ class VivoMixSync {
   FavoritesProvider? _favorites;
   LibraryProvider? _library;
   Timer? _debounce;
-  String? _lastPayloadFingerprint;
+  (int, int, int)? _lastPayloadFingerprint;
 
-  /// v50：状态回显去重（循环模式 / 当前曲红心）。
-  int? _lastLoopMode;
-  bool? _lastIsFav;
-  // MD3Music fork v64: 当前曲 id 也进去重闸门（换曲要重推红心态）。
-  String? _lastSongId;
-  int? _lastQueueIndex;
+  /// v50：最近一次成功推送的状态（循环模式、红心、当前曲 id、队列索引）。
+  /// v64：曲目 id 也在内——两首都已收藏时红心不变，但换曲仍要重推。
+  (int, bool?, String?, int)? _lastState;
 
   /// App 首帧后调用（provider 均已创建）；重复调用为换绑（引擎重建场景）。
   void attach({
@@ -113,73 +110,80 @@ class VivoMixSync {
     final favorites = _favorites;
     final library = _library;
     if (player == null || favorites == null || library == null) return;
+    // 先列表后状态：状态里的队列索引必须落在新队列上。
+    unawaited(_pushLists(player, favorites, library));
+    unawaited(_pushState(player, favorites));
+  }
 
+  Future<void> _pushLists(
+    PlayerProvider player,
+    FavoritesProvider favorites,
+    LibraryProvider library,
+  ) async {
     final currentSongs = player.playlist;
     // MD3Music fork v65：收藏树 = 云端「我喜欢」整表 + App 内红心（按 id 去重），
     // 不能直接用 favorites.favorites（那只有 App 内点过红心的歌）。
     final favoriteSongs = favorites.favoritesForBridge;
     final localSongs = library.allSongs.take(_localCap).toList(growable: false);
 
-    // 内容指纹：三棵树的 id 串未变就不推（高频 notify 下免重复编码/IPC）。
-    final fingerprint = _fingerprint(currentSongs) + '|'
-        + _fingerprint(favoriteSongs) + '|'
-        + _fingerprint(localSongs);
-    // v50：状态回显必须在指纹闸门**之前**——切循环模式/红心时列表指纹不变，
-    // 放在闸门后会被提前 return 吞掉（岛上按钮状态就永远不更新）。
-    _pushState(player, favorites);
     // v51：冷启动队列/收藏未恢复时的全空快照不推——岛会先拉到空树显示
     // "暂无歌曲"，队列就绪的下一份推送又刷回（真机实测偶现抖动）。
     if (currentSongs.isEmpty && favoriteSongs.isEmpty && localSongs.isEmpty) {
       return;
     }
-    if (fingerprint == _lastPayloadFingerprint) {
-      debugPrint('[VivoMixSync] push skipped: current=${currentSongs.length} '
-          'fav=${favoriteSongs.length} local=${localSongs.length}');
-      return;
-    }
-    _lastPayloadFingerprint = fingerprint;
+    // 三棵树的内容未变就不推（高频 notify 下免重复编码/IPC）。
+    final payload = (
+      fingerprint(currentSongs),
+      fingerprint(favoriteSongs),
+      fingerprint(localSongs),
+    );
+    if (payload == _lastPayloadFingerprint) return;
     debugPrint('[VivoMixSync] push: current=${currentSongs.length} '
         'fav=${favoriteSongs.length} local=${localSongs.length}');
-
-    // ignore: discarded_futures
-    MediaNotificationService.updateVivoMixLists(
+    final delivered = await MediaNotificationService.updateVivoMixLists(
       current: currentSongs.map(_toMap).toList(growable: false),
       favorites: favoriteSongs.map(_toMap).toList(growable: false),
       local: localSongs.map(_toMap).toList(growable: false),
       currentIndex: player.currentIndex,
     );
+    // 送达才记账，失败的快照下次照常重推。
+    if (delivered) _lastPayloadFingerprint = payload;
   }
 
-  /// v50：状态回显（循环模式 + 当前曲红心 + 目前佇列索引）——值没变就不推。
-  void _pushState(PlayerProvider player, FavoritesProvider favorites) {
+  /// v50：状态回显（循环模式 + 当前曲红心 + 队列索引）——值没变就不推。
+  Future<void> _pushState(
+    PlayerProvider player,
+    FavoritesProvider favorites,
+  ) async {
     final loopMode = player.roomPlayModeValue;
-    final song = player.currentSong;
-    final isFav = song == null ? null : favorites.favoriteIds.contains(song.id);
-    // MD3Music fork v64: 曲目 id 进闸门——A->B 两首都已收藏时 isFav 不变，但 B 的
-    // metadata 不带 RATING（红心写在上一首的 item 上），岛上红心会停在旧曲。
-    final songId = song?.id;
+    final songId = player.currentSong?.id;
+    final isFav =
+        songId == null ? null : favorites.favoriteIds.contains(songId);
     final currentIndex = player.currentIndex;
-    if (loopMode == _lastLoopMode &&
-        isFav == _lastIsFav &&
-        songId == _lastSongId &&
-        currentIndex == _lastQueueIndex) {
-      return;
-    }
-    _lastLoopMode = loopMode;
-    _lastIsFav = isFav;
-    _lastSongId = songId;
-    _lastQueueIndex = currentIndex;
-    debugPrint('[VivoMixSync] pushState: loop=$loopMode isFav=$isFav song=$songId idx=$currentIndex');
-    // ignore: discarded_futures
-    MediaNotificationService.updateVivoMixState(
+    final state = (loopMode, isFav, songId, currentIndex);
+    if (state == _lastState) return;
+    final delivered = await MediaNotificationService.updateVivoMixState(
       loopMode: loopMode,
       isFav: isFav,
       currentIndex: currentIndex,
     );
+    if (delivered) _lastState = state;
   }
 
-  String _fingerprint(List<Song> songs) =>
-      songs.length.toString() + ':' + songs.map((s) => s.id).join(',');
+  /// 覆盖 [_toMap] 下发的全部字段：标题、封面等后补的信息变了也要重推。
+  @visibleForTesting
+  static int fingerprint(List<Song> songs) => Object.hashAll(
+        songs.map(
+          (s) => Object.hash(
+            s.id,
+            s.displayName,
+            s.artist,
+            s.album,
+            s.artworkUri,
+            s.duration,
+          ),
+        ),
+      );
 
   Map<String, dynamic> _toMap(Song song) => {
         'id': song.id,

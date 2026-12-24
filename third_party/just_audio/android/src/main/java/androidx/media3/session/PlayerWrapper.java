@@ -54,6 +54,7 @@ import androidx.media3.session.legacy.MediaSessionCompat;
 import androidx.media3.session.legacy.PlaybackStateCompat;
 import androidx.media3.session.legacy.VolumeProviderCompat;
 import com.google.common.collect.ImmutableList;
+import com.ryanheise.just_audio.AudioPlayer;
 import java.util.List;
 
 /**
@@ -103,6 +104,98 @@ import java.util.List;
     this.availableSessionCommands = availableSessionCommands;
     this.availablePlayerCommands = availablePlayerCommands;
     this.legacyExtras = legacyExtras;
+  }
+
+  @Nullable private List<MediaSessionCompat.QueueItem> externalQueueSource;
+  @Nullable private ExternalQueueTimeline.Queue externalQueue;
+  @Nullable private ExternalQueueTimeline externalTimeline;
+  private boolean appSongChangeRequested;
+
+  /** App 佇列的 Timeline；沒有佇列或當前曲目不在佇列中時回傳 null，改用播放器自己的 Timeline。 */
+  @Nullable
+  private ExternalQueueTimeline getExternalTimeline() {
+    @Nullable List<MediaSessionCompat.QueueItem> source = MediaSessionService.externalQueue;
+    @Nullable MediaItem current = super.getCurrentMediaItem();
+    if (source == null
+        || source.isEmpty()
+        || current == null
+        || !AudioPlayer.isActivePlayer(getWrappedPlayer())) {
+      return null;
+    }
+    if (externalQueue == null || externalQueueSource != source) {
+      externalQueue = ExternalQueueTimeline.Queue.from(source);
+      externalQueueSource = source;
+      externalTimeline = null;
+    }
+    int index =
+        externalQueue.indexOf(
+            MediaSessionService.externalCurrentSongId,
+            MediaSessionService.externalActiveQueueItemId);
+    if (index == C.INDEX_UNSET) {
+      return null;
+    }
+    Timeline playerTimeline = super.getCurrentTimeline();
+    if (externalTimeline == null
+        || externalTimeline.currentIndex != index
+        || externalTimeline.playerTimeline != playerTimeline) {
+      externalTimeline =
+          new ExternalQueueTimeline(
+              externalQueue, index, playerTimeline, super.getCurrentMediaItemIndex());
+    }
+    return externalTimeline;
+  }
+
+  /** 把播放器的位置資訊換算成佇列中的位置。 */
+  public PositionInfo toSessionPositionInfo(PositionInfo position) {
+    @Nullable ExternalQueueTimeline timeline = getExternalTimeline();
+    if (timeline == null) {
+      return position;
+    }
+    return new PositionInfo(
+        position.windowUid,
+        timeline.currentIndex,
+        position.mediaItem,
+        position.periodUid,
+        timeline.currentIndex,
+        position.positionMs,
+        position.contentPositionMs,
+        position.adGroupIndex,
+        position.adIndexInAdGroup);
+  }
+
+  /** 佇列由 App 維護時，外部控制端不得改動播放器自己的播放清單。 */
+  private boolean isPlaylistManagedByApp() {
+    @Nullable List<MediaSessionCompat.QueueItem> source = MediaSessionService.externalQueue;
+    return source != null && !source.isEmpty();
+  }
+
+  /** 點選佇列中的其他曲目時交給 App 換歌；回傳 false 表示應由播放器自行處理。 */
+  private boolean skipToExternalItem(ExternalQueueTimeline timeline, int mediaItemIndex) {
+    if (mediaItemIndex == timeline.currentIndex) {
+      return false;
+    }
+    MediaSessionService.SkipToQueueItemHook hook = MediaSessionService.skipToQueueItemHook;
+    if (hook != null && mediaItemIndex >= 0 && mediaItemIndex < timeline.getWindowCount()) {
+      hook.onSkipToQueueItem(timeline.queue.queueIds[mediaItemIndex]);
+      appSongChangeRequested = true;
+    }
+    return true;
+  }
+
+  /** 剛執行的指令是否已轉為請 App 換歌；讀取後清除。 */
+  /* package */ boolean consumeAppSongChangeRequest() {
+    boolean requested = appSongChangeRequested;
+    appSongChangeRequested = false;
+    return requested;
+  }
+
+  /** 播放器目前音源的識別，換歌載入新音源後才會改變。 */
+  @Nullable
+  /* package */ Object getPlayerWindowUid() {
+    Timeline timeline = super.getCurrentTimeline();
+    return timeline.isEmpty()
+        ? null
+        : timeline.getWindow(super.getCurrentMediaItemIndex(), new Timeline.Window()).uid;
   }
 
   public void setAvailableCommands(
@@ -238,6 +331,13 @@ import java.util.List;
   @Override
   public void seekToDefaultPosition(int mediaItemIndex) {
     verifyApplicationThread();
+    @Nullable ExternalQueueTimeline timeline = getExternalTimeline();
+    if (timeline != null) {
+      if (!skipToExternalItem(timeline, mediaItemIndex)) {
+        super.seekToDefaultPosition();
+      }
+      return;
+    }
     super.seekToDefaultPosition(mediaItemIndex);
   }
 
@@ -262,6 +362,13 @@ import java.util.List;
   @Override
   public void seekTo(int mediaItemIndex, long positionMs) {
     verifyApplicationThread();
+    @Nullable ExternalQueueTimeline timeline = getExternalTimeline();
+    if (timeline != null) {
+      if (!skipToExternalItem(timeline, mediaItemIndex)) {
+        super.seekTo(positionMs);
+      }
+      return;
+    }
     super.seekTo(mediaItemIndex, positionMs);
   }
 
@@ -494,66 +601,99 @@ import java.util.List;
   @Override
   public void addMediaItem(MediaItem mediaItem) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.addMediaItem(mediaItem);
   }
 
   @Override
   public void addMediaItem(int index, MediaItem mediaItem) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.addMediaItem(index, mediaItem);
   }
 
   @Override
   public void addMediaItems(List<MediaItem> mediaItems) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.addMediaItems(mediaItems);
   }
 
   @Override
   public void addMediaItems(int index, List<MediaItem> mediaItems) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.addMediaItems(index, mediaItems);
   }
 
   @Override
   public void clearMediaItems() {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.clearMediaItems();
   }
 
   @Override
   public void removeMediaItem(int index) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.removeMediaItem(index);
   }
 
   @Override
   public void removeMediaItems(int fromIndex, int toIndex) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.removeMediaItems(fromIndex, toIndex);
   }
 
   @Override
   public void moveMediaItem(int currentIndex, int newIndex) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.moveMediaItem(currentIndex, newIndex);
   }
 
   @Override
   public void moveMediaItems(int fromIndex, int toIndex, int newIndex) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.moveMediaItems(fromIndex, toIndex, newIndex);
   }
 
   @Override
   public void replaceMediaItem(int index, MediaItem mediaItem) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.replaceMediaItem(index, mediaItem);
   }
 
   @Override
   public void replaceMediaItems(int fromIndex, int toIndex, List<MediaItem> mediaItems) {
     verifyApplicationThread();
+    if (isPlaylistManagedByApp()) {
+      return;
+    }
     super.replaceMediaItems(fromIndex, toIndex, mediaItems);
   }
 
@@ -666,7 +806,8 @@ import java.util.List;
   @Override
   public Timeline getCurrentTimeline() {
     verifyApplicationThread();
-    return super.getCurrentTimeline();
+    @Nullable ExternalQueueTimeline timeline = getExternalTimeline();
+    return timeline != null ? timeline : super.getCurrentTimeline();
   }
 
   public Timeline getCurrentTimelineWithCommandCheck() {
@@ -717,13 +858,17 @@ import java.util.List;
   @Override
   public int getMediaItemCount() {
     verifyApplicationThread();
-    return super.getMediaItemCount();
+    @Nullable ExternalQueueTimeline timeline = getExternalTimeline();
+    return timeline != null ? timeline.getWindowCount() : super.getMediaItemCount();
   }
 
   @Override
   public MediaItem getMediaItemAt(int index) {
     verifyApplicationThread();
-    return super.getMediaItemAt(index);
+    @Nullable ExternalQueueTimeline timeline = getExternalTimeline();
+    return timeline != null
+        ? timeline.getWindow(index, new Timeline.Window()).mediaItem
+        : super.getMediaItemAt(index);
   }
 
   @SuppressWarnings("deprecation") // Forwarding deprecated call
@@ -737,7 +882,8 @@ import java.util.List;
   @Override
   public int getCurrentMediaItemIndex() {
     verifyApplicationThread();
-    return super.getCurrentMediaItemIndex();
+    @Nullable ExternalQueueTimeline timeline = getExternalTimeline();
+    return timeline != null ? timeline.currentIndex : super.getCurrentMediaItemIndex();
   }
 
   @SuppressWarnings("deprecation") // Forwarding deprecated call
@@ -998,7 +1144,8 @@ import java.util.List;
   @Override
   public int getCurrentPeriodIndex() {
     verifyApplicationThread();
-    return super.getCurrentPeriodIndex();
+    @Nullable ExternalQueueTimeline timeline = getExternalTimeline();
+    return timeline != null ? timeline.currentIndex : super.getCurrentPeriodIndex();
   }
 
   @Override
@@ -1073,9 +1220,12 @@ import java.util.List;
       actions |= PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM;
     }
     long externalActiveId = MediaSessionService.externalActiveQueueItemId;
+    @Nullable ExternalQueueTimeline externalTimeline = getExternalTimeline();
     long queueItemId =
         hasExternalQueue
-            ? externalActiveId
+            ? (externalTimeline != null
+                ? externalTimeline.queue.queueIds[externalTimeline.currentIndex]
+                : externalActiveId)
             : (isCommandAvailable(COMMAND_GET_TIMELINE)
                 ? LegacyConversions.convertToQueueItemId(getCurrentMediaItemIndex())
                 : MediaSessionCompat.QueueItem.UNKNOWN_ID);

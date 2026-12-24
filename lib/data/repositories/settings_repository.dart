@@ -2463,7 +2463,7 @@ class SettingsRepository {
       'settings_show_quality_downgrade_toast';
   static const String _keyMvAudioFallback = 'settings_mv_audio_fallback';
 
-  /// 是否完全忽略音频焦点（不响应来电 / 导航 / 拔耳机等中断），默认关闭。
+  /// 是否完全忽略音频焦点（不响应来电 / 导航等中断），默认关闭。
   Future<bool> getIgnoreAudioFocus() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_keyIgnoreAudioFocus) ?? false;
@@ -2568,8 +2568,8 @@ class SettingsRepository {
   }
 
   // ===== 常驻保活通知（1002） =====
-  /// 原生 `AudioPlaybackService` 每次现读同一 key（带 `flutter.` 前缀），
-  /// 默认关闭：日常依赖 Media3 播放通知（1001），严格杀后台 ROM 可手动开启。
+  /// 原生 `KeepalivePolicy` 每次现读同一 key（带 `flutter.` 前缀），
+  /// 默认关闭：播放中由 Media3 播放通知（1001）承载；开启后暂停期间由 1002 接手。
   static const String _keyKeepaliveNotificationEnabled =
       'settings_keepalive_notification_enabled';
 

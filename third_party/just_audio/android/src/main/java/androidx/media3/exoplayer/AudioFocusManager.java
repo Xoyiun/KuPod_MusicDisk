@@ -185,31 +185,15 @@ public final class AudioFocusManager {
     audioFocusEventListeners.remove(listener);
   }
 
-  /** MD3Music fork: 强制 willPauseWhenDucked 的值；null 恢复默认（按 contentType 判断）。 */
-  @Nullable private static volatile Boolean forcedWillPauseWhenDucked;
-
-  /**
-   * MD3Music fork（D1）：配置（策略 / forced WPD）变更脏标记。
-   * 同一轮内两次 setter 只触发一次 {@link #applyFocusConfig()}（一轮 abandon→request），
-   * 避免切模式时重复重建焦点请求。
-   */
+  /** MD3Music fork（D1）：焦点策略变更脏标记，由 {@link #applyFocusConfig()} 消费。 */
   private static volatile boolean configDirty = true;
-
-  /** MD3Music fork: 设置强制 willPauseWhenDucked；传 null 恢复默认。 */
-  public static void setForcedWillPauseWhenDucked(@Nullable Boolean force) {
-    if (forcedWillPauseWhenDucked == null ? force != null
-        : !forcedWillPauseWhenDucked.equals(force)) {
-      forcedWillPauseWhenDucked = force;
-      configDirty = true;
-    }
-  }
 
   /**
    * MD3Music fork（P1-1）：进程级音频焦点策略。旧的三个 static 标志（忽略 / 保持播放 /
    * Dart 托管短暂中断）收敛为单一策略枚举，由 Dart 侧按用户设置统一下发，原生单点持有。
    */
   public enum FocusPolicy {
-    /** Media3 默认焦点行为（仅「降音量后自动恢复」模式使用）。 */
+    /** Media3 默认焦点行为（保留备查，当前用户模式不映射）。 */
     NATIVE,
     /** 只转发原始焦点事件，原生不执行任何 player command、不 abandon 焦点；
      *  暂停 / 保持 / 恢复等决策全部由 Dart 层唯一执行者完成。 */
@@ -234,26 +218,6 @@ public final class AudioFocusManager {
     lastPolicySet = true;
   }
 
-  /**
-   * MD3Music fork（D1）：一次性合并下发策略 + forced WPD。Dart 侧单次通道调用，
-   * 原生只走一轮脏标记合并，避免 policy / forced 两次 setter 各触发一轮 abandon→request。
-   */
-  public static void setFocusConfig(FocusPolicy focusPolicy, boolean forceWillPauseWhenDucked) {
-    final FocusPolicy nextPolicy = focusPolicy == null ? FocusPolicy.NATIVE : focusPolicy;
-    final Boolean nextForce = forceWillPauseWhenDucked;
-    boolean changed = !lastPolicySet || policy != nextPolicy;
-    if (forcedWillPauseWhenDucked == null ? nextForce != null
-        : !forcedWillPauseWhenDucked.equals(nextForce)) {
-      changed = true;
-    }
-    policy = nextPolicy;
-    forcedWillPauseWhenDucked = nextForce;
-    lastPolicySet = true;
-    if (changed) {
-      configDirty = true;
-    }
-  }
-
   /** MD3Music fork: 读取当前进程级焦点策略（供自愈判据与排障日志使用）。 */
   public static FocusPolicy getFocusPolicy() {
     return policy;
@@ -272,8 +236,6 @@ public final class AudioFocusManager {
   // 供 applyFocusConfig 在配置变更后判断是否需要立即重申请焦点。
   private boolean lastPlayWhenReady;
   private @Player.State int lastPlaybackState = Player.STATE_IDLE;
-  /** 上一次构建焦点请求时使用的 WPD 值；变化时重建请求对象。 */
-  @Nullable private Boolean lastBuiltWpd;
 
   // MD3Music fork: 改用 AudioFocusRequestCompat（自动携带 ACCEPTS_DUCKING）
   private @MonotonicNonNull AudioFocusRequestCompat audioFocusRequestCompat;
@@ -371,10 +333,9 @@ public final class AudioFocusManager {
   }
 
   /**
-   * MD3Music fork（D1）：配置（策略 / forced WPD）变更后的一次性 apply。
+   * MD3Music fork（D1）：配置（策略）变更后的一次性 apply。
    *
-   * 合并去重：同一轮内两次 setter 只走一轮 abandon→request；旧状态非
-   * NOT_REQUESTED/NO_FOCUS 先 abandon 并复位账本；旧 DUCK 状态显式把
+   * 旧状态非 NOT_REQUESTED/NO_FOCUS 先 abandon 并复位账本；旧 DUCK 状态显式把
    * volumeMultiplier 复位 1.0；新策略非 IGNORE 且正在播（pwr 且非 IDLE）立即重申请；
    * 切入 IGNORE 无条件 abandon + NOT_REQUESTED；request 失败置 NO_FOCUS。
    */
@@ -498,26 +459,18 @@ public final class AudioFocusManager {
 
   @RequiresApi(26)
   private int requestAudioFocusV26() {
-    boolean willPauseWhenDucked = willPauseWhenDucked();
-    boolean wpdChanged = !java.util.Objects.equals(willPauseWhenDucked, lastBuiltWpd);
-    if (audioFocusRequestCompat == null || rebuildAudioFocusRequest || wpdChanged) {
-      // MD3Music fork: willPauseWhenDucked 跟随 forced（Dart 三模式）：
-      // - forced=true（保持/暂停）：true → 系统对 MAY_DUCK 请求发 LOSS_TRANSIENT
-      //   （pause 语义）而非系统级自动 duck（VolumeShaper）。事件可达 Media3
-      //   AudioFocusManager → Dart 三模式（keepPlaying 对抗 / pauseAndResume 暂停恢复）。
-      // - forced=false（降音量恢复）：false → 系统级自动 duck（0.2→恢复），无需事件。
-      // Android 15+ 对 willPauseWhenDucked=false 的持有者直接 applyVolumeShaper，
-      // 不派发任何焦点事件——故「降音量后自动恢复」完全依赖系统行为。
+    if (audioFocusRequestCompat == null || rebuildAudioFocusRequest) {
+      // MD3Music fork: 音乐不设 willPauseWhenDucked——MAY_DUCK 请求（提示音 / 导航）由
+      // 系统自动压低并还原音量，不派发事件；只有 LOSS / LOSS_TRANSIENT 交给 Dart 决策。
       AudioFocusRequestCompat.Builder builder =
           new AudioFocusRequestCompat.Builder(focusGainToRequest);
       builder.setAudioAttributes(AudioAttributesCompat.wrap(
           checkNotNull(audioAttributes).getAudioAttributesV21().audioAttributes));
       builder.setOnAudioFocusChangeListener(focusListener);
-      builder.setWillPauseWhenDucked(willPauseWhenDucked);
+      builder.setWillPauseWhenDucked(willPauseWhenDucked());
       AudioFocusRequestCompat compat = builder.build();
       audioFocusRequestCompat = compat;
       rebuildAudioFocusRequest = false;
-      lastBuiltWpd = willPauseWhenDucked;
       return AudioManagerCompat.requestAudioFocus(audioManager, compat);
     }
     return AudioManagerCompat.requestAudioFocus(audioManager, audioFocusRequestCompat);
@@ -535,12 +488,6 @@ public final class AudioFocusManager {
   }
 
   private boolean willPauseWhenDucked() {
-    // MD3Music fork: 支持外部强制（Dart 三模式「保持播放与音量」将 duck 转为 pause 语义，
-    // 由 Dart 侧对抗自动 pause，实现音量不变）。
-    Boolean force = forcedWillPauseWhenDucked;
-    if (force != null) {
-      return force;
-    }
     return audioAttributes != null && audioAttributes.contentType == C.AUDIO_CONTENT_TYPE_SPEECH;
   }
 

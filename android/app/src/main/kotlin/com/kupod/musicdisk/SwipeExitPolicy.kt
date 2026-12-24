@@ -155,23 +155,6 @@ object SwipeExitPolicy {
     }
 
     /**
-     * 停止播放相关后台服务但不杀进程，也不反向 startService 投递 ACTION_PAUSE。
-     * 适用于「划掉播放通知」等只需收掉后台播放、不连带关闭 UI 的场景。
-     */
-    fun stopPlaybackServices(context: Context) {
-        val app = context.applicationContext
-        RingLog.i("SwipeExit", "stop playback services (keep process)")
-        try {
-            app.stopService(Intent(app, AudioPlaybackService::class.java))
-        } catch (_: Throwable) {
-        }
-        try {
-            app.stopService(Intent(app, KuPodMediaSessionService::class.java))
-        } catch (_: Throwable) {
-        }
-    }
-
-    /**
      * 统一销毁入口：停播 → 停两个前台服务 → 杀进程（幂等终点）。
      * onTaskRemoved 回调与 stopWithTask 服务销毁两条路径共用，谁先到谁执行。
      */
@@ -182,7 +165,7 @@ object SwipeExitPolicy {
             app,
             AudioPlaybackService.ACTION_PAUSE
         )
-        stopPlaybackServices(app)
+        AudioPlaybackService.stopPlayback(app)
         RingLog.i("SwipeExit", "kill process")
         // 与国内 ROM 的 SIGKILL 等效：进程灭即 Rust 本地服务器灭
         android.os.Process.killProcess(android.os.Process.myPid())

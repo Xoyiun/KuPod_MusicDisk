@@ -26,6 +26,9 @@ object MediaSessionQueuePublisher {
     /** 對齊 YouTube Music 預設佇列廣播上限。 */
     const val MAX_QUEUE_WINDOW_SIZE = 25
 
+    /** 播放項距離視窗邊緣少於這個數量時，才重新以它為中心。 */
+    private const val WINDOW_EDGE_MARGIN = 5
+
     /** 預設佇列標題。 */
     const val DEFAULT_QUEUE_TITLE = "目前佇列"
 
@@ -40,6 +43,10 @@ object MediaSessionQueuePublisher {
 
     @Volatile
     private var publishedMediaIds: Map<Long, String> = emptyMap()
+
+    /** 上次發布的視窗起點；沿用它可避免每次換歌都讓手錶上的清單整段平移。 */
+    @Volatile
+    private var lastWindowStart: Int = 0
 
     /**
      * 發布播放佇列至活躍的 `MediaSession`。
@@ -77,7 +84,9 @@ object MediaSessionQueuePublisher {
             size = items.size,
             activeIndex = safeActiveIndex,
             maxWindowSize = MAX_QUEUE_WINDOW_SIZE,
+            previousStart = lastWindowStart,
         )
+        lastWindowStart = windowStart
 
         val queueItems = ArrayList<MediaSessionCompat.QueueItem>(windowEnd - windowStart)
         val idMap = HashMap<Long, String>(windowEnd - windowStart)
@@ -180,15 +189,24 @@ object MediaSessionQueuePublisher {
     /**
      * 以 `activeIndex` 為中心計算長度不超過 `maxWindowSize` 的半開區間 `[start, end)`。
      * 對齊 YouTube Music `Lhex;->j` 的 `Math.max` / `Math.min` 視窗裁切策略。
+     *
+     * 傳入 [previousStart] 時，播放項離視窗邊緣還有 [WINDOW_EDGE_MARGIN] 首以上就沿用原視窗。
      */
     internal fun computeWindowBounds(
         size: Int,
         activeIndex: Int,
         maxWindowSize: Int = MAX_QUEUE_WINDOW_SIZE,
+        previousStart: Int = -1,
     ): Pair<Int, Int> {
         if (size <= 0 || maxWindowSize <= 0) return 0 to 0
         if (size <= maxWindowSize) return 0 to size
         if (activeIndex < 0) return 0 to maxWindowSize
+        if (previousStart in 0..(size - maxWindowSize)) {
+            val previousEnd = previousStart + maxWindowSize
+            val first = if (previousStart == 0) 0 else previousStart + WINDOW_EDGE_MARGIN
+            val last = if (previousEnd == size) size else previousEnd - WINDOW_EDGE_MARGIN
+            if (activeIndex in first until last) return previousStart to previousEnd
+        }
         val half = maxWindowSize / 2
         val start = (activeIndex - half).coerceIn(0, size - maxWindowSize)
         val end = (start + maxWindowSize).coerceAtMost(size)

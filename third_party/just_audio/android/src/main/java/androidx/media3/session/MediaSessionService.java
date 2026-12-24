@@ -326,6 +326,13 @@ public abstract class MediaSessionService extends Service {
   @Nullable public static volatile SkipToQueueItemHook skipToQueueItemHook;
   @Nullable public static volatile java.util.List<androidx.media3.session.legacy.MediaSessionCompat.QueueItem> externalQueue;
   @Nullable public static volatile CharSequence externalQueueTitle;
+  /**
+   * App 正在播放的歌曲 id，換歌時隨通知資料更新，比防抖後才送達的佇列索引更早。
+   *
+   * <p>播放器的 MediaItem 不帶歌曲 id，只能由 App 告知。
+   */
+  public static volatile String externalCurrentSongId = "";
+
   public static volatile long externalActiveQueueItemId =
       androidx.media3.session.legacy.MediaSessionCompat.QueueItem.UNKNOWN_ID;
 
@@ -376,6 +383,7 @@ public abstract class MediaSessionService extends Service {
           published, title, compat);
     }
     compat.setPlaybackState(session.getImpl().getPlayerWrapper().createPlaybackStateCompat());
+    session.getImpl().onExternalQueueChanged();
   }
 
   /**
@@ -661,6 +669,28 @@ public abstract class MediaSessionService extends Service {
   @UnstableApi
   public boolean isPlaybackOngoing() {
     return getMediaNotificationManager().isStartedInForeground();
+  }
+
+  /**
+   * MD3Music fork: called on the main thread when the media notification enters or leaves the
+   * foreground, and with {@code false} when the system refused to let it enter.
+   */
+  protected void onForegroundStateChanged(boolean inForeground) {}
+
+  /**
+   * MD3Music fork: whether playback is paused by an interruption (e.g. a phone call) and will
+   * resume by itself. The foreground is kept meanwhile.
+   */
+  protected boolean isResumeExpected() {
+    return false;
+  }
+
+  /**
+   * MD3Music fork: removes the media notification and leaves the foreground immediately. It comes
+   * back when playback starts again. Must be called on the main thread.
+   */
+  public final void dismissMediaNotification() {
+    getMediaNotificationManager().dismiss();
   }
 
   /**

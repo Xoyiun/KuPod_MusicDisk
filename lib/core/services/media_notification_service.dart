@@ -399,6 +399,13 @@ class MediaNotificationService {
     } catch (_) {}
   }
 
+  /// 保活设置已改动：让原生播放服务立即按新设置复查。
+  static Future<void> refreshKeepalive() async {
+    try {
+      await _channel.invokeMethod('refreshKeepalive');
+    } catch (_) {}
+  }
+
   /// 预取封面到原生本地缓存（方案B：切歌前下载后续歌曲封面，切歌时秒显，根治空档）。
   static Future<void> prefetchCover(List<String?> artUrls) async {
     try {
@@ -424,8 +431,8 @@ class MediaNotificationService {
   ///
   /// 岛在能力位放行后经 MediaBrowserServiceCompat 绑定来取列表；原生侧只读内存
   /// 快照，故由 Dart 主动推（不在 binder 回调里回拉，避免卡住岛的调用线程）。
-  /// v40：失败不再静默——主通道缺 case 这类问题（第六轮审查 P0）必须当场暴露。
-  static Future<void> updateVivoMixLists({
+  /// 回传是否送达；失败时调用方不得把这份快照记为已推送。
+  static Future<bool> updateVivoMixLists({
     required List<Map<String, dynamic>> current,
     required List<Map<String, dynamic>> favorites,
     required List<Map<String, dynamic>> local,
@@ -438,8 +445,10 @@ class MediaNotificationService {
         'local': local,
         if (currentIndex != null) 'currentIndex': currentIndex,
       });
+      return true;
     } catch (e) {
       debugPrint('[VivoMixSync] updateVivoMixLists failed: $e');
+      return false;
     }
   }
 
@@ -458,7 +467,7 @@ class MediaNotificationService {
   /// MD3Music fork v50：岛状态回显——循环模式（1=列表/2=单曲/3=随机）与当前曲
   /// 红心。岛只在 metadata 变化时读 LOOP_MODE/RATING 来点亮按钮并计算下一次点击
   /// （岛端 c0.l0），原生收到后写 metadata 并重发。[isFav] null=尚无当前曲。
-  static Future<void> updateVivoMixState({
+  static Future<bool> updateVivoMixState({
     required int loopMode,
     required bool? isFav,
     int? currentIndex,
@@ -469,8 +478,10 @@ class MediaNotificationService {
         'isFav': isFav,
         if (currentIndex != null) 'currentIndex': currentIndex,
       });
+      return true;
     } catch (e) {
       debugPrint('[VivoMixSync] updateVivoMixState failed: $e');
+      return false;
     }
   }
 

@@ -160,7 +160,7 @@ class FloatingLyricService : Service() {
         const val CHANNEL_ID = "floating_lyric_channel"
         // 注意：不能与媒体3 now-playing 通知（1001）撞号，否则桌面歌词一开
         // startForeground(1001, ...) 会直接覆盖媒体通知 → 媒体卡片消失。
-        // AudioPlaybackService 保活通知用 1002，这里用 1003 保持唯一。
+        // AudioPlaybackService 应急通知用 1002，这里用 1003 保持唯一。
         const val NOTIFICATION_ID = 1003
         private const val PREFS_NAME = "floating_lyric"
         private const val KEY_X_PX = "x_px"
@@ -173,8 +173,8 @@ class FloatingLyricService : Service() {
         private const val KEY_STATUS_FONT_DP = "status_bar_font_dp"
         private const val KEY_STATUS_PORTRAIT_WIDTH_PERCENT = "status_bar_portrait_width_percent"
         private const val KEY_STATUS_LANDSCAPE_WIDTH_PERCENT = "status_bar_landscape_width_percent"
-        // 阶段8：桌面歌词运行标志。开启期间本服务常驻 FGS（1003 可见通知）撑住
-        // 进程前台，AudioPlaybackService 据此让位（不再显示保活空通知 1002）。
+        // 阶段8：桌面歌词运行标志。开启期间本服务常驻 FGS（1003 可见通知），
+        // 只承载悬浮窗自身，不参与播放服务的启停。
         @Volatile
         var isRunning = false
         // 悬浮窗窗口是否已真正 addView 成功。与 isRunning 分开存：MainActivity
@@ -1882,12 +1882,6 @@ class FloatingLyricService : Service() {
         }
         screenReceiver = null
         screenOn = true
-        // 阶段8：桌面歌词让位结束，通知保活服务立即恢复前台（不等 30s 周期更新）
-        try {
-            startService(Intent(this, AudioPlaybackService::class.java).apply {
-                action = AudioPlaybackService.ACTION_REFRESH_FOREGROUND
-            })
-        } catch (_: Exception) {}
         super.onDestroy()
         rootView?.let {
             try {

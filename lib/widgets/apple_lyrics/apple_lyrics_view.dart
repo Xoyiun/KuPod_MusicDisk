@@ -50,6 +50,7 @@ import 'utils/lyric_bg_bloom.dart';
 import 'utils/lyric_line_color.dart';
 import 'utils/lyric_semantics.dart';
 import 'selection/lyric_selection_state.dart';
+import 'lyric_selection_back_hold.dart';
 
 /// 行形变 scale 的可读下限，保证 `fontSize × scale` 不跌破字重对应的字号下限。
 double _minLegibleLineScale(double fontSize) {
@@ -3139,6 +3140,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
 
   @override
   void dispose() {
+    LyricSelectionBackHold.set(this, false);
     WidgetsBinding.instance.removeObserver(this);
     widget.positionListenable?.removeListener(_onExternalPosition);
     if (_ecoDriverBound) {
@@ -4964,6 +4966,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     AppHaptics.tick(HapticCategory.listItem);
     setState(() {
       _mutateSelection(() => _selection.begin(index));
+      LyricSelectionBackHold.set(this, true);
       _selectionHoverIndex = index;
       // 冻结自动跟随与 5s 回弹：选择期间画面静止
       _scrollController.suppressFollow = true;
@@ -5016,6 +5019,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     if (!_selection.isActive) return;
     setState(() {
       _selection.exit();
+      LyricSelectionBackHold.set(this, false);
       _selectionHoverIndex = -1;
       _scrollController.suppressFollow = false;
       // 若仍在 220ms 过渡期内退出（罕见），同步移除卡拉OK淡出底层

@@ -1,5 +1,7 @@
+import 'package:m3e_core/m3e_core.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/navigation/predictive_back_sheet.dart';
 import '../../../core/services/cache/offline_cache_policy.dart';
 import '../../../core/services/cache/offline_cache_store.dart';
 
@@ -15,7 +17,7 @@ class OfflineCacheSongsSheet extends StatefulWidget {
     BuildContext context, {
     VoidCallback? onChanged,
   }) {
-    return showModalBottomSheet<void>(
+    return showPredictiveModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -204,21 +206,18 @@ class _OfflineCacheSongsSheetState extends State<OfflineCacheSongsSheet> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 alignment: WrapAlignment.spaceBetween,
                 children: <Widget>[
-                  SegmentedButton<_OfflineSongSort>(
-                    segments: const <ButtonSegment<_OfflineSongSort>>[
-                      ButtonSegment<_OfflineSongSort>(
-                        value: _OfflineSongSort.size,
-                        label: Text('大小'),
-                      ),
-                      ButtonSegment<_OfflineSongSort>(
-                        value: _OfflineSongSort.recent,
-                        label: Text('最近播放'),
-                      ),
+                  M3EToggleButtonGroup(
+                    actions: const [
+                      M3EToggleButtonGroupAction(label: Text('大小')),
+                      M3EToggleButtonGroupAction(label: Text('最近播放')),
                     ],
-                    selected: <_OfflineSongSort>{_sort},
-                    onSelectionChanged: (selection) {
+                    selectedIndex: _sort == _OfflineSongSort.size ? 0 : 1,
+                    onSelectedIndexChanged: (index) {
+                      if (index == null) return;
                       setState(() {
-                        _sort = selection.first;
+                        _sort = index == 0
+                            ? _OfflineSongSort.size
+                            : _OfflineSongSort.recent;
                         final sorted = List<OfflineCachedSongSummary>.from(
                           _songs,
                         );
@@ -254,7 +253,7 @@ class _OfflineCacheSongsSheetState extends State<OfflineCacheSongsSheet> {
             const Divider(height: 1),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: M3ELoadingIndicator())
                   : _songs.isEmpty
                   ? Center(
                       child: Text(

@@ -198,8 +198,8 @@ class _DiscoverPageState extends State<DiscoverPage>
   /// appbar「听歌识曲」入口：morph **走内层 Navigator**（不用根 Navigator）。
   ///
   /// 为什么不能用 `useRootNavigator: true`：底栏收起 + 悬浮胶囊下移的联动由
-  /// shell 的**内层路由侦测**驱动（ResponsiveShell.onSecondaryRouteChanged /
-  /// onPageRouteEvent，见 responsive_shell.dart 顶部说明）——根 Navigator 的
+  /// shell 的**内层路由侦测**驱动（ResponsiveShell.onSecondaryRouteChanged，
+  /// 见 responsive_shell.dart 顶部说明）——根 Navigator 的
   /// 路由事件 shell 看不见，底栏不收、胶囊原位不动；morph 渐显转场又把这套
   /// 「底栏 + 胶囊僵在原地」全程暴露在画面里（原 MaterialPageRoute 是整页
   /// 瞬时盖住，没这么显眼）。改走内层后与区块「›」详情同一联动链路，底栏
@@ -1809,7 +1809,7 @@ class _DailyRecommendDetailPageState extends State<DailyRecommendDetailPage> {
           body: ContentWidth(
             child: SecondaryMiniPlayerHost(
               // 与本页 AppBar 的 tabId 同源：宿主据此判断"标题左对齐 = 一级页面"，
-              // 一级页面既不随滚动收缩，也可按设置退回底部常驻条。
+              // 一级页面不随滚动收缩。
               tabId: 'discover',
               child: _isLoading
                   ? const Center(child: M3ELoadingIndicator())
@@ -2126,7 +2126,7 @@ class _HomeDiscoverDetailPageState extends State<HomeDiscoverDetailPage> {
           body: ContentWidth(
             child: SecondaryMiniPlayerHost(
               // 与本页 AppBar 的 tabId 同源：宿主据此判断"标题左对齐 = 一级页面"，
-              // 一级页面既不随滚动收缩，也可按设置退回底部常驻条。
+              // 一级页面不随滚动收缩。
               tabId: 'discover',
               child: _isLoading
                   ? const Center(child: M3ELoadingIndicator())
@@ -2388,7 +2388,7 @@ class _NewSongDetailPageState extends State<NewSongDetailPage> {
           body: ContentWidth(
             child: SecondaryMiniPlayerHost(
           // 与本页 AppBar 的 tabId 同源：宿主据此判断「标题左对齐 = 一级页面」，
-          // 一级页面既不随滚动收缩，也可按设置退回底部常驻条。
+          // 一级页面不随滚动收缩。
           tabId: 'discover',
           child: _isLoading
               ? const Center(child: M3ELoadingIndicator())

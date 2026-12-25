@@ -388,6 +388,9 @@ class PlayerPlaylistViewState extends State<PlayerPlaylistView> {
   /// 是否处于编辑模式（宿主返回键据此决定「先退出编辑」还是「收起播放页」）。
   bool get editMode => _editMode;
 
+  /// 是否正在編輯（宿主據此決定返回手勢能不能預覽收起整頁）。
+  bool get isEditing => _editMode;
+
   /// 供宿主返回键调用：在编辑模式则退出并返回 true（表示本次返回已被消费）。
   bool exitEditModeIfActive() {
     if (!_editMode) return false;

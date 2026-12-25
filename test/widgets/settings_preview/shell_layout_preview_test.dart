@@ -14,8 +14,6 @@ void main() {
   setUp(() {
     // 每个用例从干净的 notifier 开始（全局单例会被别的用例污染）
     kDesktopModeEnabled.value = false;
-    kSecondaryPlayerEnabled.value = false;
-    kSecondaryPlayerOnPrimaryPages.value = true;
     kSecondaryPlayerProgressEnabled.value = true;
     kHideNavBarOnSecondaryPages.value = true;
     kWindowsTwoPaneEnabled.value = true;
@@ -71,28 +69,6 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
     expect(find.text('双栏已开启 · 左右各占 50%'), findsOneWidget);
     expect(find.byKey(const Key('settingsPreview.windowsTwoPane.right')), findsOneWidget);
-  });
-
-  testWidgets('悬浮播放器开启时渲染胶囊形态', (tester) async {
-    kSecondaryPlayerEnabled.value = true;
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            height: 320,
-            child: ShellLayoutPreview(
-              navLabelMode: 1,
-              hideNavBarOnSecondary: true,
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    expect(tester.takeException(), isNull);
-    // 悬浮形态：常驻条不渲染（常驻条是 height 22 的容器，这里以文案兜底）
-    expect(find.text('一级页面'), findsOne);
   });
 
   testWidgets('桌面布局开启时渲染侧栏形态', (tester) async {
@@ -176,12 +152,7 @@ void main() {
     expect(find.text('二级页面（底栏已收起）'), findsOne);
   });
 
-  testWidgets('总开关开、一级开关关时：二级悬浮，一级常驻', (tester) async {
-    // 真机反馈的正确行为：打开迷你悬浮播放器 → 二级页就是悬浮；
-    // 再打开「一级页面使用悬浮底栏」→ 一二级才都是悬浮。
-    // 所以「总开关开 + 一级开关关」时一二级形态必须不同。
-    kSecondaryPlayerEnabled.value = true;
-    kSecondaryPlayerOnPrimaryPages.value = false;
+  testWidgets('一二级都是悬浮，二级缩成圆形', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -199,37 +170,14 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('一级页面'), findsOne);
-    // 两框各一条播放条 → 1 胶囊（二级）+ 1 常驻条（一级）
-    expect(_countByKey(tester, _capsule), 1, reason: '二级页应悬浮');
-    expect(_countByKey(tester, _persistentBar), 1,
-        reason: '一级页应退回常驻条');
-  });
-
-  testWidgets('两个开关都开时：一二级都是悬浮', (tester) async {
-    kSecondaryPlayerEnabled.value = true;
-    kSecondaryPlayerOnPrimaryPages.value = true;
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            height: 320,
-            child: ShellLayoutPreview(
-              navLabelMode: 1,
-              hideNavBarOnSecondary: true,
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    expect(tester.takeException(), isNull);
-    expect(_countByKey(tester, _capsule), 2, reason: '一二级都应悬浮');
+    expect(_countByKey(tester, _capsule), 2);
     expect(_countByKey(tester, _persistentBar), 0);
+    final second = tester.getSize(find.byKey(_capsule).last);
+    expect(second.width, second.height);
   });
 
-  testWidgets('总开关关闭时只有常驻条', (tester) async {
-    kSecondaryPlayerEnabled.value = false;
+  testWidgets('桌面布局底部是全宽播放栏', (tester) async {
+    kDesktopModeEnabled.value = true;
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -246,12 +194,10 @@ void main() {
     await tester.pump();
 
     expect(_countByKey(tester, _persistentBar), greaterThan(0));
-    expect(_countByKey(tester, _capsule), 0,
-        reason: '总开关关闭时不应有悬浮胶囊');
+    expect(_countByKey(tester, _capsule), 0);
   });
 
   testWidgets('进度环开关关闭时不渲染描边胶囊', (tester) async {
-    kSecondaryPlayerEnabled.value = true;
     kSecondaryPlayerProgressEnabled.value = false;
     await tester.pumpWidget(
       const MaterialApp(

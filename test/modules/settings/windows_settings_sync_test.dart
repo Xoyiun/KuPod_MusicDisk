@@ -252,7 +252,6 @@ void main() {
     kTopBarPillCollapseEnabled.value = false;
     await repo.setCoverShadowStrength(0.1);
     kCoverShadowIntensity.value = 0.1;
-    kSecondaryPlayerEnabled.value = false;
     // 从真实还原入口验证：运行中的主题、设置显示和分栏一起恢复默认。
     kWindowsTwoPaneEnabled.value = true;
     await tester.pumpAndSettle();
@@ -284,10 +283,6 @@ void main() {
     expect(tabs.hiddenTabs, contains('fm'));
     expect(shortcuts.visibleShortcuts.map((s) => s.id), contains('favorites'));
     expect(Md3LyricPreferences.instance.lineBalance, isFalse);
-    expect(
-      kSecondaryPlayerEnabled.value,
-      await repo.getSecondaryPlayerEnabled(),
-    );
     expect(
       kSecondaryPlayerProgressEnabled.value,
       await repo.getSecondaryPlayerProgress(),

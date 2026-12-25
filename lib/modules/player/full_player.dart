@@ -1261,6 +1261,10 @@ class _FullPlayerState extends State<FullPlayer>
     if (_systemUiInitialized) return;
     _systemUiInitialized = true;
     final route = ModalRoute.of(context);
+    if (route is DraggablePlayerRoute) {
+      route.backBlockedByPage = () =>
+          _zenMode || (_playlistKey.currentState?.isEditing ?? false);
+    }
     if (route is DraggablePlayerRoute && route.isDragMode) {
       // 拖拽路由：延迟到展开完成后再切换沉浸，避免拖动过程系统栏提前闪烁
       _dragRoute = route;

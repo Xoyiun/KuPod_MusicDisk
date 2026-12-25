@@ -1067,7 +1067,40 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         }
         MediaMetadata.Builder metadata = new MediaMetadata.Builder();
         applyTagMetadataFields(metadata, tagMap);
+        MediaItem current = player != null ? player.getCurrentMediaItem() : null;
+        if (current != null) keepArtworkOfSameSong(metadata, current.mediaMetadata);
         builder.setMediaMetadata(metadata.build());
+    }
+
+    /// 取播放地址期间，新歌的封面已先注入到当前 item。换上新音源时沿用它，
+    /// 否则通知会先变回没有封面，等下一次注入才补上。
+    static void keepArtworkOfSameSong(MediaMetadata.Builder target, MediaMetadata current) {
+        if (current.artworkData == null) return;
+        MediaMetadata next = target.build();
+        if (next.title == null
+                || !next.title.toString().contentEquals(current.title == null ? "" : current.title)
+                || !equalsOrBothNull(
+                        next.artist == null ? null : next.artist.toString(),
+                        current.artist == null ? null : current.artist.toString())) {
+            return;
+        }
+        target.setArtworkData(current.artworkData, current.artworkDataType);
+        if (current.artworkUri != null) target.setArtworkUri(current.artworkUri);
+    }
+
+    /// 裸路径与 local:// 统一成 file://，与先行写入的 URI 同形，避免同一张封面来回改写。
+    static String normalizeArtworkUri(String artUri) {
+        if (artUri.startsWith("local://")) return "file://" + artUri.substring("local://".length());
+        return artUri.contains("://") ? artUri : "file://" + artUri;
+    }
+
+    /// 内容是否完全相同。MediaMetadata.equals 不比较 extras 的内容，循环模式另外比对。
+    private static boolean isSameSessionMetadata(MediaMetadata a, MediaMetadata b) {
+        return a.equals(b)
+                && a.extras != null
+                && b.extras != null
+                && a.extras.getLong(VMM_KEY_LOOP_MODE, -1L)
+                        == b.extras.getLong(VMM_KEY_LOOP_MODE, -1L);
     }
 
     /// 提取 tag 中的标题/艺术家/专辑/封面 URI 写进 MediaMetadata.Builder
@@ -1198,10 +1231,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             break;
         case loading:
             abortExistingConnection(false);
-            player.stop();
+            player.stopKeepingAudioFocus();
             break;
         default:
-            player.stop();
+            player.stopKeepingAudioFocus();
             break;
         }
         prepareResult = result;
@@ -3227,7 +3260,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             // MD3Music fork：注入 artworkUri（Lyricon autoSync / 外部读取封面用），
             // 通知栏封面仍用 artworkData（bitmap，稳定，避免 artUri 异步加载闪烁）。
             if (artUri != null && !artUri.isEmpty()) {
-                mb.setArtworkUri(android.net.Uri.parse(artUri));
+                mb.setArtworkUri(android.net.Uri.parse(normalizeArtworkUri(artUri)));
             }
             if (art != null) {
                 // MD3Music fork：bitmap 可能已被 AudioPlaybackService.onDestroy 回收
@@ -3265,6 +3298,9 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                     : player.getShuffleModeEnabled() ? 3
                     : player.getRepeatMode() == androidx.media3.common.Player.REPEAT_MODE_ONE ? 2 : 1);
             MediaMetadata committedArt = mb.setExtras(loopExtras).build();
+            // 替换 MediaItem 必定触发一次通知更新；内容没变就不替换，
+            // 否则换歌时的连续刷新会超过系统的通知频率上限而被丢弃。
+            if (isSameSessionMetadata(cur.mediaMetadata, committedArt)) return;
             logSessionMetadataStage(
                     "artwork", generation, expectedMediaId, title, committedArt);
             player.replaceMediaItem(index,
@@ -3563,7 +3599,30 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         playResult = result;
         player.setPlayWhenReady(true);
         updatePosition();
+        if (!player.getPlayWhenReady()) {
+            reportPlayRefused();
+            return;
+        }
         if (processingState == ProcessingState.completed && playResult != null) {
+            playResult.success(new HashMap<String, Object>());
+            playResult = null;
+        }
+    }
+
+    /// MD3Music fork: 起播被拒（如系统不给音频焦点）时 playWhenReady 从 false 到 false，
+    /// ExoPlayer 不派发任何事件，而 Dart 在 play() 里已先把 playing 置为 true。
+    /// 必须主动回报，否则 UI 会一直显示播放中、进度照走却没有声音。
+    private void reportPlayRefused() {
+        UsbAudioSinkController.logW("AudioFocusFork", "play() refused: hasFocus="
+                + player.hasAudioFocus()
+                + " state=" + player.getPlaybackState()
+                + " suppression=" + player.getPlaybackSuppressionReason()
+                + " notificationForeground=" + isMediaNotificationForeground());
+        broadcastImmediatePlaybackEvent();
+        Map<String, Object> data = new HashMap<String, Object>();
+        data.put("playing", false);
+        dataEventChannel.success(data);
+        if (playResult != null) {
             playResult.success(new HashMap<String, Object>());
             playResult = null;
         }

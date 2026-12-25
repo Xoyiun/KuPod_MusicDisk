@@ -257,6 +257,10 @@ public class DefaultMediaNotificationProvider implements MediaNotification.Provi
   private @MonotonicNonNull OnBitmapLoadedFutureCallback pendingOnBitmapLoadedFutureCallback;
   @DrawableRes private int smallIconResourceId;
 
+  // MD3Music fork: the last artwork shown and the track it belongs to.
+  @Nullable private Bitmap lastLargeIcon;
+  @Nullable private String lastLargeIconTrack;
+
   /**
    * Creates an instance. Use this constructor only when you want to override methods of this class.
    * Otherwise use {@link Builder}.
@@ -354,16 +358,27 @@ public class DefaultMediaNotificationProvider implements MediaNotification.Provi
         pendingOnBitmapLoadedFutureCallback = null;
       }
       if (bitmapFuture != null) {
+        String track = metadata.title + "\n" + metadata.artist;
         if (bitmapFuture.isDone()) {
           try {
-            builder.setLargeIcon(Futures.getDone(bitmapFuture));
+            Bitmap largeIcon = Futures.getDone(bitmapFuture);
+            builder.setLargeIcon(largeIcon);
+            rememberLargeIcon(track, largeIcon);
           } catch (CancellationException | ExecutionException e) {
             Log.w(TAG, getBitmapLoadErrorMessage(e));
           }
         } else {
+          // MD3Music fork: keep showing the artwork of the same track while it is loaded again,
+          // instead of publishing a notification without artwork in between.
+          if (lastLargeIcon != null && track.equals(lastLargeIconTrack)) {
+            builder.setLargeIcon(lastLargeIcon);
+          }
           pendingOnBitmapLoadedFutureCallback =
               new OnBitmapLoadedFutureCallback(
-                  notificationId, builder, onNotificationChangedCallback);
+                  notificationId,
+                  builder,
+                  onNotificationChangedCallback,
+                  largeIcon -> rememberLargeIcon(track, largeIcon));
           Futures.addCallback(
               bitmapFuture,
               pendingOnBitmapLoadedFutureCallback,
@@ -659,20 +674,32 @@ public class DefaultMediaNotificationProvider implements MediaNotification.Provi
     }
   }
 
+  private void rememberLargeIcon(String track, Bitmap largeIcon) {
+    lastLargeIconTrack = track;
+    lastLargeIcon = largeIcon;
+  }
+
+  private interface LargeIconListener {
+    void onLargeIconLoaded(Bitmap largeIcon);
+  }
+
   private static class OnBitmapLoadedFutureCallback implements FutureCallback<Bitmap> {
     private final int notificationId;
     private final NotificationCompat.Builder builder;
     private final Callback onNotificationChangedCallback;
+    private final LargeIconListener largeIconListener;
 
     private boolean discarded;
 
     public OnBitmapLoadedFutureCallback(
         int notificationId,
         NotificationCompat.Builder builder,
-        Callback onNotificationChangedCallback) {
+        Callback onNotificationChangedCallback,
+        LargeIconListener largeIconListener) {
       this.notificationId = notificationId;
       this.builder = builder;
       this.onNotificationChangedCallback = onNotificationChangedCallback;
+      this.largeIconListener = largeIconListener;
     }
 
     public void discardIfPending() {
@@ -682,6 +709,7 @@ public class DefaultMediaNotificationProvider implements MediaNotification.Provi
     @Override
     public void onSuccess(Bitmap result) {
       if (!discarded) {
+        largeIconListener.onLargeIconLoaded(result);
         builder.setLargeIcon(result);
         onNotificationChangedCallback.onNotificationChanged(
             new MediaNotification(notificationId, builder.build()));

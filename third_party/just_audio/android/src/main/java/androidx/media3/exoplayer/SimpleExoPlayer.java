@@ -638,6 +638,12 @@ public class SimpleExoPlayer extends BasePlayer
     player.requestAudioFocusOnly();
   }
 
+  @Override
+  public void stopKeepingAudioFocus() {
+    blockUntilConstructorFinished();
+    player.stopKeepingAudioFocus();
+  }
+
   // MD3Music fork（D1）：透传配置 apply。
   @Override
   public void applyFocusConfig() {

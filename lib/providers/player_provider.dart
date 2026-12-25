@@ -8166,21 +8166,18 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (song == null) return;
     // 方案B：切歌后预取队列后续歌曲封面，下一首切换时命中缓存秒显
     _prefetchUpcomingCovers();
-    // Check favorite status from FavoritesProvider via global context
-    bool isFavorited = false;
-    try {
-      final ctx = appNavigatorKey.currentContext;
-      if (ctx != null) {
-        isFavorited = ctx.read<FavoritesProvider>().isFavoriteSong(song);
-      }
-    } catch (_) {}
-    _pushNotification(song, isFavorited);
+    final isFavorited = _isSongFavorited(song);
+    final localArtwork = _notificationArtworkFor(song);
+    _pushNotification(song, isFavorited, artUrlOverride: localArtwork);
     // 在线歌曲封面偶现失效：原生端每次临时用 HttpURLConnection 下载封面，
     // 覆盖网络波动/防泄漏链失败时 MediaSession 只剩 http ART_URI 而无 bitmap，
     // 锁屏/车机多数只读 bitmap 所以「封面没传过去」。这里优先把已本地缓存的
     // 封面 file:// 路径补发给原生，从源头规避对网络的临时依赖。
-    if (song.isOnline && PlayerProvider.resolveLocalArtworkPath != null) {
-      _pushNotificationWithCachedArtwork(song, isFavorited);
+    // 每首歌只切换一次封面源：来回改写会让原生反复重发通知，超过系统频率上限。
+    if (localArtwork == null &&
+        song.isOnline &&
+        PlayerProvider.resolveLocalArtworkPath != null) {
+      _pushNotificationWithCachedArtwork(song);
     }
     // 同步更新桌面小组件（封面由原生侧从 MediaSession 缓存同步，无需传路径）。
     // 播放模式/收藏态只被概念版 4×1 卡片消费，旧组件忽略。
@@ -8196,10 +8193,33 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  bool _isSongFavorited(Song song) {
+    try {
+      final ctx = appNavigatorKey.currentContext;
+      if (ctx != null) {
+        return ctx.read<FavoritesProvider>().isFavoriteSong(song);
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// 已为当前歌曲解析到的本地封面。
+  ({String songId, String? source, String url})? _notificationArtwork;
+
+  String? _notificationArtworkFor(Song song) {
+    final artwork = _notificationArtwork;
+    if (artwork == null ||
+        artwork.songId != song.id ||
+        artwork.source != song.artworkUri) {
+      return null;
+    }
+    return artwork.url;
+  }
+
   /// 在线歌曲封面优先使用本地缓存路径（由宿主注入的封面读取实现负责缓存）。
   /// 命中后原生端按 file:// 图片直接解码，不依赖网络；未缓存/失败时静默，
   /// 沿用原 artUrl。缓存封面解析是异步 IO，fire-and-forget 不阻塞播放主流程。
-  void _pushNotificationWithCachedArtwork(Song song, bool isFavorited) {
+  void _pushNotificationWithCachedArtwork(Song song) {
     PlayerProvider.resolveLocalArtworkPath!(song.id)
         .then((cached) {
           if (cached == null || cached.isEmpty) {
@@ -8207,7 +8227,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             debugPrint('[PlayerProvider] 封面无本地缓存，沿用原图源');
             return;
           }
-          if (_currentSong?.id != song.id) {
+          if (_isDisposed) return;
+          if (_currentSong?.id != song.id ||
+              _currentSong?.artworkUri != song.artworkUri) {
             // 封面链路日志：缓存解析完成但已切歌，丢弃避免跨歌错配
             debugPrint(
               '[PlayerProvider] 封面缓存解析完成但已切歌，丢弃 '
@@ -8215,13 +8237,20 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             );
             return;
           }
+          // 并发的另一次解析已经下发过。
+          if (_notificationArtworkFor(song) != null) return;
           final url = cached.startsWith('file://') ? cached : 'file://$cached';
+          _notificationArtwork = (
+            songId: song.id,
+            source: song.artworkUri,
+            url: url,
+          );
           // 封面链路日志：命中本地缓存，改为下发 file:// 封面路径
           debugPrint(
             '[PlayerProvider] 封面命中本地缓存并下发 '
             'track=${_diagnosticTrackIdentity(song)} source=local',
           );
-          _pushNotification(song, isFavorited, artUrlOverride: url);
+          _pushNotification(song, _isSongFavorited(song), artUrlOverride: url);
         })
         .catchError((e) {
           // 封面链路日志：缓存封面解析异常，回退原逻辑

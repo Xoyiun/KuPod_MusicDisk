@@ -115,6 +115,52 @@ void runTests() {
     expectAsset('asset:///packages/bar/audio/foo.mp3', tag: 'asset-tag');
   });
 
+  test('display-tag-reaches-platform', () async {
+    final player = AudioPlayer();
+    await player.setUrl('https://foo.foo/foo.mp3', tag: {
+      'id': 'song-1',
+      'title': 'title',
+      'artist': 'artist',
+      'album': null,
+      'artUri': 'https://foo.foo/cover.jpg',
+    });
+    final message =
+        mock.mostRecentPlayer!._audioSource! as ProgressiveAudioSourceMessage;
+    // id is withheld on purpose: the media session needs an empty MEDIA_ID.
+    expect(message.toMap()['tag'], {
+      'title': 'title',
+      'artist': 'artist',
+      'artUri': 'https://foo.foo/cover.jpg',
+    });
+    await player.setUrl('https://foo.foo/foo.mp3', tag: 'plain');
+    expect(
+        (mock.mostRecentPlayer!._audioSource! as ProgressiveAudioSourceMessage)
+            .toMap()
+            .containsKey('tag'),
+        isFalse);
+    await player.dispose();
+  });
+
+  test('play-refused-by-platform', () async {
+    final player = AudioPlayer();
+    await player.setUrl('https://foo.foo/foo.mp3');
+    final states = <bool>[];
+    final subscription = player.playingStream.listen(states.add);
+    unawaited(player.play());
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expectState(player: player, playing: true);
+    mock.mostRecentPlayer!
+        ._broadcastDataMessage(PlayerDataMessage(playing: false));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expectState(player: player, playing: false);
+    expect(states.last, isFalse);
+    final position = player.position;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(player.position, position);
+    await subscription.cancel();
+    await player.dispose();
+  });
+
   test('idle-state', () async {
     final player = AudioPlayer();
     player.play();

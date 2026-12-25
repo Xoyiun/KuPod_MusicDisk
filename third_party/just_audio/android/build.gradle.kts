@@ -62,6 +62,10 @@ android {
     //     }
     // }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     lint {
         disable += listOf("AndroidGradlePluginVersion", "InvalidPackage", "GradleDependency", "NewerVersionAvailable")
     }

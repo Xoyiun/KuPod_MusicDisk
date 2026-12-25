@@ -1681,6 +1681,10 @@ public interface ExoPlayer extends Player {
   @UnstableApi
   void requestAudioFocusOnly();
 
+  /** MD3Music fork: 停止播放但保留已持有的音訊焦點，供緊接著的換源使用。 */
+  @UnstableApi
+  void stopKeepingAudioFocus();
+
   /**
    * MD3Music fork（D1）：配置变更后一次性 apply 焦点请求（合并去重的一轮
    * abandon→request）。

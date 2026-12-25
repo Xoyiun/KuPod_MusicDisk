@@ -237,6 +237,9 @@ public final class AudioFocusManager {
   private boolean lastPlayWhenReady;
   private @Player.State int lastPlaybackState = Player.STATE_IDLE;
 
+  // MD3Music fork: 換源期間的 stop() 不放棄焦點，見 setKeepFocusWhenIdle。
+  private boolean keepFocusWhenIdle;
+
   // MD3Music fork: 改用 AudioFocusRequestCompat（自动携带 ACCEPTS_DUCKING）
   private @MonotonicNonNull AudioFocusRequestCompat audioFocusRequestCompat;
   private boolean rebuildAudioFocusRequest;
@@ -305,6 +308,11 @@ public final class AudioFocusManager {
     if (policy == FocusPolicy.IGNORE) {
       abandonAudioFocusIfHeld();
       setAudioFocusState(AUDIO_FOCUS_STATE_NOT_REQUESTED);
+      return PLAYER_COMMAND_PLAY_WHEN_READY;
+    }
+    if (keepFocusWhenIdle
+        && playbackState == Player.STATE_IDLE
+        && audioFocusState == AUDIO_FOCUS_STATE_HAVE_FOCUS) {
       return PLAYER_COMMAND_PLAY_WHEN_READY;
     }
     if (!shouldHandleAudioFocus(playbackState)) {
@@ -404,6 +412,17 @@ public final class AudioFocusManager {
    */
   public boolean hasAudioFocus() {
     return audioFocusState == AUDIO_FOCUS_STATE_HAVE_FOCUS;
+  }
+
+  /**
+   * MD3Music fork: 進入 IDLE 時是否保留已持有的焦點。
+   *
+   * <p>換源會先 stop() 再 prepare()。中間若放棄焦點，就得立刻重新申請；App 在背景且沒有
+   * 前台服務時，Android 15+ 會拒絕這次申請，新歌便停在暫停。只保留確實在手上的焦點，
+   * 已被其他 App 搶走的不受影響。
+   */
+  public void setKeepFocusWhenIdle(boolean keep) {
+    keepFocusWhenIdle = keep;
   }
 
   /** MD3Music fork（issue #254）：是否处于「忽略音频焦点」模式（不申请/不持有）。 */

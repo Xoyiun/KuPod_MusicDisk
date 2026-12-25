@@ -1066,6 +1066,16 @@ import java.util.concurrent.TimeoutException;
   }
 
   @Override
+  public void stopKeepingAudioFocus() {
+    audioFocusManager.setKeepFocusWhenIdle(true);
+    try {
+      stop();
+    } finally {
+      audioFocusManager.setKeepFocusWhenIdle(false);
+    }
+  }
+
+  @Override
   public void stop() {
     verifyApplicationThread();
     // MD3Music fork（issue #254 取证）：stop() 会先 updateAudioFocus(pwr, IDLE)

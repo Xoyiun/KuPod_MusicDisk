@@ -3226,7 +3226,7 @@ class ProgressiveAudioSource extends UriAudioSource {
   });
 
   @override
-  AudioSourceMessage _toMessage() => ProgressiveAudioSourceMessage(
+  AudioSourceMessage _toMessage() => _TaggedProgressiveAudioSourceMessage(
         id: _id,
         uri: _effectiveUri.toString(),
         headers: _mergedHeaders,
@@ -3255,7 +3255,7 @@ class DashAudioSource extends UriAudioSource {
       : super(uri, headers: headers, tag: tag, duration: duration);
 
   @override
-  AudioSourceMessage _toMessage() => DashAudioSourceMessage(
+  AudioSourceMessage _toMessage() => _TaggedDashAudioSourceMessage(
         id: _id,
         uri: _effectiveUri.toString(),
         headers: _mergedHeaders,
@@ -3282,7 +3282,7 @@ class HlsAudioSource extends UriAudioSource {
       : super(uri, headers: headers, tag: tag, duration: duration);
 
   @override
-  AudioSourceMessage _toMessage() => HlsAudioSourceMessage(
+  AudioSourceMessage _toMessage() => _TaggedHlsAudioSourceMessage(
         id: _id,
         uri: _effectiveUri.toString(),
         headers: _mergedHeaders,
@@ -5090,4 +5090,54 @@ HttpClient _createHttpClient({String? userAgent}) {
     client.userAgent = userAgent;
   }
   return client;
+}
+
+/// MD3Music fork: 平台接口的 `toMap()` 不含 `tag`，原生端因此收不到歌名与封面，
+/// 换上新音源时媒体通知会先失去封面。这里只补送原生会用到的显示字段；
+/// 刻意不送 `id`，媒体会话的 MEDIA_ID 须保持空串。
+Map<dynamic, dynamic> _withDisplayTag(Map<dynamic, dynamic> map, dynamic tag) {
+  if (tag is! Map) return map;
+  final display = <String, String>{
+    for (final key in const ['title', 'artist', 'album', 'artUri'])
+      if (tag[key] is String) key: tag[key] as String,
+  };
+  return display.isEmpty ? map : {...map, 'tag': display};
+}
+
+class _TaggedProgressiveAudioSourceMessage
+    extends ProgressiveAudioSourceMessage {
+  _TaggedProgressiveAudioSourceMessage({
+    required super.id,
+    required super.uri,
+    super.headers,
+    super.tag,
+    super.options,
+  });
+
+  @override
+  Map<dynamic, dynamic> toMap() => _withDisplayTag(super.toMap(), tag);
+}
+
+class _TaggedDashAudioSourceMessage extends DashAudioSourceMessage {
+  _TaggedDashAudioSourceMessage({
+    required super.id,
+    required super.uri,
+    super.headers,
+    super.tag,
+  });
+
+  @override
+  Map<dynamic, dynamic> toMap() => _withDisplayTag(super.toMap(), tag);
+}
+
+class _TaggedHlsAudioSourceMessage extends HlsAudioSourceMessage {
+  _TaggedHlsAudioSourceMessage({
+    required super.id,
+    required super.uri,
+    super.headers,
+    super.tag,
+  });
+
+  @override
+  Map<dynamic, dynamic> toMap() => _withDisplayTag(super.toMap(), tag);
 }

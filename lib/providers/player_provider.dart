@@ -893,10 +893,48 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     return request;
   }
 
+  /// 请求作废后平台是否已确认暂停；用来区分「之后又被外部播放」与
+  /// 「暂停淡出期间迟到的 true 事件」。
+  bool _platformPausedSinceCancellation = false;
+
+  /// 暂停后由系统媒体会话直接恢复播放时，补发一个播放请求。
+  ///
+  /// 暂停一段时间后 AudioPlaybackService 会被回收，耳机/通知的播放指令改由
+  /// Media3 直接执行而不经过 [resume]。没有当前请求时播完事件会被丢弃
+  /// （completion.ignored / no_request），队列停住而界面仍显示播放中。
+  void _adoptExternalResume() {
+    if (_isDisposed ||
+        _currentSong == null ||
+        _diagnosticPlaybackRequest != null ||
+        !_platformPausedSinceCancellation ||
+        _lastRequestCancellationSource !=
+            _PlaybackRequestCancellationSource.userPause ||
+        _sourceLoadCanceled ||
+        _sourceLoadInFlight) {
+      return;
+    }
+    final state = _audioService?.processingState;
+    if (state != just_audio.ProcessingState.ready &&
+        state != just_audio.ProcessingState.buffering) {
+      return;
+    }
+    final baseline = _lastPlatformPosition;
+    final request = _issuePlaybackRequest();
+    _playbackProgressGate.begin(request, baseline: baseline);
+    _completionReadyRequest = request;
+    _logPlaybackEvent(
+      'action.resume',
+      request: request,
+      song: _currentSong,
+      outcome: 'external',
+    );
+  }
+
   int _invalidatePlaybackRequest({
     required _PlaybackRequestCancellationSource source,
   }) {
     _lastRequestCancellationSource = source;
+    _platformPausedSinceCancellation = false;
     // 源仍在装载：记下「装载被打断」。旧装载即使迟到完成也不再属于当前请求，
     // resume() 必须重载（见 player_provider_request_race_test 的既有语义）。
     if (_sourceLoadInFlight) _sourceLoadCanceled = true;
@@ -2800,6 +2838,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         // true），必须能看到事件本体才能定位来源。
         debugPrint('[PlayerState] playingStream → $isPlaying');
         _isPlaying = isPlaying;
+        if (isPlaying) {
+          _adoptExternalResume();
+        } else {
+          _platformPausedSinceCancellation = true;
+        }
         // 平台真的开始播了：收掉「等待起播」提示（本监听随后就会 notifyListeners）。
         if (isPlaying) _clearPlayStartWatch();
         _updatePlaybackDiagnosticSampling(isPlaying);
@@ -8213,6 +8256,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         artwork.source != song.artworkUri) {
       return null;
     }
+    // 整首缓存完成后封面会从 temp 移到正式目录，旧路径随即失效，需重新解析。
+    if (!File.fromUri(Uri.parse(artwork.url)).existsSync()) {
+      _notificationArtwork = null;
+      return null;
+    }
     return artwork.url;
   }
 
@@ -8239,7 +8287,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           }
           // 并发的另一次解析已经下发过。
           if (_notificationArtworkFor(song) != null) return;
-          final url = cached.startsWith('file://') ? cached : 'file://$cached';
+          final url = cached.startsWith('file://')
+              ? cached
+              : Uri.file(cached).toString();
           _notificationArtwork = (
             songId: song.id,
             source: song.artworkUri,

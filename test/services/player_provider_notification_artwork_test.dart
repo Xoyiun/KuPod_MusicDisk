@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kupod_musicdisk/data/models/song.dart';
@@ -18,9 +20,11 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final artUrls = <String?>[];
+  late Directory cacheDir;
 
   setUp(() {
     artUrls.clear();
+    cacheDir = Directory.systemTemp.createTempSync('notification_artwork');
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'updateNotification') {
         artUrls.add((call.arguments as Map)['artUrl'] as String?);
@@ -33,6 +37,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
     PlayerProvider.resolveLocalArtworkPath = null;
     AudioServiceLoader.setTestOverride(null);
+    cacheDir.deleteSync(recursive: true);
   });
 
   test('解析到本地封面後，後續更新不再退回網路圖', () async {
@@ -64,18 +69,31 @@ void main() {
       expect(artUrls.toSet(), {remote}, reason: '尚未快取時沿用網路圖');
 
       artUrls.clear();
-      cached = '/cache/cover.jpg';
+      final temp = File('${cacheDir.path}/temp.jpg')..writeAsBytesSync([1]);
+      final tempUrl = temp.uri.toString();
+      cached = tempUrl;
       // 同時發出的更新各自解析，也只能切換一次。
       player.refreshNotification();
       player.refreshNotification();
       await pumpEventQueue();
-      expect(artUrls, [remote, remote, 'file:///cache/cover.jpg']);
+      expect(artUrls, [remote, remote, tempUrl]);
 
       artUrls.clear();
       player.refreshNotification();
       player.refreshNotification();
       await pumpEventQueue();
-      expect(artUrls, ['file:///cache/cover.jpg', 'file:///cache/cover.jpg']);
+      expect(artUrls, [tempUrl, tempUrl]);
+
+      // 整首快取完成後封面搬到正式目錄，舊路徑不能再下發。
+      artUrls.clear();
+      final moved = temp.renameSync('${cacheDir.path}/complete.jpg');
+      final movedUrl = moved.uri.toString();
+      cached = movedUrl;
+      player.refreshNotification();
+      await pumpEventQueue();
+      player.refreshNotification();
+      await pumpEventQueue();
+      expect(artUrls, [remote, movedUrl, movedUrl]);
     } finally {
       player.dispose();
       await audio.dispose();

@@ -95,9 +95,9 @@ class ThemeProvider extends ChangeNotifier {
   bool _useOledBlack = false;
   double _displayScale =
       defaultDisplayScaleForPlatform(defaultTargetPlatform);
-  // 底部导航栏文字显示行为（默认始终不显示）
+  // 底部导航栏文字显示行为（默认仅当前页）
   NavigationDestinationLabelBehavior _navLabelBehavior =
-      NavigationDestinationLabelBehavior.alwaysHide;
+      NavigationDestinationLabelBehavior.onlyShowSelected;
   double _railWidthAdjustment = 0;
   // 字体来源（system / bundled（已废弃，等同 system）/ custom）
   FontSource _fontSource = FontSource.system;
@@ -286,7 +286,7 @@ class ThemeProvider extends ChangeNotifier {
     await windowsSettingsReady;
     _themeMode = ThemeMode.system;
     _manualSeedColor = null;
-    _navLabelBehavior = NavigationDestinationLabelBehavior.alwaysHide;
+    _navLabelBehavior = NavigationDestinationLabelBehavior.onlyShowSelected;
     _railWidthAdjustment = 0;
     _loadedCustomFontFamily = null;
     _backgroundSeedColor = null;
@@ -594,14 +594,14 @@ class ThemeProvider extends ChangeNotifier {
     await prefs.setDouble(_displayScaleKey, clamped);
   }
 
-  /// 加载底部导航栏文字显示行为的持久化值，默认始终不显示。
+  /// 加载底部导航栏文字显示行为的持久化值，默认仅当前页。
   ///
   /// 存储口径从「enum index」迁移为「enum name」（见 [setNavLabelBehavior]）：
   /// - 读到 String 即新格式，按 name 匹配档位；
   /// - 读到 Int 即迁移前旧存量，按 index 解析后**就地覆写一次 name**
   ///   （同 key 直接 `setString` 覆盖旧 Int 值；SharedPreferences 一个 key 只有
   ///   一个值，覆盖后类型即变 String，无需 remove——remove 会连新值一起删掉）；
-  /// - 其余（无值 / 越界 index / 无法匹配的 name）保持默认 alwaysHide。
+  /// - 其余（无值 / 越界 index / 无法匹配的 name）保持默认 onlyShowSelected。
   ///   迁移幂等：迁移后下次加载读到 String，不再触发写。
   /// 必须用**不做类型转换**的 [SharedPreferences.get] 读原始值：`getString` 对 Int
   /// 存量、`getInt` 对 String 存量都会**抛类型转换异常**（不是返回 null），

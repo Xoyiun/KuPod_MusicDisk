@@ -111,6 +111,13 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
   ValueListenable<double>? _cover;
 
   @override
+  void initState() {
+    super.initState();
+    // 這一層不一定掛著 ImeCollapse，但彈窗等處仍要讀輸入焦點信號。
+    TextInputFocusTracker.attach();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final cover = widget.ownsBottomBar
@@ -145,6 +152,7 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
 
   @override
   void dispose() {
+    TextInputFocusTracker.detach();
     _cover?.removeListener(_onCover);
     _discCollapsed.dispose();
     _collapsed.dispose();
@@ -261,10 +269,12 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
     // 玻璃态改用 LiquidGlassFade 以图层方式淡出，非玻璃态保留原 Opacity
     // （逐像素不变）。判定提前到此处，供电容条与下方 Dock 抬升共用。
     final bool glassShell = kLiquidGlassSupported && kLiquidGlassEnabled.value;
-    final Widget capsuleBar = _capsuleBar(
-      SecondaryMiniPlayer(
-        collapsed: _collapsed,
-        onRequestExpand: _expandManually,
+    final Widget capsuleBar = ImeCollapse(
+      child: _capsuleBar(
+        SecondaryMiniPlayer(
+          collapsed: _collapsed,
+          onRequestExpand: _expandManually,
+        ),
       ),
     );
     // 液态玻璃：壳层 body 延伸到悬浮 Dock 之下（`Scaffold.extendBody`），
@@ -385,29 +395,28 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
     );
   }
 
-  /// 套上使用者設定的不透明度與鍵盤收起。
+  /// 套上使用者設定的不透明度。
   Widget _capsuleBar(Widget player) {
     final bool glassShell = kLiquidGlassSupported && kLiquidGlassEnabled.value;
-    return ImeCollapse(
-      child: ValueListenableBuilder<double>(
-        valueListenable: kSecondaryPlayerOpacity,
-        builder: (context, opacity, child) => glassShell
-            ? prism.LiquidGlassFade(
-                opacity: AlwaysStoppedAnimation<double>(opacity),
-                child: child,
-              )
-            : Opacity(
-                opacity: opacity,
-                child: child,
-              ),
-        child: player,
-      ),
+    return ValueListenableBuilder<double>(
+      valueListenable: kSecondaryPlayerOpacity,
+      builder: (context, opacity, child) => glassShell
+          ? prism.LiquidGlassFade(
+              opacity: AlwaysStoppedAnimation<double>(opacity),
+              child: child,
+            )
+          : Opacity(
+              opacity: opacity,
+              child: child,
+            ),
+      child: player,
     );
   }
 
   /// 底欄在一級頁裡時的播放器：整個 tab 區共用一份，浮在底欄上方。
   ///
-  /// 往下滑或二級頁蓋上來時，同一顆膠囊跟著進度下沉並收成圓形。
+  /// 往下滑或二級頁蓋上來時，同一顆膠囊跟著進度下沉並收成圓形。鍵盤彈出時
+  /// 和底欄一樣留在原位被鍵盤蓋住，不另外收起。
   Widget _buildCoveredHost(
     BuildContext context,
     Widget child,
@@ -420,12 +429,17 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
     final bool shown = hasSong && !carMode;
     return _SecondaryPlayerHostScope(
       child: ListenableBuilder(
-        listenable: Listenable.merge([
-          kTextInputFocused,
-          navigation.playerShrink,
-        ]),
+        listenable: navigation.playerShrink,
         builder: (context, _) {
-          final mq = MediaQuery.of(context);
+          final body = MediaQuery.of(context);
+          // Scaffold 會從 viewPadding 扣掉鍵盤高度，這裡補回真正的手勢條高度。
+          final mq = navigation.keyboard > 0
+              ? body.copyWith(
+                  viewPadding: body.viewPadding.copyWith(
+                    bottom: navigation.systemInset,
+                  ),
+                )
+              : body;
           final double t = navigation.playerShrink.value.clamp(0.0, 1.0);
           final double system = glassSystemBottomInset(mq);
           final bool glassShell =
@@ -451,8 +465,11 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
                       bottom:
                           mq.padding.bottom +
                           navExtent +
-                          (shown && !isImeVisible(context)
-                              ? _kReservedBottom
+                          (shown
+                              ? math.max(
+                                  0.0,
+                                  _kReservedBottom - navigation.keyboard,
+                                )
                               : 0.0),
                     ),
                   ),
@@ -486,8 +503,9 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
                   right: glassShell ? sinkInset : 0.0,
                   bottom:
                       (glassShell
-                          ? _glassCapsuleSlot(context, mq).bottomOffset
-                          : navigation.playerBottom(system, t)) -
+                          ? _glassCapsuleSlot(context, mq).bottomOffset -
+                                navigation.keyboard
+                          : navigation.playerOffset(t)) -
                       leave * (_kReservedBottom + system),
                   child: MediaQuery(
                     data: mq.copyWith(

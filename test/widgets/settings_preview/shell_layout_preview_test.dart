@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kupod_musicdisk/core/layout/floating_nav_bar.dart';
 import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 import 'package:kupod_musicdisk/widgets/settings_preview/shell_layout_preview.dart';
 
@@ -130,6 +131,59 @@ void main() {
     expect(find.text('首页'), findsWidgets);
     expect(find.text('搜索'), findsWidgets);
     expect(find.text('音乐库'), findsWidgets);
+  });
+
+  testWidgets('預覽直接使用真正的底欄元件，三種模式都放得下', (tester) async {
+    for (final mode in [0, 1, 2]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 320,
+              width: 360,
+              child: ShellLayoutPreview(
+                navLabelMode: mode,
+                hideNavBarOnSecondary: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(FloatingNavBar), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('預覽卡跟隨 App 主題色', (tester) async {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: Colors.teal,
+      brightness: Brightness.dark,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(colorScheme: scheme),
+        home: const Scaffold(
+          body: SizedBox(
+            height: 320,
+            child: ShellLayoutPreview(
+              navLabelMode: 1,
+              hideNavBarOnSecondary: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    final capsule = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(_capsule).first,
+        matching: find.byType(Container),
+      ).first,
+    );
+    expect(
+      (capsule.decoration! as BoxDecoration).color,
+      scheme.surfaceContainerHigh,
+    );
   });
 
   testWidgets('二级页面隐藏底栏时右框不渲染底栏', (tester) async {

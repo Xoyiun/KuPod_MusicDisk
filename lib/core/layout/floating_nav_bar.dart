@@ -4,77 +4,113 @@ import 'package:m3e_core/m3e_core.dart'
     show M3EFloatingToolbarDefaults, M3EMotion;
 import 'package:material_ui/material_ui.dart';
 
-/// 懸浮底欄的高度（M3E floating toolbar 標準容器高）。
-const double kFloatingNavHeight = M3EFloatingToolbarDefaults.containerSize;
+/// 懸浮底欄的高度。橫排由膠囊加上四周等距的內距決定；直排（全部顯示文字）要放
+/// 下圖示與文字，用 M3E floating toolbar 的標準容器高。
+double floatingNavHeight(NavigationDestinationLabelBehavior? behavior) =>
+    (behavior ?? NavigationDestinationLabelBehavior.alwaysShow) ==
+        NavigationDestinationLabelBehavior.alwaysShow
+    ? M3EFloatingToolbarDefaults.containerSize
+    : _kPillHeight + _kInset * 2;
 
 /// 懸浮底欄與系統手勢條的間距；和懸浮播放器相同。
 const double kFloatingNavBottomGap = 12;
 
 /// 懸浮底欄佔用的高度（不含系統手勢條）。
-const double kFloatingNavExtent = kFloatingNavHeight + kFloatingNavBottomGap;
+double floatingNavExtent(NavigationDestinationLabelBehavior? behavior) =>
+    floatingNavHeight(behavior) + kFloatingNavBottomGap;
 
 /// 底欄陰影向外暈開的範圍；滑出畫面時要一併帶走。
 const double kFloatingNavShadowExtent = 8;
 
-const double _kPadding = 8;
+/// 膠囊到容器邊緣的距離，四周相同：容器與膠囊都是全圓角，內距一致兩者才同心。
+/// 膠囊尺寸照 M3E 導航項不動，由容器去配合。
+const double _kInset = 8;
+
+/// 直排（全部顯示文字）的內距，同樣四周相同；膠囊要包住圖示和文字，所以比橫排窄。
+const double _kVerticalInset = 4;
+
 const double _kGap = M3EFloatingToolbarDefaults.itemSpacing;
 const double _kTarget = 48;
-const double _kIcon = 24;
+
+/// 橫排時 M3E 導航項的指示器高。
 const double _kPillHeight = 40;
+
+/// 直排時膠囊整塊包住圖示和文字（同 One UI 的懸浮底欄，不是 M3E 只包圖示的指示器）。
+const double _kVerticalPillHeight =
+    M3EFloatingToolbarDefaults.containerSize - _kVerticalInset * 2;
+const double _kIcon = 24;
 
 /// 選中項只有圖示時的膠囊寬（M3E 導航項的指示器寬）。
 const double _kPillWidth = 56;
-const double _kLabelledMaxWidth = 64;
+const double _kLabelledMaxWidth = 72;
 
-/// 各項的寬度：未選中、選中，以及選中項是否放得下文字。
+/// 各項的寬度：未選中的共用寬度，以及每一項選中時的寬度、放不放得下文字。
 ///
-/// 容器依內容收緊，最寬到「可用寬度 − 左右各 16dp」；項目太多時先縮窄未選中項。
+/// 每一項用自己的文字量寬，不隨目前選中哪一項而變，切換時新舊兩項才能各自
+/// 平滑過渡。容器依內容收緊，最寬到「可用寬度 − 左右各 16dp」；項目太多時先
+/// 縮窄未選中項。
 @visibleForTesting
-({double item, double selected, bool showLabel}) floatingNavItemWidths({
+({double item, List<({double width, bool showLabel})> selected})
+floatingNavItemWidths({
   required double available,
-  required int count,
-  required double labelWidth,
+  required List<double> labelWidths,
   required NavigationDestinationLabelBehavior behavior,
 }) {
+  final int count = labelWidths.length;
+  final bool vertical =
+      behavior == NavigationDestinationLabelBehavior.alwaysShow;
   final double room =
       available -
       M3EFloatingToolbarDefaults.screenOffset * 2 -
-      _kPadding * 2 -
+      (vertical ? _kVerticalInset : _kInset) * 2 -
       _kGap * (count - 1);
   final double even = room / count;
-  if (behavior == NavigationDestinationLabelBehavior.alwaysShow) {
+  if (vertical) {
     final double width = math.min(even, _kLabelledMaxWidth);
-    return (item: width, selected: width, showLabel: true);
+    return (
+      item: width,
+      selected: [for (final _ in labelWidths) (width: width, showLabel: true)],
+    );
   }
-  if (behavior == NavigationDestinationLabelBehavior.onlyShowSelected &&
-      count > 1) {
-    // 圖示 + 4dp + 文字，左右各 16dp；放不下時內距可縮到 12dp。
-    final double content = _kIcon + 4 + labelWidth;
-    for (final double item in const [_kTarget, 40]) {
-      final double left = room - item * (count - 1);
-      if (left >= content + 24) {
-        return (
-          item: item,
-          selected: math.min(left, content + 32),
-          showLabel: true,
-        );
-      }
-    }
+  double item = _kTarget;
+  double iconOnly = _kTarget;
+  if (count > 1) {
+    iconOnly = (room - _kTarget * (count - 1)).clamp(_kTarget, _kPillWidth);
+    item = math.min(_kTarget, (room - iconOnly) / (count - 1));
   }
-  final double selected = math.min(_kPillWidth, math.max(even, _kTarget));
-  final double item = count > 1
-      ? math.min(_kTarget, (room - selected) / (count - 1))
-      : _kTarget;
-  return (item: item, selected: selected, showLabel: false);
+  // 圖示 + 4dp + 文字，左右各 16dp；放不下時內距可縮到 12dp。
+  double content(double label) => _kIcon + 4 + label;
+  bool fits(double label, double item) =>
+      room - item * (count - 1) >= content(label) + 24;
+  final bool labelled =
+      behavior == NavigationDestinationLabelBehavior.onlyShowSelected &&
+      count > 1;
+  if (labelled &&
+      labelWidths.any((label) => !fits(label, item) && fits(label, 40))) {
+    item = math.min(item, 40);
+  }
+  return (
+    item: item,
+    selected: [
+      for (final label in labelWidths)
+        labelled && fits(label, item)
+            ? (
+                width: math.min(room - item * (count - 1), content(label) + 32),
+                showLabel: true,
+              )
+            : (width: iconOnly, showLabel: false),
+    ],
+  );
 }
 
 /// M3E 懸浮底欄。
 ///
-/// M3E 沒有「懸浮導航列」這個元件；容器照 floating toolbar 的規格（64dp 高、
-/// 全圓角、8dp 內距、4dp 項目間距、依內容收緊），項目照導航項的規格：
-/// - 只顯示目前頁文字：圖示與文字橫排在同一個 40dp 膠囊裡；
-/// - 不顯示文字：只有圖示，選中項是 56×40 膠囊；
-/// - 全部顯示文字：直排，56×32 膠囊、文字在下方。
+/// M3E 沒有「懸浮導航列」這個元件；容器照 floating toolbar 的規格（
+/// 全圓角、4dp 項目間距、依內容收緊），項目照導航項的規格；按壓波紋一律與
+/// 選中膠囊同形：
+/// - 只顯示目前頁文字：圖示與文字橫排在同一個膠囊裡，與容器四周等距；
+/// - 不顯示文字：只有圖示，同樣四周等距；
+/// - 全部顯示文字：直排，膠囊整塊包住圖示和文字，也是四周等距。
 ///
 /// 滑動時整條滑出畫面，由外層負責位移。
 class FloatingNavBar extends StatelessWidget {
@@ -100,26 +136,29 @@ class FloatingNavBar extends StatelessWidget {
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: SizedBox(
-        height: kFloatingNavHeight,
+        height: floatingNavHeight(behavior),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final painter = TextPainter(
-              text: TextSpan(
-                text: destinations[selectedIndex.clamp(0, count - 1)].label,
-                style: style,
-              ),
               textDirection: Directionality.of(context),
               textScaler: MediaQuery.textScalerOf(context),
               maxLines: 1,
-            )..layout();
-            final double labelWidth = painter.width.ceilToDouble();
-            painter.dispose();
+            );
             final widths = floatingNavItemWidths(
               available: constraints.maxWidth,
-              count: count,
-              labelWidth: labelWidth,
+              labelWidths: [
+                for (final destination in destinations)
+                  (painter
+                        ..text = TextSpan(text: destination.label, style: style)
+                        ..layout())
+                      .width
+                      .ceilToDouble(),
+              ],
               behavior: behavior,
             );
+            painter.dispose();
+            final bool vertical =
+                behavior == NavigationDestinationLabelBehavior.alwaysShow;
             return Center(
               child: Material(
                 color: theme.colorScheme.surfaceContainer,
@@ -128,7 +167,9 @@ class FloatingNavBar extends StatelessWidget {
                 shape: M3EFloatingToolbarDefaults.containerShape,
                 clipBehavior: Clip.antiAlias,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _kPadding),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: vertical ? _kVerticalInset : _kInset,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -137,12 +178,10 @@ class FloatingNavBar extends StatelessWidget {
                         _NavItem(
                           destination: destinations[i],
                           selected: i == selectedIndex,
-                          vertical:
-                              behavior ==
-                              NavigationDestinationLabelBehavior.alwaysShow,
-                          showLabel: widths.showLabel,
+                          vertical: vertical,
+                          showLabel: widths.selected[i].showLabel,
                           width: widths.item,
-                          selectedWidth: widths.selected,
+                          selectedWidth: widths.selected[i].width,
                           labelStyle: style,
                           onTap: () => onSelected(i),
                         ),
@@ -260,143 +299,133 @@ class _NavItemState extends State<_NavItem>
     )!;
     return _tappable(
       width: width,
-      pillWidth: width,
-      pillHeight: _kPillHeight,
-      child: Center(
-        child: _Pill(
-          width: width,
-          height: _kPillHeight,
-          color: cs.secondaryContainer.withValues(
-            alpha: cs.secondaryContainer.a * t,
-          ),
-          child: ClipRect(
-            child: OverflowBox(
-              minWidth: 0,
-              maxWidth: double.infinity,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconTheme.merge(
-                    data: IconThemeData(color: color, size: _kIcon),
-                    child: icon,
-                  ),
-                  if (widget.showLabel && t > 0)
-                    ClipRect(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: t,
-                        child: Opacity(
-                          opacity: t,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 4),
-                            child: Text(
-                              widget.destination.label,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: widget.labelStyle.copyWith(color: color),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          _Pill(
+            width: width,
+            height: _kPillHeight,
+            color: cs.secondaryContainer.withValues(
+              alpha: cs.secondaryContainer.a * t,
+            ),
+            child: ClipRect(
+              child: OverflowBox(
+                minWidth: 0,
+                maxWidth: double.infinity,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconTheme.merge(
+                      data: IconThemeData(color: color, size: _kIcon),
+                      child: icon,
+                    ),
+                    if (widget.showLabel && t > 0)
+                      ClipRect(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: t,
+                          child: Opacity(
+                            opacity: t,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 4),
+                              child: Text(
+                                widget.destination.label,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: widget.labelStyle.copyWith(color: color),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
+          _ink(width, _kPillHeight),
+        ],
       ),
     );
   }
 
   Widget _buildVertical(ColorScheme cs, Widget icon) {
     final double t = _t.value.clamp(0.0, 1.0);
-    final double pill = math.min(_kPillWidth, widget.width);
+    final Color color = Color.lerp(
+      cs.onSurfaceVariant,
+      cs.onSecondaryContainer,
+      t,
+    )!;
+    // 從中央放大；上限 1，回彈時也不會碰到容器邊緣。
+    final double scale = 0.8 + 0.2 * t;
     return _tappable(
       width: widget.width,
-      pillWidth: widget.width,
-      pillHeight: kFloatingNavHeight,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          SizedBox(
-            width: pill,
-            height: 32,
-            child: Center(
-              child: _Pill(
-                width: math.max(0, pill * (0.5 + 0.5 * _t.value)),
-                height: 32,
-                color: cs.secondaryContainer.withValues(
-                  alpha: cs.secondaryContainer.a * t,
-                ),
-                child: OverflowBox(
-                  minWidth: 0,
-                  maxWidth: _kIcon,
-                  child: IconTheme.merge(
-                    data: IconThemeData(
-                      color: Color.lerp(
-                        cs.onSurfaceVariant,
-                        cs.onSecondaryContainer,
-                        t,
-                      ),
-                      size: _kIcon,
+          _Pill(
+            width: widget.width * scale,
+            height: _kVerticalPillHeight * scale,
+            color: cs.secondaryContainer.withValues(
+              alpha: cs.secondaryContainer.a * t,
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconTheme.merge(
+                data: IconThemeData(color: color, size: _kIcon),
+                child: icon,
+              ),
+              const SizedBox(height: 2),
+              // 膠囊下緣是弧形，文字要比膠囊窄；放不下時縮小，不截斷。高度固定，
+              // 各項的圖示才會在同一條線上。
+              SizedBox(
+                width: widget.width * 0.82,
+                height:
+                    MediaQuery.textScalerOf(
+                      context,
+                    ).scale(widget.labelStyle.fontSize ?? 12) *
+                    1.2,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.destination.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: widget.labelStyle.copyWith(
+                      height: 1.2,
+                      color: color,
                     ),
-                    child: icon,
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            widget.destination.label,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: widget.labelStyle.copyWith(
-              height: 1.2,
-              color: Color.lerp(cs.onSurfaceVariant, cs.secondary, t),
-            ),
-          ),
+          _ink(widget.width, _kVerticalPillHeight),
         ],
       ),
     );
   }
 
-  /// 觸控範圍是整條底欄高，波紋只畫在膠囊大小。
-  Widget _tappable({
-    required double width,
-    required double pillWidth,
-    required double pillHeight,
-    required Widget child,
-  }) {
+  /// 觸控範圍是整條底欄高；波紋由 [_ink] 另外畫在膠囊上。
+  Widget _tappable({required double width, required Widget child}) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
-      child: SizedBox(
-        width: width,
-        height: kFloatingNavHeight,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            child,
-            Center(
-              child: SizedBox(
-                width: pillWidth,
-                height: pillHeight,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    customBorder: const StadiumBorder(),
-                    onTap: widget.onTap,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: SizedBox(width: width, height: double.infinity, child: child),
     );
   }
+
+  /// 和膠囊同形的波紋。
+  Widget _ink(double width, double height) => SizedBox(
+    width: width,
+    height: height,
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(customBorder: const StadiumBorder(), onTap: widget.onTap),
+    ),
+  );
 }
 
 class _Pill extends StatelessWidget {
@@ -404,13 +433,13 @@ class _Pill extends StatelessWidget {
     required this.width,
     required this.height,
     required this.color,
-    required this.child,
+    this.child,
   });
 
   final double width;
   final double height;
   final Color color;
-  final Widget child;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) => SizedBox(

@@ -49,8 +49,8 @@ void main() {
   testWidgets('不顯示文字：容器依內容收緊、置中', (tester) async {
     await pump(tester, behavior: NavigationDestinationLabelBehavior.alwaysHide);
     final rect = container(tester);
-    // 8 + 4×48 + 56 + 4×4 + 8
-    expect(rect.size, const Size(280, 64));
+    // 8 + 4×48 + 56 + 4×4 + 8；高 8 + 40 + 8。
+    expect(rect.size, const Size(280, 56));
     expect(rect.center.dx, 180);
     expect(find.text('收藏'), findsNothing);
     // 選中項的圖示在膠囊正中央：8 + 48 + 4 + 56/2。
@@ -100,6 +100,69 @@ void main() {
       }
     });
   }
+
+  testWidgets('全部顯示文字：放不下的名稱縮小而不截斷，圖示仍在同一條線上', (tester) async {
+    await pump(
+      tester,
+      behavior: NavigationDestinationLabelBehavior.alwaysShow,
+      width: 320,
+      count: 7,
+    );
+    final icons = find.byIcon(Icons.circle);
+    for (int i = 0; i < 7; i++) {
+      expect(
+        tester.getCenter(icons.at(i)).dy,
+        closeTo(tester.getCenter(icons.first).dy, 0.01),
+      );
+      final pill = tester.getRect(find.byType(InkWell).at(i));
+      final label = tester.getRect(find.text(_labels[i]));
+      expect(label.width, lessThanOrEqualTo(pill.width * 0.82 + 0.01));
+    }
+  });
+
+  testWidgets('全部顯示文字：膠囊整塊包住圖示和下方的文字', (tester) async {
+    await pump(tester, behavior: NavigationDestinationLabelBehavior.alwaysShow);
+    final pill = tester.getRect(find.byType(InkWell).at(1));
+    final icon = tester.getRect(find.byIcon(Icons.circle).at(1));
+    final label = tester.getRect(find.text('收藏'));
+    expect(label.top, greaterThanOrEqualTo(icon.bottom));
+    for (final content in [icon, label]) {
+      expect(pill.expandToInclude(content), pill);
+    }
+  });
+
+  for (final behavior in NavigationDestinationLabelBehavior.values) {
+    testWidgets('頭尾兩項的膠囊與容器四周等距（圓角同心）$behavior', (tester) async {
+      for (final selected in [0, 4]) {
+        await pump(tester, behavior: behavior, selected: selected);
+        await tester.pumpAndSettle();
+        final bar = container(tester);
+        // 波紋與膠囊同形。
+        final pill = tester.getRect(find.byType(InkWell).at(selected));
+        final side = selected == 0
+            ? pill.left - bar.left
+            : bar.right - pill.right;
+        expect(side, closeTo(pill.top - bar.top, 0.01));
+        expect(side, closeTo(bar.bottom - pill.bottom, 0.01));
+        final vertical =
+            behavior == NavigationDestinationLabelBehavior.alwaysShow;
+        expect(side, closeTo(vertical ? 4 : 8, 0.01));
+        expect(pill.height, vertical ? 56 : 40);
+      }
+    });
+  }
+
+  testWidgets('切換頁面時容器寬度連續，不會先跳一下', (tester) async {
+    const behavior = NavigationDestinationLabelBehavior.onlyShowSelected;
+    await pump(tester, behavior: behavior, selected: 0);
+    await tester.pumpAndSettle();
+    final before = container(tester).width;
+    // 「发现」→「启动台」，兩者文字寬度不同。
+    await pump(tester, behavior: behavior, selected: 2);
+    expect(container(tester).width, closeTo(before, 0.01));
+    await tester.pumpAndSettle();
+    expect(container(tester).width, greaterThan(before + 4));
+  });
 
   testWidgets('讀屏能讀到名稱與選中狀態', (tester) async {
     final handle = tester.ensureSemantics();

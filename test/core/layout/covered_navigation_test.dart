@@ -6,6 +6,7 @@ import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
 import 'package:kupod_musicdisk/core/layout/covered_navigation.dart';
 import 'package:kupod_musicdisk/core/layout/floating_chrome_drop.dart';
 import 'package:kupod_musicdisk/core/layout/floating_nav_bar.dart';
+import 'package:kupod_musicdisk/core/layout/ime_collapse.dart';
 import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 import 'package:kupod_musicdisk/core/layout/responsive_shell.dart';
 import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
@@ -405,6 +406,54 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
     expect(kSecondaryCoverProgress.value, 1);
+    expect(disc(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final glass in [false, if (kLiquidGlassSupported) true]) {
+    testWidgets('鍵盤彈出：播放器留在原位由鍵盤蓋住，收起後還在 glass=$glass', (tester) async {
+      kLiquidGlassEnabled.value = glass;
+      await pumpApp(tester);
+      Rect player() => tester.getRect(disc());
+      final before = player();
+      Future<void> keyboard(double height) async {
+        tester.view.viewInsets = FakeViewPadding(bottom: height);
+        tester.view.padding = FakeViewPadding(
+          top: statusBar,
+          bottom: height > gestureBar ? 0 : gestureBar - height,
+        );
+        await tester.pump();
+      }
+
+      for (final height in [10.0, 60.0, 160.0, 300.0]) {
+        await keyboard(height);
+        kTextInputFocused.value = true;
+        await tester.pump(const Duration(milliseconds: 600));
+        expectClose(player(), before, 0.01);
+      }
+      // 焦點沒放掉也要看得到播放器。
+      await keyboard(0);
+      await tester.pump(const Duration(milliseconds: 600));
+      expectClose(player(), before, 0.01);
+      expect(tester.takeException(), isNull);
+      kTextInputFocused.value = false;
+    });
+  }
+
+  testWidgets('帶著輸入焦點切換 tab：放掉焦點，播放器照常顯示', (tester) async {
+    kHideNavBarOnSecondaryPages.value = false;
+    await pumpApp(
+      tester,
+      second: () => const Scaffold(
+        body: SafeArea(child: TextField(autofocus: true)),
+      ),
+    );
+    await tester.tap(find.text('push'));
+    await tester.pumpAndSettle();
+    expect(kTextInputFocused.value, isTrue);
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+    expect(kTextInputFocused.value, isFalse);
     expect(disc(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -2278,7 +2278,7 @@ class _MainLayoutState extends State<_MainLayout>
   }
 
   /// 启动时从持久化载入「滚动时底栏跟手收起」，写入全局
-  /// [kNavBarScrollCollapseEnabled]（默认 false = 关闭）。
+  /// [kNavBarScrollCollapseEnabled]（默认开启；液态玻璃下默认关闭）。
   Future<void> _loadNavBarScrollCollapseEnabled() async {
     final enabled =
         await SettingsRepository().getNavBarScrollCollapseEnabled();
@@ -3376,8 +3376,8 @@ class _MainLayoutState extends State<_MainLayout>
 ///   （`_CapsuleBounce.didUpdateWidget`）；背景图模式下胶囊隐藏。
 ///
 /// **文字行为**：由 `NavigationBarThemeData.labelBehavior` 控制，跟随用户在
-/// 设置页「底部导航栏文字」的三档选择（始终显示 / 仅当前页 / 始终不显示，
-/// 默认不显示）；`NavigationDestination.label` 传真实标题，既用于显示也用于
+/// 设置页「底部导航栏文字」的三档选择（仅当前页 / 始终显示 / 始终不显示，
+/// 默认仅当前页）；`NavigationDestination.label` 传真实标题，既用于显示也用于
 /// 无障碍朗读。
 ///
 /// 不使用 NavigationDestination.selectedIcon（Flutter 原生内部是硬切）。

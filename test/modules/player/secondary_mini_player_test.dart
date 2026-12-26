@@ -72,7 +72,7 @@ const Size _kPhonePortrait = Size(400, 869);
 const Size _kPadPortrait = Size(800, 1280);
 
 /// [SecondaryMiniPlayer] 的既有约定：
-/// - 帧率：唱片旋转必须走共享 60fps 节拍（不得用 Ticker），不可见时必须解绑（AGENTS.md §10）；
+/// - 帧率：圆盘封面不旋转，静止时不得挂共享 60fps 节拍或启动 Ticker（AGENTS.md §10）；
 /// - 停靠：手机水平居中（原行为），Pad 右下停靠且限宽；
 /// - 几何：封面圆与胶囊左半圆**同心**，四周留等宽背景，不得顶穿/溢出圆角；
 /// - 收缩：滚动自动收缩只作用于**二级页面**，一级页面常驻展开态。
@@ -278,81 +278,32 @@ void main() {
 
   // —— 帧率约定（AGENTS.md §10）——
 
-  testWidgets('播放中且可见：挂共享 60fps 驱动，且不启动 Ticker', (tester) async {
+  /// 封面当前旋转角（度，0–360 归一）：从祖先变换矩阵第一列的极角还原。
+  double coverAngleOf(WidgetTester tester) {
+    final m = tester
+        .renderObject<RenderBox>(
+          find.descendant(of: capsule(tester), matching: find.byType(ClipOval)),
+        )
+        .getTransformTo(null);
+    final a = math.atan2(m.entry(1, 0), m.entry(0, 0)) * 180 / math.pi;
+    return (a + 360) % 360;
+  }
+
+  testWidgets('圆盘态播放中：封面不旋转，且不产帧', (tester) async {
     _setViewport(tester, _kPhonePortrait);
+    collapsed.value = true;
     await tester.pumpWidget(host());
     await tester.pump();
 
-    expect(
-      PlayerFrameDriver.instance.hasListeners,
-      isTrue,
-      reason: '唱片旋转应挂共享 60fps 节拍（§10.3）',
-    );
-    expect(
-      tester.binding.transientCallbackCount,
-      0,
-      reason: '唱片旋转不得由 Ticker 驱动（AGENTS.md §10.4.1）',
-    );
-
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('暂停：解绑驱动（保留当前角度）', (tester) async {
-    _setViewport(tester, _kPhonePortrait);
-    await tester.pumpWidget(host());
-    await tester.pump();
-    expect(PlayerFrameDriver.instance.hasListeners, isTrue);
-
-    player.simulate(playing: false);
-    await tester.pump();
-
+    // 逐帧 pump：若有人挂回共享 16ms 节拍，单次大步长 pump 推不动它。
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(coverAngleOf(tester), closeTo(0.0, 1e-6));
+    }
     expect(PlayerFrameDriver.instance.hasListeners, isFalse);
+    expect(tester.binding.transientCallbackCount, 0);
 
     await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('全屏播放器已展开（卡片 opacity=0）：解绑驱动', (tester) async {
-    _setViewport(tester, _kPhonePortrait);
-    await tester.pumpWidget(host());
-    await tester.pump();
-    expect(PlayerFrameDriver.instance.hasListeners, isTrue);
-
-    playerExpansion.value = 1.0;
-    await tester.pump();
-
-    expect(
-      PlayerFrameDriver.instance.hasListeners,
-      isFalse,
-      reason: 'DraggablePlayerRoute 是 opaque=false，TickerMode 不会自动关，'
-          '必须按 playerExpansion 停帧（§10.4.3）',
-    );
-
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('TickerMode 关闭（被覆盖 / 切走）：解绑驱动', (tester) async {
-    _setViewport(tester, _kPhonePortrait);
-    await tester.pumpWidget(host());
-    await tester.pump();
-    expect(PlayerFrameDriver.instance.hasListeners, isTrue);
-
-    await tester.pumpWidget(host(tickerEnabled: false));
-    await tester.pump();
-
-    expect(PlayerFrameDriver.instance.hasListeners, isFalse);
-
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('dispose 后解绑，不留 pending timer', (tester) async {
-    _setViewport(tester, _kPhonePortrait);
-    await tester.pumpWidget(host());
-    await tester.pump();
-    expect(PlayerFrameDriver.instance.hasListeners, isTrue);
-
-    await tester.pumpWidget(const SizedBox());
-
-    expect(PlayerFrameDriver.instance.hasListeners, isFalse);
   });
 
   // —— 停靠位置（手机居中 / Pad 右下限宽）——
@@ -448,8 +399,7 @@ void main() {
   /// 键盘弹出（`windowSoftInputMode=adjustResize` 会把 body 整块抬高）时，播放条
   /// 不应骑在键盘上沿：整条收没、且宿主注入的底部预留同步归零。
   ///
-  /// 收起是 260ms 的一次性转场动画，用显式 pump 推进——悬浮条的唱片旋转挂在
-  /// 共享 60fps 节拍上，`pumpAndSettle` 永远等不到静止帧。
+  /// 收起是 260ms 的一次性转场动画，用显式 pump 推进。
   testWidgets('键盘弹出：悬浮条整条收没且不预留底部高度', (tester) async {
     _setViewport(tester, _kPhonePortrait);
     double probedBottom = -1;
@@ -532,8 +482,7 @@ void main() {
   /// 把圆盘水平拖动 [dx] 并松手（一次拖拽含触发吸附）。
   Future<void> dragDisc(WidgetTester tester, double dx) async {
     await tester.drag(capsule(tester), Offset(dx, 0));
-    // 吸附动画 220ms，用固定时长 pump 而非 pumpAndSettle：
-    // 播放中时共享帧驱动（PlayerFrameDriver 的 Timer）会让 pumpAndSettle 难以收敛。
+    // 吸附动画 220ms，固定时长 pump 即可收敛。
     await tester.pump(const Duration(milliseconds: 300));
   }
 
@@ -912,10 +861,8 @@ void main() {
   /// 封面圆的**可视**矩形（外接正方形）。
   ///
   /// 不能直接用 `tester.getRect(ClipOval)`：它返回「变换后的左上角 + 未变换的尺寸」，
-  /// 而封面外层有 `Transform.scale`（收起态 scale≠1）与 `Transform.rotate`（圆盘随
-  /// 播放旋转），混用得到的矩形既不对称也不可信。这里从祖先变换矩阵取**缩放分量**
-  /// （旋转不影响圆：旋转后的圆仍是圆），圆心取裁剪盒中心——它在旋转轴上，
-  /// 因此旋转后仍映射到同一位置。
+  /// 而封面外层有 `Transform.scale`（收起态 scale≠1），混用得到的矩形既不对称也不可信。这里从祖先变换矩阵取**缩放分量**，
+  /// 圆心取裁剪盒中心。
   Rect coverVisualRect(WidgetTester tester) {
     final ro = tester.renderObject<RenderBox>(
       find.descendant(of: capsule(tester), matching: find.byType(ClipOval)),
@@ -933,17 +880,6 @@ void main() {
       width: visual,
       height: visual,
     );
-  }
-
-  /// 封面当前旋转角（度，0–360 归一）：从祖先变换矩阵第一列的极角还原。
-  double coverAngleOf(WidgetTester tester) {
-    final m = tester
-        .renderObject<RenderBox>(
-          find.descendant(of: capsule(tester), matching: find.byType(ClipOval)),
-        )
-        .getTransformTo(null);
-    final a = math.atan2(m.entry(1, 0), m.entry(0, 0)) * 180 / math.pi;
-    return (a + 360) % 360;
   }
 
   testWidgets('展开态：封面圆与胶囊左半圆同心，四周留等宽背景（不顶穿圆角）', (
@@ -1067,52 +1003,6 @@ void main() {
       lessThan(250.0),
       reason: '宽度到位到停机之间的空转必须很短：旧写法实测 464ms/58 帧，'
           '收紧容差 + snapToEnd 后应 ≤ 约 180ms',
-    );
-
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  // —— 封面旋转与形变进度解耦 ——
-
-  testWidgets('展开后封面角度不回退（旧写法会被形变进度强行扫过再倒带）', (
-    tester,
-  ) async {
-    // ⚠️ 必须**逐帧 pump**：圆盘旋转挂在共享 16ms 节拍上，单次 `pump(900ms)`
-    // 不会推进它（实测两种实现都读出 0°，断言就失去区分力）。
-    // 逐帧下实测：旧写法收起后 280.8°，新实现 24.3°。
-    Future<void> step(int frames) async {
-      for (var i = 0; i < frames; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-    }
-
-    _setViewport(tester, _kPhonePortrait);
-    collapsed.value = false;
-    await tester.pumpWidget(host());
-    await tester.pump();
-    await step(30);
-
-    // 播放 ~3s 让圆盘积累相位（旧写法会把这份相位在收起瞬间当成角度）
-    await step(190);
-    collapsed.value = true;
-    await step(60);
-    final collapsedAngle = coverAngleOf(tester);
-    expect(
-      collapsedAngle,
-      lessThan(60.0),
-      reason: '收起过程只允许按转速渐入推进少量角度；旧写法此处实测 280.8°'
-          '（= 当时的播放相位 × 360°），且展开时原路倒回',
-    );
-
-    collapsed.value = false;
-    await step(60);
-    // 展开过程中圆盘仍在转（转速随 t 渐出），所以角度允许**继续向前**走一点；
-    // 关键是不许倒退。取环形差：旧写法此处 280.8° → 0°，环形前向量为 79.2°。
-    final forward = ((coverAngleOf(tester) - collapsedAngle) % 360 + 360) % 360;
-    expect(
-      forward,
-      lessThan(20.0),
-      reason: '展开必须停在当前角度继续向前，不能把封面倒回原位',
     );
 
     await tester.pumpWidget(const SizedBox());
@@ -1318,119 +1208,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1200));
     await tester.pumpWidget(const SizedBox());
     playerExpansion.value = 0.0;
-  });
-
-  // —— H2 绑定/解绑矩阵（形变维度收口 + 收敛解绑 + 折半角速度）——
-
-  group('H2 旋转驱动绑定/解绑矩阵', () {
-    testWidgets('展开态（_morph=0）播放：不挂旋转驱动', (tester) async {
-      // 展开态圆盘角度被 morph 乘成 0，本不该产帧；批次 0 前 _spin 作为唯一
-      // 通知源仍每 16ms 提交一帧。收口条件加了 `_morph.value > 0`，展开态必须不订阅。
-      _setViewport(tester, _kPhonePortrait);
-      collapsed.value = false; // 展开态
-      await tester.pumpWidget(host());
-      await tester.pump();
-
-      expect(
-        PlayerFrameDriver.instance.hasListeners,
-        isFalse,
-        reason: '展开态圆盘不转，不得挂共享 60fps 节拍（否则画面静止仍每 16ms 产帧）',
-      );
-
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('圆盘态（_morph=1）播放：挂旋转驱动', (tester) async {
-      _setViewport(tester, _kPhonePortrait);
-      collapsed.value = true; // 圆盘态（setUp 默认也是 true，显式写明语义）
-      await tester.pumpWidget(host());
-      await tester.pump();
-
-      expect(
-        PlayerFrameDriver.instance.hasListeners,
-        isTrue,
-        reason: '圆盘真在转才挂共享节拍（§10.3）',
-      );
-
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('从圆盘切到展开、弹簧收敛后自动解绑（末帧无 build 的收口）', (
-      tester,
-    ) async {
-      // 展开动画收敛不保证伴随末帧 build，[_onMorphStatusChanged]（completed/dismissed）
-      // 是唯一解绑时机——漏掉即共享节拍绑定残留（§10.4.3，批次 0 修复点）。
-      _setViewport(tester, _kPhonePortrait);
-      collapsed.value = true;
-      await tester.pumpWidget(host());
-      await tester.pump();
-      expect(PlayerFrameDriver.instance.hasListeners, isTrue);
-
-      // 切到展开：弹簧把 _morph 收敛到 0。播放中共享 Timer 会让 pumpAndSettle 不
-      // 收敛，故逐帧 pump 并以其退出循环（收敛即解绑）。
-      collapsed.value = false;
-      var guard = 0;
-      while (PlayerFrameDriver.instance.hasListeners && guard < 200) {
-        await tester.pump(const Duration(milliseconds: 16));
-        guard++;
-      }
-
-      expect(
-        PlayerFrameDriver.instance.hasListeners,
-        isFalse,
-        reason: '形变收敛到 0 后必须以同一组输入重算收口并解绑驱动',
-      );
-
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('折半角速度不变：奇数 tick 丢弃、偶数 tick 用 2×stepRatio 步进', (
-      tester,
-    ) async {
-      // 圆盘 12s/圈。60fps 下单帧角度差远小于视觉分辨力，故奇数 tick 整帧丢弃、
-      // 偶数 tick 用 2×stepRatio 同时步进 _spin.value 与 _discAngle：帧提交减半、
-      // 角速度守恒（每产出帧 = 60fps 两帧的量）。用 [coverAngleOf]（读渲染矩阵）
-      // 观测 _discAngle，避免依赖真实挂钟。
-      const int spinMs = 12 * 1000; // = _spin 的 duration（见被测源码）
-      final double degPerProducedFrame =
-          (2 * PlayerFrameDriver.step.inMilliseconds / spinMs) * 360;
-
-      _setViewport(tester, _kPhonePortrait);
-      collapsed.value = true; // 圆盘态
-      player.simulate(playing: true);
-      await tester.pumpWidget(host());
-      // pumpWidget 与无参 pump 都不推进 fake 时钟：此刻共享节拍计时器刚随绑定建立
-      // （首拍在 t=16ms），_spinTickCount 仍为 0（首拍必为偶数→步进）。
-      await tester.pump();
-      expect(PlayerFrameDriver.instance.hasListeners, isTrue);
-
-      final a0 = coverAngleOf(tester); // 起始 0°
-      await tester.pump(const Duration(milliseconds: 16)); // tick#1 偶→步进
-      final a1 = coverAngleOf(tester);
-      await tester.pump(const Duration(milliseconds: 16)); // tick#2 奇→丢弃
-      final a2 = coverAngleOf(tester);
-      await tester.pump(const Duration(milliseconds: 16)); // tick#3 偶→步进
-      final a3 = coverAngleOf(tester);
-
-      final forward = (double v) => ((v % 360) + 360) % 360;
-      expect(
-        forward(a1 - a0),
-        closeTo(degPerProducedFrame, 0.2),
-        reason: '单个产出帧步进 2×stepRatio（60fps 两帧的量），角速度守恒',
-      );
-      expect(
-        forward(a2 - a1),
-        closeTo(0.0, 0.05),
-        reason: '奇数 tick 整帧丢弃：不产生任何角度推进',
-      );
-      expect(
-        forward(a3 - a2),
-        closeTo(degPerProducedFrame, 0.2),
-        reason: '下一个偶数 tick 再步进同样的一份，帧提交减半而速率不变',
-      );
-
-      await tester.pumpWidget(const SizedBox());
-    });
   });
 
   // —— reduced-motion 代表性用例（计划 §1.3 矩阵）——

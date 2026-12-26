@@ -244,7 +244,7 @@ void main() {
     await shortcuts.toggleShortcutVisibility('favorites');
     await LyricPreferences.instance.load();
     await Md3LyricPreferences.instance.load();
-    await Md3LyricPreferences.instance.setLineBalance(true);
+    await LyricPreferences.instance.setLineBalance(true);
     final repo = SettingsRepository();
     await repo.setSeekBarWaveEnabled(false);
     kSeekBarWaveEnabled.value = false;
@@ -282,7 +282,7 @@ void main() {
     expect(car.panelRatio, await repo.getCarModePanelRatio());
     expect(tabs.hiddenTabs, contains('fm'));
     expect(shortcuts.visibleShortcuts.map((s) => s.id), contains('favorites'));
-    expect(Md3LyricPreferences.instance.lineBalance, isFalse);
+    expect(LyricPreferences.instance.lineBalance, isFalse);
     expect(
       kSecondaryPlayerProgressEnabled.value,
       await repo.getSecondaryPlayerProgress(),

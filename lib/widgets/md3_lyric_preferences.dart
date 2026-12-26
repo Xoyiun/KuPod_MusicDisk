@@ -79,7 +79,6 @@ class Md3LyricPreferences extends ChangeNotifier {
   static const String _keyCustomTextColor = 'md3_lyric_custom_text_color';
   static const String _keyShowAuxiliary = 'md3_lyric_show_auxiliary';
   static const String _keyDisplayMode = 'md3_lyric_display_mode';
-  static const String _keyLineBalance = 'md3_lyric_line_balance';
 
   // ============== 当前值 ==============
 
@@ -88,8 +87,6 @@ class Md3LyricPreferences extends ChangeNotifier {
   int _fontWeight = defaultFontWeight;
   Md3LyricFontSource _fontSource = Md3LyricFontSource.system;
   bool _showAuxiliary = true;
-  // 平衡行换行默认关闭：保持歌词的原始自动换行行为。
-  bool _lineBalance = false;
   Md3LyricDisplayMode _displayMode = Md3LyricDisplayMode.translation;
   String? _customFontPath;
   Color? _customTextColor;
@@ -116,8 +113,6 @@ class Md3LyricPreferences extends ChangeNotifier {
   Md3LyricFontSource get fontSource => _fontSource;
   bool get showAuxiliary => _showAuxiliary;
 
-  /// 平衡行换行是否开启（默认关闭）；关闭时退回 Text 的自动换行。
-  bool get lineBalance => _lineBalance;
   Md3LyricDisplayMode get displayMode => _displayMode;
   String? get customFontPath => _customFontPath;
   Color? get customTextColor => _customTextColor;
@@ -162,7 +157,6 @@ class Md3LyricPreferences extends ChangeNotifier {
             .clamp(minFontWeight, maxFontWeight);
     _fontSource = _fontSourceFromName(prefs.getString(_keyFontSource));
     _showAuxiliary = prefs.getBool(_keyShowAuxiliary) ?? true;
-    _lineBalance = prefs.getBool(_keyLineBalance) ?? false;
     _displayMode = _displayModeFromName(prefs.getString(_keyDisplayMode));
     _customFontPath = prefs.getString(_keyCustomFontPath);
     final colorValue = prefs.getInt(_keyCustomTextColor);
@@ -221,15 +215,6 @@ class Md3LyricPreferences extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyShowAuxiliary, enabled);
-  }
-
-  /// 设置平衡行换行开关并持久化。
-  Future<void> setLineBalance(bool enabled) async {
-    if (_lineBalance == enabled) return;
-    _lineBalance = enabled;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyLineBalance, enabled);
   }
 
   /// 设置副歌词模式并持久化。
@@ -306,7 +291,6 @@ class Md3LyricPreferences extends ChangeNotifier {
     _fontWeight = defaultFontWeight;
     _fontSource = Md3LyricFontSource.system;
     _showAuxiliary = true;
-    _lineBalance = false;
     _displayMode = Md3LyricDisplayMode.translation;
     _customFontPath = null;
     _customTextColor = null;
@@ -318,7 +302,6 @@ class Md3LyricPreferences extends ChangeNotifier {
     await prefs.remove(_keyFontWeight);
     await prefs.remove(_keyFontSource);
     await prefs.remove(_keyShowAuxiliary);
-    await prefs.remove(_keyLineBalance);
     await prefs.remove(_keyDisplayMode);
     await prefs.remove(_keyCustomFontPath);
     await prefs.remove(_keyCustomTextColor);

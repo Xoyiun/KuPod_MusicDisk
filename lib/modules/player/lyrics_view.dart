@@ -14,6 +14,8 @@ import '../../core/build_flags.dart';
 import '../../core/remote/tv_hint_bar.dart';
 import '../../core/remote/tv_lyrics_focus.dart';
 import '../../core/services/windows_default_font.dart';
+import '../../core/utils/lyric_autospace.dart';
+import '../../core/utils/lyric_line_balance.dart';
 import '../../core/utils/lyric_wrap_plan.dart';
 import '../../core/utils/lyric_pronunciation.dart';
 
@@ -86,6 +88,12 @@ class LyricsViewState extends State<LyricsView> {
 
   /// 行间留白（把单行行距补足到 `fontSize × lineSpacing`），测量时算一次。
   double _lineSpacingExtra = 0;
+
+  /// 上次测量所用的「平衡行换行」开关（与 AM 共用 [LyricPreferences]）。
+  bool _cachedLineBalance = false;
+
+  /// 上次测量所用的「中英文自动间距」开关（与 AM 共用 [LyricPreferences]）。
+  bool _cachedAutoSpace = false;
 
   /// 上次参与行高合成的副行范围，用于识别「只有范围变了」的变化。
   LyricAuxScope _cachedAuxScope = LyricAuxScope.currentLine;
@@ -190,9 +198,11 @@ class LyricsViewState extends State<LyricsView> {
     }
     // 监听 MD3 歌词偏好变化（字号/行间距/字体），实时刷新视图
     _prefs.addListener(_onPrefsChanged);
-    // 「副行显示范围」与 AM 播放页共用同一份偏好（LyricPreferences）
+    // 「副行显示范围」「平衡行换行」「中英文自动间距」与 AM 播放页共用同一份偏好（LyricPreferences）
     _cachedAuxScope = LyricPreferences.instance.auxScope;
-    LyricPreferences.instance.addListener(_onAuxScopeChanged);
+    _cachedLineBalance = LyricPreferences.instance.lineBalance;
+    _cachedAutoSpace = LyricPreferences.instance.autoSpace;
+    LyricPreferences.instance.addListener(_onSharedPrefsChanged);
   }
 
   @override
@@ -221,7 +231,7 @@ class LyricsViewState extends State<LyricsView> {
   void dispose() {
     widget.positionListenable?.removeListener(_onExternalPos);
     _prefs.removeListener(_onPrefsChanged);
-    LyricPreferences.instance.removeListener(_onAuxScopeChanged);
+    LyricPreferences.instance.removeListener(_onSharedPrefsChanged);
     _cancelResumeTimer();
     // tv: 状态机只持有 4s 恢复跟随的 Timer，页面销毁时必须取消
     // （AGENTS §10.4 第 7 条）；逐行 FocusNode 由各行 State 自行释放。
@@ -246,14 +256,22 @@ class LyricsViewState extends State<LyricsView> {
     if (mounted) setState(() {});
   }
 
-  /// 副行显示范围变化：只需重排行高（文本测量结果不变），不重跑 TextPainter。
+  /// 与 AM 共用的偏好变化：换行 / 自动间距开关变化需全量重测；副行显示范围变化只需重排
+  /// 行高（文本测量结果不变），不重跑 TextPainter。
   ///
   /// 与 [_onPrefsChanged] 分开是因为 LyricPreferences 还承载几十项其它偏好
   /// （模糊强度、辉光、级联延迟…），那些与 MD3 页无关，逐次全量重测没有意义。
-  void _onAuxScopeChanged() {
+  void _onSharedPrefsChanged() {
     final LyricAuxScope scope = LyricPreferences.instance.auxScope;
-    if (scope == _cachedAuxScope) return;
+    final bool lineBalance = LyricPreferences.instance.lineBalance;
+    final bool autoSpace = LyricPreferences.instance.autoSpace;
+    final bool wrapChanged =
+        lineBalance != _cachedLineBalance || autoSpace != _cachedAutoSpace;
+    if (scope == _cachedAuxScope && !wrapChanged) return;
+    if (wrapChanged) _layoutDirty = true;
     _cachedAuxScope = scope;
+    _cachedLineBalance = lineBalance;
+    _cachedAutoSpace = autoSpace;
     _heightsDirty = true;
     if (mounted) setState(() {});
   }
@@ -463,6 +481,11 @@ class LyricsViewState extends State<LyricsView> {
       if (bestIndex < 0) continue;
       used.add(bestIndex);
       final source = metadata[bestIndex];
+      // 逐字歌词的换行单元（见 [_wrapMainText]）。两套解析器偶有出入，
+      // 只有拼接后与主行文本一致才采用，绝不因换行改变显示内容。
+      if (source.words.map((w) => w.text).join().trim() == line.text) {
+        line.words = source.words;
+      }
       // 保留本文件解析出的副行：metadata 对应字段为 null 时不要覆盖。
       // （_parsedLyrics 每次重建，原本即为 null，该判断不改变既有行为）
       if (source.translation != null) line.translation = source.translation;
@@ -566,7 +589,9 @@ class LyricsViewState extends State<LyricsView> {
     // 行间留白：把单行行距补足到 fontSize * lineSpacing（不足则为 0）
     final spacingExtra = fontSize * (_prefs.lineSpacing - wrapHeight);
     _lineSpacingExtra = spacingExtra > 0 ? spacingExtra : 0.0;
-    final bool balanced = _prefs.lineBalance;
+    final bool balanced = LyricPreferences.instance.lineBalance;
+    _cachedLineBalance = balanced;
+    _cachedAutoSpace = LyricPreferences.instance.autoSpace;
     // Windows 使用内置字体（单档 Medium 500）时，请求字重高于 500 一律回落，
     // 避免假粗体合成（见 WindowsDefaultFont.bundledAwareFontWeight）。
     final FontWeight clampedWeight =
@@ -586,29 +611,15 @@ class LyricsViewState extends State<LyricsView> {
       fontWeight: clampedOther,
       fontFamily: fontFamily,
     );
-    // 平衡开关开启时，把 DP 断点落成硬换行；关闭时保持原文交给 Text 自动换行
-    _displayTexts = List<String>.generate(n, (i) {
-      final String raw = _parsedLyrics[i].text.isEmpty
-          ? '...'
-          : _parsedLyrics[i].text;
-      if (!balanced) return raw;
-      return LyricWrapPlanner.forText(
-        raw,
-        mainStyle,
-        width,
-        balanced: true,
-      ).rowTexts.join('\n');
-    });
+    // 换行与 AppleLyricsView 同一套计划（LyricWrapPlanner），断点落成硬换行。
+    _displayTexts = List<String>.generate(
+      n,
+      (i) => _wrapMainText(_parsedLyrics[i], mainStyle, width, balanced),
+    );
     _auxDisplayTexts = List<String?>.generate(n, (i) {
       final String? aux = _selectedAuxiliaryText(_parsedLyrics[i]);
       if (aux == null) return null;
-      if (!balanced) return aux;
-      return LyricWrapPlanner.forText(
-        aux,
-        auxStyle,
-        width,
-        balanced: true,
-      ).rowTexts.join('\n');
+      return _wrapPlainText(aux, auxStyle, width, balanced);
     });
     // 主行 / 副行块高分开存：行高按「副行显示范围」合成（[_recomposeHeights]），
     // 于是切行 / 切范围时无需重跑 TextPainter，只做 O(N) 加法。
@@ -616,7 +627,7 @@ class LyricsViewState extends State<LyricsView> {
     final List<double> auxHeights = List<double>.filled(n, 0);
     for (var i = 0; i < n; i++) {
       final painter = TextPainter(
-        text: TextSpan(text: _displayTexts[i], style: mainStyle),
+        text: _lyricSpan(_displayTexts[i], fontSize, style: mainStyle),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: width);
       mainHeights[i] = painter.computeLineMetrics().fold<double>(
@@ -626,7 +637,11 @@ class LyricsViewState extends State<LyricsView> {
       final auxiliaryText = _auxDisplayTexts[i];
       if (auxiliaryText == null) continue;
       final auxiliaryPainter = TextPainter(
-        text: TextSpan(text: auxiliaryText, style: auxStyle),
+        text: _lyricSpan(
+          auxiliaryText,
+          _auxiliaryFontSize(fontSize),
+          style: auxStyle,
+        ),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: width);
       auxHeights[i] =
@@ -642,6 +657,89 @@ class LyricsViewState extends State<LyricsView> {
     _mainHeights = mainHeights;
     _auxHeights = auxHeights;
     _heightsDirty = true;
+  }
+
+  /// 主行换行，与 AppleLyricsView 同口径：逐字歌词以 word 为单元（不会从词中间
+  /// 断开），无逐字信息的行走文本分段 / 自动换行。
+  String _wrapMainText(
+    _LyricLine line,
+    TextStyle style,
+    double width,
+    bool balanced,
+  ) {
+    if (line.text.isEmpty) return '...';
+    if (line.words.isEmpty) {
+      return _wrapPlainText(line.text, style, width, balanced);
+    }
+    return _planText(
+      line.text,
+      LyricWrapPlanner.forUnits(
+        line.words.map((w) => w.text).toList(growable: false),
+        style,
+        width,
+        balanced: balanced,
+        space: LyricUnitSpace.words,
+        autoSpace: _cachedAutoSpace,
+        gapInUnitWidth: true,
+      ),
+    );
+  }
+
+  /// 无逐字信息的文本换行。关闭平衡时保持原文，交给 [Text] 自动换行。
+  ///
+  /// 间距只计入单元宽度（`gapInUnitWidth`），不往文本里插占位字符：
+  /// 实际间距由 [_lyricSpan] 用字距画出。
+  String _wrapPlainText(
+    String text,
+    TextStyle style,
+    double width,
+    bool balanced,
+  ) {
+    if (!balanced) return text;
+    return _planText(
+      text,
+      LyricWrapPlanner.forUnits(
+        segmentLyricUnits(text),
+        style,
+        width,
+        balanced: true,
+        space: LyricUnitSpace.segments,
+        autoSpace: _cachedAutoSpace,
+        gapInUnitWidth: true,
+      ),
+    );
+  }
+
+  /// 展示文本 → 带「中英文自动间距」的 span；**测量与渲染共用**，保证行高一致。
+  ///
+  /// 在需要间距的边界，给前一个字符加 0.125em 字距（与 AM 同宽），源文本不变。
+  /// 换行处两侧隔着 `\n`，自然不会产生行尾间距。
+  TextSpan _lyricSpan(String text, double fontSize, {TextStyle? style}) {
+    if (!_cachedAutoSpace) return TextSpan(text: text, style: style);
+    final AutospaceResult spaced = applyAutospace(text);
+    if (!spaced.hasGaps) return TextSpan(text: text, style: style);
+    final TextStyle gapStyle = TextStyle(
+      letterSpacing: fontSize * kAutospaceGapScaleX,
+    );
+    final List<TextSpan> children = <TextSpan>[];
+    int start = 0;
+    for (int i = 1; i < text.length; i++) {
+      if (!spaced.hasGapBefore(i)) continue;
+      // 参与间距的字符都在 BMP 内，前一个字符恒为 1 个 UTF-16 单元
+      if (i - 1 > start) {
+        children.add(TextSpan(text: text.substring(start, i - 1)));
+      }
+      children.add(TextSpan(text: text.substring(i - 1, i), style: gapStyle));
+      start = i;
+    }
+    children.add(TextSpan(text: text.substring(start)));
+    return TextSpan(style: style, children: children);
+  }
+
+  /// 换行计划 → 展示文本（断点落成硬换行；单行保持原文）。
+  static String _planText(String raw, LyricWrapPlan plan) {
+    if (!plan.isMultiLine) return raw;
+    return plan.rowTexts.join('\n').trim();
   }
 
   /// 该行此刻是否应当显示副行（按「副行显示范围」+ 副行开关 + 副行文本）。
@@ -909,10 +1007,13 @@ class LyricsViewState extends State<LyricsView> {
                             // 与 _ensureLayout 的测量保持一致（换行内部行距）
                             height: _wrapLineHeight,
                           ),
-                          child: Text(
-                            index < _displayTexts.length
-                                ? _displayTexts[index]
-                                : (line.text.isEmpty ? '...' : line.text),
+                          child: Text.rich(
+                            _lyricSpan(
+                              index < _displayTexts.length
+                                  ? _displayTexts[index]
+                                  : (line.text.isEmpty ? '...' : line.text),
+                              isCurrent ? fontSize : otherFontSize,
+                            ),
                             textAlign: TextAlign.center,
                             // 不截断：英文原词+翻译超长时完整换行显示
                           ),
@@ -922,11 +1023,14 @@ class LyricsViewState extends State<LyricsView> {
                             padding: EdgeInsets.only(
                               top: auxiliaryFontSize * 0.25,
                             ),
-                            child: Text(
-                              index < _auxDisplayTexts.length &&
-                                      _auxDisplayTexts[index] != null
-                                  ? _auxDisplayTexts[index]!
-                                  : auxiliaryText,
+                            child: Text.rich(
+                              _lyricSpan(
+                                index < _auxDisplayTexts.length &&
+                                        _auxDisplayTexts[index] != null
+                                    ? _auxDisplayTexts[index]!
+                                    : auxiliaryText,
+                                auxiliaryFontSize,
+                              ),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: auxiliaryFontSize,
@@ -978,6 +1082,9 @@ class _LyricLine {
   final String text;
   String? translation;
   String? roma;
+
+  /// 逐字单元（仅供换行使用）；空 = 无逐字信息。
+  List<LyricWord> words = const <LyricWord>[];
 
   _LyricLine({
     required this.timestamp,

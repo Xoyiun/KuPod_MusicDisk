@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:kupod_musicdisk/core/theme/app_dimens.dart';
 import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 import 'package:kupod_musicdisk/core/navigation/back_coordinator.dart';
 import 'package:kupod_musicdisk/core/navigation/back_intent.dart';
@@ -185,6 +186,23 @@ void main() {
         reason: '右栏底层预览总览空态');
     expect(find.text('屏幕与视频'), findsOneWidget,
         reason: '当前右栏内容仍在场并跟手');
+    // 跟手层须自带不透明底色并铺满右栏，否则两层内容会叠在一起。
+    final surface = find.byKey(
+      const ValueKey('settings-predictive-detail-surface'),
+    );
+    expect(tester.widget<Material>(surface).color!.a, 1.0);
+    expect(
+      find.descendant(of: surface, matching: find.text('屏幕与视频')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: surface, matching: find.text('从左侧选择分类进行配置')),
+      findsNothing,
+    );
+    expect(
+      tester.getSize(surface).width,
+      900 - AppLayout.twoPaneMasterWidth - 1,
+    );
     await sim.commit();
     await tester.pumpAndSettle();
     expect(find.text('从左侧选择分类进行配置'), findsOneWidget);

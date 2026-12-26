@@ -1884,40 +1884,51 @@ class _SettingsPageState extends State<SettingsPage>
         !kDesktopModeEnabled.value &&
         !kTvBuild &&
         level == SettingsLevel.overview;
-    final currentDetail = _buildTwoPaneDetail(
-      colorScheme,
-      level,
-      category,
-      animate: true,
+    // 右栏内容本身没有底色（共用外层 Scaffold 的）：跟手层必须自带不透明
+    // 底色并铺满整个右栏，否则会与下层预览的文字、开关叠在一起。
+    // 用 Material 而非 ColoredBox：后者会挡住 ListTile 的水波纹。
+    final currentDetail = Material(
+      key: const ValueKey('settings-predictive-detail-surface'),
+      animationDuration: Duration.zero,
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: SettingsTwoPaneBody.constrainDetail(
+        _buildTwoPaneDetail(colorScheme, level, category, animate: true),
+      ),
     );
-    final targetDetail = _buildTwoPaneDetail(
-      colorScheme,
-      targetLevel,
-      targetCategory,
-      animate: false,
+    final targetDetail = SettingsTwoPaneBody.constrainDetail(
+      _buildTwoPaneDetail(
+        colorScheme,
+        targetLevel,
+        targetCategory,
+        animate: false,
+      ),
     );
     return SettingsTwoPaneBody(
       master: _buildTwoPaneMaster(colorScheme, showSearch: showSearch),
-      detail: AnimatedBuilder(
-        animation: _predictiveBackListenable,
-        builder: (context, _) {
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              IgnorePointer(
-                child: ExcludeSemantics(child: targetDetail),
-              ),
-              IgnorePointer(
-                child: buildAppPredictiveBackVisual(
-                  context: context,
-                  progress: _predictiveBackProgress,
-                  commitExit: _predictiveCommitExit,
-                  child: currentDetail,
+      detailFillsPane: true,
+      // 位移/缩放只在右栏内呈现，不盖到左侧分类列表（Stack 不裁切子级变换）。
+      detail: ClipRect(
+        child: AnimatedBuilder(
+          animation: _predictiveBackListenable,
+          builder: (context, _) {
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                IgnorePointer(
+                  child: ExcludeSemantics(child: targetDetail),
                 ),
-              ),
-            ],
-          );
-        },
+                IgnorePointer(
+                  child: buildAppPredictiveBackVisual(
+                    context: context,
+                    progress: _predictiveBackProgress,
+                    commitExit: _predictiveCommitExit,
+                    child: currentDetail,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:m3e_core/m3e_core.dart' show M3EToggleButtonGroup;
 import 'package:material_ui/material_ui.dart';
 import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 import 'package:kupod_musicdisk/modules/settings/settings_page.dart';
@@ -52,6 +53,12 @@ void main() {
   testWidgets('「导航与布局」只留有作用的選項', (tester) async {
     await open(tester);
     expect(find.text('滚动时收起导航栏'), findsOneWidget);
+    // 底欄文字預設「仅当前页」，且排在第一個。
+    final labels = tester.widget<M3EToggleButtonGroup>(
+      find.widgetWithText(M3EToggleButtonGroup, '始终不显示').first,
+    );
+    expect((labels.actions.first.label! as Text).data, '仅当前页');
+    expect(labels.selectedIndex, 0);
     expect(find.text('悬浮迷你播放器'), findsNothing);
     expect(find.text('封面连贯过渡'), findsNothing);
     expect(find.text('二级页面隐藏菜单底栏'), findsOneWidget);

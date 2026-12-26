@@ -240,6 +240,9 @@ class RootNavigation {
     required this.onExpand,
     this.hidden,
     this.kept = false,
+    this.slotHeight = 0,
+    this.keyboard = 0,
+    this.systemInset = 0,
   });
 
   /// 底欄浮在所有頁面上方（「二級頁隱藏底欄」關閉），由播放器宿主擺放；
@@ -254,6 +257,15 @@ class RootNavigation {
 
   /// 目前佔用的高度（含系統手勢條，扣除滾動收起與鍵盤）。
   final double visibleHeight;
+
+  /// 底欄完整的槽位高（含系統手勢條），不受鍵盤影響。
+  final double slotHeight;
+
+  /// 鍵盤佔掉的高度：頁面底部已上移這麼多。
+  final double keyboard;
+
+  /// 系統手勢條高度。Scaffold 會從頁面讀到的值扣掉鍵盤高度，這份是未扣的。
+  final double systemInset;
 
   /// 滾動收起進度。
   final Animation<double> scrollCollapse;
@@ -273,6 +285,13 @@ class RootNavigation {
   double playerBottom(double systemInset, double t) {
     final above = visibleHeight > systemInset ? visibleHeight : systemInset;
     return lerpDouble(above, systemInset, t)!;
+  }
+
+  /// 播放器底緣離**頁面底部**的距離。鍵盤彈出時頁面底部上移，這裡等量扣回，
+  /// 播放器和底欄一樣留在原位、由鍵盤蓋住（結果可以是負的）。
+  double playerOffset(double t) {
+    final above = slotHeight > systemInset ? slotHeight : systemInset;
+    return lerpDouble(above, systemInset, t)! - keyboard;
   }
 }
 

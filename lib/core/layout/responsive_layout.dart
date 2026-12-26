@@ -215,7 +215,7 @@ final ValueNotifier<double> kSecondaryPlayerOpacity = ValueNotifier<double>(1.0)
 final ValueNotifier<bool> kHideNavBarOnSecondaryPages =
     ValueNotifier<bool>(true);
 
-/// 主界面纵向滚动时是否让**底部导航栏跟手收起**（**默认 false = 关闭**）。
+/// 主界面纵向滚动时是否让**底部导航栏跟手收起**（**默认开启**；液态玻璃下默认关闭）。
 ///
 /// 开启后的行为：手指向上滑（内容向上滚、`scrollDelta > 0`）时底栏按位移距离
 /// **线性**收起，手指向下滑时按同一比例展开；松手/惯性结束时吸附到最近端点
@@ -230,7 +230,7 @@ final ValueNotifier<bool> kHideNavBarOnSecondaryPages =
 /// 作为底栏的实际收起进度（见 [_ChromeCollapseProgress]），进二级页时转场收起
 /// 优先、返回时滚动收起已复位，两条链路不会互相抵消。
 final ValueNotifier<bool> kNavBarScrollCollapseEnabled =
-    ValueNotifier<bool>(false);
+    ValueNotifier<bool>(true);
 
 /// 播放条是否在主界面纵向滚动时**下沉到屏幕底部**（**默认 true = 开启**）。
 ///
@@ -1191,7 +1191,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     // 所以这里读到的就是它实际会补的那一段。
     final bool floatingNav = _floatingNav;
     final double barHeight = floatingNav
-        ? kFloatingNavExtent
+        ? floatingNavExtent(labelBehavior)
         : labelBehavior == NavigationDestinationLabelBehavior.alwaysHide
         ? BottomChromeDimens.navBarIconOnlyHeight
         : BottomChromeDimens.navBarWithLabelHeight;
@@ -1266,6 +1266,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
               child: BottomChromeSink(
                 slotHeight: slotHeight,
                 progress: PlayerPanelSignal.expansion,
+                keepGap: floatingNav,
                 // tv: 主导航分区（memoryKey 'tv/main-nav'，边缘 leave）。正常构建
                 // 原样返回 NavigationBar。
                 child: floatingNav
@@ -1386,6 +1387,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
         // （用户实测反馈 2026-11-27）。故同排时传 null（= 不接下沉），堆叠形态
         // 仍由 `PlayerPanelSignal.expansion` 驱动，逐帧行为不变。
         progress: row.active ? null : PlayerPanelSignal.expansion,
+        keepGap: true,
         // 只给 Dock 局部套 prism 主题：包住整页会改掉全站 Material 图标颜色。
         // 内层 MediaQuery 把 padding.bottom 剥回系统真实值，Dock 与槽位同口径。
         child: MediaQuery(data: dockData, child: positionedDock),
@@ -1529,19 +1531,18 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// 交給一級頁擺放的底欄。鍵盤彈出時頁面底部已上移到鍵盤頂，底欄要留在鍵盤
   /// 後面，所以按鍵盤高度縮掉槽位。
   RootNavigation _buildRootNavigation(double slotHeight) {
+    final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
     double collapseFor(double slot) {
-      final visible = slot * (1 - _scrollCollapse.value) -
-          MediaQuery.viewInsetsOf(context).bottom;
+      final visible = slot * (1 - _scrollCollapse.value) - keyboard;
       return slot <= 0 ? 1.0 : 1.0 - (visible / slot).clamp(0.0, 1.0);
     }
 
     if (_floatingNav) {
       // 滑動時底欄只是位移出畫面，佔用高度不變，頁面不會跟著逐幀重排。
-      final visible = (slotHeight - MediaQuery.viewInsetsOf(context).bottom)
-          .clamp(0.0, slotHeight);
+      final visible = (slotHeight - keyboard).clamp(0.0, slotHeight);
       final Object signature = (
         slotHeight,
-        visible,
+        keyboard,
         _playerShrink,
         widget.selectedIndex,
         widget.destinations,
@@ -1559,6 +1560,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
             child: BottomChromeSink(
               slotHeight: slotHeight,
               progress: PlayerPanelSignal.expansion,
+              keepGap: true,
               child: SlideTransition(
                 position: _scrollOnly.drive(
                   // 多滑一段，陰影也完全離開畫面。
@@ -1577,6 +1579,9 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
         ),
         navBarKey: _navBarKey,
         visibleHeight: visible,
+        slotHeight: slotHeight,
+        keyboard: keyboard,
+        systemInset: MediaQuery.viewPaddingOf(context).bottom,
         scrollCollapse: kAlwaysDismissedAnimation,
         kept: _kept,
         cover: _kept ? kAlwaysDismissedAnimation : _listenedCover!,
@@ -1594,6 +1599,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     final Object signature = (
       slot,
       visibleHeight,
+      keyboard,
       _scrollCollapse.value >= 1.0,
       widget.selectedIndex,
       widget.destinations,
@@ -1605,6 +1611,9 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
       navBar: bar,
       navBarKey: _navBarKey,
       visibleHeight: visibleHeight,
+      slotHeight: slot,
+      keyboard: keyboard,
+      systemInset: MediaQuery.viewPaddingOf(context).bottom,
       scrollCollapse: _scrollOnly,
       cover: _listenedCover!,
       playerShrink: _listenedCover!,

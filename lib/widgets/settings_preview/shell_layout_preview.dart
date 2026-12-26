@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/layout/floating_nav_bar.dart';
 import '../../../core/layout/responsive_layout.dart';
 import '../../../core/build_flags.dart';
 import 'settings_preview_frame.dart';
@@ -273,7 +274,7 @@ class _PageContent extends StatelessWidget {
             ),
           ),
         ),
-        if (showTabs) _NavBar(colorScheme: colorScheme, navLabelMode: navLabelMode),
+        if (showTabs) _NavBar(navLabelMode: navLabelMode),
       ],
     );
   }
@@ -404,93 +405,72 @@ class _PersistentBar extends StatelessWidget {
   }
 }
 
+/// 縮小的底欄：直接用真正的 [FloatingNavBar]，樣式永遠和實際底欄一致。
 class _NavBar extends StatelessWidget {
-  final ColorScheme colorScheme;
   final int navLabelMode;
 
-  const _NavBar({required this.colorScheme, required this.navLabelMode});
+  const _NavBar({required this.navLabelMode});
+
+  static const _behaviors = [
+    NavigationDestinationLabelBehavior.alwaysShow,
+    NavigationDestinationLabelBehavior.onlyShowSelected,
+    NavigationDestinationLabelBehavior.alwaysHide,
+  ];
 
   @override
   Widget build(BuildContext context) {
-    const entries = [
-      ('首页', Icons.home_outlined),
-      ('搜索', Icons.search),
-      ('音乐库', Icons.library_music_outlined),
-    ];
-    // 0 全部显示（直排）/ 1 仅当前（首个，橫排在膠囊裡）/ 2 全不显示
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: ShapeDecoration(
-            color: colorScheme.surfaceContainer,
-            shape: const StadiumBorder(),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (i, entry) in entries.indexed)
-                Padding(
-                  padding: EdgeInsets.only(left: i == 0 ? 0 : 2),
-                  child: navLabelMode == 0
-                      ? Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _pill(entry.$2, selected: i == 0, height: 13),
-                            _text(entry.$1),
+      child: SizedBox(
+        height: 36,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.bottomCenter,
+          // 只供觀看：不接觸控、不進讀屏與焦點。
+          child: ExcludeFocus(
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: Theme(
+                  data: theme.copyWith(
+                    navigationBarTheme: theme.navigationBarTheme.copyWith(
+                      labelBehavior: _behaviors[navLabelMode],
+                    ),
+                  ),
+                  child: MediaQuery.withNoTextScaling(
+                    // 三種模式用同一個外框尺寸，縮放比例才相同。
+                    child: SizedBox(
+                      width: 264,
+                      height: floatingNavHeight(_behaviors.first),
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FloatingNavBar(
+                          selectedIndex: 0,
+                          onSelected: (_) {},
+                          destinations: const [
+                            NavigationDestination(
+                              icon: Icon(Icons.home),
+                              label: '首页',
+                            ),
+                            NavigationDestination(
+                              icon: Icon(Icons.search),
+                              label: '搜索',
+                            ),
+                            NavigationDestination(
+                              icon: Icon(Icons.library_music_outlined),
+                              label: '音乐库',
+                            ),
                           ],
-                        )
-                      : _pill(
-                          entry.$2,
-                          selected: i == 0,
-                          height: 18,
-                          label: navLabelMode == 1 && i == 0 ? entry.$1 : null,
                         ),
+                      ),
+                    ),
+                  ),
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
-
-  Widget _text(String label) => Text(
-    label,
-    maxLines: 1,
-    style: TextStyle(
-      fontSize: 7,
-      height: 1.1,
-      color: colorScheme.onSurfaceVariant,
-    ),
-  );
-
-  Widget _pill(
-    IconData icon, {
-    required bool selected,
-    required double height,
-    String? label,
-  }) => Container(
-    height: height,
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    decoration: ShapeDecoration(
-      color: selected ? colorScheme.secondaryContainer : null,
-      shape: const StadiumBorder(),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          icon,
-          size: 11,
-          color: selected
-              ? colorScheme.onSecondaryContainer
-              : colorScheme.onSurfaceVariant,
-        ),
-        if (label != null) ...[const SizedBox(width: 2), _text(label)],
-      ],
-    ),
-  );
 }

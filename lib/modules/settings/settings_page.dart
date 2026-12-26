@@ -50,7 +50,7 @@ import '../../core/services/viper_master_service.dart';
 import '../../core/services/cache/offline_cache_policy.dart';
 import '../../core/services/cache/offline_cache_store.dart';
 import '../../core/services/listen_report_service.dart';
-import 'widgets/offline_cache_songs_sheet.dart';
+import 'offline_cache_songs_page.dart';
 import '../../core/services/listen_stats_record_service.dart';
 import '../../core/services/play_history_sync_service.dart';
 import '../../core/services/lyricon_provider_service.dart';
@@ -4574,12 +4574,12 @@ class _SettingsPageState extends State<SettingsPage>
           child: M3EToggleButtonGroup(
             actions: const [
               M3EToggleButtonGroupAction(
-                label: Text('始终显示'),
-                icon: Icon(Icons.label),
-              ),
-              M3EToggleButtonGroupAction(
                 label: Text('仅当前页'),
                 icon: Icon(Icons.tab_unselected),
+              ),
+              M3EToggleButtonGroupAction(
+                label: Text('始终显示'),
+                icon: Icon(Icons.label),
               ),
               M3EToggleButtonGroupAction(
                 label: Text('始终不显示'),
@@ -4587,15 +4587,15 @@ class _SettingsPageState extends State<SettingsPage>
               ),
             ],
             selectedIndex: const [
-              NavigationDestinationLabelBehavior.alwaysShow,
               NavigationDestinationLabelBehavior.onlyShowSelected,
+              NavigationDestinationLabelBehavior.alwaysShow,
               NavigationDestinationLabelBehavior.alwaysHide,
             ].indexOf(context.watch<ThemeProvider>().navLabelBehavior),
             onSelectedIndexChanged: (index) {
               if (index == null) return;
               const behaviors = [
-                NavigationDestinationLabelBehavior.alwaysShow,
                 NavigationDestinationLabelBehavior.onlyShowSelected,
+                NavigationDestinationLabelBehavior.alwaysShow,
                 NavigationDestinationLabelBehavior.alwaysHide,
               ];
               context.read<ThemeProvider>().setNavLabelBehavior(
@@ -8405,6 +8405,14 @@ class _SettingsPageState extends State<SettingsPage>
     } catch (_) {}
   }
 
+  Future<void> _openOfflineCacheSongs(OfflineCacheSongsPage page) async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => page));
+    // 頁面裡可能刪過歌，返回時更新兩列的容量。
+    await _refreshOfflineCacheStats();
+  }
+
   List<Widget> _buildOfflineCacheControls(ColorScheme colorScheme) {
     final stops = _offlineCacheLimitStops;
     final currentIndex =
@@ -8422,11 +8430,16 @@ class _SettingsPageState extends State<SettingsPage>
         : '当前占用 ${formatDecimalBytes(stats.tempCacheBytes)}（保留 7 天，过期后于充电时清除）';
 
     return <Widget>[
+      // search: 离线 歌曲 管理 下载 固化
       ListTile(
         leading: Icon(Icons.offline_pin_outlined, color: colorScheme.primary),
         title: const Text('离线固化数据'),
         subtitle: Text(dataUsageText),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () =>
+            _openOfflineCacheSongs(const OfflineCacheSongsPage.finalized()),
       ),
+      // search: 离线 歌曲 管理 缓存 清理
       ListTile(
         leading: Icon(
           Icons.cached_outlined,
@@ -8434,6 +8447,9 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         title: const Text('临时歌曲缓存'),
         subtitle: Text(tempUsageText),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () =>
+            _openOfflineCacheSongs(const OfflineCacheSongsPage.temporary()),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -8474,17 +8490,6 @@ class _SettingsPageState extends State<SettingsPage>
             final idx = value.round().clamp(0, stops.length - 1);
             _applyOfflineCacheLimit(stops[idx]);
           },
-        ),
-      ),
-      // search: 离线 歌曲 管理 缓存
-      ListTile(
-        leading: Icon(Icons.queue_music_outlined, color: colorScheme.primary),
-        title: const Text('管理离线歌曲'),
-        subtitle: const Text('按歌曲查看音质、数据/缓存占用或单独删除'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => OfflineCacheSongsSheet.show(
-          context,
-          onChanged: _refreshOfflineCacheStats,
         ),
       ),
     ];

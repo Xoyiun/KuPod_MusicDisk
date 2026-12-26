@@ -12,6 +12,7 @@ import '../remote/tv_focus_debug.dart';
 import '../remote/tv_top_chrome_scope.dart';
 import 'adaptive_navigator.dart';
 import 'covered_navigation.dart';
+import 'ime_collapse.dart';
 import 'page_layout.dart';
 import 'tv_fab_focus_bridge.dart';
 import 'tv_nav_focus_bridge.dart';
@@ -295,6 +296,16 @@ class ResponsiveShellState extends State<ResponsiveShell> {
       if (navFocus != null && TvNavFocusBridge.instance.isNavNode(navFocus)) {
         _scheduleNavFocusRetention(navFocus);
       }
+    }
+    if (oldWidget.selectedIndex != widget.selectedIndex && !kTvBuild) {
+      // 離開的 tab 仍保活，輸入框會一直握著焦點與鍵盤，這裡替它放掉。
+      final FocusNode? focus = FocusManager.instance.primaryFocus;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (identical(focus, FocusManager.instance.primaryFocus) &&
+            hasFocusedTextInput()) {
+          focus?.unfocus();
+        }
+      });
     }
     // 切 tab：递增新 tab 的入场重播令牌（见 [_activationCounters]）。
     if (oldWidget.selectedIndex != widget.selectedIndex) {

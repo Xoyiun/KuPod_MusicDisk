@@ -208,7 +208,7 @@ class AppTheme {
     Color? textColor,
     bool emphasized = true,
     NavigationDestinationLabelBehavior labelBehavior =
-        NavigationDestinationLabelBehavior.alwaysHide,
+        NavigationDestinationLabelBehavior.onlyShowSelected,
     DynamicSchemeVariant schemeVariant = defaultSchemeVariant,
   }) {
     var colorScheme = ColorScheme.fromSeed(
@@ -246,7 +246,7 @@ class AppTheme {
     Color? textColor,
     bool emphasized = true,
     NavigationDestinationLabelBehavior labelBehavior =
-        NavigationDestinationLabelBehavior.alwaysHide,
+        NavigationDestinationLabelBehavior.onlyShowSelected,
     DynamicSchemeVariant schemeVariant = defaultSchemeVariant,
   }) {
     var colorScheme = ColorScheme.fromSeed(
@@ -295,7 +295,7 @@ class AppTheme {
     String? fontFamily,
     bool emphasized = true,
     NavigationDestinationLabelBehavior labelBehavior =
-        NavigationDestinationLabelBehavior.alwaysHide,
+        NavigationDestinationLabelBehavior.onlyShowSelected,
     bool useOledBlack = false,
   }) {
     final isLight = brightness == Brightness.light;

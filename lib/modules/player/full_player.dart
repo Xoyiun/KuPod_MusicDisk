@@ -112,6 +112,7 @@ import '../../widgets/player_playlist_view.dart';
 import '../../widgets/playback_hint_pills.dart';
 import '../../widgets/playback_status_feedback.dart';
 import '../../widgets/spectrum_artwork.dart';
+import '../../widgets/flowing_background.dart';
 import '../../widgets/spectrum_background.dart';
 import 'car_mode_exit.dart';
 import 'cover_switch_physics.dart';
@@ -2443,6 +2444,14 @@ class _FullPlayerState extends State<FullPlayer>
           body: Stack(
             fit: StackFit.expand,
             children: [
+              // 动态流光背景（与 AM 页共用同一组开关/样式）。写真已有图时
+              // 会铺满全屏盖住流光，此时不渲染，省掉整屏 fragment pass。
+              _buildFlowingBackgroundLayer(
+                artworkUrl: currentSong.artworkUri,
+                isPlaying: playerProvider.isPlaying,
+                coveredByPhoto:
+                    usePhotoBg && currentSong.isOnline && _photoBgHasImages,
+              ),
               // 歌手写真背景轮播（开关开启 + 在线歌曲时显示）
               if (usePhotoBg && currentSong!.isOnline)
                 ArtistPhotoBackground(
@@ -2498,6 +2507,36 @@ class _FullPlayerState extends State<FullPlayer>
         ),
       ),
     ); // AnnotatedRegion
+  }
+
+  /// 动态流光背景层：恒占 Stack 一个槽位，开关切换不影响相邻背景层的状态。
+  ///
+  /// 自行订阅 [LyricPreferences]（流光开关/样式的真值源），设置页修改后即时
+  /// 生效，不必重建整页。[FlowingBackground.playingStream] 必须传，原因见其注释。
+  Widget _buildFlowingBackgroundLayer({
+    required String? artworkUrl,
+    required bool isPlaying,
+    required bool coveredByPhoto,
+  }) {
+    return ListenableBuilder(
+      listenable: LyricPreferences.instance,
+      builder: (context, _) {
+        final prefs = LyricPreferences.instance;
+        if (!prefs.useFlowingBackground || coveredByPhoto) {
+          return const SizedBox.shrink();
+        }
+        return RepaintBoundary(
+          child: FlowingBackground(
+            artworkUrl: artworkUrl,
+            isPlaying: isPlaying,
+            playingStream: AudioService().playingStream,
+            style: prefs.flowingBackgroundStyle,
+            pearMeshBlurScale: prefs.pearMeshBlurScale,
+            followTheme: true,
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildCompactLayout(

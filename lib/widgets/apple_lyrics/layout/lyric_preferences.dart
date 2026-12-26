@@ -745,6 +745,9 @@ class LyricPreferences extends ChangeNotifier {
   static const String _keyLyricPosition = 'lyric_position';
   static const String _keyLineBalance = 'lyric_line_balance';
 
+  /// 旧版 MD3 播放页独立的换行开关；已并入 [_keyLineBalance]，仅供迁移读取。
+  static const String _legacyKeyMd3LineBalance = 'md3_lyric_line_balance';
+
   /// 中英文自动间距开关（P2-3）：CJK 与拉丁/数字之间插入全角空格。
   static const String _keyAutoSpace = 'lyric_auto_space';
 
@@ -1002,7 +1005,7 @@ class LyricPreferences extends ChangeNotifier {
   /// 仅在 [useDuetLayout] 关闭时生效；对唱开启时逐行对齐优先。
   LyricPosition get lyricPosition => _lyricPosition;
 
-  /// 平衡行换行是否开启（默认关闭）。
+  /// 平衡行换行是否开启（默认关闭；AM 与 MD3 播放页共用）。
   ///
   /// 开启后长歌词行的断点由 `LyricWrapPlanner` 用 DP 求「各行宽度最均匀」的方案；
   /// 关闭则退回旧的「累加宽度超可用宽即换行」贪心（行为与改造前逐字一致）。
@@ -1212,6 +1215,20 @@ class LyricPreferences extends ChangeNotifier {
   double get lineHeightMultiplier =>
       (_fontSize / defaultFontSize) * _lineSpacing;
 
+  /// 读取换行开关，并迁移旧 MD3 播放页的独立开关（两套已合并）。
+  ///
+  /// AM 从未设置过时沿用旧 MD3 开关的选择；迁移后删除旧 key，只发生一次。
+  @visibleForTesting
+  static Future<bool> readLineBalance(SharedPreferences prefs) async {
+    final bool? legacy = prefs.getBool(_legacyKeyMd3LineBalance);
+    final bool value = prefs.getBool(_keyLineBalance) ?? legacy ?? false;
+    if (legacy != null) {
+      await prefs.setBool(_keyLineBalance, value);
+      await prefs.remove(_legacyKeyMd3LineBalance);
+    }
+    return value;
+  }
+
   /// 从 SharedPreferences 加载。App 启动时调用一次。
   Future<void> load() async {
     if (_loaded) return;
@@ -1266,7 +1283,7 @@ class LyricPreferences extends ChangeNotifier {
     _useDuetLayout = prefs.getBool(_keyUseDuetLayout) ?? false;
     _lyricPosition =
         lyricPositionFromName(prefs.getString(_keyLyricPosition));
-    _lineBalance = prefs.getBool(_keyLineBalance) ?? false;
+    _lineBalance = await readLineBalance(prefs);
     _autoSpace = prefs.getBool(_keyAutoSpace) ?? defaultAutoSpace;
     _showTranslation = prefs.getBool(_keyShowTranslation) ?? true;
     _showRuby = prefs.getBool(_keyShowRuby) ?? defaultShowRuby;

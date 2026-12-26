@@ -104,7 +104,6 @@ import '../../widgets/apple_lyrics/layout/lyric_aux_scope.dart';
 import '../../widgets/apple_lyrics/layout/lyric_preferences.dart';
 import '../../widgets/apple_lyrics/utils/lyric_credit_filter.dart';
 import '../../widgets/flowing_background_style.dart';
-import '../../widgets/md3_lyric_preferences.dart';
 import 'lyric_animation_settings_page.dart';
 import '../../widgets/seed_color_picker.dart';
 import '../../widgets/settings_preview/shell_layout_preview.dart';
@@ -284,11 +283,10 @@ class _SettingsPageState extends State<SettingsPage>
   // 动态颜色赋色方式（整行赋色 / 渐变赋色）：下拉仅在「歌词动态颜色」开启时
   // 展示，切换即时生效；默认整行赋色（历史行为）
   LyricFillStyle _lyricFillStyle = LyricFillStyle.lineUniform;
-  // 平衡行换行：AM / MD 各一套独立偏好（key 不同，互不影响）
-  bool _lyricLineBalanceAm = false;
-  bool _lyricLineBalanceMd3 = false;
-  // 中英文自动间距（P2-3）：当前仅 AM 歌词接入
-  bool _lyricAutoSpaceAm = true;
+  // 平衡行换行：AM / MD3 播放页共用一个开关
+  bool _lyricLineBalance = false;
+  // 中英文自动间距（P2-3）：AM / MD3 播放页共用一个开关
+  bool _lyricAutoSpace = true;
   // 副行（翻译 / 罗马音）显示范围：AM 与 MD3 两张播放页共用同一份偏好
   LyricAuxScope _lyricAuxScope = LyricAuxScope.currentLine;
   // 屏蔽歌词作者信息（参考 EchoMusic 歌词过滤）：开启后播放页/桌面歌词等
@@ -1174,9 +1172,8 @@ class _SettingsPageState extends State<SettingsPage>
       _lyricAboveLinesPlayedColor =
           LyricPreferences.instance.useAboveLinesPlayedColor;
       _lyricFillStyle = LyricPreferences.instance.fillStyle;
-      _lyricLineBalanceAm = LyricPreferences.instance.lineBalance;
-      _lyricLineBalanceMd3 = Md3LyricPreferences.instance.lineBalance;
-      _lyricAutoSpaceAm = LyricPreferences.instance.autoSpace;
+      _lyricLineBalance = LyricPreferences.instance.lineBalance;
+      _lyricAutoSpace = LyricPreferences.instance.autoSpace;
       _hideLyricCredits = LyricPreferences.instance.hideLyricCredits;
       _showRuby = LyricPreferences.instance.showRuby;
       _lyricCreditPattern = LyricPreferences.instance.creditPattern;
@@ -5938,45 +5935,29 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         // 平衡行换行：长歌词行的断点由 DP 求「各行宽度最均匀」的方案，
         // 替代旧的「累加宽度超宽即换行」（后者会出现「第二行只剩两三个字」）。
-        // 两套播放器各一个开关：两套歌词的换行实现不同，问题不共用。
+        // 两套播放器共用同一套换行实现与同一个开关。
         // search: 平衡 平衡行 换行 断行 折行
         AppSwitchTile(
-          title: const Text('平衡行换行（Apple 风格）'),
+          title: const Text('平衡行换行'),
           subtitle: const Text('长歌词换行时让每行长度更均匀'),
-          value: _lyricLineBalanceAm,
-          onChanged: _useAmStylePlayer
-              ? (v) {
-                  setState(() => _lyricLineBalanceAm = v);
-                  LyricPreferences.instance.setLineBalance(v);
-                }
-              : null,
-        ),
-        // search: 平衡 平衡行 换行 断行 折行
-        AppSwitchTile(
-          title: const Text('平衡行换行（Material 风格）'),
-          subtitle: const Text('长歌词换行时让每行长度更均匀'),
-          value: _lyricLineBalanceMd3,
-          onChanged: _useAmStylePlayer
-              ? null
-              : (v) {
-                  setState(() => _lyricLineBalanceMd3 = v);
-                  Md3LyricPreferences.instance.setLineBalance(v);
-                },
+          value: _lyricLineBalance,
+          onChanged: (v) {
+            setState(() => _lyricLineBalance = v);
+            LyricPreferences.instance.setLineBalance(v);
+          },
         ),
         // 中英文自动间距（P2-3）：CJK 与拉丁/数字之间插入全角间距，
         // 让「我 love 你」这类混排行有 AM 式呼吸感。不改源歌词文本。
-        // 仅 AM 歌词支持（MD3 歌词走另一套换行实现，本项未接入）。
+        // 两套播放器共用同一个开关。
         // search: 自动间距 自动空格 中英 混排 间距 排版
         AppSwitchTile(
-          title: const Text('中英文自动间距（Apple 风格）'),
+          title: const Text('中英文自动间距'),
           subtitle: const Text('中英文混排时自动留出间隔，不修改歌词原文'),
-          value: _lyricAutoSpaceAm,
-          onChanged: _useAmStylePlayer
-              ? (v) {
-                  setState(() => _lyricAutoSpaceAm = v);
-                  LyricPreferences.instance.setAutoSpace(v);
-                }
-              : null,
+          value: _lyricAutoSpace,
+          onChanged: (v) {
+            setState(() => _lyricAutoSpace = v);
+            LyricPreferences.instance.setAutoSpace(v);
+          },
         ),
         // 歌词省电模式：AM 播放器歌词界面锁定 60fps，上下滑动歌词时临时解锁。
         // 排在特效末尾：它是上面几项高功耗特效的性能兜底。
@@ -5995,7 +5976,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「播放页背景」三级子页：写真背景轮播（MD3 + AM 共用）+ AM 流光与背景模糊。
+  /// 「播放页背景」三级子页：写真背景轮播与动态流光（MD3 + AM 共用）+ AM 背景模糊。
   Widget _buildPlayerBackgroundSubpage(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6072,16 +6053,14 @@ class _SettingsPageState extends State<SettingsPage>
           title: const Text('背景动态流光'),
           subtitle: const Text('高功耗；随音乐频谱律动，与频谱背景同时开启会叠加开销'),
           value: _useFlowingBackground,
-          onChanged: _useAmStylePlayer
-              ? (v) {
-                  setState(() => _useFlowingBackground = v);
-                  LyricPreferences.instance.setUseFlowingBackground(v);
-                }
-              : null,
+          onChanged: (v) {
+            setState(() => _useFlowingBackground = v);
+            LyricPreferences.instance.setUseFlowingBackground(v);
+          },
         ),
         // 流光样式：经典流光 / 梨形网格（Pear Wall 风格），总开关开启时显示。
         // search: 流光 样式 梨形 网格 pear wall 旋转封面
-        if (_useAmStylePlayer && _useFlowingBackground)
+        if (_useFlowingBackground)
           ListTile(
             title: const Text('流光样式'),
             subtitle: Column(
@@ -6128,10 +6107,9 @@ class _SettingsPageState extends State<SettingsPage>
               ],
             ),
           ),
-        // 梨形网格模糊：仅 AM 风格 + 动态流光开启 + 样式为梨形网格时显示。
+        // 梨形网格模糊：动态流光开启 + 样式为梨形网格时显示。
         // search-item: 梨形网格模糊 | 梨形 网格 模糊 柔化 背景 pear blur
-        if (_useAmStylePlayer &&
-            _useFlowingBackground &&
+        if (_useFlowingBackground &&
             _flowingBackgroundStyle == FlowingBackgroundStyle.pearMesh)
           SettingsSliderRow(
             title: '梨形网格模糊',

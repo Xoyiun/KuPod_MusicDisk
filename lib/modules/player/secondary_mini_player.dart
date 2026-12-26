@@ -26,7 +26,6 @@ import '../../core/layout/ime_collapse.dart';
 import '../../core/layout/page_title_alignment.dart';
 import '../../core/layout/responsive_layout.dart';
 import '../../core/layout/ui_density.dart';
-import '../../core/services/player_frame_driver.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../providers/car_mode_provider.dart';
@@ -704,7 +703,7 @@ double _lerp(double a, double b, double t) => a + (b - a) * t;
 const double kCapsuleChromeFadeProgress = 0.15;
 
 /// 胶囊展开到此进度时整条已完全不可见（与 [_SecondaryMiniPlayerState]
-/// 的 [_kInvisibleExpansion] 同源，收口的旋转/进度采样也读它）。
+/// 的 [_kInvisibleExpansion] 同源，进度采样的收口也读它）。
 const double kCapsuleInvisibleExpansion = 0.99;
 
 /// 底色与文字的交接透明度（纯函数，端点/中点可直接断言）。
@@ -783,7 +782,7 @@ enum _DiscDragSource {
 /// 二级页面悬浮播放器本体（[MiniPlayer] 的二级悬浮模式）。
 ///
 /// 展开态：扁平圆角悬浮条（封面 + 歌曲信息 + 播放控制 + 切歌，点击进
-/// 完整播放页）。收起态：底部居中圆形唱片，封面随播放旋转，点击仅展开
+/// 完整播放页）。收起态：底部居中圆形唱片（封面静止不转），点击仅展开
 /// 播放器。两态之间用圆角/尺寸/透明度连续过渡。
 class SecondaryMiniPlayer extends StatefulWidget {
   const SecondaryMiniPlayer({
@@ -807,12 +806,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   // 形变进度：0=展开圆角条，1=收起圆盘（弹簧一次性过渡，保留 vsync）
   late final AnimationController _morph;
-  // 唱片旋转：播放中且可见且处于圆盘态（_morph>0，展开态不转）时由共享节拍
-  // 折半到 30fps 步进，暂停/不可见时停住保留角度
-  late final AnimationController _spin;
-  // 圆盘累计角度（弧度，只增不减）：形变进度只调制转速，不参与角度本身，
-  // 因此收起→展开不会把封面倒回原位。见 [_onSpinTick]。
-  double _discAngle = 0;
 
   // 圆盘直径 / 胶囊高度（跨文件底栏几何收口，见 BottomChromeDimens.discDiameter）
   static const double _disc = BottomChromeDimens.discDiameter;
@@ -846,22 +839,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   /// 上一次登记锚点时的**视口高度**（见 [_syncAnchorToViewport]）。
   double _anchorViewportHeight = 0.0;
 
-  /// 是否已挂在共享 60fps 帧驱动上。
-  bool _boundToDriver = false;
-
-  /// 由 build 计算出的「播放中 + 卡片可见」（含无歌 / 车机模式 / 全屏已展开）。
-  bool _shouldSpin = false;
-
-  /// 最近一次收口的输入（expansion / isPlaying）：供形变收敛回调
-  /// [_onMorphStatusChanged] 用**同一组输入**重算。build 的两条早退也会写进来
-  /// (0, false)，收敛回调因此不可能把已被早退收口掉的旋转复活。
-  double _lastSpinExpansion = 0.0;
-  bool _lastSpinPlaying = false;
-
-  /// 共享节拍计帧奇偶：奇数帧整帧丢弃、偶数帧步进（圆盘 30fps 折半，
-  /// 见 [_onSpinTick]）。归属 State 实例，解绑/重绑不归零。
-  int _spinTickCount = 0;
-
   /// TickerMode 是否被关闭（被不透明路由覆盖 / TabBarView 切走）。
   bool _tickerModeMuted = false;
 
@@ -870,7 +847,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
 
   /// 系统「移除动画」（reduced-motion）：在 [didChangeDependencies] 缓存
   /// `MediaQuery.disableAnimationsOf`（该值经 dependencies 传播），各动画**驱动前**
-  /// 判一次，不在每帧读 MediaQuery。命中时形变/吸附/浮起瞬时落位、圆盘停转
+  /// 判一次，不在每帧读 MediaQuery。命中时形变/吸附/浮起瞬时落位
   /// （计划 §1.3 矩阵；跟手交互本身不受影响，只是去掉补间）。
   bool _reduceMotion = false;
 
@@ -944,11 +921,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   /// 横偏 16，拿它当展开起点会让面板一上来就比真身宽一圈。
   final GlobalKey _pillKey = GlobalKey();
 
-  // 收起为圆盘时，环形进度/封面需要跟随唱片旋转。
-  // 若把 _spin 直接驱动在动画链上：展开态旋转为 0（_spin.value*0），
-  // 但 kAnimationListener 仍会被 controller 通知；而 FadeTransition 只是
-  // 视觉 alpha=0，底座仍在布局，整个环每秒 12 次重建而无谓开销。
-
   /// 封面的基准尺寸：既是解码名义尺寸，也是封面圆内层布局盒的边长。
   /// 取两态封面可见尺寸的最大值（展开 58），保证放大清晰；实际可见尺寸由 raster
   /// 上的 Transform.scale 承担，解码尺寸与布局盒恒定不重解码，
@@ -977,19 +949,12 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
       duration: kBottomChromeToggleDuration,
       value: _restMorph,
     );
-    // 弹簧终态重算收口：形变收敛不保证伴随末帧 build，漏掉会让展开态的
-    // 共享节拍订阅残留（见 [_onMorphStatusChanged]）。dispose 成对解绑。
-    _morph.addStatusListener(_onMorphStatusChanged);
     if (widget.cover != null) {
       _morph.addListener(_publishDisc);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _publishDisc();
       });
     }
-    _spin = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 12),
-    );
     widget.collapsed.addListener(_onCollapsedChanged);
     widget.cover?.addListener(_onCover);
     // 进度指示开关是设置页的离散操作，切换时整条 bar 重建一次即可（不参与动效帧）。
@@ -1040,11 +1005,8 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     final bool muted = !TickerMode.valuesOf(context).enabled;
     final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (muted == _tickerModeMuted && reduceMotion == _reduceMotion) return;
-    // reduced-motion 翻转必须重算一次收口：圆盘旋转（_syncSpin）把它当作收口
-    // 条件，开关在页面停留期间被系统切换时不能等下一次 build 才停转/复转。
     _tickerModeMuted = muted;
     _reduceMotion = reduceMotion;
-    _syncSpin();
     _syncProgress();
   }
 
@@ -1055,7 +1017,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
         state == AppLifecycleState.detached;
     if (suspended == _appSuspended) return;
     _appSuspended = suspended;
-    _syncSpin();
     _syncProgress();
   }
 
@@ -1091,9 +1052,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     final target = _restMorph;
     if (_reduceMotion) {
       // 系统「移除动画」：形变换成瞬时落位（jump，不播仿真）。
-      // AnimationController 的 `value=` 会 stop 仿真、按端点更新状态并
-      // `_checkStatusChanged()`，故 [_onMorphStatusChanged] 仍收到
-      // completed/dismissed → [_setShouldSpin] 照常重算，收口不漏。
       _morph.value = target;
       return;
     }
@@ -1107,85 +1065,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
         snapToEnd: true,
       ),
     );
-  }
-
-  /// 由 build / 展开进度回调整理出的"应当旋转"条件，收口到唯一入口。
-  void _setShouldSpin(double expansion, bool isPlaying) {
-    _lastSpinExpansion = expansion;
-    _lastSpinPlaying = isPlaying;
-    // 全屏播放器展开时本卡片 opacity=(1-exp)→0；[DraggablePlayerRoute] 是
-    // `opaque => false`（full_player_route.dart:600），被它覆盖**不会**触发
-    // TickerMode 关闭，故必须在此显式判定，否则「打开全屏播放器后悬浮唱片
-    // 仍在不可见地旋转」——§10.4.3 最典型的漏电点。
-    // 形变维度：展开态 `_morph.value == 0` 时圆盘角度步进被它乘成 0（见
-    // [_onSpinTick]），圆盘实际不转，但 `_spin` 作为 AnimatedBuilder 的唯一
-    // 通知源仍每 16ms 推进 → 画面静止也在每 16ms 提交一帧。真在转才挂节拍。
-    _shouldSpin =
-        isPlaying &&
-        expansion < _kInvisibleExpansion &&
-        _morph.value > 0;
-    _syncSpin();
-  }
-
-  /// 形变弹簧收敛到端点时以**同一组输入**重算一次收口（此刻 [_setShouldSpin]
-  /// 只会重新读 `_morph.value`）：展开态收敛到 0 后若没有末帧 build，这一步
-  /// 是唯一的解绑时机，漏掉即共享节拍绑定残留（§10.4.3）。
-  void _onMorphStatusChanged(AnimationStatus status) {
-    if (status != AnimationStatus.completed &&
-        status != AnimationStatus.dismissed) {
-      return;
-    }
-    _setShouldSpin(_lastSpinExpansion, _lastSpinPlaying);
-  }
-
-  /// 唯一收口：仅在「播放中 + 可见 + 前台 + 圆盘真在转（形变 > 0）+ 系统未要求
-  /// 移除动画」时挂共享节拍（幂等）。
-  ///
-  /// reduced-motion 作为此处的收口条件而不是另起一条判定：装饰性循环在
-  /// 「移除动画」下不应存在，且不需要第二条 Timer/驱动路径——不订阅即
-  /// [_onSpinTick] 不再被调用，圆盘停在当前角度、零帧提交。
-  void _syncSpin() {
-    final bool shouldRun =
-        _shouldSpin &&
-        !_tickerModeMuted &&
-        !_appSuspended &&
-        !_reduceMotion;
-    if (shouldRun == _boundToDriver) return;
-    if (shouldRun) {
-      PlayerFrameDriver.instance.addListener(_onSpinTick);
-    } else {
-      PlayerFrameDriver.instance.removeListener(_onSpinTick);
-    }
-    _boundToDriver = shouldRun;
-  }
-
-  /// 共享节拍回调：按转一圈时长步进旋转值（0→1 循环），折半到 30fps。
-  ///
-  /// 用步进 `.value` 而不是 `repeat()`：controller 的 Ticker 不会被启动，
-  /// 帧生产由 16ms 共享定时器限制到 60fps（`repeat()` 会让 120Hz 屏整页
-  /// 保持 120fps，见 AGENTS.md §10.1.1 / §10.4.1）。在此基础再折半：圆盘
-  /// 12s/圈，60fps 下单帧角度差 0.6° 远小于视觉分辨力（§10.2 降档判据），
-  /// 于是奇数 tick 整帧丢弃、偶数 tick 用 `2×stepRatio` 同时步进 `_spin.value`
-  /// 与 `_discAngle`——**角速度守恒**（每帧约 1.2°），只是帧提交减半。
-  /// 仍订阅共享节拍、不自建 Timer（§10.3 防多路 Timer 相位错开顶高整页帧率）。
-  void _onSpinTick() {
-    final int ms = _spin.duration?.inMilliseconds ?? 0;
-    if (ms <= 0) return;
-    final bool stepFrame = _spinTickCount.isEven;
-    // 计数器不归零：解绑/重绑只让首个步进最多错开一帧的相位，角速度不变。
-    _spinTickCount++;
-    if (!stepFrame) return;
-    final double stepRatio = 2 * PlayerFrameDriver.step.inMilliseconds / ms;
-    // [_spin] 如今只充当"该重绘了"的通知源（AnimatedBuilder 监听它），
-    // 封面角度另存于 [_discAngle]。
-    _spin.value = (_spin.value + stepRatio) % 1.0;
-    // 转速随形变进度渐入（展开态不转、圆盘全速），但**角度是累加的**：
-    // 旧写法 `angle = _spin.value * 2π * t` 把播放相位乘上形变进度，收起瞬间会把
-    // 封面强行扫到"当时的播放相位"角度（同一配置实测 0°→280.8°，上限 360°、
-    // 取值取决于手势时刻），展开时又原路倒回 0°。
-    _discAngle =
-        (_discAngle + stepRatio * 2 * math.pi * _morph.value) %
-        (2 * math.pi);
   }
 
   /// 进度采样的唯一收口：只在「开关开 + 播放中 + 时长已知 + 卡片可见 + 前台」时
@@ -1222,8 +1101,8 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     _syncProgress();
   }
 
-  /// 卡片两条装饰驱动（圆盘旋转 / 进度采样）的**收口实现**：按当前播放态重算
-  /// 「应当旋转 / 应当采样」，交由 [_syncSpin] / [_syncProgress] 幂等落到挂/解绑。
+  /// 进度采样的**收口实现**：按当前播放态重算「应当采样」，交由
+  /// [_syncProgress] 幂等落到启/停表。
   ///
   /// 调用点（非让位期）：
   /// ① 卡体自身 build（[PlayerProvider] / [ThemeProvider] / [CarModeProvider] 等
@@ -1235,7 +1114,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   /// 进度指示：绘制门只看「开关 + 时长已知」（暂停时仍要显示当前进度），采样门
   /// 再加播放态 —— 暂停/无时长时不该跑定时器（§10.4.3）。
   void _armDrivers(PlayerProvider player) {
-    _setShouldSpin(playerExpansion.value, player.isPlaying);
     _progressPlayer = player;
     _progressPaintOn =
         kSecondaryPlayerProgressEnabled.value && player.duration != null;
@@ -1260,7 +1138,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   }
 
   /// 封面+环子树的绘制隔离层。
-  /// 形变/旋转的中间帧只有本层外的 Transform 在动，内部封面/环不被逐帧
+  /// 形变的中间帧只有本层外的 Transform 在动，内部封面/环不被逐帧
   /// 重绘（避免解码尺寸逐帧变化导致的封面闪烁）。
   final GlobalKey _coverRepaintKey = GlobalKey();
 
@@ -1270,17 +1148,11 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     widget.collapsed.removeListener(_onCollapsedChanged);
     widget.cover?.removeListener(_onCover);
     kSecondaryPlayerProgressEnabled.removeListener(_onProgressSwitchChanged);
-    _morph.removeStatusListener(_onMorphStatusChanged);
-    if (_boundToDriver) {
-      PlayerFrameDriver.instance.removeListener(_onSpinTick);
-      _boundToDriver = false;
-    }
     _pullRelease.dispose();
     _snap.dispose();
     _lift.dispose();
     _dragOffset.dispose();
     _morph.dispose();
-    _spin.dispose();
     _progressTimer?.cancel();
     _progressTimer = null;
     _progress.dispose();
@@ -1291,16 +1163,14 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
     final song = player.currentSong;
-    // 注意：两条早退都必须先收口驱动，否则 `_shouldSpin` 会残留上一次的 true，
+    // 注意：两条早退都必须先收口进度采样，否则定时器会残留运行，
     // 表现为「已经不可见却仍在产帧」（§10.4.3）。
     if (song == null) {
-      _setShouldSpin(0.0, false);
       _haltProgress();
       return const SizedBox.shrink();
     }
     // 车机模式：播放器常驻侧边面板，任何界面都不显示悬浮播放器（沿用现有规则）。
     if (context.watch<CarModeProvider>().enabled) {
-      _setShouldSpin(0.0, false);
       _haltProgress();
       return const SizedBox.shrink();
     }
@@ -1317,7 +1187,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
       valueListenable: playerExpansion,
       builder: (context, exp, child) {
         // 展开/收起过程中重新收口：exp 变化不会触发本 widget 的 build。
-        _setShouldSpin(exp, player.isPlaying);
         _syncProgress();
         return IgnorePointer(ignoring: exp > 0.5, child: child);
       },
@@ -2203,7 +2072,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     );
   }
 
-  /// 封面的稳定内核：只随歌曲变化，形变与旋转逐帧都不重建它（见 [_buildMorph]
+  /// 封面的稳定内核：只随歌曲变化，形变逐帧都不重建它（见 [_buildMorph]
   /// 的实例短路）。裁剪盒即封面圆的实际边界，尺寸恒为 [_kCoverDecode]。
   Widget _coverCore(dynamic song) {
     return ClipOval(
@@ -2224,8 +2093,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   /// [_kCoverDecode]，ImageCache key 不随形变变化；封面可见尺寸的变化只由
   /// raster 上的 `Transform.scale` 承担，不触发重解码。
   ///
-  /// **旋转与形变解耦**：角度取累加的 [_discAngle]，形变进度只出现在
-  /// [_onSpinTick] 的转速调制里，所以收起→展开不会把封面倒回原位。
+  /// 封面在两态下都**不旋转**（圆盘态只是缩成圆，不做唱片自转）。
   Widget _cover(double t, Widget coverCore) {
     final coverVisible = _lerp(_kCoverDecode, 56.0, t);
     final coverScale = coverVisible / _kCoverDecode;
@@ -2250,15 +2118,14 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
             // 是"起点错位"的直接原因。
             //
             // 刻意包在 `Transform.scale` **外面**（仍在 58 的布局盒内）：
-            // 量到的是稳定的 58×58 外接方框，不随形变/旋转逐帧抖动（放进
+            // 量到的是稳定的 58×58 外接方框，不随形变逐帧抖动（放进
             // `Transform.scale` 里会让矩形每帧变化、每次都 `_bump` 形变层）。
             //
             // **上报的是「可见」矩形而不是布局盒**：本胶囊的封面是**正圆**
             // （胶囊态直径 58、圆盘态 56），而布局盒恒为 58。形变层按上报矩形
             // 当起点，若直接给 58 的盒子，圆盘态会从「比真身大 2dp 的方块」起飞。
             // 因此在这里按 `coverVisible / _kCoverDecode` 把盒子缩到可见尺寸；
-            // 圆角直接给半径（正圆），旋转角给当前唱片角 —— 三者一起构成
-            // 「正圆 + 当前角度」这个真实起点。
+            // 圆角直接给半径（正圆）；封面不旋转，旋转角用默认的 0。
             child: CoverGeometryProbe(
               // 迷你端探针：注册「不经 paint 重测」入口（胶囊在转场结束后往往
               // 不再产生新的 paint，见 [CoverGeometryProbe.isMiniSource]）。
@@ -2272,17 +2139,11 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
                     height: visible,
                   ),
                   cornerRadius: visible / 2,
-                  rotation: _discAngle,
                 );
               },
               child: Transform.scale(
                 scale: coverScale,
-                child: AnimatedBuilder(
-                  animation: _spin,
-                  builder: (context, child) =>
-                      Transform.rotate(angle: _discAngle, child: child),
-                  child: coverCore,
-                ),
+                child: coverCore,
               ),
             ),
           ),

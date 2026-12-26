@@ -5995,7 +5995,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「播放页背景」三级子页：写真背景轮播（MD3 + AM 共用）+ AM 流光与背景模糊。
+  /// 「播放页背景」三级子页：写真背景轮播与动态流光（MD3 + AM 共用）+ AM 背景模糊。
   Widget _buildPlayerBackgroundSubpage(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6072,16 +6072,14 @@ class _SettingsPageState extends State<SettingsPage>
           title: const Text('背景动态流光'),
           subtitle: const Text('高功耗；随音乐频谱律动，与频谱背景同时开启会叠加开销'),
           value: _useFlowingBackground,
-          onChanged: _useAmStylePlayer
-              ? (v) {
-                  setState(() => _useFlowingBackground = v);
-                  LyricPreferences.instance.setUseFlowingBackground(v);
-                }
-              : null,
+          onChanged: (v) {
+            setState(() => _useFlowingBackground = v);
+            LyricPreferences.instance.setUseFlowingBackground(v);
+          },
         ),
         // 流光样式：经典流光 / 梨形网格（Pear Wall 风格），总开关开启时显示。
         // search: 流光 样式 梨形 网格 pear wall 旋转封面
-        if (_useAmStylePlayer && _useFlowingBackground)
+        if (_useFlowingBackground)
           ListTile(
             title: const Text('流光样式'),
             subtitle: Column(
@@ -6128,10 +6126,9 @@ class _SettingsPageState extends State<SettingsPage>
               ],
             ),
           ),
-        // 梨形网格模糊：仅 AM 风格 + 动态流光开启 + 样式为梨形网格时显示。
+        // 梨形网格模糊：动态流光开启 + 样式为梨形网格时显示。
         // search-item: 梨形网格模糊 | 梨形 网格 模糊 柔化 背景 pear blur
-        if (_useAmStylePlayer &&
-            _useFlowingBackground &&
+        if (_useFlowingBackground &&
             _flowingBackgroundStyle == FlowingBackgroundStyle.pearMesh)
           SettingsSliderRow(
             title: '梨形网格模糊',

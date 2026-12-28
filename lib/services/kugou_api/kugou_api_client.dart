@@ -5138,6 +5138,17 @@ class KugouApiClient {
     );
   }
 
+  /// 获取当前账号的概念版年度听歌报告（`/youth/year/report`）。
+  ///
+  /// [biz] 为当年的活动代号（2026 年为 `v2026_young`），每年不同。
+  Future<Map<String, dynamic>?> getYouthYearReport(String biz) async {
+    return await _get(
+      KugouEndpoints.youthYearReport,
+      queryParameters: {'biz': biz},
+      noCache: true,
+    );
+  }
+
   /// 获取用户听歌历史排行。
   ///
   /// [type] 0 = 最近一周前 120 首，1 = 全部累计前 120 首

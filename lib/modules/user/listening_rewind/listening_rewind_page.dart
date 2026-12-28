@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
 
+import '../../../core/platform_capabilities.dart';
 import '../../../core/services/listen_stats_record_service.dart';
 import '../../../core/services/player_frame_driver.dart';
 import '../../../core/utils/app_toast.dart';
@@ -18,6 +19,8 @@ import '../../../widgets/glass/glass_sheet.dart';
 import '../../../widgets/player_artwork_image.dart';
 import '../../share/share_card_export.dart';
 import '../../share/share_card_visuals.dart';
+import 'kugou_year_report.dart';
+import 'kugou_year_report_page.dart';
 import 'listening_rewind.dart';
 import 'listening_rewind_artwork.dart';
 import 'listening_rewind_source.dart';
@@ -28,10 +31,16 @@ part 'listening_rewind_widgets.dart';
 part 'listening_rewind_share_card.dart';
 
 class _RewindSelection {
-  const _RewindSelection(this.period, this.year);
+  const _RewindSelection(this.period, this.year) : officialReport = false;
+
+  /// 打开 [year] 的酷狗年报原版页面。
+  const _RewindSelection.official(this.year)
+    : period = ListeningRewindPeriod.year,
+      officialReport = true;
 
   final ListeningRewindPeriod period;
   final int? year;
+  final bool officialReport;
 }
 
 /// 区间名称：滚动窗口固定文案；自然年按当前年显示「至今」，往年显示年份。
@@ -60,8 +69,17 @@ Future<void> showListeningRewind(
   ListeningRewindSource? source,
   DateTime? now,
   ListeningRewindArtworkResolver? artworkResolver,
+  KugouYearReportStore? yearReports,
 }) async {
   final nowValue = now ?? DateTime.now();
+  // 原版年报依赖原生页面；注入数据来源的测试不带真实账号。
+  final reports =
+      yearReports ??
+      (source == null && supportsInAppWebView ? KugouYearReportStore() : null);
+  final reportYears = [
+    for (final year in await reports?.years() ?? const <int>[])
+      if (kugouYearReportEditions.containsKey(year)) year,
+  ]..sort((a, b) => b.compareTo(a));
   final resolvedSource = source ?? ListeningRewindSource();
   List<int> years;
   try {
@@ -75,7 +93,7 @@ Future<void> showListeningRewind(
       ? currentYear
       : (years.isNotEmpty ? years.first : currentYear);
   _RewindSelection? choice;
-  if (years.isEmpty) {
+  if (years.isEmpty && reportYears.isEmpty) {
     choice = const _RewindSelection(ListeningRewindPeriod.year, null);
   } else {
     choice = await showGlassM3EModalSheet<_RewindSelection>(
@@ -87,10 +105,31 @@ Future<void> showListeningRewind(
         years: years,
         currentYear: currentYear,
         defaultYear: defaultYear,
+        reportYears: reportYears,
       ),
     );
   }
   if (choice == null || !context.mounted) return;
+  if (choice.officialReport) {
+    try {
+      final report = await reports!.document(choice.year!);
+      if (!context.mounted) return;
+      if (report == null) {
+        showToast('暂时读取不到酷狗年度报告');
+        return;
+      }
+      await Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => KugouYearReportPage(report: report),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[ListeningRewind] 打开酷狗年报失败 err=$e');
+      showToast('打开酷狗年度报告失败');
+    }
+    return;
+  }
   await Navigator.of(context, rootNavigator: true).push<void>(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
@@ -111,11 +150,15 @@ class _RewindPeriodSheet extends StatelessWidget {
     required this.years,
     required this.currentYear,
     required this.defaultYear,
+    this.reportYears = const [],
   });
 
   final List<int> years;
   final int currentYear;
   final int defaultYear;
+
+  /// 可打开酷狗原版年报的年份。
+  final List<int> reportYears;
 
   static const Map<ListeningRewindPeriod, IconData> _icons = {
     ListeningRewindPeriod.weeks: Icons.today,
@@ -191,6 +234,31 @@ class _RewindPeriodSheet extends StatelessWidget {
                   ),
               ]),
             ),
+            if (reportYears.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
+                child: Text(
+                  '官方年度报告',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              group(
+                rows([
+                  for (final year in reportYears)
+                    ListTile(
+                      key: ValueKey<String>('kugou_report_$year'),
+                      leading: const Icon(Icons.album_outlined),
+                      title: Text('$year 酷狗官方年度报告'),
+                      subtitle: const Text('原版页面，看过一遍后可离线重看'),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pop(_RewindSelection.official(year)),
+                    ),
+                ]),
+              ),
+            ],
             if (otherYears.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
@@ -266,6 +334,7 @@ class _ListeningRewindPageState extends State<ListeningRewindPage> {
   bool _loading = true;
   bool _error = false;
   ListeningRewind? _rewind;
+  List<ListeningCloudTrack> _cloudTracks = const [];
 
   DateTime get _now => widget.now ?? DateTime.now();
 
@@ -309,9 +378,11 @@ class _ListeningRewindPageState extends State<ListeningRewindPage> {
         year: year,
         now: _now,
       );
+      final cloudTracks = await _readCloudTracks(rewind);
       if (!mounted) return;
       setState(() {
         _rewind = rewind;
+        _cloudTracks = cloudTracks;
         _loading = false;
       });
       unawaited(_enrichArtwork(rewind));
@@ -322,6 +393,20 @@ class _ListeningRewindPageState extends State<ListeningRewindPage> {
         _error = true;
         _rewind = null;
       });
+    }
+  }
+
+  Future<List<ListeningCloudTrack>> _readCloudTracks(
+    ListeningRewind rewind,
+  ) async {
+    // 酷狗年报本身就是跨设备的全年统计，不需要再补充。
+    if (rewind.isEmpty || rewind.report != null) return const [];
+    try {
+      return await _source.cloudOnlyTracks(rewind.range);
+    } catch (e) {
+      // 云端缓存只是补充，读取失败时照常显示本机回顾。
+      debugPrint('[ListeningRewind] 云端补充读取失败 err=$e');
+      return const [];
     }
   }
 
@@ -362,6 +447,7 @@ class _ListeningRewindPageState extends State<ListeningRewindPage> {
           } else {
             body = _RewindStory(
               rewind: rewind,
+              cloudTracks: _cloudTracks,
               period: _period,
               now: _now,
             );

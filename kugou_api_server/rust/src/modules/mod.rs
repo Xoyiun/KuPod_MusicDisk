@@ -204,6 +204,7 @@ pub fn register(routes: &mut Vec<(&'static str, ModuleFn)>) {
     routes.push(("/youth/listen/rank/total", youth::handle_listen_rank_total));
     routes.push(("/youth/listen/rank", youth::handle_listen_rank));
     routes.push(("/youth/listen/level/rank", youth::handle_listen_level_rank));
+    routes.push(("/youth/year/report", youth::handle_year_report));
     routes.push(("/youth/playhistory/upload", youth::handle_playhistory_upload));
     routes.push(("/youth/playhistory/get", youth::handle_playhistory_get));
     routes.push(("/youth/month/vip/record", youth::handle_month_vip_record));

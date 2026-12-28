@@ -601,6 +601,65 @@ pub fn handle_playhistory_upload(q: &Value, ctx: &Ctx) -> Result<ModuleResponse,
     Ok(out)
 }
 
+/// 概念版年度听歌报告的 query（H5 页面 `酷狗概念版年度听歌报告` 的请求形态）。
+///
+/// `biz` 每年不同（2026 年为 `v2026_young`），由调用方传入。
+/// 签名为 web 盐，GET 无请求体。
+pub fn year_report_query(
+    c: &concept::Cred,
+    biz: &str,
+    clienttime: &str,
+) -> serde_json::Map<String, Value> {
+    let mut query = serde_json::Map::new();
+    query.insert("appid".into(), json!(concept::APPID));
+    query.insert("clientver".into(), json!(concept::CLIENTVER));
+    query.insert("clienttime".into(), json!(clienttime));
+    query.insert("mid".into(), json!(c.mid));
+    query.insert("uuid".into(), json!("-"));
+    query.insert("dfid".into(), json!(c.dfid));
+    query.insert("clienttoken".into(), json!(c.token));
+    query.insert("token".into(), json!(c.token));
+    query.insert("kugouid".into(), json!(c.userid));
+    query.insert("userid".into(), json!(c.userid));
+    query.insert("key".into(), json!(""));
+    query.insert("biz".into(), json!(biz));
+    query.insert("srcappid".into(), json!(concept::SRC_APPID));
+    query.insert(
+        "signature".into(),
+        json!(crate::helper::signature_web_params(&Value::Object(
+            query.clone()
+        ))),
+    );
+    query
+}
+
+/// /youth/year/report（概念版年度听歌报告，仅限本人登录态）。
+pub fn handle_year_report(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, ModuleResponse> {
+    let c = concept::cred(q);
+    let uid: i64 = c.userid.trim().parse().unwrap_or(0);
+    if uid <= 0 || c.token.is_empty() {
+        return Err(concept::need_login(
+            "缺少 userid / token：年度听歌报告需要登录态。",
+        ));
+    }
+    let biz = q_str(q, "biz", "");
+    if biz.is_empty() {
+        return Err(concept::bad_request("缺少 biz：年度听歌报告的活动代号。"));
+    }
+    let clienttime = ((crate::cache::now_epoch_secs() * 1000.0) as i64).to_string();
+    let path = "/inventory2018/v1/user_year/get_youth_data";
+    let o = crate::request::RequestOptions::new(path)
+        .get(path)
+        .base_url("https://gateway.kugou.com")
+        .params(Value::Object(year_report_query(&c, &biz, &clienttime)))
+        .clear_default_params(true)
+        .not_signature(true)
+        .not_sign(true)
+        .cookie(crate::modules::q_cookie(q))
+        .header("User-Agent", &concept::ua("mobileCallProtocol-wifi"));
+    ctx.send(&o)
+}
+
 /// youth_playhistory_get.js → /youth/playhistory/get（听歌历史云同步拉取）。
 pub fn handle_playhistory_get(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, ModuleResponse> {
     let c = concept::cred(q);

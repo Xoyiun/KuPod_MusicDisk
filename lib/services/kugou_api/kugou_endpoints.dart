@@ -307,6 +307,7 @@ class KugouEndpoints {
   static const String youthListenRankTotal = '/youth/listen/rank/total';
   static const String youthListenLevelRank = '/youth/listen/level/rank';
   static const String youthPlayhistoryUpload = '/youth/playhistory/upload';
+  static const String youthYearReport = '/youth/year/report';
   static const String youthPlayhistoryGet = '/youth/playhistory/get';
   static const String youthChannelSongList = '/youth/channel/song/list';
   /// 概念版会员产品批量查询（v2 直连 / v1 走网关）。

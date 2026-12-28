@@ -221,7 +221,7 @@ class ListeningRewindArtworkResolver {
   }
 
   /// 收集回顾页会展示图片的歌曲：热门歌曲/专辑、循环单曲、第一首歌，以及
-  /// 每位热门歌手时长最高的一首歌（歌手图使用其歌曲封面）。
+  /// 每位热门歌手播放最多的一首歌（歌手图使用其歌曲封面）。
   static Map<String, ListeningTrack> _collectTargets(ListeningRewind rewind) {
     final targets = <String, ListeningTrack>{};
     void add(ListeningTrack? track) {
@@ -389,7 +389,6 @@ class ListeningRewindArtworkResolver {
       for (final total in summary.tracks)
         ListeningTrackTotal(
           track: apply(total.track),
-          milliseconds: total.milliseconds,
           plays: total.plays,
         ),
     ];
@@ -458,7 +457,6 @@ class ListeningRewindArtworkResolver {
           artwork:
               albumArtwork[_albumKey(album.album, album.artist)] ??
               album.artwork,
-          milliseconds: album.milliseconds,
           plays: album.plays,
         ),
     ];
@@ -469,25 +467,25 @@ class ListeningRewindArtworkResolver {
     return ListeningRewind(
       range: rewind.range,
       summary: ListeningSummary(
-        milliseconds: summary.milliseconds,
         plays: summary.plays,
         tracks: enrichedTracks,
         artists: summary.artists,
         artistArtwork: artistArtwork,
         days: summary.days,
       ),
-      previousMilliseconds: rewind.previousMilliseconds,
+      previousPlays: rewind.previousPlays,
       topArtists: rewind.topArtists,
       topAlbums: enrichedAlbums,
       newArtists: rewind.newArtists,
       longestStreak: rewind.longestStreak,
       peakDay: rewind.peakDay,
-      peakDayMilliseconds: rewind.peakDayMilliseconds,
+      peakDayPlays: rewind.peakDayPlays,
       favoriteWeekday: rewind.favoriteWeekday,
       replay: replay == null
           ? null
           : ListeningReplay(apply(replay.track), replay.day, replay.plays),
-      monthlyMilliseconds: rewind.monthlyMilliseconds,
+      monthlyPlays: rewind.monthlyPlays,
+      report: rewind.report,
       year: year == null
           ? null
           : ListeningYearDetails(

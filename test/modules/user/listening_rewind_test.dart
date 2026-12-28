@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
 import 'package:kupod_musicdisk/data/db/listen_stats_db.dart';
 import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind.dart';
 import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind_source.dart';
@@ -69,40 +71,37 @@ void main() {
           artwork: 'art/$title',
         );
 
-    test('艺人/专辑按有效时长排序，活跃日、连续天数、峰值与星期偏好', () {
+    test('艺人/专辑按播放次数排序，活跃日、连续天数、峰值与星期偏好', () {
       final range = ListeningRewindRange.of(
         ListeningRewindPeriod.year,
         DateTime(2026, 12, 31),
         year: 2025,
       );
       final summary = ListeningSummary(
-        milliseconds: 100000,
-        plays: 5,
+        plays: 10,
         tracks: [
           ListeningTrackTotal(
             track: track('歌A', '甲、乙', '专辑A'),
-            milliseconds: 60000,
-            plays: 3,
+            plays: 6,
           ),
           ListeningTrackTotal(
             track: track('歌B', '甲', '专辑B'),
-            milliseconds: 40000,
-            plays: 2,
+            plays: 4,
           ),
         ],
-        artists: {'甲': 80000, '乙': 60000},
+        artists: {'甲': 8, '乙': 6},
         artistArtwork: {'甲': 'art/歌A', '乙': 'art/歌A'},
         days: {
-          '2025-01-01': 30000,
-          '2025-01-02': 20000,
-          '2025-01-04': 50000,
+          '2025-01-01': 3,
+          '2025-01-02': 2,
+          '2025-01-04': 5,
         },
       );
 
       final rewind = ListeningRewind.compute(
         range: range,
         summary: summary,
-        previousMilliseconds: 80000,
+        previousPlays: 8,
         newArtistNames: {'乙'},
         replay: ListeningReplay(track('歌A', '甲、乙', '专辑A'), range.start, 3),
       );
@@ -115,11 +114,10 @@ void main() {
       expect(rewind.activeDays, 3);
       expect(rewind.longestStreak, 2);
       expect(rewind.peakDay, DateTime(2025, 1, 4));
-      expect(rewind.peakDayMilliseconds, 50000);
+      expect(rewind.peakDayPlays, 5);
       expect(rewind.favoriteWeekday, DateTime.saturday);
       expect(rewind.changePercent, 25);
       expect(rewind.replay?.plays, 3);
-      expect(rewind.minutes, 2);
     });
 
     test('无历史新艺人数据时不做新发现，重复不足 3 次忽略单曲循环', () {
@@ -129,23 +127,21 @@ void main() {
         year: 2025,
       );
       final summary = ListeningSummary(
-        milliseconds: 60000,
         plays: 1,
         tracks: [
           ListeningTrackTotal(
             track: track('歌A', '甲', '专辑A'),
-            milliseconds: 60000,
             plays: 1,
           ),
         ],
-        artists: {'甲': 60000},
+        artists: {'甲': 1},
         artistArtwork: const {},
-        days: const {'2025-05-01': 60000},
+        days: const {'2025-05-01': 1},
       );
       final rewind = ListeningRewind.compute(
         range: range,
         summary: summary,
-        previousMilliseconds: 0,
+        previousPlays: 0,
         newArtistNames: null,
         replay: ListeningReplay(track('歌A', '甲', '专辑A'), range.start, 2),
       );
@@ -155,10 +151,9 @@ void main() {
       expect(rewind.activeDayShare, 0);
     });
 
-    test('低于 1 分钟或 0 次播放视为空回顾', () {
+    test('0 次播放视为空回顾', () {
       final summary = ListeningSummary(
-        milliseconds: listeningRewindMinimumMilliseconds - 1,
-        plays: 1,
+        plays: 0,
         tracks: const [],
         artists: const {},
         artistArtwork: const {},
@@ -170,7 +165,7 @@ void main() {
           DateTime(2026, 6, 15),
         ),
         summary: summary,
-        previousMilliseconds: 0,
+        previousPlays: 0,
       );
       expect(rewind.isEmpty, isTrue);
     });
@@ -201,6 +196,88 @@ void main() {
       try {
         await tmpDir.delete(recursive: true);
       } catch (_) {}
+    });
+
+    group('云端补充', () {
+      final range = ListeningRewindRange.of(
+        ListeningRewindPeriod.year,
+        DateTime(2026, 5, 1),
+        year: 2025,
+      );
+
+      KugouHistoryEntry cloud(
+        String id,
+        String title, {
+        String artist = '甲',
+        String? mix,
+        DateTime? at,
+        int plays = 1,
+      }) => KugouHistoryEntry(
+        song: Song(
+          id: id,
+          title: title,
+          artist: artist,
+          album: '',
+          duration: const Duration(minutes: 3),
+          albumAudioId: mix,
+        ),
+        timestampSec:
+            (at ?? DateTime(2025, 6, 1, 12)).millisecondsSinceEpoch ~/ 1000,
+        playCount: plays,
+      );
+
+      Future<void> local({
+        String? id,
+        String? mix,
+        required String title,
+        bool valid = true,
+      }) => db.insertRecord(
+        songId: id,
+        mixsongid: mix,
+        title: title,
+        artist: '甲',
+        playedMs: valid ? 180000 : 3000,
+        playedAt: DateTime(2025, 3, 1, 12).millisecondsSinceEpoch,
+        valid: valid,
+      );
+
+      test('只列出本机没有的歌，按累计次数排序且不改动本机统计', () async {
+        await local(id: 'ABC', title: '同 hash');
+        await local(mix: '42', title: '同 mix');
+        await local(title: '同名');
+        await local(id: 'skip', title: '只听几秒', valid: false);
+        final hybrid = SyncedListeningRewindSource(
+          db,
+          cloudHistory: () async => [
+            cloud('abc', '别的名字'),
+            cloud('x1', '另一个名字', mix: '42'),
+            cloud('x2', '同名'),
+            cloud('skip', '跳过的歌'),
+            cloud('n1', '云端一', plays: 2),
+            cloud('n2', '云端二', plays: 9),
+            cloud('n2', '云端二', plays: 3),
+            cloud('y1', '前一年', at: DateTime(2024, 12, 31, 23, 59)),
+            cloud('y2', '后一年', at: DateTime(2026)),
+          ],
+        );
+
+        final extra = await hybrid.cloudOnlyTracks(range);
+        expect(extra.map((e) => e.track.title), ['云端二', '云端一']);
+        expect(extra.first.totalPlays, 9);
+
+        final rewind = await hybrid.read(
+          period: ListeningRewindPeriod.year,
+          year: 2025,
+          now: DateTime(2026, 5, 1),
+        );
+        expect(rewind.summary.plays, 3);
+        expect(await db.countByUser(validOnly: false), 4);
+      });
+
+      test('未登录时默认来源没有云端歌曲', () async {
+        final hybrid = SyncedListeningRewindSource(db);
+        expect(await hybrid.cloudOnlyTracks(range), isEmpty);
+      });
     });
 
     test('年度聚合：有效播放口径、历史艺人、月度艺人、陪伴艺人与第一首歌', () async {
@@ -295,12 +372,10 @@ void main() {
         now: DateTime(2026, 1, 10),
       );
 
-      expect(rewind.summary.milliseconds, 960000);
       expect(rewind.summary.plays, 6);
-      expect(rewind.minutes, 16);
       expect(rewind.activeDays, 3);
       expect(rewind.topArtists.first.key, '甲');
-      expect(rewind.topArtists.first.value, 720000);
+      expect(rewind.topArtists.first.value, 5);
       expect(rewind.newArtists, ['乙']);
       expect(rewind.summary.tracks.first.track.title, '晴天');
       expect(
@@ -334,7 +409,7 @@ void main() {
       expect(year.firstPlay?.track.title, '晴天');
       expect(year.firstPlay?.day, DateTime(2025, 1, 2));
       expect(year.monthlyTopArtists[1], '甲');
-      // 2 月甲/乙合唱时长打平，按名字排序取「乙」
+      // 2 月甲/乙合唱次数打平，按名字排序取「乙」
       expect(year.monthlyTopArtists[2], '乙');
       expect(year.monthlyTopArtists[3], '甲');
       // 甲出现 3 天，乙出现 2 天

@@ -38,12 +38,14 @@ class _RewindSlide extends StatelessWidget {
     super.key,
     required this.slide,
     required this.rewind,
+    required this.cloudTracks,
     required this.period,
     required this.palette,
   });
 
   final _Slide slide;
   final ListeningRewind rewind;
+  final List<ListeningCloudTrack> cloudTracks;
   final ListeningRewindPeriod period;
   final _RewindPalette palette;
 
@@ -83,7 +85,7 @@ class _RewindSlide extends StatelessWidget {
   }
 
   Widget _content(BuildContext context, {required bool compact}) {
-    final minutes = rewind.minutes;
+    final report = rewind.report;
     final tracks = rewind.summary.tracks;
     final artwork = rewind.summary.artistArtwork;
     final yearDetails = rewind.year;
@@ -158,6 +160,8 @@ class _RewindSlide extends StatelessWidget {
               const _Eyebrow('年度回顾'),
               _Headline('你的 $yearLabel 音乐年鉴', size: _Size.huge),
               const _Body('你今年播放的一切，从第一首歌到收听最多的月份。'),
+              if (report != null)
+                _Pill('数据来自酷狗概念版年度报告', color: palette.foreground),
             ],
           );
         }
@@ -178,9 +182,10 @@ class _RewindSlide extends StatelessWidget {
             const _Headline('你的年度数据'),
             _StatGrid(
               stats: [
-                (tracks.length, '歌曲'),
-                (rewind.topArtists.length, '艺术家'),
-                (rewind.topAlbums.length, '专辑'),
+                (rewind.songCount, '歌曲'),
+                (rewind.artistCount, '艺术家'),
+                // 年报只给最爱的专辑，没有专辑总数。
+                if (report == null) (rewind.topAlbums.length, '专辑'),
                 (rewind.activeDays, '有音乐的天数'),
               ],
               format: _formatNumber,
@@ -202,11 +207,11 @@ class _RewindSlide extends StatelessWidget {
           children: [
             const _Headline('逐月回顾'),
             _MonthChart(
-              milliseconds: rewind.monthlyMilliseconds,
+              plays: rewind.monthlyPlays,
               highlight: biggest,
               accent: palette.foreground,
             ),
-            _Body('你收听最多的月份是 ${_monthName(biggest)}'),
+            _Body('你播放最多的月份是 ${_monthName(biggest)}'),
           ],
         );
       case _Slide.monthlyArtists:
@@ -257,19 +262,20 @@ class _RewindSlide extends StatelessWidget {
             ),
           ],
         );
-      case _Slide.minutes:
+      case _Slide.total:
         final change = rewind.changePercent;
+        final minutes = report?.minutes;
         return _Column(
           center: true,
           children: [
-            const _Eyebrow('你收听了'),
+            _Eyebrow(minutes == null ? '你播放了' : '你收听了'),
             _CountUp(
-              value: minutes,
+              value: minutes ?? rewind.summary.plays,
               format: _formatNumber,
               fontSize: compact ? 56 : null,
             ),
-            const _Headline('分钟'),
-            if (minutes >= 60)
+            _Headline(minutes == null ? '次' : '分钟'),
+            if (minutes != null && minutes >= 60)
               _Body(hoursLabel((minutes / 60).round())),
             if (change != null)
               _Pill(
@@ -281,9 +287,8 @@ class _RewindSlide extends StatelessWidget {
                 color: palette.foreground,
               ),
             _Body(
-              '${_playsLabel(rewind.summary.plays)} · '
-              '${tracksLabel(tracks.length)} · '
-              '${daysLabel(rewind.summary.days.length)}',
+              '${tracksLabel(rewind.songCount)} · '
+              '${daysLabel(rewind.activeDays)}',
             ),
           ],
         );
@@ -298,10 +303,14 @@ class _RewindSlide extends StatelessWidget {
           ),
           details: [
             _Headline(top.key, size: _Size.large),
-            _Body(
-              '${_minutesLabel(top.value)} · '
-              '占你收听时间的 ${rewind.topArtistShare}%',
-            ),
+            if (top.value > 0)
+              _Body(
+                [
+                  _playsLabel(top.value),
+                  if (rewind.topArtistShare > 0)
+                    '占你播放次数的 ${rewind.topArtistShare}%',
+                ].join(' · '),
+              ),
           ],
         );
       case _Slide.artists:
@@ -317,7 +326,7 @@ class _RewindSlide extends StatelessWidget {
                   artist: true,
                 ),
                 title: artist.key,
-                subtitle: _minutesLabel(artist.value),
+                subtitle: artist.value > 0 ? _playsLabel(artist.value) : '',
               ),
           ],
         );
@@ -332,10 +341,8 @@ class _RewindSlide extends StatelessWidget {
           details: [
             _Headline(top.track.title, size: _Size.large),
             _Body(top.track.artist),
-            _Pill(
-              '${_playsLabel(top.plays)} · ${_minutesLabel(top.milliseconds)}',
-              color: palette.foreground,
-            ),
+            if (top.plays > 0)
+              _Pill(_playsLabel(top.plays), color: palette.foreground),
           ],
         );
       case _Slide.tracks:
@@ -364,7 +371,12 @@ class _RewindSlide extends StatelessWidget {
           ),
           details: [
             _Headline(album.album, size: _Size.large),
-            _Body('${album.artist} · ${_minutesLabel(album.milliseconds)}'),
+            _Body(
+              [
+                if (album.artist.isNotEmpty) album.artist,
+                if (album.plays > 0) _playsLabel(album.plays),
+              ].join(' · '),
+            ),
           ],
         );
       case _Slide.discoveries:
@@ -403,7 +415,7 @@ class _RewindSlide extends StatelessWidget {
                             artist: true,
                           ),
                           title: name,
-                          subtitle: _minutesLabel(
+                          subtitle: _playsLabel(
                             rewind.summary.artists[name] ?? 0,
                           ),
                         ),
@@ -424,7 +436,7 @@ class _RewindSlide extends StatelessWidget {
               _RankedRow(
                 artwork: _Artwork(uri: artwork[name], size: 48, artist: true),
                 title: name,
-                subtitle: _minutesLabel(rewind.summary.artists[name] ?? 0),
+                subtitle: _playsLabel(rewind.summary.artists[name] ?? 0),
               ),
           ],
         );
@@ -434,9 +446,9 @@ class _RewindSlide extends StatelessWidget {
           children: [
             const _Headline('你的收听节奏'),
             _Fact(
-              label: '收听最多的一天',
+              label: '播放最多的一天',
               value: _shortDate(rewind.peakDay!),
-              detail: _minutesLabel(rewind.peakDayMilliseconds),
+              detail: _playsLabel(rewind.peakDayPlays),
             ),
             if (weekday != null)
               _Fact(label: '最喜欢的日子', value: _weekdayName(weekday)),
@@ -463,6 +475,33 @@ class _RewindSlide extends StatelessWidget {
             ),
           ],
         );
+      case _Slide.cloud:
+        return rankedColumns(
+          _Column(
+            children: [
+              const _Headline('云端历史里的其他歌曲'),
+              _Body(
+                '本机没有记录的 ${_formatNumber(cloudTracks.length)} 首，'
+                '不计入播放次数',
+              ),
+            ],
+          ),
+          [
+            for (final cloud in cloudTracks.take(5))
+              _RankedRow(
+                artwork: _Artwork(
+                  uri: cloud.track.artwork,
+                  size: compact ? 40 : 56,
+                ),
+                title: cloud.track.title,
+                subtitle: [
+                  if (cloud.track.artist.isNotEmpty) cloud.track.artist,
+                  if (cloud.totalPlays > 0)
+                    '云端累计 ${_formatNumber(cloud.totalPlays)} 次',
+                ].join(' · '),
+              ),
+          ],
+        );
       case _Slide.outro:
         final biggestMonth = rewind.biggestMonth;
         final headline = _Headline(
@@ -476,8 +515,10 @@ class _RewindSlide extends StatelessWidget {
         );
         final facts = <Widget>[
           _Fact(
-            label: '你收听了',
-            value: '${_formatNumber(minutes)} 分钟',
+            label: report == null ? '你播放了' : '你收听了',
+            value: report == null
+                ? '${_formatNumber(rewind.summary.plays)} 次'
+                : '${_formatNumber(report.minutes)} 分钟',
           ),
           if (rewind.topArtists.isNotEmpty)
             _Fact(

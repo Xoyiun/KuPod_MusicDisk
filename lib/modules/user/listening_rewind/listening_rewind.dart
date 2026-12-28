@@ -101,18 +101,33 @@ class ListeningTrack {
 class ListeningTrackTotal {
   const ListeningTrackTotal({
     required this.track,
-    required this.milliseconds,
     required this.plays,
   });
 
   final ListeningTrack track;
-  final int milliseconds;
   final int plays;
+}
+
+/// 本机没有、只在云端历史里出现的歌曲。
+///
+/// 云端每首歌只有最后播放时间与历年累计次数，分不出当年播放了几次，
+/// 所以单独展示，不并入 [ListeningSummary]。
+class ListeningCloudTrack {
+  const ListeningCloudTrack({
+    required this.track,
+    required this.lastPlayed,
+    required this.totalPlays,
+  });
+
+  final ListeningTrack track;
+  final DateTime lastPlayed;
+
+  /// 云端累计播放次数（不限于回顾时间窗）；0 = 云端未提供。
+  final int totalPlays;
 }
 
 class ListeningSummary {
   const ListeningSummary({
-    required this.milliseconds,
     required this.plays,
     required this.tracks,
     required this.artists,
@@ -120,15 +135,14 @@ class ListeningSummary {
     required this.days,
   });
 
-  final int milliseconds;
   final int plays;
   final List<ListeningTrackTotal> tracks;
 
-  /// 拆分多歌手署名后的艺人总时长（毫秒）。
+  /// 拆分多歌手署名后的艺人播放次数。
   final Map<String, int> artists;
   final Map<String, String?> artistArtwork;
 
-  /// 本地日期 `yyyy-MM-dd` → 当日净收听时长（毫秒）。
+  /// 本地日期 `yyyy-MM-dd` → 当日播放次数。
   final Map<String, int> days;
 }
 
@@ -136,7 +150,6 @@ class ListeningAlbumTotal {
   const ListeningAlbumTotal({
     required this.album,
     required this.artist,
-    required this.milliseconds,
     required this.plays,
     this.artwork,
   });
@@ -144,7 +157,6 @@ class ListeningAlbumTotal {
   final String album;
   final String artist;
   final String? artwork;
-  final int milliseconds;
   final int plays;
 }
 
@@ -174,7 +186,7 @@ class ListeningYearDetails {
     this.firstPlay,
   });
 
-  /// 月份（1–12）→ 当月听最久的艺人。
+  /// 月份（1–12）→ 当月播放最多的艺人。
   final Map<int, String> monthlyTopArtists;
 
   /// 年内收听天数最多的艺人。
@@ -183,22 +195,42 @@ class ListeningYearDetails {
   final ListeningFirstPlay? firstPlay;
 }
 
+/// 酷狗年度报告给出的全年总数。
+///
+/// 报告的排行只含前几名，所以总数不能从排行推算，必须单独保存；缺失为 0。
+class ListeningReportTotals {
+  const ListeningReportTotals({
+    this.minutes = 0,
+    this.songs = 0,
+    this.artists = 0,
+    this.days = 0,
+  });
+
+  final int minutes;
+  final int songs;
+  final int artists;
+  final int days;
+}
+
 /// 一个回顾窗口的完整洞察。
+///
+/// 全部以播放次数和天数计量：这些数据才能与酷狗云端对得上。
 class ListeningRewind {
   const ListeningRewind({
     required this.range,
     required this.summary,
-    required this.previousMilliseconds,
+    this.previousPlays = 0,
     required this.topArtists,
     required this.topAlbums,
-    required this.newArtists,
-    required this.longestStreak,
+    this.newArtists = const [],
+    this.longestStreak = 0,
     this.peakDay,
-    this.peakDayMilliseconds = 0,
+    this.peakDayPlays = 0,
     this.favoriteWeekday,
     this.replay,
-    this.monthlyMilliseconds = const {},
+    this.monthlyPlays = const {},
     this.year,
+    this.report,
   });
 
   /// 单日重复少于该次数不生成「单曲循环」页。
@@ -208,15 +240,15 @@ class ListeningRewind {
   factory ListeningRewind.compute({
     required ListeningRewindRange range,
     required ListeningSummary summary,
-    required int previousMilliseconds,
+    required int previousPlays,
     Set<String>? newArtistNames,
     ListeningReplay? replay,
     ListeningYearDetails? year,
   }) {
     final artists = summary.artists.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) {
-        final byTime = b.value.compareTo(a.value);
-        return byTime != 0 ? byTime : a.key.compareTo(b.key);
+        final byPlays = b.value.compareTo(a.value);
+        return byPlays != 0 ? byPlays : a.key.compareTo(b.key);
       });
 
     final albums = <(String, String), ListeningAlbumTotal>{};
@@ -229,14 +261,11 @@ class ListeningRewind {
         album: existing?.album ?? album,
         artist: existing?.artist ?? total.track.artist,
         artwork: existing?.artwork ?? total.track.artwork,
-        milliseconds: (existing?.milliseconds ?? 0) + total.milliseconds,
         plays: (existing?.plays ?? 0) + total.plays,
       );
     }
     final topAlbums = albums.values.toList()
       ..sort((a, b) {
-        final byTime = b.milliseconds.compareTo(a.milliseconds);
-        if (byTime != 0) return byTime;
         final byPlays = b.plays.compareTo(a.plays);
         if (byPlays != 0) return byPlays;
         final byAlbum = a.album.compareTo(b.album);
@@ -249,20 +278,20 @@ class ListeningRewind {
     };
     final ordered = days.keys.toList()..sort();
     DateTime? peakDay;
-    var peakMilliseconds = 0;
+    var peakPlays = 0;
     final weekdays = <int, int>{};
     final months = <int, int>{};
     var longestStreak = 0;
     var streak = 0;
     DateTime? previous;
     for (final day in ordered) {
-      final time = days[day]!;
-      if (time > peakMilliseconds) {
+      final plays = days[day]!;
+      if (plays > peakPlays) {
         peakDay = day;
-        peakMilliseconds = time;
+        peakPlays = plays;
       }
-      weekdays[day.weekday] = (weekdays[day.weekday] ?? 0) + time;
-      months[day.month] = (months[day.month] ?? 0) + time;
+      weekdays[day.weekday] = (weekdays[day.weekday] ?? 0) + plays;
+      months[day.month] = (months[day.month] ?? 0) + plays;
       final expected = previous == null
           ? null
           : DateTime(previous.year, previous.month, previous.day + 1);
@@ -283,7 +312,7 @@ class ListeningRewind {
     return ListeningRewind(
       range: range,
       summary: summary,
-      previousMilliseconds: previousMilliseconds,
+      previousPlays: previousPlays,
       topArtists: artists,
       topAlbums: topAlbums,
       newArtists: newArtistNames == null
@@ -294,47 +323,47 @@ class ListeningRewind {
             ],
       longestStreak: longestStreak,
       peakDay: peakDay,
-      peakDayMilliseconds: peakMilliseconds,
+      peakDayPlays: peakPlays,
       favoriteWeekday: favoriteWeekday,
       replay: replay != null && replay.plays >= minimumReplays ? replay : null,
-      monthlyMilliseconds: months,
+      monthlyPlays: months,
       year: year,
     );
   }
 
   final ListeningRewindRange range;
   final ListeningSummary summary;
-  final int previousMilliseconds;
+  final int previousPlays;
 
-  /// 按收听时长降序排列的艺人。
+  /// 按播放次数降序排列的艺人；次数为 0 表示来源未提供。
   final List<MapEntry<String, int>> topArtists;
   final List<ListeningAlbumTotal> topAlbums;
 
-  /// 窗口内首次听到的艺人，按时长降序。
+  /// 窗口内首次听到的艺人，按播放次数降序。
   final List<String> newArtists;
   final DateTime? peakDay;
-  final int peakDayMilliseconds;
+  final int peakDayPlays;
 
   /// [DateTime.monday] 到 [DateTime.sunday]。
   final int? favoriteWeekday;
   final int longestStreak;
   final ListeningReplay? replay;
 
-  /// 月份（1–12）→ 收听时长；仅在一年内的自然年回顾中使用。
-  final Map<int, int> monthlyMilliseconds;
+  /// 月份（1–12）→ 播放次数；仅在一年内的自然年回顾中使用。
+  final Map<int, int> monthlyPlays;
 
   /// 自然年回顾专属数据；滚动窗口为 null。
   final ListeningYearDetails? year;
 
-  /// 几秒钟的收听不足以撑起回顾。
-  bool get isEmpty =>
-      summary.milliseconds < listeningRewindMinimumMilliseconds ||
-      summary.plays <= 0;
+  /// 非空 = 这份回顾来自酷狗年度报告，而不是本机记录。
+  final ListeningReportTotals? report;
+
+  bool get isEmpty => report == null && summary.plays <= 0;
 
   int? get biggestMonth {
     int? best;
-    for (final entry in monthlyMilliseconds.entries) {
-      if (best == null || entry.value > monthlyMilliseconds[best]!) {
+    for (final entry in monthlyPlays.entries) {
+      if (best == null || entry.value > monthlyPlays[best]!) {
         best = entry.key;
       }
     }
@@ -344,29 +373,26 @@ class ListeningRewind {
   /// 窗口覆盖的自然日数（含今天，历史年按整年）。
   int get dayCount => (range.end.difference(range.start).inHours / 24).round();
 
-  int get activeDays => summary.days.values.where((time) => time > 0).length;
+  int get activeDays =>
+      report?.days ?? summary.days.values.where((plays) => plays > 0).length;
+
+  int get songCount => report?.songs ?? summary.tracks.length;
+
+  int get artistCount => report?.artists ?? topArtists.length;
 
   int get activeDayShare =>
       dayCount <= 0 ? 0 : (activeDays * 100 / dayCount).round().clamp(0, 100);
 
-  int get minutes => (summary.milliseconds / 60000).round();
-
   /// 相比上一窗口的百分比变化；上一窗口无收听时为 null。
-  int? get changePercent => previousMilliseconds <= 0
+  int? get changePercent => previousPlays <= 0
       ? null
-      : ((summary.milliseconds - previousMilliseconds) *
-                100 /
-                previousMilliseconds)
-            .round();
+      : ((summary.plays - previousPlays) * 100 / previousPlays).round();
 
-  /// 第一艺人时长占全部收听的百分比。
-  int get topArtistShare => topArtists.isEmpty || summary.milliseconds <= 0
+  /// 第一艺人占全部播放次数的百分比。
+  int get topArtistShare => topArtists.isEmpty || summary.plays <= 0
       ? 0
-      : (topArtists.first.value * 100 / summary.milliseconds).round();
+      : (topArtists.first.value * 100 / summary.plays).round();
 }
-
-/// 生成非空回顾所需的最低有效收听时长。
-const listeningRewindMinimumMilliseconds = 60000;
 
 String listeningRewindDayKey(DateTime day) {
   final y = day.year.toString().padLeft(4, '0');

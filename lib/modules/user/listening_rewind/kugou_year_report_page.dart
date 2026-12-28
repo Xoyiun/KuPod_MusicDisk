@@ -214,6 +214,7 @@ class _KugouYearReportShareSheetState extends State<KugouYearReportShareSheet> {
   static const double _pageFraction = 0.56;
 
   late final PageController _pages;
+  late final List<_PageImage> _previews;
   late final Set<int> _selected;
   late int _current;
   bool _busy = false;
@@ -235,10 +236,7 @@ class _KugouYearReportShareSheetState extends State<KugouYearReportShareSheet> {
       initialPage: _current,
       viewportFraction: _pageFraction,
     );
-    // 同一页重看后会覆盖原文件，不能沿用旧的解码结果。
-    for (final image in widget.images) {
-      unawaited(FileImage(image).evict());
-    }
+    _previews = [for (final image in widget.images) _PageImage(image)];
   }
 
   @override
@@ -386,7 +384,7 @@ class _KugouYearReportShareSheetState extends State<KugouYearReportShareSheet> {
                 onPageChanged: (index) => setState(() => _current = index),
                 itemBuilder: (context, index) => _SharePreview(
                   key: ValueKey<String>('year_report_image_$index'),
-                  image: widget.images[index],
+                  image: _previews[index],
                   label:
                       kugouYearReportImageTitle(widget.images[index].path) ??
                       '第 ${index + 1} 页',
@@ -446,6 +444,21 @@ class _KugouYearReportShareSheetState extends State<KugouYearReportShareSheet> {
   }
 }
 
+/// 同一页重截后会覆盖原文件；把修改时间算进缓存键，预览才不会停在旧图。
+@immutable
+class _PageImage extends FileImage {
+  _PageImage(super.file) : modified = file.lastModifiedSync();
+
+  final DateTime modified;
+
+  @override
+  bool operator ==(Object other) =>
+      super == other && other is _PageImage && other.modified == modified;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, modified);
+}
+
 class _SharePreview extends StatelessWidget {
   const _SharePreview({
     super.key,
@@ -456,7 +469,7 @@ class _SharePreview extends StatelessWidget {
     required this.onTap,
   });
 
-  final File image;
+  final ImageProvider image;
   final String label;
   final bool current;
   final bool selected;
@@ -493,15 +506,17 @@ class _SharePreview extends StatelessWidget {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(17),
-                    child: Image.file(
-                      image,
-                      fit: BoxFit.contain,
+                    child: Image(
                       // 预览只有半屏宽，按显示大小解码，避免十几张原图占满内存。
-                      cacheWidth:
-                          (MediaQuery.sizeOf(context).width *
-                                  MediaQuery.devicePixelRatioOf(context) *
-                                  0.6)
-                              .round(),
+                      image: ResizeImage(
+                        image,
+                        width:
+                            (MediaQuery.sizeOf(context).width *
+                                    MediaQuery.devicePixelRatioOf(context) *
+                                    0.6)
+                                .round(),
+                      ),
+                      fit: BoxFit.contain,
                       excludeFromSemantics: true,
                       errorBuilder: (_, _, _) => AspectRatio(
                         aspectRatio: 9 / 19,

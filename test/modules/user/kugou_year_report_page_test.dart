@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -105,6 +106,43 @@ void main() {
       await tester.pump();
       expect(find.text('已选 1 页，共看过 3 页'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('同一页重截后再打开面板，预览显示新图', (tester) async {
+      Future<void> write(int size, DateTime modified) async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(Colors.red, BlendMode.src);
+        final image = await recorder.endRecording().toImage(size, size);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('${report.archivePath}/pages/03-listen_time-A.jpg')
+          ..writeAsBytesSync(data!.buffer.asUint8List())
+          ..setLastModifiedSync(modified);
+      }
+
+      Future<int?> previewWidth() async {
+        final preview = find.descendant(
+          of: find.byKey(const ValueKey('year_report_image_1')),
+          matching: find.byType(RawImage),
+        );
+        ui.Image? image;
+        for (var i = 0; i < 50 && image == null; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+          image = tester.widget<RawImage>(preview).image;
+        }
+        return image?.width;
+      }
+
+      await tester.runAsync(() => write(10, DateTime(2026, 12, 29, 1)));
+      await pump(tester);
+      expect(await previewWidth(), 10);
+      await tester.pumpWidget(const SizedBox());
+
+      await tester.runAsync(() => write(20, DateTime(2026, 12, 29, 2)));
+      await pump(tester);
+      expect(await previewWidth(), 20);
     });
 
     testWidgets('一页都没选时不能分享', (tester) async {

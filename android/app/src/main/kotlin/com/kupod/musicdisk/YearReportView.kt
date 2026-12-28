@@ -245,6 +245,9 @@ class YearReportView(
         fun isForeground(): Boolean = foreground
 
         @JavascriptInterface
+        fun collectSongs() = notify("collect")
+
+        @JavascriptInterface
         fun superCall(command: String, json: String): String {
             when (command) {
                 // 用户信息：只给账号编号，页面据此判断是本人的年报。

@@ -47,6 +47,15 @@
     });
   };
 
+  // 「收藏至我的歌单」要用酷狗的登录凭证，网页里没有；拦下点击，由 App 提示。
+  window.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('.stopPageSwipe[class*="ollect"]');
+    if (!button) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    host.collectSongs();
+  }, true);
+
   // 当前页的标识（序号-页名-面）；加载页与翻页动画中返回空串。
   // 画面宽大于高时网页会把内容转 90 度，标识后面再加上「 rotated」。
   window.__kupodPage = function () {

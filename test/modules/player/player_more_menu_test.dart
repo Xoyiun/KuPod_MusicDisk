@@ -95,6 +95,33 @@ void main() {
           reason: '两份播放页都要能打开同一个面板',
         );
       });
+
+      test('更多菜单挂载内容黑名单共享入口', () {
+        expect(
+          source.contains("import 'player_blacklist_section.dart';"),
+          isTrue,
+          reason: '两份播放页都要接入同一份黑名单入口组件',
+        );
+        expect(
+          RegExp(
+            r'PlayerBlacklistSection\(\s*'
+            r'song: song,\s*'
+            r'hostContext: rootContext,\s*'
+            r'onCloseMenu: \(\) => Navigator\.pop\(sheetContext\),\s*'
+            r'\)',
+          ).hasMatch(source),
+          isTrue,
+          reason: '合并后的拉黑入口不能只改 MD3 或 AM 其中一边',
+        );
+        final speedIndex = source.indexOf("label: '播放速度'");
+        final blacklistIndex = source.indexOf('PlayerBlacklistSection(');
+        final castIndex = source.indexOf("label: '投屏'");
+        expect(speedIndex, isNonNegative);
+        expect(blacklistIndex, greaterThan(speedIndex));
+        if (castIndex >= 0) {
+          expect(blacklistIndex, lessThan(castIndex));
+        }
+      });
     });
   }
 }

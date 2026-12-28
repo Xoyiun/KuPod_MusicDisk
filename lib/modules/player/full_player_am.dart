@@ -74,6 +74,7 @@ import 'sleep_timer_sheet.dart';
 import 'speed_picker_sheet.dart';
 import 'song_info_page.dart';
 import 'play_mode_menu.dart';
+import 'player_blacklist_section.dart';
 import 'lyric_source_sheet.dart';
 import 'am_artist_photo_cover.dart';
 import 'am_transport_controls.dart';
@@ -6000,6 +6001,11 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
                                 },
                               );
                             },
+                          ),
+                          PlayerBlacklistSection(
+                            song: song,
+                            hostContext: rootContext,
+                            onCloseMenu: () => Navigator.pop(sheetContext),
                           ),
                           // 车机面板没有「播放与输出」入口（窄容器塞不下），
                           // 投屏只能留这一格；触屏形态一律走顶栏音质格打开的面板。

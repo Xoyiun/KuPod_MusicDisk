@@ -11,6 +11,7 @@ import 'package:kupod_musicdisk/modules/player/full_player_am.dart';
 import 'package:kupod_musicdisk/modules/player/player_cover_morph_layer.dart';
 import 'package:kupod_musicdisk/widgets/player_tab_strip.dart';
 import 'package:kupod_musicdisk/modules/player/player_cover_theme.dart';
+import 'package:kupod_musicdisk/providers/blacklist_provider.dart';
 import 'package:kupod_musicdisk/providers/comment_display_provider.dart';
 import 'package:kupod_musicdisk/providers/device_provider.dart';
 import 'package:kupod_musicdisk/providers/favorites_provider.dart';
@@ -93,6 +94,7 @@ Widget _host(PlayerProvider player, KugouProvider kugou, Widget page) =>
           create: (_) => FavoritesProvider(syncOnStart: false),
         ),
         ChangeNotifierProvider(create: (_) => LocalFavoritesProvider()),
+        ChangeNotifierProvider(create: (_) => BlacklistProvider()),
         ChangeNotifierProvider(create: (_) => CommentDisplayProvider()),
         ChangeNotifierProvider(create: (_) => ListenTogetherProvider()),
       ],

@@ -84,6 +84,7 @@ import '../../services/kugou_api/comment_reply_target.dart';
 import 'comment_compose_sheet.dart';
 import 'comments_view.dart';
 import 'play_mode_menu.dart';
+import 'player_blacklist_section.dart';
 import 'lyrics_view.dart';
 import 'lyric_source_sheet.dart';
 import 'player_cover_theme.dart';
@@ -5425,6 +5426,11 @@ class _FullPlayerState extends State<_FullPlayerPage>
                                 },
                               );
                             },
+                          ),
+                          PlayerBlacklistSection(
+                            song: song,
+                            hostContext: rootContext,
+                            onCloseMenu: () => Navigator.pop(sheetContext),
                           ),
                           // 车机面板没有「播放与输出」入口（~20% 宽的窄容器塞不下），
                           // 投屏只能留这一格；触屏形态一律走顶栏音质格打开的面板。

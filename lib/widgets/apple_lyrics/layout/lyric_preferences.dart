@@ -360,17 +360,16 @@ class LyricPreferences extends ChangeNotifier {
   // Windows 默认值，并把滑块范围改为「以该默认值为中轴、左右尽量对称」，
   // 保证默认值落在滑条中央而不是贴着某一端（贴边会让一侧几乎无可用行程）。
   // 安卓端继续走上面的全局常量，行为完全不变。
+  //
+  // 字號、字重、行距與非當前行縮放例外：預設值與平板相同，只保留較寬的可調範圍。
 
-  /// 歌词字号（默认 50px，范围 12~88 关于 50 对称）。
-  ///
-  /// 旧上限恰好就是 50，等于「默认值贴死右端」；这里上沿放到 88，
-  /// 让 50 落在正中，两侧各留 38 的可调行程。
+  /// 歌詞字號：Windows 預設同平板（40px），可調範圍 12~88。
   static double get minFontSizeForCurrentPlatform =>
       Platform.isWindows ? 12 : minFontSize;
   static double get maxFontSizeForCurrentPlatform =>
       Platform.isWindows ? 88 : maxFontSize;
   static double get defaultFontSizeForCurrentPlatform =>
-      Platform.isWindows ? 50 : _deviceDefaultFontSize;
+      _deviceDefaultFontSize;
 
   /// 字重（默认 900 黑体，范围 300~900）。
   ///
@@ -382,20 +381,18 @@ class LyricPreferences extends ChangeNotifier {
   static int get maxFontWeightForCurrentPlatform =>
       Platform.isWindows ? 900 : maxFontWeight;
   static int get defaultFontWeightForCurrentPlatform =>
-      Platform.isWindows ? 900 : _deviceDefaultFontWeight;
+      _deviceDefaultFontWeight;
 
-  /// 行间距（默认 0.8×，范围 0.4~1.2 关于 0.8 对称）。
-  ///
-  /// 旧下限 0.5，且用户取 0.8 时同样贴边；这里把上下放宽到 0.4~1.2，
-  /// 0.8 正好落在正中。下沿仍留 0.4，避免行高小到文字互相压叠。
+  /// 行間距：Windows 預設同平板（0.9×），可調範圍 0.4~1.2。
+  /// 下沿留 0.4，避免行高小到文字互相壓疊。
   static double get minLineSpacingForCurrentPlatform =>
       Platform.isWindows ? 0.4 : minLineSpacing;
   static double get maxLineSpacingForCurrentPlatform =>
       Platform.isWindows ? 1.2 : maxLineSpacing;
   static double get defaultLineSpacingForCurrentPlatform =>
-      Platform.isWindows ? 0.8 : _deviceDefaultLineSpacing;
+      _deviceDefaultLineSpacing;
 
-  /// 非当前行缩放（Windows 默认 0.60；安卓默认 0.850，只比当前行小一号）。
+  /// 非当前行缩放（各平台默认 0.850，只比当前行小一号）。
   /// 上沿 1.00 是物理边界：非当前行不可大于当前行（activeScale=1.0）。
   /// 下沿放到 0 让左侧行程充足；渲染侧对 <0.01 的值做极小平滑钳制，
   /// 避免 canvas.scale(0) 导致离屏模糊矩阵退化。
@@ -403,7 +400,7 @@ class LyricPreferences extends ChangeNotifier {
       Platform.isWindows || Platform.isAndroid ? 0.0 : minInactiveScale;
   static double get maxInactiveScaleForCurrentPlatform => maxInactiveScale;
   static double get defaultInactiveScaleForCurrentPlatform =>
-      Platform.isWindows ? 0.60 : defaultInactiveScale;
+      defaultInactiveScale;
 
   /// 当前行垂直锚位（默认 0.35，范围 0.05~0.65 关于 0.35 对称）。
   ///
@@ -701,23 +698,22 @@ class LyricPreferences extends ChangeNotifier {
   // ============== 按设备类型的默认值（手机 / Pad） ==============
 
   /// 按设备类型的字号默认：手机 29px，Pad 40px。
-  /// Windows AM 播放页默认 50px（见 [defaultFontSizeForCurrentPlatform]）。
   static double get _deviceDefaultFontSize =>
-      Platform.isWindows ? 50 : (_isPadDevice() ? 40 : 29);
+      _isPadDevice() ? 40 : 29;
 
   /// 按设备类型的字重默认：手机半粗(w600)，Pad 黑体(w900)。
-  /// Windows AM 播放页默认特粗(w900)。
   static int get _deviceDefaultFontWeight =>
-      Platform.isWindows ? 900 : (_isPadDevice() ? 900 : 600);
+      _isPadDevice() ? 900 : 600;
 
   /// 按设备类型的行间距默认：手机 1.4x，Pad 0.9x。
-  /// Windows AM 播放页默认 0.8x（见 [defaultLineSpacingForCurrentPlatform]）。
   static double get _deviceDefaultLineSpacing =>
-      Platform.isWindows ? 0.8 : (_isPadDevice() ? 0.9 : 1.4);
+      _isPadDevice() ? 0.9 : 1.4;
 
   /// 是否 Pad 设备（物理屏幕最短边 >= 600dp），与 DeviceProvider 判断一致。
   /// 用于首次使用 / 重置时按设备类型提供差异化歌词默认值。
+  /// Windows 一律視為平板，不隨視窗大小改變預設值。
   static bool _isPadDevice() {
+    if (Platform.isWindows) return true;
     final view = ui.PlatformDispatcher.instance.views.first;
     final size = view.physicalSize / view.devicePixelRatio;
     return size.shortestSide >= 600;

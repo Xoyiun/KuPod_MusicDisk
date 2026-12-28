@@ -314,8 +314,13 @@ void main() {
             ),
           ),
           home: Scaffold(
-              body: PersonalFmSection(
-                  coverShape: coverShape, coverRotation: coverRotation)),
+            // 與發現頁相同的頁邊距。
+            body: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: PersonalFmSection(
+                  coverShape: coverShape, coverRotation: coverRotation),
+            ),
+          ),
         ),
       ),
     );

@@ -152,8 +152,9 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('非壁纸模式（不透明背景）下 Android 分栏保持原有背景和分隔线', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  for (final platform in [TargetPlatform.android, TargetPlatform.windows])
+  testWidgets('非壁纸模式（不透明背景）下 ${platform.name} 分栏保持原有背景和分隔线', (tester) async {
+    debugDefaultTargetPlatformOverride = platform;
     final bool previousTwoPane = kWindowsTwoPaneEnabled.value;
     kWindowsTwoPaneEnabled.value = true;
     addTearDown(() => kWindowsTwoPaneEnabled.value = previousTwoPane);

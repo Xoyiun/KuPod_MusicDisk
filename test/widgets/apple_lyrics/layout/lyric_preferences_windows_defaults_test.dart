@@ -40,31 +40,23 @@ void main() {
 
     await prefs.reset();
 
-    // 「歌词显示」面板三项：用户实调值即默认（50px / 黑体 900 / 0.8×）。
-    expect(prefs.fontSize, 50);
+    // 「歌詞顯示」三項的預設與平板相同（40px / 900 / 0.9×）。
+    expect(prefs.fontSize, 40);
     expect(prefs.fontWeightValue, 900);
-    expect(prefs.lineSpacing, 0.8);
+    expect(prefs.lineSpacing, 0.9);
     expect(prefs.fontSource, LyricFontSource.system);
     expect(prefs.customTextColor, isNull);
     expect(prefs.staggerFromCurrentLine, isTrue);
 
-    // 字号与行距：默认值必须落在范围正中，两侧均可自由调。
+    // 字號與行距：預設值須在範圍內，兩側都可調。
     expect(prefs.fontSize,
         equals(LyricPreferences.defaultFontSizeForCurrentPlatform));
-    expect(
-      (LyricPreferences.minFontSizeForCurrentPlatform +
-              LyricPreferences.maxFontSizeForCurrentPlatform) /
-          2,
-      closeTo(LyricPreferences.defaultFontSizeForCurrentPlatform, 1e-9),
-    );
+    expect(LyricPreferences.minFontSizeForCurrentPlatform, lessThan(40));
+    expect(LyricPreferences.maxFontSizeForCurrentPlatform, greaterThan(40));
     expect(prefs.lineSpacing,
         equals(LyricPreferences.defaultLineSpacingForCurrentPlatform));
-    expect(
-      (LyricPreferences.minLineSpacingForCurrentPlatform +
-              LyricPreferences.maxLineSpacingForCurrentPlatform) /
-          2,
-      closeTo(LyricPreferences.defaultLineSpacingForCurrentPlatform, 1e-9),
-    );
+    expect(LyricPreferences.minLineSpacingForCurrentPlatform, lessThan(0.9));
+    expect(LyricPreferences.maxLineSpacingForCurrentPlatform, greaterThan(0.9));
 
     // 字重：900 已是 FontWeight 可用的最高档，只能占满 300~900 全档，
     // 无法数学居中（滑块离散步进 100）。
@@ -80,11 +72,11 @@ void main() {
     }
 
     // 快照：用户按截图确认的新中轴值（0.80 / 1.7 / 0 / 0 / 1.00）。
-    // 非当前行缩放：范围 0~1 全覆盖，默认 0.60（用户指定）。
-    expect(prefs.inactiveScale, 0.60);
+    // 非当前行缩放：范围 0~1 全覆盖，預設 0.85（同平板）。
+    expect(prefs.inactiveScale, 0.85);
     expect(LyricPreferences.minInactiveScaleForCurrentPlatform, 0.0);
     expect(LyricPreferences.maxInactiveScaleForCurrentPlatform, 1.0);
-    expect(LyricPreferences.defaultInactiveScaleForCurrentPlatform, 0.60);
+    expect(LyricPreferences.defaultInactiveScaleForCurrentPlatform, 0.85);
 
     expectCentered(
       prefs.alignPosition,

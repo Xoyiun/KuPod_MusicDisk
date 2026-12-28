@@ -103,8 +103,10 @@ void main() {
   }
 
   /// 第 i 行副行底边与第 i+1 行顶边的实际间距（正=越界）。
-  /// 公式与真机 PITCHDBG 一致：y_i + h_i + gap + auxH_i(p−1) + modelRows_i − y_{i+1}。
-  double pairDiff(dynamic s, int i, double fs) {
+  /// tops 不含副行位移，所以要扣掉第 i 行已讓出的 auxH_i × p：
+  /// y_i + h_i + gap + modelRows_i − auxH_i × p − y_{i+1}。副行收起時沒有底邊，不判定。
+  double? pairDiff(dynamic s, int i, double fs) {
+    if ((s.auxProgressForTest(i) as double) == 0) return null;
     final double transFs = LyricLayout.translationFontSize(fs);
     final double posY = s.scrollPosYForTest as double;
     final double y0Screen = s.lineScreenYForTest(i) as double;
@@ -123,7 +125,7 @@ void main() {
     // 副行行内容高度：单行翻译（此处夹具翻译均单行）
     final double modelRows = transFs * LyricLayout.translationLineHeight;
     final double auxBottom =
-        tops0 + mainH + transFs * 0.3 + auxH * (p - 1.0) + modelRows;
+        tops0 + mainH + transFs * 0.3 + modelRows - auxH * p;
     return auxBottom - tops1;
   }
 
@@ -135,11 +137,14 @@ void main() {
       final s = await mountHost(tester, pos, firstPacketLines()) as dynamic;
 
       final List<String> violations = <String>[];
+      var checked = 0;
       void scan(String tag) {
         if (!settled(s)) return;
         final double fs = LyricPreferences.instance.fontSize;
         for (var i = 0; i + 1 < 4; i++) {
-          final double d = pairDiff(s, i, fs);
+          final double? d = pairDiff(s, i, fs);
+          if (d == null) continue;
+          checked++;
           if (d > 0.5) {
             violations.add(
                 '$tag li=$i diff=${d.toStringAsFixed(2)} '
@@ -222,6 +227,7 @@ void main() {
         isEmpty,
         reason: 'allLines 全行同时展开副行时，任何收敛帧均不得越界',
       );
+      expect(checked, greaterThan(0), reason: '至少要判定過一個展開的副行');
     });
   });
 }

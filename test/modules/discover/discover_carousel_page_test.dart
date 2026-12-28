@@ -28,6 +28,7 @@ import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 import 'package:kupod_musicdisk/providers/theme_provider.dart';
 import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 import 'package:kupod_musicdisk/widgets/discover_song_card.dart';
+import 'package:kupod_musicdisk/modules/personal_fm/personal_fm_section.dart';
 import 'package:kupod_musicdisk/widgets/song_list_item.dart';
 
 class _FakeKugou extends KugouProvider {
@@ -149,6 +150,18 @@ void main() {
     final exc = tester.takeException();
     expect(exc, isNull, reason: '页面构建异常：$exc');
     expect(find.text('每日推荐'), findsWidgets);
+    // 收音機卡片與其他區塊同寬：頁邊距只算一次（420 - 16 × 2）。
+    expect(
+      tester
+          .getSize(find
+              .descendant(
+                of: find.byType(PersonalFmSection),
+                matching: find.byType(Material),
+              )
+              .first)
+          .width,
+      388,
+    );
     // 核心回归：横向 viewport 在 Column 内拿到有界高度（修复无界高度导致的
     // release 静默空白），轮播在场且首区块卡片渲染
     expect(find.byType(PageView), findsWidgets);
@@ -161,7 +174,10 @@ void main() {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(seconds: 9));
     }
-  });
+  }, variant: const TargetPlatformVariant(<TargetPlatform>{
+    TargetPlatform.android,
+    TargetPlatform.windows,
+  }));
 
   testWidgets('整行区块点标题行空白处即可进入二级页', (tester) async {
     tester.view.physicalSize = const Size(420, 2400);

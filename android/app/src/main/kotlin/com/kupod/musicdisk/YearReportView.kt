@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
@@ -67,6 +68,9 @@ class YearReportView(
     private val container = FrameLayout(context)
     private val webView = WebView(context)
     private var prefetching = false
+
+    /** 正在进行的干净截图数；全部截完才让按钮重新出现。 */
+    private var shots = 0
 
     @Volatile
     private var closed = false
@@ -293,26 +297,27 @@ class YearReportView(
     /**
      * 把当前页存进 pages/，[done] 收到这一页的图片；加载中或翻页动画中收到 null。
      *
-     * 截图要先隐去标题栏按钮再等几帧，快速翻页时可能来不及；所以从没存过的页面会先
+     * 截图要先隐去按钮与滑动提示再等几帧，快速翻页时可能来不及；所以从没存过的页面会先
      * 直接留一张，再用干净的画面覆盖。
      */
     private fun savePageImage(done: (File?) -> Unit) {
         if (closed) return done(null)
-        currentPage { name ->
+        currentPage { name, rotated ->
             if (name.isEmpty()) return@currentPage done(null)
             val file = File(pagesDir, "$name.jpg")
             if (file.isFile) saveClean(name, file, done)
             else copyPage { first ->
                 if (first == null) return@copyPage done(null)
-                write(first, file) { saveClean(name, file, done) }
+                // 不等写完就接着截，翻页前才来得及留下干净的画面。
+                write(first, rotated, file)
+                saveClean(name, file, done)
             }
         }
     }
 
     private fun saveClean(name: String, file: File, done: (File?) -> Unit) {
-        fun finish() = done(file.takeIf { it.isFile })
-        if (closed) return finish()
-        webView.evaluateJavascript("window.__kupodControls(false)", null)
+        if (closed) return done(null)
+        if (shots++ == 0) webView.evaluateJavascript("window.__kupodControls(false)", null)
         webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
             override fun onComplete(requestId: Long) {
                 webView.invalidate()
@@ -320,11 +325,13 @@ class YearReportView(
                 afterFrames(FRAMES_TO_SCREEN) {
                     copyPage { bitmap ->
                         if (closed) return@copyPage
-                        webView.evaluateJavascript("window.__kupodControls(true)", null)
-                        currentPage { now ->
+                        if (--shots == 0) {
+                            webView.evaluateJavascript("window.__kupodControls(true)", null)
+                        }
+                        currentPage { now, rotated ->
                             // 等待期间翻走了，画面已不是这一页。
-                            if (bitmap == null || now != name) finish()
-                            else write(bitmap, file, ::finish)
+                            if (bitmap != null && now == name) write(bitmap, rotated, file)
+                            afterWrites { done(file.takeIf { it.isFile }) }
                         }
                     }
                 }
@@ -332,11 +339,13 @@ class YearReportView(
         })
     }
 
-    private fun currentPage(done: (String) -> Unit) =
+    /** [done] 收到页面标识，以及网页是否把内容转了 90 度（画面宽大于高时）。 */
+    private fun currentPage(done: (String, Boolean) -> Unit) =
         webView.evaluateJavascript("window.__kupodPage?window.__kupodPage():''") { value ->
             if (closed) return@evaluateJavascript
-            val name = value.trim('"')
-            done(if (PAGE_NAME.matches(name) && name != "null") name else "")
+            val state = value.trim('"').split(' ')
+            val name = state[0].takeIf { it != "null" && PAGE_NAME.matches(it) }.orEmpty()
+            done(name, state.getOrNull(1) == "rotated")
         }
 
     private fun afterFrames(count: Int, action: () -> Unit) {
@@ -373,19 +382,29 @@ class YearReportView(
             .firstNotNullOfOrNull { it as? SurfaceView }
     }
 
-    private fun write(bitmap: Bitmap, file: File, done: () -> Unit) {
+    private fun write(bitmap: Bitmap, rotated: Boolean, file: File) {
         if (closed) return
         images.execute {
             runCatching {
                 pagesDir.mkdirs()
+                val upright = if (rotated) turnBack(bitmap) else bitmap
                 val tmp = File(pagesDir, "${file.name}.tmp")
-                tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                tmp.outputStream().use { upright.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                if (upright !== bitmap) upright.recycle()
                 check(tmp.renameTo(file))
             }.onFailure { Log.w(TAG, "页面截图保存失败", it) }
             bitmap.recycle()
-            main.post { if (!closed) done() }
         }
     }
+
+    /** 排在已提交的写入之后，回到主线程执行。 */
+    private fun afterWrites(action: () -> Unit) =
+        images.execute { main.post { if (!closed) action() } }
+
+    /** 网页把内容顺时针转了 90 度，存图时转回正的。 */
+    private fun turnBack(bitmap: Bitmap): Bitmap = Bitmap.createBitmap(
+        bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(-90f) }, true,
+    )
 
     private class Factory(private val messenger: BinaryMessenger) :
         PlatformViewFactory(StandardMessageCodec.INSTANCE) {

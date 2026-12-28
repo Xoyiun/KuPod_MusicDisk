@@ -48,6 +48,7 @@
   };
 
   // 当前页的标识（序号-页名-面）；加载页与翻页动画中返回空串。
+  // 画面宽大于高时网页会把内容转 90 度，标识后面再加上「 rotated」。
   window.__kupodPage = function () {
     try {
       var root = document.querySelector('[class*="Container_wrap"]');
@@ -61,15 +62,24 @@
         if (!page || page.name === 'loading' || window.animating) return '';
         var side = (state.readingCursorByPage || {})[page.name];
         var index = ('0' + state.animateIndex).slice(-2);
-        return index + '-' + page.name + (side ? '-' + side : '');
+        var rotated = document.querySelector('[data-yrs-rotated="1"]');
+        return index + '-' + page.name + (side ? '-' + side : '') + (rotated ? ' rotated' : '');
       }
     } catch (e) {}
     return '';
   };
 
-  // 截图时隐去返回/静音/分享按钮；只改透明度，不影响点击。
+  // 截图时隐去所有按钮（页面统一标了 stopPageSwipe）、向上箭头与滑动提示；只改透明度，不影响点击与排版。
   window.__kupodControls = function (visible) {
-    var bar = document.querySelector('[class*="TitleBar_wrap"]');
-    if (bar) bar.style.opacity = visible ? '' : '0';
+    var root = document.documentElement;
+    if (!document.getElementById('kupod-shot')) {
+      var style = document.createElement('style');
+      style.id = 'kupod-shot';
+      style.textContent = ['.stopPageSwipe', '[class*="UpIcon_wrap"]', '.yrs-swipe-hint']
+        .map(function (target) { return '.kupod-shot ' + target; }).join(',') +
+        '{opacity:0!important;transition:none!important}';
+      document.head.appendChild(style);
+    }
+    root.classList.toggle('kupod-shot', !visible);
   };
 })();

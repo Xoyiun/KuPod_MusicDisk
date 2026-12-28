@@ -164,6 +164,7 @@ class ListenStatsRecordService {
         title: (title == null || title.isEmpty) ? segment.songId : title,
         artist: meta?.artist,
         album: meta?.album,
+        artworkUri: meta?.artworkUri,
         durationMs: durationMs,
         playedMs: playedMs,
         endReason: segment.reason.name,

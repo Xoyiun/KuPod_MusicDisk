@@ -144,4 +144,33 @@ class ImageGallerySaver {
       return false;
     }
   }
+
+  /// 直接把已生成的图片字节保存到系统相册。
+  ///
+  /// 与 [saveImageToGallery] 共用原生 `saveImage` 通道（同一相册目录与
+  /// 重名去重规则）；[fileName] 需已包含扩展名，[bytes] 为空或超限时抛错。
+  static Future<String> saveImageBytesToGallery(
+    Uint8List bytes, {
+    required String fileName,
+    Future<Directory> Function()? tempDir,
+  }) async {
+    if (bytes.isEmpty) throw const ImageSaveException('图片内容为空');
+    if (bytes.length > maxBytes) throw const ImageSaveException('图片过大');
+    final dir = await (tempDir ?? getTemporaryDirectory)();
+    final safeName = fileName.trim().isEmpty ? 'KuPod_MusicDisk.png' : fileName.trim();
+    final file = File('${dir.path}${Platform.pathSeparator}$safeName');
+    // 同上下载链路：原生异步复制，调用返回后不立即删除临时文件。
+    try {
+      await file.writeAsBytes(bytes, flush: true);
+      final saved = await _channel.invokeMethod<String>('saveImage', {
+        'path': file.path,
+        'fileName': safeName,
+      });
+      return saved ?? file.path;
+    } on PlatformException catch (e) {
+      throw ImageSaveException(e.message ?? '保存失败');
+    } on FileSystemException catch (e) {
+      throw ImageSaveException('写入临时文件失败：${e.message}');
+    }
+  }
 }

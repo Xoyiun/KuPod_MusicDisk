@@ -191,4 +191,42 @@ void main() {
     expect(tinyHits, hugeHits,
         reason: '能量整体缩放不应改变触发次数（tiny=$tinyHits huge=$hugeHits）');
   });
+
+  test('lastStrength：强瞬态明显高于弱瞬态，未命中 / reset 归零', () {
+    double strengthOf(double stepTo) {
+      final d = MusicOnsetDetector();
+      // 预热恒定基线（EMA 保持低位，避免自适应阈值把弱阶跃吞掉）
+      var clock = const Duration(seconds: 1);
+      for (var i = 0; i < 4; i++) {
+        d.process(1.0, clock);
+        clock += step;
+      }
+      final hit = d.process(stepTo, clock);
+      expect(hit, isTrue, reason: 'step 1.0 → $stepTo 必须触发');
+      final strength = d.lastStrength;
+      expect(strength, inInclusiveRange(0.35, 1.0));
+      // 下一帧稳态未命中 → 强度归零
+      clock += step;
+      expect(d.process(stepTo, clock), isFalse);
+      expect(d.lastStrength, 0);
+      return strength;
+    }
+
+    final weak = strengthOf(1.16);
+    final strong = strengthOf(4.0);
+    expect(strong, greaterThan(weak + 0.1),
+        reason: '强刺激的力度应明显高于刚过门的弱刺激（weak=$weak strong=$strong）');
+    expect(strong, closeTo(1.0, 0.05));
+
+    final d = MusicOnsetDetector();
+    var clock = const Duration(seconds: 1);
+    for (var i = 0; i < 4; i++) {
+      d.process(1.0, clock);
+      clock += step;
+    }
+    expect(d.process(4.0, clock), isTrue);
+    expect(d.lastStrength, greaterThan(0));
+    d.reset();
+    expect(d.lastStrength, 0);
+  });
 }

@@ -77,6 +77,13 @@ class MusicOnsetDetector {
   double get lastThreshold => _lastThreshold;
   double _lastThreshold = 0;
 
+  /// 最近一次命中的动态强度（0.35..1.0）；未命中 / 首帧 / [reset] 归零。
+  ///
+  /// 按超出阈值部分的相对量做软饱和：刚过门的瞬态约 0.35，强鼓点趋近 1.0，
+  /// 只影响触感力度，不改变触发时序与冷却语义。
+  double get lastStrength => _lastStrength;
+  double _lastStrength = 0;
+
   double _emaMean = 0;
   double _emaVariance = 0;
 
@@ -100,6 +107,7 @@ class MusicOnsetDetector {
       _prevEnergy = energy;
       _hasPrev = true;
       _lastNow = now;
+      _lastStrength = 0;
       return false;
     }
     final dtMs = (now - _lastNow).inMilliseconds.toDouble();
@@ -133,7 +141,11 @@ class MusicOnsetDetector {
     if (triggered) {
       _lastTrigger = now;
       _thresholdMask = _flux0 * 0.7;
+      final excess = threshold > 0 ? (_flux0 - threshold) / threshold : 0.0;
+      final saturated = excess / (1.0 + excess);
+      _lastStrength = (0.35 + 0.65 * saturated).clamp(0.35, 1.0);
     } else {
+      _lastStrength = 0;
       // 帧率无关的掩码回落：真实时间每过 refHopMs 衰减一次 envelopeDecay
       _thresholdMask *= math.pow(envelopeDecay, dtMs / refHopMs);
     }
@@ -159,5 +171,6 @@ class MusicOnsetDetector {
     _lastNow = Duration.zero;
     _lastTrigger = null;
     _lastThreshold = 0;
+    _lastStrength = 0;
   }
 }

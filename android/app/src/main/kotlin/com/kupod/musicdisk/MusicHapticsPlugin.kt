@@ -54,7 +54,7 @@ class MusicHapticsPlugin(context: Context) {
         private const val INTERACTION_SUPPRESS_MS = 150L
 
         /** 每档强度的离散级数：强度按档位挑预构建效果，避免每拍重建波形。 */
-        private const val LEVELS = 4
+        private const val LEVELS = 8
 
         @Volatile
         private var lastInteractionAtMs = 0L
@@ -88,6 +88,13 @@ class MusicHapticsPlugin(context: Context) {
 
     /** 预定义触感（交互开关同款 `createPredefined`）自 API 29 起存在。 */
     private val supportsPredefined = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+    /**
+     * 原生 primitive 触感（THUD / CLICK）自 API 31 起存在；低版本恒 false。
+     * 能力探测包 try/catch：个别 ROM 的方法实现会抛异常，不能让它拖垮启动。
+     */
+    private val hasPrimitiveHaptics =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsPrimitives(vibrator)
 
     /**
      * 点火调度器：单线程 + 定时。**延迟补偿必须走在原生侧**——Dart 的 Timer
@@ -130,6 +137,10 @@ class MusicHapticsPlugin(context: Context) {
     private var kickPredefined: VibrationEffect? = null
     private var snarePredefined: VibrationEffect? = null
 
+    /** 清脆档（waveform=auto）用的 primitive 档位表；不支持 primitive 时全为 null。 */
+    private var kickPrimitives: Array<VibrationEffect?> = arrayOfNulls(LEVELS)
+    private var snarePrimitives: Array<VibrationEffect?> = arrayOfNulls(LEVELS)
+
     fun register(engine: FlutterEngine) {
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL_NAME)
         channel.setMethodCallHandler { call, result -> handle(call, result) }
@@ -152,6 +163,7 @@ class MusicHapticsPlugin(context: Context) {
                 mapOf(
                     "hasVibrator" to hasVibrator,
                     "hasAmplitudeControl" to hasAmplitudeControl,
+                    "hasPrimitiveHaptics" to hasPrimitiveHaptics,
                     "sdkInt" to Build.VERSION.SDK_INT,
                 )
             )
@@ -186,12 +198,22 @@ class MusicHapticsPlugin(context: Context) {
                 snareEffects = buildLevels(snare)
                 kickPredefined = buildPredefined("kick", kick)
                 snarePredefined = buildPredefined("snare", snare)
+                kickPrimitives = if (hasPrimitiveHaptics) {
+                    buildPrimitiveLevels(isSnare = false, baseStrength = kick)
+                } else {
+                    arrayOfNulls(LEVELS)
+                }
+                snarePrimitives = if (hasPrimitiveHaptics) {
+                    buildPrimitiveLevels(isSnare = true, baseStrength = snare)
+                } else {
+                    arrayOfNulls(LEVELS)
+                }
                 // 关掉时立刻取消在途的长波形，否则会拖到衰减结束
                 if (!enabled) cancelVibration()
                 RingLog.i(
                     TAG,
                     "configure enabled=$enabled waveform=$waveform amp=$hasAmplitudeControl " +
-                        "kick=$kick snare=$snare offsetMs=$offsetMs",
+                        "primitive=$hasPrimitiveHaptics kick=$kick snare=$snare offsetMs=$offsetMs",
                 )
                 result.success(true)
             }
@@ -210,6 +232,44 @@ class MusicHapticsPlugin(context: Context) {
             }
 
             else -> result.notImplemented()
+        }
+    }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.S)
+    private fun supportsPrimitives(v: Vibrator?): Boolean = try {
+        v?.areAllPrimitivesSupported(
+            VibrationEffect.Composition.PRIMITIVE_THUD,
+            VibrationEffect.Composition.PRIMITIVE_CLICK,
+        ) == true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * 清脆档（waveform=auto）的 primitive 档位表：THUD 给 kick、CLICK 给 snare。
+     * 每档 scale 由基强度 × 档位（1/8..8/8）得到并夹在 [0.15, 1.0]，使同一拍的
+     * 强弱能被硬件直接表达；全部在 configure 预构建，strike 路径不新建对象。
+     */
+    @android.annotation.TargetApi(Build.VERSION_CODES.S)
+    private fun buildPrimitiveLevels(
+        isSnare: Boolean,
+        baseStrength: Double,
+    ): Array<VibrationEffect?> {
+        val primitive = if (isSnare) {
+            VibrationEffect.Composition.PRIMITIVE_CLICK
+        } else {
+            VibrationEffect.Composition.PRIMITIVE_THUD
+        }
+        return Array(LEVELS) { level ->
+            val tier = (level + 1).toDouble() / LEVELS.toDouble()
+            val scale = (baseStrength * tier).coerceIn(0.15, 1.0)
+            try {
+                VibrationEffect.startComposition()
+                    .addPrimitive(primitive, scale.toFloat(), 0)
+                    .compose()
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 
@@ -304,13 +364,21 @@ class MusicHapticsPlugin(context: Context) {
             return
         }
 
-        // 清脆档（auto）：优先走交互开关同款的预定义触感（API 29+）。
-        // 不命中的（低版本 / 显式选了脉冲或平滑）落到下方波形路径。
-        if (waveform != "pulse" && waveform != "smooth" && supportsPredefined) {
-            val predefined = if (kind == "snare") snarePredefined else kickPredefined
-            if (predefined != null) {
-                fire(v) { vibrateCompat(v, predefined) }
+        // 清脆档（auto）：优先走 primitive 动态档位表（API 31+，intensity 生效），
+        // 不支持时退回交互同款的系统预定义触感（API 29+），再不行落到波形档位。
+        if (waveform != "pulse" && waveform != "smooth") {
+            val primitives = if (kind == "snare") snarePrimitives else kickPrimitives
+            val primitive = primitives.getOrNull(levelOf(intensity))
+            if (primitive != null) {
+                fire(v) { vibrateCompat(v, primitive) }
                 return
+            }
+            if (supportsPredefined) {
+                val predefined = if (kind == "snare") snarePredefined else kickPredefined
+                if (predefined != null) {
+                    fire(v) { vibrateCompat(v, predefined) }
+                    return
+                }
             }
         }
 

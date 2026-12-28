@@ -7,6 +7,7 @@ import '../../core/build_flags.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/utils/app_toast.dart';
 import '../../providers/local_listen_stats_provider.dart';
+import 'listening_rewind/listening_rewind_page.dart';
 
 /// 本地听歌统计视图（听歌统计页「本地」数据源 Tab 的内容）。
 ///
@@ -115,6 +116,16 @@ class _LocalListenStatsViewState extends State<LocalListenStatsView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                key: const ValueKey<String>('local_stats_rewind_entry'),
+                onPressed: () => showListeningRewind(context),
+                icon: const Icon(Icons.auto_awesome, size: 18),
+                label: const Text('收听回顾'),
+              ),
+            ),
+            const Gap(AppSpacing.md),
             _buildRangeSwitch(stats.selectedRange),
             const Gap(AppSpacing.md),
             // 已有内容后再加载（切范围/刷新）：顶部细进度条提示，不整页转圈

@@ -478,7 +478,7 @@ class _ChannelDetailPageState extends State<ChannelDetailPage> {
     return Scaffold(
       // body 延伸到顶栏之下：这是「内容能滚到栏后、遮罩有东西可透」的前提。
       // 玻璃态下五件套缺这一条，顶栏就浮不起来，遮罩背后永远是空的。
-      extendBodyBehindAppBar: glass,
+      extendBodyBehindAppBar: glass || frostAppBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: _name,
         scrollController: _scrollController,

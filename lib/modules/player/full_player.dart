@@ -3931,7 +3931,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
     return SongDanmakuHost(
       cover: PlayerCoverShadow.wrap(
         shadowColor: colorScheme.shadow,
-        // 「播放页封面滑动切歌」开关（设置 → 播放 → 列表与交互，默认开启）：
+        // 「播放页封面滑动切歌」开关（设置 → 播放 → 列表、评论与匹配，默认开启）：
         // 关掉只摘手势，pager 的 playChange/rebase 切歌过渡照旧。订阅镜像而非
         // 读盘，设置页改完已打开的播放页即时生效，不必重进路由。
         child: ValueListenableBuilder<bool>(
@@ -5544,7 +5544,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
                       onChanged: theme.setUseArtistPhotoBackground,
                     ),
                   ),
-                  // 歌曲弹幕：与设置页「屏幕与视频」是同一个开关。
+                  // 歌曲弹幕：与设置页「屏幕、视频与弹幕」是同一个开关。
                   // 读静态镜像 ValueNotifier —— setter 写盘前就更新它，所以弹层
                   // 与封面区弹幕层同时生效，不需要 setState/setSheetState。
                   // tv: 弹幕正文输入依赖软键盘，TV 包不挂载弹幕层，故此处也不显示。

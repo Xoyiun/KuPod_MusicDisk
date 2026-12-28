@@ -157,7 +157,7 @@ class _ChannelPageState extends State<ChannelPage> {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     return Scaffold(
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: '频道',
         // 有壁纸时顶栏完全透明（与发现页一致），无壁纸时恒不透明 surface

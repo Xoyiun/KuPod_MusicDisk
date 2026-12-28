@@ -103,6 +103,18 @@ bool get supportsSystemAudioEffects => isAndroidPlatform || isWindowsDesktop;
 /// 仅 Android：桌面端 / Web 没有 `AudioTrack` offload 通路，必须隐藏入口。
 bool get supportsAudioOffload => isAndroidPlatform;
 
+/// 播放过渡（交叉淡化、淡出时长与自动混音）。
+///
+/// 交叉淡化双播放器叠化依赖 Media3 共享 audioSessionId，仅实现于 Android。非 Android 平台开启后均不执行对应播放逻辑，
+/// 设置入口与搜索直达应整体隐藏，避免露出死开关（及互斥关掉有效设置的副作用）。
+bool get supportsPlaybackTransition => isAndroidPlatform;
+
+/// 应用内音频焦点策略（忽略焦点共存、失焦后保持/暂停恢复/降音量恢复）。
+///
+/// 下发端 just_audio `setFocusConfig` 与事件源 `audioFocusChangeStream`
+/// 均仅实现于 Android（基于 Media3 AudioFocusManager）；桌面端开启后不生效。
+bool get supportsAudioFocus => isAndroidPlatform;
+
 /// 蝰蛇母带。Android 是插在 DefaultAudioSink 的 AudioProcessorChain 上的
 /// 10 段 EQ + 限幅；Windows 因无包身份无法进程内激活自定义 APO（见
 /// docs/2026-11-16-windows-custom-apo-feasibility.md），走 4 段内置 EQ +

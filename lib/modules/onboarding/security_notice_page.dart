@@ -6,6 +6,7 @@ import '../../core/build_flags.dart';
 import '../../core/layout/page_layout.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../providers/theme_provider.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 import '../player/car_mode_panel.dart';
 
 /// 安全提示页（首启流程第一屏，位于用户协议之前）。
@@ -80,14 +81,28 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // 仅查看模式有顶栏：毛玻璃形态（与液态玻璃互斥，共用底栏开关）下换透明
+    // 栏体 + 模糊背景层，内容整体让出顶栏高度。
+    final bool frost = widget.isReview &&
+        !glassAppBarFloats() &&
+        frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
     return PopScope(
       // review 模式 / 非首次启动：允许返回；首次启动禁止返回跳过。
       canPop: widget.isReview || !widget.isFirstLaunch,
       child: Scaffold(
-        appBar: widget.isReview ? AppBar(title: const Text('安全提示')) : null,
+        extendBodyBehindAppBar: frost,
+        appBar: widget.isReview
+            ? (frost
+                ? glassAppBar(context, title: const Text('安全提示'))
+                : AppBar(title: const Text('安全提示')))
+            : null,
         body: ContentWidth(
           maxWidth: AppLayout.readableMaxWidth,
           child: SafeArea(
+            top: !frost,
+            child: Padding(
+            padding: EdgeInsets.only(top: topInset),
             child: Column(
               children: [
                 if (!widget.isReview) ...[
@@ -159,6 +174,7 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
                 if (!widget.isReview) _buildFooter(context),
               ],
             ),
+          ),
           ),
         ),
       ),

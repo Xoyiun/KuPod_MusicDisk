@@ -23,6 +23,7 @@ import '../../core/services/wakelock_service.dart';
 import '../../core/utils/app_toast.dart';
 import '../../widgets/glass/glass_sheet.dart';
 import '../../widgets/glass/glass_top_mask.dart';
+import '../../widgets/glass/top_bar_frost.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
 import '../../core/services/pip_service.dart';
 import '../../core/services/usb_audio_service.dart';
@@ -847,15 +848,19 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final glassOn = _glassOn;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；竖屏沿用浮顶栏布局（横屏同玻璃口径不浮动，顶栏不遮视频）。
+    final bool frostOn = !glassOn && frostAppBarFloats(context);
+    final bool floats = glassOn || frostOn;
     // 横屏(视频 + 右侧信息栏)不浮动:顶栏压在视频上沿会遮画面,内容区
-    // 仍从栏下开始;玻璃态只换栏体外观。
+    // 仍从栏下开始;玻璃 / 毛玻璃态只换栏体外观。
     final bool isLandscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
     return _withTvMediaKeys(
       Scaffold(
-        // 玻璃态:内容滚到浮顶栏下,GlassTopMask 才有内容可透出(room_page
-        // 同款);非玻璃保持原布局逐像素不变。
-        extendBodyBehindAppBar: glassOn && !isLandscape,
+        // 玻璃 / 毛玻璃态:内容滚到浮顶栏下,背景层才有内容可透出(room_page
+        // 同款);其余态保持原布局逐像素不变。
+        extendBodyBehindAppBar: floats && !isLandscape,
         // 手写五件套外套一层 [GlassChromeAppBar]。**横屏必须 always**：横屏没有
         // `extendBodyBehindAppBar`，视频区铺满左栏不滚，纵向滚动通知恒缺席，
         // auto 会让遮罩永远不出现；竖屏才是「视频在列表首项、滚动后内容到栏下」。
@@ -870,12 +875,14 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            backgroundColor: glassOn ? Colors.transparent : null,
-            elevation: glassOn ? 0 : null,
-            scrolledUnderElevation: glassOn ? 0 : null,
-            surfaceTintColor: glassOn ? Colors.transparent : null,
+            backgroundColor: floats ? Colors.transparent : null,
+            elevation: floats ? 0 : null,
+            scrolledUnderElevation: floats ? 0 : null,
+            surfaceTintColor: floats ? Colors.transparent : null,
             flexibleSpace: glassOn
                 ? const GlassChromeFade(child: GlassTopMask())
+                : frostOn
+                ? const TopBarFrostLayer()
                 : null,
             leading: glassBackLeading(context),
           ),
@@ -1012,7 +1019,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
       // 遮罩完全透明处开始（同场景子页的内衬口径）。显式 padding 会覆盖
       // ListView 默认的 MediaQuery padding，底部系统导航栏净空必须一并补回；
       // 非玻璃保持默认 padding 逐像素不变。
-      padding: _glassOn
+      padding: appBarFloats(context)
           ? EdgeInsets.only(
               top: glassTopContentInsetWithMask(context),
               bottom: MediaQuery.paddingOf(context).bottom,

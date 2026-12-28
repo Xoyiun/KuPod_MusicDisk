@@ -92,7 +92,7 @@ class _ScenePageState extends State<ScenePage> {
     final cs = Theme.of(context).colorScheme;
     final heroFirstIndex = firstIndexById(_scenes.map((s) => s.id));
     return Scaffold(
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: '场景音乐',
         opaque: true,

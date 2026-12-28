@@ -5,6 +5,8 @@ import 'package:m3e_core/m3e_core.dart'
     show M3EFloatingToolbarDefaults, M3EMotion;
 import 'package:material_ui/material_ui.dart';
 
+import 'bottom_chrome_frost.dart';
+
 /// 懸浮底欄的高度。橫排由膠囊加上四周等距的內距決定；直排（全部顯示文字）要放
 /// 下圖示與文字，用 M3E floating toolbar 的標準容器高。
 double floatingNavHeight(NavigationDestinationLabelBehavior? behavior) =>
@@ -160,37 +162,48 @@ class FloatingNavBar extends StatelessWidget {
             painter.dispose();
             final bool vertical =
                 behavior == NavigationDestinationLabelBehavior.alwaysShow;
-            return Center(
-              child: Material(
-                color: theme.colorScheme.surfaceContainer,
-                surfaceTintColor: Colors.transparent,
-                elevation: M3EFloatingToolbarDefaults.expandedElevation,
-                shape: M3EFloatingToolbarDefaults.containerShape,
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: vertical ? _kVerticalInset : _kInset,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (int i = 0; i < count; i++) ...[
-                        if (i > 0) const SizedBox(width: _kGap),
-                        _NavItem(
-                          destination: destinations[i],
-                          selected: i == selectedIndex,
-                          vertical: vertical,
-                          showLabel: widths.selected[i].showLabel,
-                          width: widths.item,
-                          selectedWidth: widths.selected[i].width,
-                          labelStyle: style,
-                          onTap: () => onSelected(i),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+            final Widget items = Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: vertical ? _kVerticalInset : _kInset,
               ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (int i = 0; i < count; i++) ...[
+                    if (i > 0) const SizedBox(width: _kGap),
+                    _NavItem(
+                      destination: destinations[i],
+                      selected: i == selectedIndex,
+                      vertical: vertical,
+                      showLabel: widths.selected[i].showLabel,
+                      width: widths.item,
+                      selectedWidth: widths.selected[i].width,
+                      labelStyle: style,
+                      onTap: () => onSelected(i),
+                    ),
+                  ],
+                ],
+              ),
+            );
+            final Color container = theme.colorScheme.surfaceContainer;
+            return Center(
+              // 毛玻璃底是半透明的，陰影會從底下透出來變成一塊髒色，所以不畫。
+              child: BottomChromeFrostScope.of(context)
+                  ? BottomChromeFrostBar(
+                      color: container,
+                      borderRadius: BorderRadius.circular(
+                        floatingNavHeight(behavior) / 2,
+                      ),
+                      child: items,
+                    )
+                  : Material(
+                      color: container,
+                      surfaceTintColor: Colors.transparent,
+                      elevation: M3EFloatingToolbarDefaults.expandedElevation,
+                      shape: M3EFloatingToolbarDefaults.containerShape,
+                      clipBehavior: Clip.antiAlias,
+                      child: items,
+                    ),
             );
           },
         ),

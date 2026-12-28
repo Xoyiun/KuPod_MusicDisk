@@ -56,6 +56,10 @@ class _AudiobookSearchPageState extends State<AudiobookSearchPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；结果列表顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
 
     Widget body;
     if (_loading) {
@@ -72,7 +76,7 @@ class _AudiobookSearchPageState extends State<AudiobookSearchPage> {
       );
     } else {
       body = ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.fromLTRB(0, 8 + topInset, 0, 8),
         itemCount: _results.length,
         itemBuilder: (context, i) {
           final album = _results[i];
@@ -88,47 +92,59 @@ class _AudiobookSearchPageState extends State<AudiobookSearchPage> {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        // 玻璃模式换成正圆玻璃返回键；关闭时回落 Material 自动 leading。
-        leading: glassBackLeading(context),
-        titleSpacing: 0,
-        title: TextField(
-          controller: _controller,
-          focusNode: _focusNode,
-          contextMenuBuilder: buildAppTextContextMenu,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          onSubmitted: _search,
-          decoration: InputDecoration(
-            hintText: '搜索听书',
-            hintStyle: tt.bodyLarge?.copyWith(color: cs.onSurfaceVariant),
-            border: InputBorder.none,
-            isDense: true,
-          ),
-          style: tt.bodyLarge?.copyWith(color: cs.onSurface),
-        ),
-        actions: [
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: _controller,
-            builder: (context, value, _) {
-              if (value.text.isEmpty) return const SizedBox.shrink();
-              return IconButton(
-                tooltip: '清空',
-                icon: const Icon(Icons.close),
-                onPressed: () {
-                  _controller.clear();
-                  setState(() {
-                    _results = const [];
-                    _searched = false;
-                  });
-                },
-              );
-            },
-          ),
-        ],
+    final Widget titleField = TextField(
+      controller: _controller,
+      focusNode: _focusNode,
+      contextMenuBuilder: buildAppTextContextMenu,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      onSubmitted: _search,
+      decoration: InputDecoration(
+        hintText: '搜索听书',
+        hintStyle: tt.bodyLarge?.copyWith(color: cs.onSurfaceVariant),
+        border: InputBorder.none,
+        isDense: true,
       ),
-      body: ContentWidth(child: SafeArea(child: body)),
+      style: tt.bodyLarge?.copyWith(color: cs.onSurface),
+    );
+    final List<Widget> actions = [
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _controller,
+        builder: (context, value, _) {
+          if (value.text.isEmpty) return const SizedBox.shrink();
+          return IconButton(
+            tooltip: '清空',
+            icon: const Icon(Icons.close),
+            onPressed: () {
+              _controller.clear();
+              setState(() {
+                _results = const [];
+                _searched = false;
+              });
+            },
+          );
+        },
+      ),
+    ];
+
+    return Scaffold(
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(
+              context,
+              leading: glassBackLeading(context),
+              titleSpacing: 0,
+              title: titleField,
+              actions: actions,
+            )
+          : AppBar(
+              // 玻璃模式换成正圆玻璃返回键；关闭时回落 Material 自动 leading。
+              leading: glassBackLeading(context),
+              titleSpacing: 0,
+              title: titleField,
+              actions: actions,
+            ),
+      body: ContentWidth(child: SafeArea(top: !frost, child: body)),
     );
   }
 }

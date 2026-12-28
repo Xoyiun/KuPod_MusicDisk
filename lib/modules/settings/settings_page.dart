@@ -119,6 +119,7 @@ import '../../providers/car_mode_provider.dart';
 import '../sound/sounds_page.dart';
 import 'equalizer_settings_page.dart';
 import 'desktop_lyric_settings_panel.dart';
+import 'appearance_tier_selector.dart';
 import 'settings_group_heading.dart';
 import 'settings_section.dart';
 import 'settings_slider_row.dart';
@@ -200,6 +201,37 @@ bool carWithEntryAllowed(
 }) {
   if (carWithSupported) return true;
   return !kCarWithOnlySearchLabels.contains(entry.label);
+}
+
+/// 播放过渡目录及其页内条目在搜索索引中的平台可见性。
+/// 与 [carWithEntryAllowed] 同理，平台位由调用方注入便于双向断言。
+bool playbackTransitionEntryAllowed(
+  ({String label, String category, String subpage, String aliases}) entry, {
+  required bool transitionSupported,
+}) {
+  if (transitionSupported) return true;
+  return entry.subpage != '播放过渡';
+}
+
+/// Windows 便携版不生效、设置页已整体隐藏的搜索条目 label（含音频焦点组与
+/// 原先仅置灰占位的项；「失去音频焦点时」未被生成器索引故不在其中）。
+const Set<String> kWindowsHiddenDeadSearchLabels = {
+  '允许与其他应用同时播放音频',
+  '蓝牙歌词',
+  '压缩封面图',
+  '锁屏歌词（实验性）',
+  '32bit 播放支持',
+  '播放时保持屏幕常亮',
+  '播放 MV 时自动画中画',
+};
+
+/// 一条索引在 Windows 上是否对应已隐藏的「死开关」。纯函数便于单测双向断言。
+bool windowsHiddenDeadEntryAllowed(
+  ({String label, String category, String subpage, String aliases}) entry, {
+  required bool isWindows,
+}) {
+  if (!isWindows) return true;
+  return !kWindowsHiddenDeadSearchLabels.contains(entry.label);
 }
 
 class SettingsPage extends StatefulWidget {
@@ -1623,7 +1655,7 @@ class _SettingsPageState extends State<SettingsPage>
     return Scaffold(
       // 液态玻璃：顶栏浮在内容之上，alpha 渐变遮罩平滑渐隐；
       // body 从 y=0 起，顶部内衬见 _buildSinglePaneBody / _buildTwoPaneBody。
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: glassAppBar(
         context,
         // 玻璃模式：总览页的返回键也走正圆玻璃（此前交给 Material 自动
@@ -1763,7 +1795,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
     return Center(
       child: ContentWidth(
-        child: glassAppBarFloats()
+        child: appBarFloats(context)
             // 玻璃态：搜索框浮在列表上方（[GlassFloatingHeader] 实测头部高度
             // 并让位），列表从胶囊背后滚过。
             ? GlassFloatingHeader(
@@ -1804,7 +1836,7 @@ class _SettingsPageState extends State<SettingsPage>
         const Gap(AppSpacing.xxl),
       ],
     );
-    return glassAppBarFloats()
+    return appBarFloats(context)
         ? GlassFloatingHeader(
             topInset: glassTopContentInset(context),
             header: showSearch
@@ -1836,7 +1868,7 @@ class _SettingsPageState extends State<SettingsPage>
         : ListView(
             key: _sectionListKey(level),
             padding: EdgeInsets.only(
-              top: glassAppBarFloats()
+              top: appBarFloats(context)
                   ? glassTopContentInset(context)
                   : glassTopContentInsetWithMask(context),
             ),
@@ -2196,52 +2228,50 @@ class _SettingsPageState extends State<SettingsPage>
     _predictiveBackController.value = 0.0;
   }
 
-  /// 分类条目：图标 + 标题 + 副标题 + 三级子页 + 内容构建器
+  /// 分类条目：图标 + 标题 + 三级子页 + 内容构建器（一/二级入口均无副标题）
   List<SettingsCategory> get _categories => [
     SettingsCategory(
       title: '外观',
       icon: Icons.palette_outlined,
-      description: '主题、字体、导航与界面背景',
       group: SettingsGroup.interface,
       subpages: [
+        // search-sub: 主题与配色 主题 配色 主题色 明暗 OLED 界面质感 质感 液态玻璃 玻璃 模糊
         SettingsSubpage(
-          title: '主题与配色',
+          title: '主题与质感',
           icon: Icons.brightness_6_outlined,
-          description: '明暗模式、OLED 纯黑与主题色来源',
           builder: _buildThemeSubpage,
         ),
-        // search-sub: 液态玻璃 玻璃 自定义 档位 标准 极致 折射 高光 模糊 liquid glass custom
+        // search-sub: 液态玻璃 液态玻璃自定义 玻璃 自定义 档位 标准 极致 自定义调节 折射 高光 模糊 liquid glass custom
         SettingsSubpage(
-          title: '液态玻璃自定义',
+          title: '液态玻璃',
           icon: Icons.tune_rounded,
-          description: '液态玻璃全部参数的自定义调节',
           builder: _buildGlassCustomSubpage,
-          // 不常驻：仅当在「主题与配色」选择「自定义」档后，
+          // 不常驻：仅当在「主题与质感」选择「自定义」档后，
           // 底部才出现「自定义调节」入口跳到这里。
           hideEntry: true,
         ),
+        // search-sub: 字体 显示大小 全局字体 字体颜色 强调排版 显示 字号
         SettingsSubpage(
           title: '字体与显示',
           icon: Icons.text_fields,
-          description: '全局字体与显示大小',
           builder: _buildFontDisplaySubpage,
         ),
+        // search-sub: 导航与布局 导航 底栏 桌面布局 双栏 侧边栏 悬浮播放器 悬浮底栏 窗口关闭
         SettingsSubpage(
-          title: '导航与布局',
+          title: '导航与窗口布局',
           icon: Icons.dashboard_outlined,
-          description: '底部导航栏标签、桌面布局与悬浮播放条',
           builder: _buildShellLayoutSubpage,
         ),
+        // search-sub: 车机 车载 面板 常驻 横屏 竖屏 方屏 自动开启 熄火
         SettingsSubpage(
           title: '车机模式',
           icon: Icons.directions_car_outlined,
-          description: '常驻播放器面板、面板尺寸与停靠位置',
           builder: _buildCarModeSubpage,
         ),
+        // search-sub: 背景 壁纸 模糊 透明度 莫奈 文字阴影 可读性
         SettingsSubpage(
           title: '界面背景',
           icon: Icons.wallpaper_outlined,
-          description: '自定义背景图、模糊与文字可读性',
           builder: _buildBackgroundSubpage,
         ),
       ],
@@ -2249,31 +2279,27 @@ class _SettingsPageState extends State<SettingsPage>
     SettingsCategory(
       title: '播放页样式',
       icon: Icons.music_note_outlined,
-      description: '播放页风格与视觉效果',
       group: SettingsGroup.interface,
       leading: _buildPlayerStyleLeading,
       body: _buildPlayerStyleTail,
       subpages: [
         // 播放页 chrome 的形态与位置：宽屏控制带/分栏/边距、顶栏尾部胶囊、页签条落在哪一栏。
-        // search-sub: 顶栏 页签 圆点 胶囊 收缩 控制带 控制面板 独立页 横屏 平板 布局 分栏 边距 挖孔
+        // search-sub: 顶栏 页签 圆点 胶囊 收缩 控制带 控制面板 独立页 横屏 平板 布局 分栏 边距 挖孔 宽屏
         SettingsSubpage(
           title: '顶栏与横屏布局',
           icon: Icons.tab,
-          description: '横屏分栏与边距、控制带位置、顶栏胶囊收缩与页签圆点',
           builder: _buildPlayerChromeSubpage,
         ),
+        // search-sub: 封面 动态 3D 深度 阴影 画质 移动网络
         SettingsSubpage(
           title: '封面与动态',
           icon: Icons.album_outlined,
-          description: kDepthCoverAvailable
-              ? '专辑动态封面、移动网络加载与 3D 深度封面'
-              : '专辑动态封面与移动网络加载',
           builder: _buildCoverDynamicSubpage,
         ),
+        // search-sub: 歌词效果 歌词 对唱 位置 副行 范围 动画 渐隐 动态颜色 赋色 高斯模糊 辉光 柔边 换行 中英文间距 省电 双击跳转
         SettingsSubpage(
-          title: '歌词效果',
+          title: '歌词显示与交互',
           icon: Icons.auto_awesome_outlined,
-          description: '对唱优化、歌词位置、动态颜色、模糊、渐隐、副行显示、辉光与省电模式',
           builder: _buildLyricEffectSubpage,
         ),
         // 音乐频谱：Android 走 PCM 截取 / Visualizer，Windows 走 WASAPI 环回采集
@@ -2281,20 +2307,18 @@ class _SettingsPageState extends State<SettingsPage>
           SettingsSubpage(
             title: '音乐频谱',
             icon: Icons.graphic_eq,
-            description: '频谱样式、柱数量、取色与各层透明度',
             builder: _buildSpectrumSubpage,
           ),
         // search-sub: 进度条 波浪 起伏 回退 直线
         SettingsSubpage(
           title: '进度条',
           icon: Icons.linear_scale,
-          description: '播放页进度条的波浪起伏',
           builder: _buildProgressBarSubpage,
         ),
+        // search-sub: 播放页背景 背景 写真 轮播 流光 梨形网格 模糊
         SettingsSubpage(
           title: '播放页背景',
           icon: Icons.wallpaper_outlined,
-          description: '歌手写真轮播、背景流光与背景模糊',
           builder: _buildPlayerBackgroundSubpage,
         ),
       ],
@@ -2302,27 +2326,26 @@ class _SettingsPageState extends State<SettingsPage>
     SettingsCategory(
       title: '歌词',
       icon: Icons.lyrics_outlined,
-      description: Platform.isWindows ? '设备歌词显示' : '歌词推送与设备显示',
       group: SettingsGroup.interface,
       subpages: [
+        // search-sub: 歌词推送 推送 协议 Lyricon SuperLyric LyricInfo ColorOS 翻译 罗马音
         if (!kTvBuild && !Platform.isWindows) ...[
           SettingsSubpage(
             title: '歌词推送',
             icon: Icons.push_pin_outlined,
-            description: '推送协议与翻译 / 罗马音偏好',
             builder: _buildLyricPushSubpage,
           ),
         ],
+        // search-sub: 设备歌词 桌面歌词 蓝牙歌词 锁屏歌词 状态栏歌词 车机投屏
         SettingsSubpage(
           title: '设备歌词',
           icon: Icons.devices_outlined,
-          description: '桌面、蓝牙、锁屏与状态栏歌词',
           builder: _buildDeviceLyricSubpage,
         ),
+        // search-sub: 歌词内容 歌词 注音 ruby 作者信息 过滤正则 歌词同步 时间偏移
         SettingsSubpage(
-          title: '歌词内容',
+          title: '歌词显示与同步',
           icon: Icons.subject_outlined,
-          description: '注音、歌词作者信息与过滤规则',
           builder: _buildLyricTail,
         ),
       ],
@@ -2333,20 +2356,18 @@ class _SettingsPageState extends State<SettingsPage>
       SettingsCategory(
         title: '震动反馈',
         icon: Icons.vibration,
-        description: '触感反馈与音乐节奏震动',
         group: SettingsGroup.interface,
         body: _buildHapticsSection,
       ),
     SettingsCategory(
       title: '播放',
       icon: Icons.play_circle_outline,
-      description: '音质、音效、播放行为与输出',
       group: SettingsGroup.playback,
       subpages: [
+        // search-sub: 音质与输出 音质 VIP 会员 网络音质 32bit 输出 音质降级
         SettingsSubpage(
-          title: '音质与输出',
+          title: '音质、VIP 与输出',
           icon: Icons.high_quality_outlined,
-          description: '网络音质、VIP 领取与 32bit 输出',
           builder: _buildAudioQualitySubpage,
         ),
         // search-sub: 硬解 offload 硬件解码 省电 直通 解码能力 矩阵
@@ -2356,44 +2377,62 @@ class _SettingsPageState extends State<SettingsPage>
           SettingsSubpage(
             title: '硬件解码播放',
             icon: Icons.memory_outlined,
-            description: '硬解开关、设备解码器能力与 offload 协商',
             builder: _buildAudioOffloadSubpage,
           ),
         // 桌面端隐藏整个「音效与音量」分类：它下面所有子项（均衡器 / 音效库 /
         // 蝰蛇母带 / 音量均衡 / 参考响度）都依赖 Android AudioSession 绑定，
         // 全部已按supportsSystemAudioEffects 等门控隐藏。分类留着只会让用户
         // 点进一个**整页空白**的页面。
+        // search-sub: 音效 音量 均衡器 蝰蛇 母带 音量均衡 响度
         if (supportsSystemAudioEffects)
           SettingsSubpage(
             title: '音效与音量',
             icon: Icons.equalizer_outlined,
-            description: '均衡器、蝰蛇母带与音量均衡',
             builder: _buildAudioEffectsSubpage,
           ),
+        // search-sub: 播放行为 启动 记忆播放 自动播放 过滤 Live MV 回退
         SettingsSubpage(
           title: '播放行为',
           icon: Icons.play_circle_outline,
-          description: '记忆播放、淡入淡出与音频焦点策略',
           builder: _buildPlaybackBehaviorSubpage,
+        ),
+        // 交叉淡化只在 Android 生效，非 Android（含 Windows）隐藏整个目录
+        if (supportsPlaybackTransition)
+          // search-sub: 播放过渡 后台与过渡 淡入淡出 交叉淡化 淡出时长 自动混音 AutoMix
+          SettingsSubpage(
+            title: '播放过渡',
+            icon: Icons.timeline,
+            builder: _buildPlaybackTransitionSubpage,
+          ),
+        // search-sub: 伴唱 伴奏 伴奏来源 在线伴奏 端侧分离 人声分离 KTV
+        SettingsSubpage(
+          title: '伴唱',
+          icon: Icons.mic_none_outlined,
+          builder: _buildAccompanySubpage,
+        ),
+        // search-sub: 听歌数据 云同步 播放历史 上传通道 听歌统计 听歌排行
+        SettingsSubpage(
+          title: '听歌数据',
+          icon: Icons.insights_outlined,
+          builder: _buildListeningDataSubpage,
         ),
         // search-sub: 后台 保活 电池优化 通知权限 自启动 后台限制 冻结 省电 杀进程 不被清理
         if (!kTvBuild && Platform.isAndroid)
           SettingsSubpage(
             title: '后台播放可靠性',
             icon: Icons.security_outlined,
-            description: '通知权限、电池优化豁免与后台限制检测',
             builder: _buildBackgroundReliabilitySubpage,
           ),
+        // search-sub: 屏幕与视频 屏幕 视频 弹幕 MV 弹幕 歌曲弹幕 画中画 常亮 横屏 沉浸
         SettingsSubpage(
-          title: '屏幕与视频',
+          title: '屏幕、视频与弹幕',
           icon: Icons.movie_outlined,
-          description: '屏幕常亮、横屏沉浸、MV 画中画与弹幕',
           builder: _buildScreenVideoSubpage,
         ),
+        // search-sub: 列表与交互 列表 交互 评论 评论区 在线匹配 在线信息 滑动切歌 歌单排序 字母索引
         SettingsSubpage(
-          title: '列表与交互',
+          title: '列表、评论与匹配',
           icon: Icons.list_alt_outlined,
-          description: '评论区显示、滑动切歌与歌单排序',
           builder: _buildListInteractionSubpage,
         ),
         // USB 独占输出：依赖 Android USB Host + native cpp（UAC1 DAC 直写 usbdevfs）。
@@ -2402,7 +2441,6 @@ class _SettingsPageState extends State<SettingsPage>
           SettingsSubpage(
             title: 'USB 独占',
             icon: Icons.usb,
-            description: '独占输出、高规格输出与设备状态',
             builder: (colorScheme) => UsbExclusiveSection(
               onAutoPause: () => context.read<PlayerProvider>().pause(),
             ),
@@ -2415,7 +2453,6 @@ class _SettingsPageState extends State<SettingsPage>
       SettingsCategory(
         title: '遥控器',
         icon: Icons.settings_remote_outlined,
-        description: 'D-pad 导航与按键操作',
         group: SettingsGroup.device,
         body: _buildRemoteControlSection,
       ),
@@ -2425,35 +2462,34 @@ class _SettingsPageState extends State<SettingsPage>
       SettingsCategory(
         title: '桌面快捷方式',
         icon: Icons.bolt_outlined,
-        description: '应用图标长按快捷入口',
         group: SettingsGroup.app,
         body: _buildDesktopShortcutSection,
       ),
+    // search-sub: 主页 标签页 tab 显示 排序 封面流 歌单源 封面流歌单源
     SettingsCategory(
       title: '主页管理',
       icon: Icons.tab_outlined,
-      description: '主页标签显示与排序',
       group: SettingsGroup.app,
       body: _buildTabManagementSection,
     ),
+    // search-sub: AI 代理 MCP 接口 令牌 只读 局域网 端口
     SettingsCategory(
       title: 'AI 代理',
       icon: Icons.smart_toy_outlined,
-      description: 'MCP 接口、访问令牌与只读模式',
       group: SettingsGroup.app,
       body: _buildAiAgentSection,
     ),
+    // search-sub: 缓存与数据 缓存 数据 本地服务 本地数据接口 数据迁移 清除缓存 端口
     SettingsCategory(
-      title: '缓存与数据',
+      title: '本地服务与数据',
       icon: Icons.storage_outlined,
-      description: '本地服务与数据维护',
       group: SettingsGroup.app,
       body: _buildCacheSection,
     ),
+    // search-sub: 版本 更新 官网 项目地址 帮助 日志 协议 许可 渲染引擎 图标
     SettingsCategory(
       title: '关于',
       icon: Icons.info_outline,
-      description: '版本、帮助与许可',
       group: SettingsGroup.app,
       body: _buildAboutSection,
     ),
@@ -2605,20 +2641,28 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   /// 分类条目（一级 → 二级）
+  ///
+  /// 一级总览只保留「图标 + 标题」单行：分类说明不再作为副标题展示；
+  /// 行高与字号比二级入口更宽松，避免纯单行列表显得拥挤。
   Widget _buildCategoryEntry(
     SettingsCategory category,
     ColorScheme colorScheme,
   ) {
+    final theme = Theme.of(context);
     return _buildNavEntryTile(
       icon: category.icon,
       title: category.title,
-      subtitle: category.description.isEmpty ? null : category.description,
       colorScheme: colorScheme,
+      minTileHeight: 72,
+      titleStyle: theme.textTheme.titleMedium?.copyWith(
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+      ),
       onTap: () => _openSection(category.title),
     );
   }
 
-  /// 三级子页入口条目（二级 → 三级）
+  /// 三级子页入口条目（二级 → 三级，与总览一致的「图标 + 标题」单行）
   Widget _buildSubpageEntry(
     SettingsSubpage subpage,
     ColorScheme colorScheme, {
@@ -2629,40 +2673,34 @@ class _SettingsPageState extends State<SettingsPage>
       child: _buildNavEntryTile(
         icon: subpage.icon,
         title: subpage.title,
-        subtitle: subpage.description,
         colorScheme: colorScheme,
         onTap: () => _openSubpage(subpage.title),
       ),
     );
   }
 
-  /// 导航条目共用外观：图标 + 标题 + 副标题 + 右侧箭头（分类/子页入口一致）。
+  /// 导航条目共用外观：图标 + 标题 + 右侧箭头（分类/子页入口一致）。
   /// MD3：触控目标由 ListTile 保证 ≥48dp；间距走 AppSpacing（4dp 网格）。
   Widget _buildNavEntryTile({
     required IconData icon,
     required String title,
-    required String? subtitle,
     required ColorScheme colorScheme,
     required VoidCallback onTap,
+    double? minTileHeight,
+    TextStyle? titleStyle,
   }) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
         minVerticalPadding: AppSpacing.sm,
+      minTileHeight: minTileHeight,
       leading: Icon(icon, color: colorScheme.primary),
       title: Text(
         title,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+        style: titleStyle ??
+            Theme.of(
+              context,
+            ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
       ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
       trailing: Icon(
         Icons.chevron_right,
         size: 20,
@@ -2754,6 +2792,16 @@ class _SettingsPageState extends State<SettingsPage>
       return false;
     }
     if (!carWithEntryAllowed(e, carWithSupported: _carWithUiSupported)) {
+      return false;
+    }
+    // 播放过渡页内全部开关（含目录自身）均非 Android 不可见，按 subpage 整页过滤
+    if (!playbackTransitionEntryAllowed(
+      e,
+      transitionSupported: supportsPlaybackTransition,
+    )) {
+      return false;
+    }
+    if (!windowsHiddenDeadEntryAllowed(e, isWindows: Platform.isWindows)) {
       return false;
     }
     if (Platform.isWindows && e.label == '歌词推送') return false;
@@ -3128,7 +3176,7 @@ class _SettingsPageState extends State<SettingsPage>
         AppSwitchTile(
           title: const Text('优先翻译（同时存在时）'),
           subtitle: _lyricPushProtocol == 'lyric_info'
-              ? const Text('LyricInfo 翻译与罗马音为独立通道，无需取舍')
+              ? const Text('LyricInfo 下二者独立，无需取舍')
               : null,
           value: _lyricPushPreferTranslation,
           onChanged: protocolActive && _lyricPushProtocol != 'lyric_info'
@@ -3161,65 +3209,55 @@ class _SettingsPageState extends State<SettingsPage>
         // search-item: 桌面歌词外观 | 双行 单行 行数 透明度 不透明度 背景 黑底
         // search-item: 桌面歌词外观 | 渐变 配色 颜色 已唱 未唱 预设 锁定 解锁 点击穿透 允许左右移动 横向拖动
         const DesktopLyricSettingsPanel(),
-        _buildGroupLabel('蓝牙设备歌词', colorScheme),
-        // search: 蓝牙
-        AppSwitchTile(
-          title: const Text('蓝牙歌词'),
-          subtitle: Platform.isWindows
-              ? const Text('当前 Windows 版本暂不支持蓝牙歌词')
-              : null,
-          value: Platform.isWindows ? false : _bluetoothLyricEnabled,
-          onChanged: Platform.isWindows
-              ? null
-              : (value) async {
-                  setState(() => _bluetoothLyricEnabled = value);
-                  await _settingsRepository.setBluetoothLyricEnabled(value);
-                  // 同步到歌词服务（启停定时器）和原生端（元数据替换开关）
-                  DesktopLyricService.instance.setBluetoothLyricEnabled(value);
-                  MediaNotificationService.setBluetoothLyricEnabled(value);
-                },
-        ),
-        // 蓝牙歌词封面压缩：默认关闭。开启后原生刷新用 256px 缩略图，降低系统负载
-        // search: 蓝牙 封面 压缩
-        AppSwitchTile(
-          title: const Text('压缩封面图'),
-          subtitle: Platform.isWindows
-              ? const Text('当前 Windows 版本暂不支持蓝牙歌词')
-              : null,
-          value: Platform.isWindows ? false : _bluetoothLyricCompressArt,
-          onChanged: Platform.isWindows
-              ? null
-              : (value) async {
-                  setState(() => _bluetoothLyricCompressArt = value);
-                  await _settingsRepository.setBluetoothLyricCompressArt(value);
-                },
-        ),
-        // 单行分组去掉标题（U2）：「锁屏歌词（实验性）」自身已表达语义
-        // search: 锁屏
-        AppSwitchTile(
-          title: const Text('锁屏歌词（实验性）'),
-          // 缺权限就完全不生效，属于必要前提；其余行为说明删除
-          subtitle: Platform.isWindows
-              ? const Text('当前 Windows 版本暂不支持锁屏歌词')
-              : const Text('需开启悬浮窗、后台弹出界面与锁屏通知权限'),
-          value: Platform.isWindows ? false : _lockScreenLyricEnabled,
-          onChanged: Platform.isWindows
-              ? null
-              : (value) async {
-                  setState(() => _lockScreenLyricEnabled = value);
-                  await _settingsRepository.setLockScreenLyricEnabled(value);
-                  // 同步到歌词服务（启停定时器）与原生端（开关状态/关闭界面）
-                  await DesktopLyricService.instance.setLockScreenLyricEnabled(
-                    value,
-                  );
-                },
-        ),
+        // 蓝牙歌词 / 压缩封面 / 锁屏歌词依赖 Android 媒体通知与悬浮窗权限，
+        // Windows 端原先是置灰占位，按用户要求与「桌面歌词」保留项分开整组隐藏。
+        if (!Platform.isWindows) ...[
+          _buildGroupLabel('蓝牙设备歌词', colorScheme),
+          // search: 蓝牙
+          AppSwitchTile(
+            title: const Text('蓝牙歌词'),
+            value: _bluetoothLyricEnabled,
+            onChanged: (value) async {
+              setState(() => _bluetoothLyricEnabled = value);
+              await _settingsRepository.setBluetoothLyricEnabled(value);
+              // 同步到歌词服务（启停定时器）和原生端（元数据替换开关）
+              DesktopLyricService.instance.setBluetoothLyricEnabled(value);
+              MediaNotificationService.setBluetoothLyricEnabled(value);
+            },
+          ),
+          // 蓝牙歌词封面压缩：默认关闭。开启后原生刷新用 256px 缩略图，降低系统负载
+          // search: 蓝牙 封面 压缩
+          AppSwitchTile(
+            title: const Text('压缩封面图'),
+            value: _bluetoothLyricCompressArt,
+            onChanged: (value) async {
+              setState(() => _bluetoothLyricCompressArt = value);
+              await _settingsRepository.setBluetoothLyricCompressArt(value);
+            },
+          ),
+          // 单行分组去掉标题（U2）：「锁屏歌词（实验性）」自身已表达语义
+          // search: 锁屏
+          AppSwitchTile(
+            title: const Text('锁屏歌词（实验性）'),
+            // 缺权限就完全不生效，属于必要前提；其余行为说明删除
+            subtitle: const Text('需开启悬浮窗、后台弹出界面与锁屏通知权限'),
+            value: _lockScreenLyricEnabled,
+            onChanged: (value) async {
+              setState(() => _lockScreenLyricEnabled = value);
+              await _settingsRepository.setLockScreenLyricEnabled(value);
+              // 同步到歌词服务（启停定时器）与原生端（开关状态/关闭界面）
+              await DesktopLyricService.instance.setLockScreenLyricEnabled(
+                value,
+              );
+            },
+          ),
+        ],
         if (_flymeStatusBarLyricSupported) ...[
           _buildGroupLabel('魅族状态栏歌词', colorScheme),
           // search: 魅族 flyme 状态栏
           AppSwitchTile(
             title: const Text('状态栏歌词'),
-            subtitle: const Text('歌词显示在状态栏时钟旁，由 Flyme 系统渲染'),
+            subtitle: const Text('显示在状态栏时钟旁'),
             value: _flymeStatusBarLyricEnabled,
             onChanged: (value) async {
               setState(() => _flymeStatusBarLyricEnabled = value);
@@ -3245,9 +3283,7 @@ class _SettingsPageState extends State<SettingsPage>
             listenable: CarWithService.instance,
             builder: (context, _) => AppSwitchTile(
               title: const Text('显示CarWith / Jovi InCar歌词'),
-              subtitle: const Text(
-                '车机投屏时逐句显示歌词，手机熄屏后车机侧继续走词',
-              ),
+              subtitle: const Text('手机熄屏后车机侧继续显示'),
               value: CarWithService.instance.lyricEnabled,
               onChanged: (value) async {
                 // 顺序讲究：先把开关值灌进服务（连接态采样、整首歌词发布等
@@ -3263,8 +3299,8 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「歌词」二级页尾部：歌词内容 + 歌词同步。
-  /// 注音与作者信息过滤只决定显示哪些文字，故不放进「歌词效果」三级页。
+  /// 「歌词」二级页尾部：歌词显示 + 歌词同步。
+  /// 注音与作者信息过滤只决定显示哪些文字，故不放进「歌词显示与交互」三级页。
   Widget _buildLyricTail(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3517,7 +3553,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 车机 车载 常驻 面板 大屏 副屏 副驾 miniplayer 迷你条
         AppSwitchTile(
           title: const Text('车机模式'),
-          subtitle: const Text('任何界面常驻播放器面板，不再显示 MiniPlayer'),
+          subtitle: const Text('常驻播放器面板，不显示迷你播放器'),
           value: carMode.enabled,
           onChanged: (value) {
             context.read<CarModeProvider>().setEnabled(value);
@@ -3528,7 +3564,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 车机 车载 自动 检测 屏幕 分辨率 识别 竖屏 方屏
         AppSwitchTile(
           title: const Text('检测到车机屏幕时自动开启'),
-          subtitle: const Text('匹配竖屏或方屏车机等车载屏幕时自动启用车机模式'),
+          subtitle: const Text('检测到车载屏幕时自动启用'),
           value: carMode.autoScreenEnabled,
           onChanged: (value) {
             context.read<CarModeProvider>().setAutoScreenEnabled(value);
@@ -3540,7 +3576,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 车机 车载 熄火 关机 下电 ACC 断电 自动暂停 停止播放 关机暂停
         AppSwitchTile(
           title: const Text('熄火 / 关机时自动暂停'),
-          subtitle: const Text('收到车机下电信号时暂停播放；部分车机支持，默认关闭'),
+          subtitle: const Text('部分车机支持；默认关闭'),
           value: carMode.powerOffPauseEnabled,
           onChanged: (value) {
             context.read<CarModeProvider>().setPowerOffPauseEnabled(value);
@@ -3646,7 +3682,7 @@ class _SettingsPageState extends State<SettingsPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '底部面板与屏幕下缘留出的空隙，用于避开车联 dock 栏；0 为不避让',
+                  '避开底部车联 dock 栏；0 为不避让',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -3755,7 +3791,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「主题与配色」三级子页：明暗模式 + 主题色来源。
+  /// 「主题与质感」三级子页：明暗模式 + 主题色来源。
   Widget _buildThemeSubpage(ColorScheme colorScheme) {
     final themeProvider = context.read<ThemeProvider>();
     // 当前档位（watch 订阅：主题模式一变，两排切换器都要跟着刷选中态）
@@ -3852,7 +3888,7 @@ class _SettingsPageState extends State<SettingsPage>
                     bottom: AppSpacing.xs,
                   ),
                   child: Text(
-                    '跟随CarWith：连接小米 CarWith 时跟随车机深浅色',
+                    '连接小米 CarWith 时跟随车机深浅色',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -3999,92 +4035,103 @@ class _SettingsPageState extends State<SettingsPage>
             right: AppSpacing.lg,
           ),
           child: Text(
-            '配色风格：只影响色彩生成算法，上面选的取色来源不变',
+            '只改变色彩算法，不影响取色来源',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
           ),
         ),
-        // 液态玻璃外观：Android 手机版与 Windows 桌面版显示（TV 不出现）。
-        // search: 液态玻璃 玻璃 UI 液态 玻璃 悬浮底栏 悬浮播放器 liquid glass prism
+        // 外观三档：经典 / 模糊 / 液态玻璃（Android 手机版与 Windows 桌面版，
+        // TV 不出现）。取代原来的液态玻璃 UI 与底栏模糊两个开关。
         if (kLiquidGlassSupported) ...[
-          _buildGroupLabel('玻璃效果', colorScheme),
+          _buildGroupLabel('界面质感', colorScheme),
+          // search-item: 界面质感 | 外观 质感 经典 模糊 毛玻璃 液态玻璃 玻璃 UI liquid glass blur
+          AppearanceTierSelector(repository: _settingsRepository),
+          // 液态玻璃专属：质量档与自定义调节入口，仅在选中「液态玻璃」时显示。
           ValueListenableBuilder<bool>(
             valueListenable: kLiquidGlassEnabled,
-            builder: (context, enabled, _) => AppSwitchTile(
-              title: const Text('液态玻璃 UI（Beta）'),
-              subtitle: const Text('悬浮玻璃底栏 + 悬浮播放器 + 玻璃按钮'),
-              value: enabled,
-              onChanged: (value) async {
-                await applyLiquidGlassEnabled(value, _settingsRepository);
-              },
-            ),
-          ),
-          // search: 液态玻璃质量 质量 标准 极致 自定义 高画质 折射 性能 liquid glass quality ultra custom
-          // 三档切换：标准 / 极致（prism 两档预设）与自定义（全部参数可调，见下方入口）。
-          ValueListenableBuilder<GlassTier>(
-            valueListenable: kGlassTier,
-            builder: (context, tier, _) => Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.xs,
-                AppSpacing.lg,
-                0,
-              ),
-              child: M3EToggleButtonGroup(
-                actions: const [
-                  M3EToggleButtonGroupAction(
-                    label: Text('标准'),
-                    icon: Icon(Icons.speed),
+            builder: (context, glassEnabled, _) {
+              if (!glassEnabled) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Gap(AppSpacing.sm),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.xs,
+                      AppSpacing.lg,
+                      AppSpacing.xs,
+                    ),
+                    child: const SettingsSubGroupLabel('玻璃质量'),
                   ),
-                  M3EToggleButtonGroupAction(
-                    label: Text('极致'),
-                    icon: Icon(Icons.auto_awesome),
+                  // search: 液态玻璃质量 质量 标准 极致 自定义 高画质 折射 性能 liquid glass quality ultra custom
+                  // 三档切换：标准 / 极致（prism 两档预设）与自定义（全部参数可调，见下方入口）。
+                  ValueListenableBuilder<GlassTier>(
+                    valueListenable: kGlassTier,
+                    builder: (context, tier, _) => Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                      ),
+                      child: M3EToggleButtonGroup(
+                        actions: const [
+                          M3EToggleButtonGroupAction(
+                            label: Text('标准'),
+                            icon: Icon(Icons.speed),
+                          ),
+                          M3EToggleButtonGroupAction(
+                            label: Text('极致'),
+                            icon: Icon(Icons.auto_awesome),
+                          ),
+                          M3EToggleButtonGroupAction(
+                            label: Text('自定义'),
+                            icon: Icon(Icons.tune),
+                          ),
+                        ],
+                        selectedIndex: switch (tier) {
+                          GlassTier.ultra => 1,
+                          GlassTier.custom => 2,
+                          _ => 0,
+                        },
+                        onSelectedIndexChanged: (index) {
+                          if (index == null) return;
+                          AppHaptics.lightImpact(HapticCategory.control);
+                          applyGlassTier(switch (index) {
+                            1 => GlassTier.ultra,
+                            2 => GlassTier.custom,
+                            _ => GlassTier.standard,
+                          }, _settingsRepository);
+                        },
+                      ),
+                    ),
                   ),
-                  M3EToggleButtonGroupAction(
-                    label: Text('自定义'),
-                    icon: Icon(Icons.tune),
+                  // 自定义调节入口：仅自定义档显示。玻璃关闭时参数仍持久保存，
+                  // 再次选择液态玻璃后沿用。
+                  // search: 自定义调节 参数 折射 高光 磨砂 着色 liquid glass custom settings
+                  ValueListenableBuilder<GlassTier>(
+                    valueListenable: kGlassTier,
+                    builder: (context, tier, _) => tier == GlassTier.custom
+                        ? ListTile(
+                            leading: Icon(
+                              Icons.tune_rounded,
+                              color: colorScheme.primary,
+                            ),
+                            title: const Text('自定义调节'),
+                            trailing: const Icon(Icons.chevron_right, size: 18),
+                            onTap: () => _openSubpage('液态玻璃'),
+                          )
+                        : const SizedBox.shrink(),
                   ),
                 ],
-                selectedIndex: switch (tier) {
-                  GlassTier.ultra => 1,
-                  GlassTier.custom => 2,
-                  _ => 0,
-                },
-                onSelectedIndexChanged: (index) {
-                  if (index == null) return;
-                  AppHaptics.lightImpact(HapticCategory.control);
-                  applyGlassTier(switch (index) {
-                    1 => GlassTier.ultra,
-                    2 => GlassTier.custom,
-                    _ => GlassTier.standard,
-                  }, _settingsRepository);
-                },
-              ),
-            ),
-          ),
-          // 自定义调节入口：仅自定义档显示。玻璃关闭时也可进入调参 —— 数据持久
-          // 保存，打开玻璃即时生效；整棵 App 即实时画布（无需单独预览卡）。
-          // search: 自定义调节 参数 折射 高光 磨砂 着色 liquid glass custom settings
-          ValueListenableBuilder<GlassTier>(
-            valueListenable: kGlassTier,
-            builder: (context, tier, _) => tier == GlassTier.custom
-                ? ListTile(
-                    leading:
-                        Icon(Icons.tune_rounded, color: colorScheme.primary),
-                    title: const Text('自定义调节'),
-                    subtitle: const Text('着色 / 磨砂折射 / 高光边缘 / 细线，全部参数自由调节'),
-                    trailing: const Icon(Icons.chevron_right, size: 18),
-                    onTap: () => _openSubpage('液态玻璃自定义'),
-                  )
-                : const SizedBox.shrink(),
+              );
+            },
           ),
         ],
       ],
     );
   }
 
-  /// 「液态玻璃自定义」三级子页（Android / Windows 可达）：配色风格 / 底色 /
+  /// 「液态玻璃」三级子页（Android / Windows 可达）：配色风格 / 底色 /
   /// 着色光学 / 磨砂折射 / 高光边缘 / 细线，全部参数可调。
   ///
   /// 每个滑杆行各自持有拖动中间值（见 [_GlassSliderRow]），调值即写全局
@@ -4124,7 +4171,7 @@ class _SettingsPageState extends State<SettingsPage>
                       const Gap(AppSpacing.sm),
                       Expanded(
                         child: Text(
-                          '液态玻璃未开启：参数已保存，开启后即时生效',
+                          '界面质感未选择液态玻璃：参数已保存，选择后即时生效',
                           style: Theme.of(context)
                               .textTheme
                               .bodySmall
@@ -4184,7 +4231,7 @@ class _SettingsPageState extends State<SettingsPage>
                     ListTile(
                       leading: const Icon(Icons.brightness_auto_outlined),
                       title: const Text('跟随主题配色'),
-                      subtitle: const Text('恢复 prism 默认柔感配色（随明暗联动）'),
+                      subtitle: const Text('恢复默认配色（随明暗联动）'),
                       trailing: const Icon(Icons.chevron_right, size: 18),
                       onTap: () {
                         AppHaptics.lightImpact(HapticCategory.control);
@@ -4252,7 +4299,7 @@ class _SettingsPageState extends State<SettingsPage>
                     onChanged: (v) => commit(overrides.copyWith(refraction: v)),
                   ),
                   Text(
-                    '负值是凸透镜（外鼓）方向；标准档会把雾面与色散剥离',
+                    '负值为凸透镜方向',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -4395,7 +4442,7 @@ class _SettingsPageState extends State<SettingsPage>
                 ListTile(
                   leading: const Icon(Icons.restart_alt),
                   title: const Text('恢复默认外观'),
-                  subtitle: const Text('清空自定义覆盖，与「极致」档一致'),
+                  subtitle: const Text('清空自定义覆盖'),
                   onTap: () {
                     AppHaptics.lightImpact(HapticCategory.control);
                     applyGlassStyleOverrides(
@@ -4469,8 +4516,8 @@ class _SettingsPageState extends State<SettingsPage>
                 selected == null
                     ? '跟随主题'
                     : kTvBuild
-                    ? '界面主要文字颜色；长按确定恢复跟随主题'
-                    : '界面主要文字及同色图标；请注意与背景的对比度',
+                    ? '长按确定可恢复跟随主题'
+                    : '同时作用于主要文字与同色图标',
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -4518,7 +4565,6 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 强调排版 m3e 字重 typography
         AppSwitchTile(
           title: const Text('强调排版'),
-          subtitle: const Text('M3E 排版：提升标题与正文字重，突出层级'),
           value: themeProvider.emphasizedTypographyEnabled,
           onChanged: (v) {
             context.read<ThemeProvider>().setEmphasizedTypographyEnabled(v);
@@ -4533,7 +4579,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「导航与布局」三级子页：底部导航栏标签行为 + 桌面布局外壳 + 悬浮播放器。
+  /// 「导航与窗口布局」三级子页：底部导航栏标签行为 + 桌面布局外壳 + 悬浮播放器。
   Widget _buildShellLayoutSubpage(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4686,8 +4732,8 @@ class _SettingsPageState extends State<SettingsPage>
           builder: (context, enabled, _) => AppSwitchTile(
             title: const Text('启用双栏布局'),
             subtitle: kTvBuild
-                ? const Text('宽窗口下左右各占 50%；TV 宽屏恒为双栏，不可关闭')
-                : const Text('宽窗口下左右各占 50%；关闭后使用单栏内容'),
+                ? const Text('TV 宽屏恒为双栏')
+                : const Text('宽窗口左右各占一半'),
             value: enabled,
             onChanged: kTvBuild
                 ? null
@@ -4796,18 +4842,6 @@ class _SettingsPageState extends State<SettingsPage>
             ),
           ),
         ],
-        // ⑧ 歌单歌曲字母索引条：标题排序时右侧出现拖动条，拖哪滚到哪
-        _buildGroupLabel('歌单歌曲列表', colorScheme),
-        // search: 字母索引 A-Z 滚动条 歌单排序 歌曲名称 字母条 拖动索引 az index bar
-        AppSwitchTile(
-          title: const Text('字母索引条'),
-          subtitle: const Text('标题排序时显示右侧拖动条，实时跟手滚动'),
-          value: _playlistAlphabetIndexBar,
-          onChanged: (value) async {
-          setState(() => _playlistAlphabetIndexBar = value);
-          await _settingsRepository.setPlaylistAlphabetIndexBarEnabled(value);
-        },
-        ),
       ],
     );
   }
@@ -5196,7 +5230,7 @@ class _SettingsPageState extends State<SettingsPage>
 
   /// 「播放页样式」二级页尾部内容：歌词动画入口。
   /// 歌词动画已是独立整屏页（LyricAnimationSettingsPage），若再挂到
-  /// 「歌词效果」子页下会形成四级导航，故按 R5 保留在二级页。
+  /// 「歌词显示与交互」子页下会形成四级导航，故按 R5 保留在二级页。
   Widget _buildPlayerStyleTail(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -5271,7 +5305,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 对称 分栏 横屏 播放页 左右对半
         AppSwitchTile(
           title: const Text('横屏左右对称分栏'),
-          subtitle: const Text('宽屏左右栏 1:1；关闭后左栏收窄为 4:6'),
+          subtitle: const Text('宽屏 1:1；关闭后左栏 4:6'),
           value: _symmetricWidePane,
           onChanged: (value) {
             setState(() => _symmetricWidePane = value);
@@ -5285,7 +5319,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 边距 宽屏 内衬 横屏 播放页 无边距
         AppSwitchTile(
           title: const Text('自定义宽屏边距'),
-          subtitle: const Text('关闭时按屏宽自动适配；开启后用固定边距，0 为最小边距（挖孔机型仍保留挖孔避让），此时可再设置忽略挖孔避让'),
+          subtitle: const Text('开启后使用固定边距，0 为最小'),
           value: _customWidePaneMargin,
           onChanged: (value) {
             setState(() {
@@ -5320,7 +5354,7 @@ class _SettingsPageState extends State<SettingsPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '宽屏左栏与屏幕边缘的固定距离，支持 0.5dp 这类半 dp 微调；0 为最小边距（挖孔机型会在此外再让出挖孔宽度）',
+                  '左栏与屏幕边缘的距离；0 为最小',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -5459,7 +5493,7 @@ class _SettingsPageState extends State<SettingsPage>
           AppSwitchTile(
             title: const Text('忽略挖孔避让'),
             subtitle: const Text(
-              '宽屏内容真贴边，歌词、返回键等可能被挖孔/刘海或状态栏遮挡；关闭即恢复避让',
+              '可能被挖孔/刘海或状态栏遮挡',
             ),
             value: _widePaneIgnoreCutout,
             onChanged: (value) {
@@ -5474,7 +5508,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 胶囊 收缩 顶栏 音质 一起听 睡眠 定时 更多 图标
         AppSwitchTile(
           title: const Text('胶囊按钮收缩'),
-          subtitle: const Text('顶栏尾部的定时与一起听收进图标胶囊，点击展开（音质按邻居自行收放）'),
+          subtitle: const Text('定时与一起听收进图标胶囊'),
           value: _topBarPillCollapse,
           onChanged: (value) {
             setState(() => _topBarPillCollapse = value);
@@ -5489,7 +5523,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 圆点 页签 顶栏 底部 图标 标签 tab 切换页面 播放页
         AppSwitchTile(
           title: const Text('顶栏页签圆点'),
-          subtitle: const Text('页签条默认用图标（竖屏在底部、横屏在右栏底部）；开启后改用圆点，竖屏移到顶栏中央'),
+          subtitle: const Text('页签改用圆点，竖屏移到顶栏中央'),
           value: _topBarTabDots,
           onChanged: (value) {
             setState(() => _topBarTabDots = value);
@@ -5504,7 +5538,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 横屏 播放页 边缘 渐隐 遮罩 淡出 模糊 fade Apple Music AM 宽屏 右栏
         AppSwitchTile(
           title: const Text('横屏播放页边缘渐隐'),
-          subtitle: const Text('宽屏播放页右栏内容左右边缘淡出，避免贴边硬裁切'),
+          subtitle: const Text('右栏内容左右边缘淡出'),
           value: _amLandscapeEdgeFade,
           onChanged: (value) {
             setState(() => _amLandscapeEdgeFade = value);
@@ -5527,7 +5561,7 @@ class _SettingsPageState extends State<SettingsPage>
           builder: (context, value, _) {
             return AppSwitchTile(
               title: const Text('降低封面画质为400x400'),
-              subtitle: const Text('默认封面画质为1440x1440，缩略图400x400'),
+              subtitle: const Text('默认 1440×1440'),
               value: value,
               onChanged: (enabled) {
                 // ignore: discarded_futures
@@ -5539,20 +5573,10 @@ class _SettingsPageState extends State<SettingsPage>
           },
         ),
         // 模拟预览卡已移除：封面阴影/3D 视差请用顶栏「预览真实播放页」查看。
-        // search: 双击 跳转
-        AppSwitchTile(
-          title: const Text('歌词双击跳转'),
-          value: _lyricDoubleTapToJump,
-          onChanged: (v) {
-            setState(() => _lyricDoubleTapToJump = v);
-            context.read<ThemeProvider>().setLyricDoubleTapToJump(v);
-          },
-        ),
         // 全屏播放器专辑封面播放专辑动态封面短视频（MD/AM 两种风格通用）
         // search: 动态封面 专辑封面 短视频 全屏播放器 封面动画
         AppSwitchTile(
           title: const Text('专辑动态封面'),
-          subtitle: const Text('全屏播放器封面播放专辑动态封面短视频'),
           value: _dynamicAlbumCover,
           onChanged: (value) {
             setState(() => _dynamicAlbumCover = value);
@@ -5563,7 +5587,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 动态封面 移动网络 流量 蜂窝 wifi
         AppSwitchTile(
           title: const Text('移动网络下加载动态封面'),
-          subtitle: const Text('动态封面单首约 9.5MB，开启后移动网络也会加载'),
+          subtitle: const Text('单首约 9.5MB，会消耗移动流量'),
           value: _dynamicAlbumCoverOnMobile,
           // 主开关关闭时禁用子开关（此 Flutter 版本的 SwitchListTile 无 enabled
           // 参数，故用 null onChanged 实现等价禁用外观与交互）
@@ -5667,7 +5691,7 @@ class _SettingsPageState extends State<SettingsPage>
             // search: 3D 封面 AI 修补;背景 修补;神经网络;模型 修补;智能 填充
             AppSwitchTile(
               title: const Text('AI 背景修补'),
-              subtitle: const Text('神经网络细化背景填充质量，关闭后用快速算法'),
+              subtitle: const Text('关闭时改用快速算法'),
               value: _depthCoverNeuralInpaint,
               onChanged: (value) async {
                 setState(() => _depthCoverNeuralInpaint = value);
@@ -5695,7 +5719,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「歌词效果」三级子页（两套播放页共用）：对唱 / 取色 / 模糊 / 辉光 / 省电模式。
+  /// 「歌词显示与交互」三级子页（两套播放页共用）：对唱 / 取色 / 模糊 / 辉光 / 省电模式。
   Widget _buildLyricEffectSubpage(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -5709,6 +5733,16 @@ class _SettingsPageState extends State<SettingsPage>
           onChanged: (v) {
             setState(() => _useDuetLayout = v);
             LyricPreferences.instance.setUseDuetLayout(v);
+          },
+        ),
+        // 默认关闭，开启后需双击歌词才能跳转位置。
+        // search: 双击 跳转
+        AppSwitchTile(
+          title: const Text('歌词双击跳转'),
+          value: _lyricDoubleTapToJump,
+          onChanged: (v) {
+            setState(() => _lyricDoubleTapToJump = v);
+            context.read<ThemeProvider>().setLyricDoubleTapToJump(v);
           },
         ),
         // 歌词整体水平位置（两套播放页分别保存，此处改当前风格的值）。与「男女对唱歌词优化」互斥：
@@ -5792,13 +5826,7 @@ class _SettingsPageState extends State<SettingsPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  '整行赋色：当前行统一使用封面混色；'
-                  '渐变赋色：光扫过之处封色过曝成白，过曝余韵跨字流动，'
-                  '未播部分保持原混色；'
-                  '背景增透：取当前行背后实拍背景，提亮加饱和后随字内渐变'
-                  '映射，唱到之处背景色过曝偏白',
-                ),
+                const Text('整行统一混色 / 扫光处过曝 / 背景增透'),
                 const Gap(AppSpacing.sm),
                 TvDropdownMenu<LyricFillStyle>(
                 items: [
@@ -5890,8 +5918,6 @@ class _SettingsPageState extends State<SettingsPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('翻译 / 罗马音在哪些歌词行上显示'),
-              const Gap(AppSpacing.sm),
               TvDropdownMenu<LyricAuxScope>(
                 items: [
                   for (final scope in LyricAuxScope.values)
@@ -5982,10 +6008,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 辉光 放大 缩放 字符 外扩 波浪 弹跳
         AppSwitchTile(
           title: const Text('辉光字符缩放'),
-          subtitle: const Text(
-            '关闭后字符不再放大与左右外扩，只保留上浮与辉光呼吸'
-            '（需开启歌词辉光效果）',
-          ),
+          subtitle: const Text('需开启歌词辉光效果'),
           value: _lyricGlowCharScale,
           onChanged: (v) {
             setState(() => _lyricGlowCharScale = v);
@@ -5995,10 +6018,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 字幕 柔边 抗锯齿 字体 边缘 柔滑 平滑 锯齿 font smooth antialias
         AppSwitchTile(
           title: const Text('歌词字体柔边'),
-          subtitle: const Text(
-            '给歌词与翻译的字形边缘做轻微柔化，观感更柔滑'
-            '（默认关闭，开启后轻微增加绘制开销）',
-          ),
+          subtitle: const Text('略微增加绘制开销'),
           value: _lyricSoftEdge,
           onChanged: (v) {
             setState(() => _lyricSoftEdge = v);
@@ -6011,7 +6031,6 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 平衡 平衡行 换行 断行 折行
         AppSwitchTile(
           title: const Text('平衡行换行'),
-          subtitle: const Text('长歌词换行时让每行长度更均匀'),
           value: _lyricLineBalance,
           onChanged: (v) {
             setState(() => _lyricLineBalance = v);
@@ -6024,7 +6043,6 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 自动间距 自动空格 中英 混排 间距 排版
         AppSwitchTile(
           title: const Text('中英文自动间距'),
-          subtitle: const Text('中英文混排时自动留出间隔，不修改歌词原文'),
           value: _lyricAutoSpace,
           onChanged: (v) {
             setState(() => _lyricAutoSpace = v);
@@ -6133,7 +6151,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 流光 背景
         AppSwitchTile(
           title: const Text('背景动态流光'),
-          subtitle: const Text('高功耗；随音乐频谱律动，与频谱背景同时开启会叠加开销'),
+          subtitle: const Text('高功耗；与频谱背景叠加时开销更高'),
           value: _useFlowingBackground,
           onChanged: (v) {
             setState(() => _useFlowingBackground = v);
@@ -6267,7 +6285,6 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 进度条 波浪 起伏 回退 直线
         AppSwitchTile(
           title: const Text('进度条波浪起伏'),
-          subtitle: const Text('关闭后播放页进度条回到直线样式'),
           value: _seekBarWaveEnabled,
           onChanged: (value) {
             setState(() => _seekBarWaveEnabled = value);
@@ -6423,7 +6440,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 频谱 兜底 Visualizer 兼容
           AppSwitchTile(
             title: const Text('Visualizer 兜底'),
-            subtitle: const Text('PCM 无数据时改用系统采集；可能造成爆音，非必要勿开'),
+            subtitle: const Text('PCM 无数据时启用；可能爆音'),
             value: _spectrumVisualizerFallback,
             onChanged: (v) {
               setState(() => _spectrumVisualizerFallback = v);
@@ -6686,7 +6703,7 @@ class _SettingsPageState extends State<SettingsPage>
     return const AudioOffloadPageBody();
   }
 
-  /// 「音质与输出」三级子页：网络音质（WiFi / 移动）+ VIP 领取 + 32bit + 降级提示。
+  /// 「音质、VIP 与输出」三级子页：网络音质（WiFi / 移动）+ VIP 领取 + 32bit + 降级提示。
   Widget _buildAudioQualitySubpage(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6706,13 +6723,6 @@ class _SettingsPageState extends State<SettingsPage>
             children: [
               const SettingsSubGroupLabel('网络音质'),
               const Gap(AppSpacing.xs),
-              Text(
-                '分别设置 WiFi 与移动网络下的播放音质，随当前网络自动生效',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const Gap(AppSpacing.lg),
               Text('WiFi 网络下', style: Theme.of(context).textTheme.bodyMedium),
               const Gap(AppSpacing.sm),
               _buildNetworkQualityGroup(
@@ -6741,20 +6751,16 @@ class _SettingsPageState extends State<SettingsPage>
             _settingsRepository.setAutoReceiveVip(value);
           },
         ),
-        // search: 32bit 无损 高解析 音质 float
-        AppSwitchTile(
-          title: const Text('32bit 播放支持'),
-          // 只保留可能出问题的风险提醒，实现细节说明删除
-          subtitle: Text(
-            Platform.isWindows
-                ? '当前 Windows 播放引擎不支持此 Android 原生输出选项'
-                : '部分设备开启后可能出现变调/变速',
+        // 32bit 输出仅 Android AudioTrack 通路实现，Windows 不再显示置灰占位
+        if (!Platform.isWindows)
+          // search: 32bit 无损 高解析 音质 float
+          AppSwitchTile(
+            title: const Text('32bit 播放支持'),
+            // 只保留可能出问题的风险提醒，实现细节说明删除
+            subtitle: const Text('部分设备可能变调/变速'),
+            value: _enable32bitOutput,
+            onChanged: (value) => _setEnable32bitOutput(value),
           ),
-          value: Platform.isWindows ? false : _enable32bitOutput,
-          onChanged: Platform.isWindows
-              ? null
-              : (value) => _setEnable32bitOutput(value),
-        ),
         // search: 音质 降级 提示 toast vip 网络限制
         AppSwitchTile(
           title: const Text('音质降级提示'),
@@ -6762,16 +6768,6 @@ class _SettingsPageState extends State<SettingsPage>
           onChanged: (value) {
             setState(() => _showQualityDowngradeToast = value);
             context.read<PlayerProvider>().setShowQualityDowngradeToast(value);
-          },
-        ),
-        // search: MV mv 兜底 音轨 视频音轨 播放失败 解码失败 无法播放
-        AppSwitchTile(
-          title: const Text('音频播放失败时尝试 MV 音频'),
-          subtitle: const Text('普通音频获取或解码失败后，尝试曲库 MV 音轨并从头播放，可能与原曲版本不同'),
-          value: _mvAudioFallbackEnabled,
-          onChanged: (value) {
-            setState(() => _mvAudioFallbackEnabled = value);
-            context.read<PlayerProvider>().setMvAudioFallbackEnabled(value);
           },
         ),
       ],
@@ -6830,7 +6826,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 禁用系统音效 手机厂商 音效叠加 爆音 均衡器
           AppSwitchTile(
                         title: const Text('禁用App均衡器和音效'),
-            subtitle: const Text('避免与手机厂商音效叠加后播放音乐炸音；会停用本应用均衡器和音效库'),
+            subtitle: const Text('与厂商音效叠加爆音时开启；会停用音效'),
             value: _disableSystemAudioEffects,
             onChanged: (value) {
               setState(() => _disableSystemAudioEffects = value);
@@ -6864,7 +6860,7 @@ class _SettingsPageState extends State<SettingsPage>
           if (supportsViperMaster)
             AppSwitchTile(
                             title: const Text('蝰蛇母带处理'),
-              subtitle: const Text('10 段均衡 + 限幅的母带级处理链（Windows 为 4 段近似）；关闭时输出逐字节透传'),
+              subtitle: const Text('关闭时原样输出'),
               value: _viperMasterEnabled,
               onChanged: (value) {
                 setState(() => _viperMasterEnabled = value);
@@ -6876,7 +6872,7 @@ class _SettingsPageState extends State<SettingsPage>
           if (supportsViperMaster)
             AppSwitchTile(
                             title: const Text('蝰蛇母带音源'),
-              subtitle: const Text('实验功能 · 开启后音质选择出现「蝰蛇母带」档，需要 VIP'),
+              subtitle: const Text('开启后音质多出蝰蛇母带档（需 VIP）'),
               value: _viperTapeQualityEnabled,
               onChanged: (value) {
                 setState(() => _viperTapeQualityEnabled = value);
@@ -6932,95 +6928,19 @@ class _SettingsPageState extends State<SettingsPage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Gap(AppSpacing.sm),
+        _buildGroupLabel('启动与恢复', colorScheme, first: true),
         // search: 记忆 播放状态 恢复 上次播放 播放进度 断点 续播 冷启动
         AppSwitchTile(
           title: const Text('记忆播放状态'),
-          subtitle: const Text('冷启动恢复上次播放的歌曲与进度；关闭后不再记忆'),
           value: _restoreMemoryEnabled,
           onChanged: (value) {
             setState(() => _restoreMemoryEnabled = value);
             context.read<PlayerProvider>().setRestoreMemoryEnabled(value);
           },
         ),
-        // 划掉后台自动退出：仅 Android 手机（非 TV）显示，默认关闭。
-        // 开启时所有手机仅未播放时从最近任务划掉才立即退出进程（由原生
-        // stopWithTask 任务移除监听与 onTaskRemoved 双路径执行，不依赖 ROM
-        // 的杀进程时机）；播放中由原生闸门兜底，不会被杀进程。关闭后走现状逻辑（划掉不停播）。
-        // search: 划掉 后台 清后台 上滑 退出 进程 三星 小米 OneUI MIUI 原生 关闭应用
-        if (!kTvBuild && Platform.isAndroid)
-          AppSwitchTile(
-            title: const Text('划掉后台自动退出'),
-            subtitle: const Text(
-              '仅未播放时生效，划掉后立即退出进程；开启时硬件解码自动让路',
-            ),
-            value: _swipeExitOnTaskRemoved,
-            onChanged: (value) async {
-              setState(() => _swipeExitOnTaskRemoved = value);
-              await _settingsRepository.setSwipeExitOnTaskRemoved(value);
-              await AudioOffloadService.instance.setSwipeExitEnabled(value);
-            },
-          ),
-        // search: 保活 通知 后台 被杀 留存 1002
-        if (!kTvBuild && Platform.isAndroid)
-          AppSwitchTile(
-            title: const Text('常驻保活通知'),
-            subtitle: const Text(
-              '默认关闭；开启后暂停时仍保留后台保活通知，适合严格杀后台的系统',
-            ),
-            value: _keepaliveNotificationEnabled,
-            onChanged: (value) async {
-              setState(() => _keepaliveNotificationEnabled = value);
-              await _settingsRepository.setKeepaliveNotificationEnabled(value);
-              await MediaNotificationService.refreshKeepalive();
-            },
-          ),
-        // search: 暂停 保活 后台 耗电 省电 停止通知 恢复播放
-        // 仅在启用「常驻保活通知」时才显示并生效，避免关闭保活时出现无意义的设置项。
-        if (!kTvBuild && Platform.isAndroid && _keepaliveNotificationEnabled)
-          ListTile(
-          title: const Text('暂停后自动停止保活'),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('暂停达到所选时间后移除后台保活通知以省电；重新播放、小组件、线控耳机均可正常恢复播放'),
-              const Gap(AppSpacing.sm),
-              TvDropdownMenu<int>(
-                items: [
-                  for (final minutes in const [0, 5, 10, 15])
-                    M3EDropdownItem(
-                      label: minutes == 0 ? '关闭' : '$minutes 分钟',
-                      value: minutes,
-                      selected: _idleKeepaliveStopMinutes == minutes,
-                    ),
-                ],
-                singleSelect: true,
-                showChipAnimation: false,
-                fieldStyle: M3EDropdownFieldStyle(
-                  hintText: '选择暂停时长',
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.sm,
-                  ),
-                  selectedTextStyle: Theme.of(context).textTheme.bodyMedium,
-                ),
-                onSelectionChanged: (selected) async {
-                  if (selected.isEmpty) return;
-                  final minutes = selected.first.value;
-                  setState(() => _idleKeepaliveStopMinutes = minutes);
-                  await _settingsRepository.setIdleKeepaliveStopMinutes(
-                    minutes,
-                  );
-                  await MediaNotificationService.refreshKeepalive();
-                },
-              ),
-            ],
-          ),
-        ),
         // search: 自动播放 启动 开机 冷启动 一进来 就播
         AppSwitchTile(
           title: const Text('启动时自动播放'),
-          subtitle: const Text('打开应用后自动开始播放音乐；默认关闭'),
           value: _startupAutoPlayEnabled,
           onChanged: (value) {
             setState(() => _startupAutoPlayEnabled = value);
@@ -7072,7 +6992,6 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 自动打开 播放页 全屏 推起 进播放页 启动
           AppSwitchTile(
             title: const Text('自动打开播放页'),
-            subtitle: const Text('开始播放后自动进入完整播放页'),
             value: _startupAutoPlayOpenPage,
             onChanged: (value) {
               setState(() => _startupAutoPlayOpenPage = value);
@@ -7080,6 +6999,125 @@ class _SettingsPageState extends State<SettingsPage>
             },
           ),
         ],
+        _buildGroupLabel('内容过滤', colorScheme),
+        // 过滤 Live/现场版本
+        // search: 过滤 Live 现场版本 跳过 Live
+        AppSwitchTile(
+          title: const Text('过滤 Live/现场版本'),
+          subtitle: const Text('连播与列表起播时跳过'),
+          value: _skipLiveEnabled,
+          onChanged: (value) {
+            setState(() {
+              _skipLiveEnabled = value;
+            });
+            _settingsRepository.setSkipLiveEnabled(value);
+            context.read<PlayerProvider>().refreshLiveFilterSettings();
+          },
+        ),
+        _buildGroupLabel('异常回退', colorScheme),
+        // search: MV mv 兜底 音轨 视频音轨 播放失败 解码失败 无法播放
+        AppSwitchTile(
+          title: const Text('音频播放失败时尝试 MV 音频'),
+          subtitle: const Text('音频失败时尝试 MV 音轨，版本可能不同'),
+          value: _mvAudioFallbackEnabled,
+          onChanged: (value) {
+            setState(() => _mvAudioFallbackEnabled = value);
+            context.read<PlayerProvider>().setMvAudioFallbackEnabled(value);
+          },
+        ),
+        // 音频焦点下发与事件回调均仅 Android 实现，非 Android 整组隐藏
+        if (supportsAudioFocus) ...[
+          _buildGroupLabel('音频焦点', colorScheme),
+          // 「短暂打断时」是下面这个开关的从属策略：忽略焦点关闭时才有意义
+          // search: 音频焦点 忽略焦点 同时播放 共存 不被打断 焦点
+          AppSwitchTile(
+            title: const Text('允许与其他应用同时播放音频'),
+            subtitle: const Text('开启后不响应任何打断，来电时也不会暂停'),
+            value: _ignoreAudioFocus,
+            onChanged: (value) {
+              setState(() {
+                _ignoreAudioFocus = value;
+              });
+              context.read<PlayerProvider>().setIgnoreAudioFocus(value);
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.xs,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 与「默认音质」一致的标题排版
+                const SettingsSubGroupLabel('来电、语音助手等短暂打断时'),
+                const Gap(AppSpacing.sm),
+                // 与「默认音质」同款 M3E 按钮组；横排 + xs 尺寸 + 紧凑密度，文字过长省略
+                M3EToggleButtonGroup(
+                  actions: const [
+                    M3EToggleButtonGroupAction(
+                      label: Text(
+                        '保持播放',
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
+                    M3EToggleButtonGroupAction(
+                      label: Text(
+                        '暂停（推荐）',
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
+                    M3EToggleButtonGroupAction(
+                      label: Text(
+                        '降低音量',
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
+                  ],
+                  direction: Axis.horizontal,
+                  size: M3EButtonSize.xs,
+                  density: M3EButtonGroupDensity.compact,
+                  selectedIndex: AudioFocusInterruptionMode.values.indexOf(
+                    _audioFocusInterruptionMode,
+                  ),
+                  onSelectedIndexChanged: (index) {
+                    if (index == null) return;
+                    _onAudioFocusModeChanged(
+                      AudioFocusInterruptionMode.values[index],
+                    );
+                  },
+                ),
+                const Gap(AppSpacing.sm),
+                Text(
+                  _audioFocusModeDescription(_audioFocusInterruptionMode),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 「播放过渡」三级子页：暂停淡入淡出、歌曲淡入淡出与自动混音。
+  Widget _buildPlaybackTransitionSubpage(ColorScheme colorScheme) {
+    // 兜底直达路由/历史恢复：平台不支持时也不渲染这组死开关
+    if (!supportsPlaybackTransition) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Gap(AppSpacing.sm),
         // search: 淡入淡出 渐变 音量
         AppSwitchTile(
           title: const Text('暂停淡入淡出'),
@@ -7094,7 +7132,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 歌曲淡入淡出 交叉淡化 crossfade 渐入渐出 叠加 衔接 无缝 过渡
         AppSwitchTile(
           title: const Text('歌曲淡入淡出'),
-          subtitle: const Text('默认关闭；开启后可能导致其他播放功能异常。'),
+          subtitle: const Text('可能导致其他播放功能异常'),
           value: _crossfadeEnabled,
           onChanged: (value) {
             setState(() {
@@ -7132,7 +7170,7 @@ class _SettingsPageState extends State<SettingsPage>
         if (_crossfadeEnabled)
           AppSwitchTile(
             title: const Text('自动混音（AutoMix）'),
-            subtitle: const Text('按节拍对齐过渡点、按节奏自适应时长，BPM 接近时自动对拍'),
+            subtitle: const Text('按节拍对齐过渡点，BPM 接近时自动对拍'),
             value: _automixEnabled,
             onChanged: (value) {
               setState(() {
@@ -7144,101 +7182,64 @@ class _SettingsPageState extends State<SettingsPage>
               context.read<PlayerProvider>().refreshAutomixSettings();
             },
           ),
-        // 过滤 Live/现场版本
-        // search: 过滤 Live 现场版本 跳过 Live
+      ],
+    );
+  }
+
+  /// 「伴唱」三级子页：伴唱开关与伴奏来源。
+  Widget _buildAccompanySubpage(ColorScheme colorScheme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Gap(AppSpacing.sm),
+        // search: 伴唱 伴奏 开关 功能 KTV 显示 隐藏 按钮
         AppSwitchTile(
-          title: const Text('过滤 Live/现场版本'),
-          subtitle: const Text('连播与列表起播时自动跳过标题含 Live/现场 的歌曲'),
-          value: _skipLiveEnabled,
-          onChanged: (value) {
-            setState(() {
-              _skipLiveEnabled = value;
-            });
-            _settingsRepository.setSkipLiveEnabled(value);
-            context.read<PlayerProvider>().refreshLiveFilterSettings();
+          title: const Text('伴唱功能'),
+          subtitle: const Text('播放页显示伴唱按钮；纯伴奏，原曲静音'),
+          value: _accompanyFeatureEnabled,
+          onChanged: (value) async {
+            setState(() => _accompanyFeatureEnabled = value);
+            // 先取 provider：await 之后再用 context 会触发
+            // use_build_context_synchronously。
+            final player = context.read<PlayerProvider>();
+            await _settingsRepository.setAccompanyFeatureEnabled(value);
+            if (!value) {
+              // 关闭即停掉正在播放的伴奏轨，避免「入口已隐藏但伴奏还在响」。
+              unawaited(player.stopAccompany());
+            }
           },
         ),
-        // 「短暂打断时」是下面这个开关的从属策略：忽略焦点关闭时才有意义
-        // search: 音频焦点 忽略焦点 同时播放 共存 不被打断 焦点
-        AppSwitchTile(
-          title: const Text('允许与其他应用同时播放音频'),
-          subtitle: const Text('开启后不响应任何打断，来电时也不会暂停'),
-          value: _ignoreAudioFocus,
-          onChanged: (value) {
-            setState(() {
-              _ignoreAudioFocus = value;
-            });
-            context.read<PlayerProvider>().setIgnoreAudioFocus(value);
-          },
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.xs,
-            AppSpacing.lg,
-            AppSpacing.sm,
+        // 伴奏来源二选一：在线伴奏（酷狗匹配另一条轨） / 端侧分离（本机实时分离）。
+        // 端侧分离只有 full 包才有（编译期 kStemSeparationAvailable）：lite 包里分离
+        // 代码整块被树摇剔除，来源单选留着只剩「在线伴奏」一项、没有意义，故整块隐藏。
+        if (kStemSeparationAvailable && _accompanyFeatureEnabled) ...[
+          // search: 伴奏来源 在线 端侧 分离 人声 tflite 模型 本机 离线
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.xs,
+            ),
+            child: SettingsSubGroupLabel('伴奏来源'),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 与「默认音质」一致的标题排版
-              const SettingsSubGroupLabel('来电、语音助手等短暂打断时'),
-              const Gap(AppSpacing.sm),
-              // 与「默认音质」同款 M3E 按钮组；横排 + xs 尺寸 + 紧凑密度，文字过长省略
-              M3EToggleButtonGroup(
-                actions: const [
-                  M3EToggleButtonGroupAction(
-                    label: Text(
-                      '保持播放',
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                      softWrap: false,
-                    ),
-                  ),
-                  M3EToggleButtonGroupAction(
-                    label: Text(
-                      '暂停（推荐）',
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                      softWrap: false,
-                    ),
-                  ),
-                  M3EToggleButtonGroupAction(
-                    label: Text(
-                      '降低音量',
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                      softWrap: false,
-                    ),
-                  ),
-                ],
-                direction: Axis.horizontal,
-                size: M3EButtonSize.xs,
-                density: M3EButtonGroupDensity.compact,
-                selectedIndex: AudioFocusInterruptionMode.values.indexOf(
-                  _audioFocusInterruptionMode,
-                ),
-                onSelectedIndexChanged: (index) {
-                  if (index == null) return;
-                  _onAudioFocusModeChanged(
-                    AudioFocusInterruptionMode.values[index],
-                  );
-                },
-              ),
-              const Gap(AppSpacing.sm),
-              Text(
-                _audioFocusModeDescription(_audioFocusInterruptionMode),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
+          for (final source in AccompanySource.values)
+            _buildAccompanySourceTile(source),
+        ],
+      ],
+    );
+  }
+
+  /// 「听歌数据」三级子页：云同步、播放历史上传通道与本地听歌统计。
+  Widget _buildListeningDataSubpage(ColorScheme colorScheme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Gap(AppSpacing.sm),
         // search: 听歌数据云同步 听歌 云同步 上传 历史 时长 等级 上报 播放历史 排行
         AppSwitchTile(
           title: const Text('听歌数据云同步'),
-          subtitle: const Text('云端播放历史、听歌排行与听歌时长/等级'),
+          subtitle: const Text('云端历史、排行与听歌等级'),
           value: _uploadListeningDuration,
           onChanged: (value) {
             setState(() {
@@ -7298,7 +7299,7 @@ class _SettingsPageState extends State<SettingsPage>
               ),
               const Gap(AppSpacing.xs),
               Text(
-                '仅影响云端播放历史上传通道，默认酷狗概念版；切换后下一次播放上报生效。',
+                '切换后下一次播放生效',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -7309,7 +7310,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 听歌统计 记录 统计 本地 听歌时长 Last.fm 计数 口径
         AppSwitchTile(
           title: const Text('听歌统计记录'),
-          subtitle: const Text('本地统计听歌排行；按 Last.fm 口径：净播放过半或满 4 分钟记一次'),
+          subtitle: const Text('按 Last.fm 口径统计本地听歌排行'),
           value: _listenStatsRecordingEnabled,
           onChanged: (value) {
             setState(() {
@@ -7325,52 +7326,6 @@ class _SettingsPageState extends State<SettingsPage>
             }
           },
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            0,
-          ),
-          child: const SettingsSubGroupLabel('伴唱'),
-        ),
-        // search: 伴唱 伴奏 开关 功能 KTV 显示 隐藏 按钮
-        AppSwitchTile(
-          title: const Text('伴唱功能'),
-          subtitle: const Text('默认关闭；开启后播放页显示伴唱按钮（纯伴奏，原曲静音）'),
-          value: _accompanyFeatureEnabled,
-          onChanged: (value) async {
-            setState(() => _accompanyFeatureEnabled = value);
-            // 先取 provider：await 之后再用 context 会触发
-            // use_build_context_synchronously。
-            final player = context.read<PlayerProvider>();
-            await _settingsRepository.setAccompanyFeatureEnabled(value);
-            if (!value) {
-              // 关闭即停掉正在播放的伴奏轨，避免「入口已隐藏但伴奏还在响」。
-              unawaited(player.stopAccompany());
-            }
-          },
-        ),
-        // 伴奏来源二选一：在线伴奏（酷狗匹配另一条轨） / 端侧分离（本机实时分离）。
-        // 端侧分离只有 full 包才有（编译期 kStemSeparationAvailable）：lite 包里分离
-        // 代码整块被树摇剔除，来源单选留着只剩「在线伴奏」一项、没有意义，故整块隐藏。
-        if (kStemSeparationAvailable && _accompanyFeatureEnabled) ...[
-          // search: 伴奏来源 在线 端侧 分离 人声 tflite 模型 本机 离线
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              AppSpacing.xs,
-            ),
-            child: Text(
-              '伴奏来源',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-          ),
-          for (final source in AccompanySource.values)
-            _buildAccompanySourceTile(source),
-        ],
       ],
     );
   }
@@ -7391,7 +7346,7 @@ class _SettingsPageState extends State<SettingsPage>
           subtitle: Text(
             notificationsEnabled
                 ? '已开启：播放通知与后台控制可达'
-                : '未开启：后台播放可能被系统限制，请允许本应用发送通知',
+                : '未开启：请允许通知，否则后台可能受限',
           ),
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: () => _openReliabilityPage(
@@ -7404,8 +7359,8 @@ class _SettingsPageState extends State<SettingsPage>
           title: const Text('电池优化豁免'),
           subtitle: Text(
             ignoringBattery
-                ? '已豁免：后台播放不易被省电策略冻结'
-                : '未豁免：请将本应用加入电池优化白名单，避免后台被限制',
+                ? '已豁免：后台不易被冻结'
+                : '未豁免：请加入电池优化白名单',
           ),
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: () => _openReliabilityPage(
@@ -7417,7 +7372,7 @@ class _SettingsPageState extends State<SettingsPage>
         ListTile(
           leading: const Icon(Icons.settings_applications_outlined),
           title: const Text('自启动与后台限制'),
-          subtitle: const Text('部分 ROM 的自启动、后台活动限制需在应用详情中确认'),
+          subtitle: const Text('部分 ROM 需在应用详情中手动确认'),
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: () => _openReliabilityPage(
             BackgroundReliabilityService.instance.openAppDetails,
@@ -7431,10 +7386,86 @@ class _SettingsPageState extends State<SettingsPage>
             0,
           ),
           child: Text(
-            '若后台播放被系统清理，请依次检查以上三项；不同机型的入口名称可能不同。',
+            '若后台播放被清理，请依次检查以上三项',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
+          ),
+        ),
+        _buildGroupLabel('后台行为', colorScheme),
+        // 划掉后台自动退出：仅 Android 手机（非 TV）显示，默认关闭。
+        // 开启时所有手机仅未播放时从最近任务划掉才立即退出进程（由原生
+        // stopWithTask 任务移除监听与 onTaskRemoved 双路径执行，不依赖 ROM
+        // 的杀进程时机）；播放中由原生闸门兜底，不会被杀进程。关闭后走现状逻辑（划掉不停播）。
+        // search: 划掉 后台 清后台 上滑 退出 进程 三星 小米 OneUI MIUI 原生 关闭应用
+        if (!kTvBuild && Platform.isAndroid)
+          AppSwitchTile(
+            title: const Text('划掉后台自动退出'),
+            subtitle: const Text(
+              '仅未播放时退出；开启时硬件解码自动让路',
+            ),
+            value: _swipeExitOnTaskRemoved,
+            onChanged: (value) async {
+              setState(() => _swipeExitOnTaskRemoved = value);
+              await _settingsRepository.setSwipeExitOnTaskRemoved(value);
+              await AudioOffloadService.instance.setSwipeExitEnabled(value);
+            },
+          ),
+        // search: 保活 通知 后台 被杀 留存 1002
+        if (!kTvBuild && Platform.isAndroid)
+          AppSwitchTile(
+            title: const Text('常驻保活通知'),
+            subtitle: const Text(
+              '暂停时仍保留保活通知，适合严格杀后台的系统',
+            ),
+            value: _keepaliveNotificationEnabled,
+            onChanged: (value) async {
+              setState(() => _keepaliveNotificationEnabled = value);
+              await _settingsRepository.setKeepaliveNotificationEnabled(value);
+              await MediaNotificationService.refreshKeepalive();
+            },
+          ),
+        // search: 暂停 保活 后台 耗电 省电 停止通知 恢复播放
+        // 仅在启用「常驻保活通知」时才显示并生效，避免关闭保活时出现无意义的设置项。
+        if (!kTvBuild && Platform.isAndroid && _keepaliveNotificationEnabled)
+          ListTile(
+          title: const Text('暂停后自动停止保活'),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('暂停到所选时长后移除保活通知'),
+              const Gap(AppSpacing.sm),
+              TvDropdownMenu<int>(
+                items: [
+                  for (final minutes in const [0, 5, 10, 15])
+                    M3EDropdownItem(
+                      label: minutes == 0 ? '关闭' : '$minutes 分钟',
+                      value: minutes,
+                      selected: _idleKeepaliveStopMinutes == minutes,
+                    ),
+                ],
+                singleSelect: true,
+                showChipAnimation: false,
+                fieldStyle: M3EDropdownFieldStyle(
+                  hintText: '选择暂停时长',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  selectedTextStyle: Theme.of(context).textTheme.bodyMedium,
+                ),
+                onSelectionChanged: (selected) async {
+                  if (selected.isEmpty) return;
+                  final minutes = selected.first.value;
+                  setState(() => _idleKeepaliveStopMinutes = minutes);
+                  await _settingsRepository.setIdleKeepaliveStopMinutes(
+                    minutes,
+                  );
+                  await MediaNotificationService.refreshKeepalive();
+                },
+              ),
+            ],
           ),
         ),
       ],
@@ -7478,7 +7509,7 @@ class _SettingsPageState extends State<SettingsPage>
     final onDevice = source == AccompanySource.onDevice;
     final unavailable = onDevice && !StemSeparationService.instance.available;
     final subtitle = unavailable
-        ? '不可用：当前安装包不含分离模型，或不是 Android 设备'
+        ? '不可用：缺少分离模型或非 Android'
         : source.description;
     return RadioListTile<AccompanySource>(
       // search-item: 在线伴奏 | 伴奏来源 在线 酷狗匹配 另一条轨 原唱
@@ -7506,7 +7537,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「屏幕与视频」三级子页：Zen 长按、横屏沉浸、常亮、MV 画中画与弹幕。
+  /// 「屏幕、视频与弹幕」三级子页：Zen 长按、横屏沉浸、常亮、MV 画中画与弹幕。
   Widget _buildScreenVideoSubpage(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -7535,55 +7566,46 @@ class _SettingsPageState extends State<SettingsPage>
             kLandscapeImmersiveEnabled = value;
           },
         ),
-        // search: 屏幕常亮 常亮 息屏
-        AppSwitchTile(
-                    title: const Text('播放时保持屏幕常亮'),
-          subtitle: Platform.isWindows
-              ? const Text('当前 Windows 版本尚未支持此原生选项')
-              : null,
-          value: Platform.isWindows ? false : _keepScreenOn,
-          onChanged: Platform.isWindows
-              ? null
-              : (value) {
-                  setState(() {
-                    _keepScreenOn = value;
-                  });
-                  _settingsRepository.setKeepScreenOn(value);
-                  WakelockService.instance.setSettingEnabled(value);
-                },
-        ),
+        if (!Platform.isWindows)
+          // search: 屏幕常亮 常亮 息屏
+          AppSwitchTile(
+            title: const Text('播放时保持屏幕常亮'),
+            value: _keepScreenOn,
+            onChanged: (value) {
+              setState(() {
+                _keepScreenOn = value;
+              });
+              _settingsRepository.setKeepScreenOn(value);
+              WakelockService.instance.setSettingEnabled(value);
+            },
+          ),
         _buildGroupLabel('视频与弹幕', colorScheme),
-        // MV 画中画：按 Home 自动进入（手动按钮始终可用）
-        FutureBuilder<bool>(
-          future: SettingsRepository().getAutoPipEnabled(),
-          builder: (context, snapshot) {
-            final enabled = snapshot.data ?? false;
-            // search: 画中画 pip 悬浮
-            return AppSwitchTile(
-              secondary: Icon(
-                Icons.picture_in_picture_alt,
-                color: colorScheme.primary,
-              ),
-              title: const Text('播放 MV 时自动画中画'),
-              subtitle: Platform.isWindows
-                  ? const Text('当前 Windows 版本暂不支持画中画')
-                  : null,
-              value: Platform.isWindows ? false : enabled,
-              onChanged: Platform.isWindows
-                  ? null
-                  : (v) async {
-                      await SettingsRepository().setAutoPipEnabled(v);
-                      setState(() {});
-                    },
-            );
-          },
-        ),
+        // MV 画中画：按 Home 自动进入（手动按钮始终可用）；Windows 无该原生能力不显示
+        if (!Platform.isWindows)
+          FutureBuilder<bool>(
+            future: SettingsRepository().getAutoPipEnabled(),
+            builder: (context, snapshot) {
+              final enabled = snapshot.data ?? false;
+              // search: 画中画 pip 悬浮
+              return AppSwitchTile(
+                secondary: Icon(
+                  Icons.picture_in_picture_alt,
+                  color: colorScheme.primary,
+                ),
+                title: const Text('播放 MV 时自动画中画'),
+                value: enabled,
+                onChanged: (v) async {
+                  await SettingsRepository().setAutoPipEnabled(v);
+                  setState(() {});
+                },
+              );
+            },
+          ),
         // MV 弹幕：控制是否在 MV 播放页叠加弹幕层
         // search: MV 弹幕 弹幕 视频 滚动
         AppSwitchTile(
           secondary: Icon(Icons.subtitles_outlined, color: colorScheme.primary),
           title: const Text('显示 MV 弹幕'),
-          subtitle: const Text('在 MV 播放页叠加弹幕'),
           value: _mvDanmakuEnabled,
           onChanged: (v) async {
             setState(() => _mvDanmakuEnabled = v);
@@ -7664,7 +7686,6 @@ class _SettingsPageState extends State<SettingsPage>
                   color: colorScheme.primary,
                 ),
                 title: const Text('显示歌曲弹幕'),
-                subtitle: const Text('在播放页叠加歌曲弹幕'),
                 value: enabled,
                 onChanged: (v) {
                   _settingsRepository.setSongDanmakuEnabled(v);
@@ -7744,7 +7765,7 @@ class _SettingsPageState extends State<SettingsPage>
                   valueListenable: SettingsRepository.songDanmakuReadOnly,
                   builder: (context, readOnly, _) => AppSwitchTile(
                     title: const Text('只看弹幕'),
-                    subtitle: const Text('隐藏播放页的发弹幕按钮，仅浏览弹幕'),
+                    subtitle: const Text('隐藏发弹幕按钮'),
                     value: readOnly,
                     onChanged: (v) {
                       _settingsRepository.setSongDanmakuReadOnly(v);
@@ -7758,7 +7779,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「列表与交互」三级子页：本地音乐评论区、MiniPlayer 滑动切歌、歌单排序、
+  /// 「列表、评论与匹配」三级子页：本地音乐评论区、MiniPlayer 滑动切歌、歌单排序、
   /// 封面流歌单源与 FM 电台。
   Widget _buildListInteractionSubpage(ColorScheme colorScheme) {
     return Column(
@@ -7786,7 +7807,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 自动匹配 在线信息 匹配 封面 歌词 评论 本地歌曲
         AppSwitchTile(
                     title: const Text('自动匹配在线信息'),
-          subtitle: const Text('为本地与云盘歌曲搜索匹配在线歌曲，补充封面、歌词与评论区'),
+          subtitle: const Text('为本地与云盘歌曲补充封面、歌词与评论'),
           value: _autoMatchOnlineInfo,
           onChanged: (value) {
             setState(() => _autoMatchOnlineInfo = value);
@@ -7804,7 +7825,7 @@ class _SettingsPageState extends State<SettingsPage>
               subtitle: Text(
                 running
                     ? '匹配中 ${match.autoMatchDone}/${match.autoMatchTotal}'
-                    : '手动触发一轮全库匹配（忽略开关与冷却）',
+                    : '无视开关与冷却，手动匹配一轮',
               ),
               enabled: !running,
               onTap: () {
@@ -7820,7 +7841,7 @@ class _SettingsPageState extends State<SettingsPage>
         ListTile(
           leading: Icon(Icons.clear_all, color: colorScheme.primary),
           title: const Text('清除全部匹配记录'),
-          subtitle: const Text('清空后自动匹配将重新搜索所有本地歌曲'),
+          subtitle: const Text('清空后自动匹配会重新搜索'),
           onTap: () async {
             final confirmed = await showGlassConfirmDialog(
               context: context,
@@ -7857,7 +7878,6 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 播放页 全屏播放器 封面 滑动切歌 横滑 切歌 cover swipe
         AppSwitchTile(
           title: const Text('播放页封面滑动切歌'),
-          subtitle: const Text('全屏播放器左右滑动封面切换上一首 / 下一首'),
           value: _coverSwipeSwitch,
           onChanged: (value) {
             setState(() => _coverSwipeSwitch = value);
@@ -7866,7 +7886,7 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         // search: 收藏 歌单 排序 最近点击 顺序
         AppSwitchTile(
-                    title: const Text('收藏歌单按最近点击排序'),
+          title: const Text('收藏歌单按最近点击排序'),
           value: _sortCollectedByLatestClick,
           onChanged: (value) {
             setState(() {
@@ -7875,6 +7895,29 @@ class _SettingsPageState extends State<SettingsPage>
             _settingsRepository.setSortCollectedByLatestClick(value);
           },
         ),
+        // 歌单歌曲字母索引条：标题排序时右侧出现拖动条，拖哪滚到哪。
+        // 从「导航与窗口布局」移入：属于列表交互而非窗口布局。
+        // search: 字母索引 A-Z 滚动条 歌单排序 歌曲名称 字母条 拖动索引 az index bar
+        AppSwitchTile(
+          title: const Text('字母索引条'),
+          subtitle: const Text('标题排序时的右侧拖动条'),
+          value: _playlistAlphabetIndexBar,
+          onChanged: (value) async {
+            setState(() => _playlistAlphabetIndexBar = value);
+            await _settingsRepository.setPlaylistAlphabetIndexBarEnabled(value);
+          },
+        ),
+      ],
+    );
+  }
+
+  /// 主页管理 section：Tab 显示/隐藏与排序 + 封面流歌单源。
+  Widget _buildTabManagementSection(ColorScheme colorScheme) {
+    // search-item: 主页 Tab 管理 | tab 标签页 主页
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _TabManagementPanel(),
         const Gap(AppSpacing.sm),
         _buildGroupLabel('封面流', colorScheme),
         // search-item: 封面流歌单源 | 封面流 数据源 歌单源 每日推荐 私人FM 红心 探索 小众 刷歌推荐 source
@@ -7925,12 +7968,6 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 主页管理 section：Tab 显示/隐藏开关 + 拖拽排序（直接内嵌，免二次点击）
-  Widget _buildTabManagementSection(ColorScheme colorScheme) {
-    // search-item: 主页 Tab 管理 | tab 标签页 主页
-    return const _TabManagementPanel();
-  }
-
   /// 桌面快捷方式 section：Android 长按应用图标快捷入口的显示/隐藏、排序（直接内嵌，免二次点击）
   /// 震动反馈：总开关 + 七个交互类别细分。
   ///
@@ -7949,7 +7986,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 震动 振动 马达 触觉 haptic 反馈 手感 震感 不震动 关闭震动
         AppSwitchTile(
           title: const Text('震动反馈'),
-          subtitle: const Text('总开关。关闭后全站按钮、滑块与手势都不再震动'),
+          subtitle: const Text('关闭后全站不再震动'),
           value: AppHaptics.enabled,
           onChanged: (value) {
             // 先给本次操作留一点手感，再落盘：关总开关时这次仍会震动，
@@ -7974,7 +8011,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 播放控制 播放键 暂停 上一首 下一首 切歌 播放模式 收藏 红心 进度条
           AppSwitchTile(
             title: const Text('播放控制按钮'),
-            subtitle: const Text('播放/暂停、上一首/下一首、播放模式、收藏、进度条落点'),
+            subtitle: const Text('播放/暂停、切歌、收藏等按钮'),
             value: AppHaptics.isCategoryEnabled(HapticCategory.transport),
             onChanged: (value) =>
                 _setHapticCategoryEnabled(HapticCategory.transport, value),
@@ -7990,7 +8027,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 列表 歌曲行 歌单行 条目 点击 长按 更多菜单 评论行
           AppSwitchTile(
             title: const Text('列表条目'),
-            subtitle: const Text('歌曲行、歌单行的点击与长按，评论行的点击'),
+            subtitle: const Text('歌曲/歌单/评论行的点击与长按'),
             value: AppHaptics.isCategoryEnabled(HapticCategory.listItem),
             onChanged: (value) =>
                 _setHapticCategoryEnabled(HapticCategory.listItem, value),
@@ -8004,7 +8041,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 导航 底部导航栏 标签 切换 分段控件 侧边栏 tab
           AppSwitchTile(
             title: const Text('导航切换'),
-            subtitle: const Text('底部导航栏与侧边栏、分段控件、播放页标签条'),
+            subtitle: const Text('导航栏、侧边栏、分段控件与页签'),
             value: AppHaptics.isCategoryEnabled(HapticCategory.navigation),
             onChanged: (value) =>
                 _setHapticCategoryEnabled(HapticCategory.navigation, value),
@@ -8018,7 +8055,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 开关 按钮 下拉菜单 复选 单选 按压 设置项
           AppSwitchTile(
             title: const Text('开关与按钮'),
-            subtitle: const Text('设置项开关、下拉菜单与各类按钮的按压反馈'),
+            subtitle: const Text('设置项开关、菜单与按钮'),
             value: AppHaptics.isCategoryEnabled(HapticCategory.control),
             onChanged: (value) =>
                 _setHapticCategoryEnabled(HapticCategory.control, value),
@@ -8032,7 +8069,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 滑块 拖动 音量条 进度条 刻度 吸附 滑条
           AppSwitchTile(
             title: const Text('滑块调节'),
-            subtitle: const Text('音量、进度条与设置类滑块的拖动与吸附（含 m3e 滑条）'),
+            subtitle: const Text('音量、进度条与设置滑块'),
             value: AppHaptics.isCategoryEnabled(HapticCategory.slider),
             onChanged: (value) =>
                 _setHapticCategoryEnabled(HapticCategory.slider, value),
@@ -8046,7 +8083,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 手势 长按 封面 滑动切歌 歌词行 下拉刷新 拖拽
           AppSwitchTile(
             title: const Text('手势与长按'),
-            subtitle: const Text('长按封面、滑动切歌、点击歌词行、下拉刷新'),
+            subtitle: const Text('长按封面、滑动切歌、歌词行点击'),
             value: AppHaptics.isCategoryEnabled(HapticCategory.gesture),
             onChanged: (value) =>
                 _setHapticCategoryEnabled(HapticCategory.gesture, value),
@@ -8060,7 +8097,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 悬浮 迷你播放器 播放条 悬浮条 圆盘 拖拽 拖动 长按 secondary mini player
           AppSwitchTile(
             title: const Text('悬浮播放器拖拽'),
-            subtitle: const Text('长按拾起悬浮圆盘、拖过停靠位切换点时的震动；浮起动效不受本开关影响'),
+            subtitle: const Text('长按拾起与切换停靠位；不影响浮起动效'),
             value: AppHaptics.isCategoryEnabled(HapticCategory.floatingPlayer),
             onChanged: (value) =>
                 _setHapticCategoryEnabled(HapticCategory.floatingPlayer, value),
@@ -8083,7 +8120,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 音乐 节奏 鼓点 节拍 震动 低音 马达 踩点 律动
         AppSwitchTile(
           title: const Text('音乐节奏震动'),
-          subtitle: const Text('跟着鼓点震动。默认关闭；播放中生效，无需开启频谱显示，范围可在下方选择'),
+          subtitle: const Text('随鼓点震动；默认关闭'),
           value: _musicHapticsEnabled,
           onChanged: (value) async {
             setState(() => _musicHapticsEnabled = value);
@@ -8215,7 +8252,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 高频 军鼓 踩镲 镲片 细节
           AppSwitchTile(
             title: const Text('高频触发'),
-            subtitle: const Text('让军鼓、踩镲这类高频瞬态也震一下。关掉只剩低音鼓'),
+            subtitle: const Text('开启后军鼓、踩镲也震动'),
             value: _musicHapticsSnare,
             onChanged: (value) async {
               setState(() => _musicHapticsSnare = value);
@@ -8241,9 +8278,7 @@ class _SettingsPageState extends State<SettingsPage>
         if (AppHaptics.enabled)
           AppSwitchTile(
             title: const Text('兼容模式'),
-            subtitle: const Text(
-              '默认使用系统震动接口。如果点按时没有震动，可开启此项改为直接控制马达；不影响音乐节奏震动',
-            ),
+            subtitle: const Text('点按没有震动时开启，改为直接控制马达；不影响音乐节奏震动'),
             value: AppHaptics.compatMode,
             onChanged: (value) {
               // 先切再震：这一下就是新模式的手感，用户当场能判断有没有用。
@@ -8357,7 +8392,7 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   /// AI 代理接口（MCP）section：外部 AI 客户端经 MCP 调用播放器的全部设置。
-  /// 独立一栏而非并入「缓存与数据」：能力面与风险面都独立，需要单独可见/可控。
+  /// 独立一栏而非并入「本地服务与数据」：能力面与风险面都独立，需要单独可见/可控。
   Widget _buildAiAgentSection(ColorScheme colorScheme) {
     // search-item: AI 代理接口 | AI 代理 mcp 大模型 智能体 claude 调用
     return const McpAgentSection();
@@ -8406,7 +8441,7 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
-  /// 缓存与数据（已并入原「在线音乐」二级页的内容）。
+  /// 本地服务与数据（已并入原「在线音乐」二级页的内容）。
   Widget _buildCacheSection(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8448,7 +8483,7 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         _settingsDescription(
           context,
-          '本地 Rust 服务器运行中，推荐/排行/搜索/播放/登录等数据接口均通过本地处理（点击上方可重启）',
+          '推荐、搜索、播放等请求经本地处理',
           colorScheme,
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
@@ -8666,7 +8701,7 @@ class _SettingsPageState extends State<SettingsPage>
     // search: 重置设置 恢复默认 默认值 保留登录
     final tile = ListTile(
       title: const Text('还原所有设置'),
-      subtitle: const Text('恢复默认值，保留登录状态；重启应用后生效'),
+      subtitle: const Text('保留登录状态，重启后生效'),
       leading: const Icon(Icons.settings_backup_restore),
       enabled: !_isResettingSettings,
       onTap: _isResettingSettings ? null : _confirmResetAllSettings,
@@ -8705,8 +8740,8 @@ class _SettingsPageState extends State<SettingsPage>
           title: const Text('新版本提醒'),
           subtitle: Text(
             Platform.isWindows
-                ? '启动时检查并展示更新说明，可下载更新包后重启安装'
-                : '启动时检查 GitHub 发布的新版本，发现后提示一次',
+                ? '启动时检查更新，下载后重启安装'
+                : '启动时检查新版本并提示一次',
           ),
           value: _updateReminderEnabled,
           onChanged: (value) {
@@ -8781,7 +8816,7 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         _settingsDescription(
           context,
-          '渲染引擎在应用构建时确定，运行中无法切换。· Skia 版：兼容性优先，适用于 32 位/老旧设备；· Impeller 版：图形更流畅，适用于新设备。如需切换，请安装对应构建版本。',
+          '构建时确定，运行中无法切换。',
           colorScheme,
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
@@ -10167,7 +10202,7 @@ class _DisplayScaleTileState extends State<_DisplayScaleTile> {
             AppSpacing.sm,
           ),
           child: Text(
-            '显示大小：与系统同名设置一致，整体等比放大或缩小界面，一屏能显示的内容随之增减',
+            '整体等比缩放界面',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),

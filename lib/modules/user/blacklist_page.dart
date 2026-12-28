@@ -112,34 +112,51 @@ class _BlacklistPageState extends State<BlacklistPage>
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<BlacklistProvider>();
-    return Scaffold(
-      appBar: AppBar(
-        leading: glassBackLeading(context),
-        title: const Text('黑名单管理'),
-        bottom: GlassTabBar(
-          labels: [
-            for (var i = 0; i < _labels.length; i++)
-              _tabTitle(i, provider),
-          ],
-          selectedIndex: _tabController.index,
-          // 横滑时父页不一定重绘，指示器交给组件自己跟 controller 走。
-          indexAnimation: _tabController.animation,
-          indexOf: () => _tabController.index,
-          onSelect: (index) => _tabController.animateTo(index),
-          materialBuilder: () => TabBar(
-            controller: _tabController,
-            tabs: [
-              for (var i = 0; i < _labels.length; i++)
-                Tab(text: _tabTitle(i, provider)),
-            ],
-          ),
-        ),
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层覆盖整条顶栏（含页签条）；黑名单列表顶部让出顶栏高度，滚动内容
+    // 从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost
+        ? glassTopContentInset(context, bottomBarHeight: kTextTabBarHeight)
+        : 0;
+    final PreferredSizeWidget tabBar = GlassTabBar(
+      labels: [
+        for (var i = 0; i < _labels.length; i++)
+          _tabTitle(i, provider),
+      ],
+      selectedIndex: _tabController.index,
+      // 横滑时父页不一定重绘，指示器交给组件自己跟 controller 走。
+      indexAnimation: _tabController.animation,
+      indexOf: () => _tabController.index,
+      onSelect: (index) => _tabController.animateTo(index),
+      materialBuilder: () => TabBar(
+        controller: _tabController,
+        tabs: [
+          for (var i = 0; i < _labels.length; i++)
+            Tab(text: _tabTitle(i, provider)),
+        ],
       ),
+    );
+    return Scaffold(
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(
+              context,
+              leading: glassBackLeading(context),
+              title: const Text('黑名单管理'),
+              bottom: tabBar,
+            )
+          : AppBar(
+              leading: glassBackLeading(context),
+              title: const Text('黑名单管理'),
+              bottom: tabBar,
+            ),
       body: ContentWidth(
         child: TabBarView(
           controller: _tabController,
           children: [
-            for (final label in _labels) _buildTab(context, label, provider),
+            for (final label in _labels)
+              _buildTab(context, label, provider, topInset),
           ],
         ),
       ),
@@ -158,6 +175,7 @@ class _BlacklistPageState extends State<BlacklistPage>
     BuildContext context,
     String label,
     BlacklistProvider provider,
+    double topInset,
   ) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
@@ -166,6 +184,7 @@ class _BlacklistPageState extends State<BlacklistPage>
       return _buildHint(
         cs,
         tt,
+        topInset: topInset,
         icon: Icons.lock_outline,
         text: '当前未登录，登录后可管理黑名单',
       );
@@ -176,12 +195,13 @@ class _BlacklistPageState extends State<BlacklistPage>
     final error = provider.errorOf(label);
     final entries = provider.entries(label);
     if (error != null && entries.isEmpty) {
-      return _buildErrorState(context, cs, tt, label);
+      return _buildErrorState(context, cs, tt, label, topInset);
     }
     if (provider.isLoaded(label) && entries.isEmpty) {
       return _buildHint(
         cs,
         tt,
+        topInset: topInset,
         icon: label == 'singer'
             ? Icons.visibility_off_outlined
             : Icons.thumb_down_off_alt,
@@ -192,7 +212,9 @@ class _BlacklistPageState extends State<BlacklistPage>
     return Md3PullToRefresh(
       onRefresh: () => _refresh(label),
       child: ListView.builder(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.all(
+          AppSpacing.lg,
+        ).copyWith(top: AppSpacing.lg + topInset),
         itemCount: entries.length + (provider.hasMore(label) ? 1 : 0) + 1,
         itemBuilder: (context, i) {
           // 首行：拉取失败但已有内容时的错误横幅（含重试）
@@ -217,9 +239,12 @@ class _BlacklistPageState extends State<BlacklistPage>
     ColorScheme cs,
     TextTheme tt,
     String label,
+    double topInset,
   ) {
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.xxl),
+      padding: const EdgeInsets.all(
+          AppSpacing.xxl,
+        ).copyWith(top: AppSpacing.xxl + topInset),
       children: [
         const Gap(AppSpacing.xxl),
         Icon(
@@ -324,10 +349,13 @@ class _BlacklistPageState extends State<BlacklistPage>
     TextTheme tt, {
     required IconData icon,
     required String text,
+    double topInset = 0,
     String? hint,
   }) {
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.xxl),
+      padding: const EdgeInsets.all(
+          AppSpacing.xxl,
+        ).copyWith(top: AppSpacing.xxl + topInset),
       children: [
         const Gap(AppSpacing.xxl),
         Icon(icon, size: 48, color: cs.onSurfaceVariant.withValues(alpha: 0.4)),

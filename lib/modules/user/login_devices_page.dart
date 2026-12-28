@@ -12,6 +12,7 @@ import '../../services/kugou_api/kugou_api_client.dart';
 import '../../services/kugou_api/kugou_models.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/md3_pull_to_refresh.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 
 /// 登录设备管理：展示当前登录账号的全部登录设备，支持把非本机设备踢下线。
 /// 数据来自 /login/device（酷狗 get_dev），作用域天然是当前 token/userid ——
@@ -103,25 +104,34 @@ class _LoginDevicesPageState extends State<LoginDevicesPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；设备列表顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('登录设备管理')),
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(context, title: const Text('登录设备管理'))
+          : AppBar(title: const Text('登录设备管理')),
       body: ContentWidth(
         child: _loading
             ? const Center(child: M3ELoadingIndicator())
             : Md3PullToRefresh(
                 onRefresh: _fetch,
-                child: _buildList(context, cs),
+                child: _buildList(context, cs, topInset),
               ),
       ),
     );
   }
 
-  Widget _buildList(BuildContext context, ColorScheme cs) {
+  Widget _buildList(BuildContext context, ColorScheme cs, double topInset) {
     final tt = Theme.of(context).textTheme;
     final snap = _snapshot;
     if (_error != null || snap == null) {
       return ListView(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
+        padding: const EdgeInsets.all(
+          AppSpacing.xxl,
+        ).copyWith(top: AppSpacing.xxl + topInset),
         children: [
           const Gap(AppSpacing.xxl),
           Icon(
@@ -148,7 +158,9 @@ class _LoginDevicesPageState extends State<LoginDevicesPage> {
     }
     if (snap.devices.isEmpty) {
       return ListView(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
+        padding: const EdgeInsets.all(
+          AppSpacing.xxl,
+        ).copyWith(top: AppSpacing.xxl + topInset),
         children: [
           const Gap(AppSpacing.xxl),
           Icon(
@@ -166,7 +178,9 @@ class _LoginDevicesPageState extends State<LoginDevicesPage> {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(
+          AppSpacing.lg,
+        ).copyWith(top: AppSpacing.lg + topInset),
       itemCount: snap.devices.length + 1,
       itemBuilder: (context, i) {
         if (i == 0) return _summaryHeader(context, cs, tt, snap.devices.length);

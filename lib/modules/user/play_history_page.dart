@@ -227,7 +227,7 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
         final bool glass = glassAppBarFloats();
         return Scaffold(
           // 玻璃态 body 延伸到顶栏之下：这是「顶栏背后有内容可被采样」的前提。
-          extendBodyBehindAppBar: glass,
+          extendBodyBehindAppBar: glass || frostAppBarFloats(context),
           // 五件套统一走 [glassAppBar]。本页顶栏有切换条（bottom），遮罩只能
           // 盖到「状态栏 + 工具栏」，否则切换条被糊住、透不出下方内容。
           appBar: glassAppBar(
@@ -353,12 +353,14 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
   /// 必须用**宿主子树里**的 context 读（宿主把胶囊预留注入在
   /// `padding.bottom` 上）；玻璃关闭时返回 0，调用方直接传 `null`。
   double _glassBottomInset(BuildContext context) =>
-      glassAppBarFloats() ? MediaQuery.paddingOf(context).bottom : 0;
+      appBarFloats(context) ? MediaQuery.paddingOf(context).bottom : 0;
 
   // ---- 云端历史 Tab ----
 
   Widget _buildCloudBody(BuildContext context) {
     final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏与液态玻璃同一套浮顶栏列表布局（显式内衬、不塞计数行）。
+    final bool floats = glass || frostAppBarFloats(context);
     final loggedIn = context.watch<KugouProvider>().isLoggedIn;
     final stats = context.watch<ListenStatsProvider>();
     if (!loggedIn) return _buildCloudNotLoggedIn();
@@ -392,7 +394,7 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           // 玻璃态写显式 padding 会关掉 ScrollView 对 MediaQuery 的自动补白，
           // 所以顶部内衬与底部系统净空都要显式补；非玻璃态保持 null 原样。
-          padding: glass
+          padding: floats
               ? EdgeInsets.only(
                   // 状态栏 + 工具栏 + 切换条 + 2×遮罩 overhang；切换条高度取
                   // [GlassSegmentBar.height]，与 AppBar.bottom 的 preferredSize
@@ -427,7 +429,7 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
         ),
       ),
     );
-    if (glass) return list;
+    if (floats) return list;
     return Column(
       children: [
         _buildCloudHeader(entries.length, stats.historyHasMore),
@@ -521,13 +523,15 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
 
   Widget _buildLocalBody(BuildContext context, List<Song> displaySongs) {
     final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏与液态玻璃同一套浮顶栏列表布局。
+    final bool floats = glass || frostAppBarFloats(context);
     if (_localLoading) {
       return const Center(child: M3ELoadingIndicator());
     }
     if (displaySongs.isEmpty) return _buildLocalEmpty();
     final Widget list = ListView.builder(
       // 玻璃态显式 padding 会关掉自动补白，顶部内衬与底部净空都要显式补。
-      padding: glass
+      padding: floats
           ? EdgeInsets.only(
               // 同上方列表：内衬口径一致，切换条高度与 AppBar.bottom 同源。
               top: glassTopContentInsetWithMask(
@@ -578,7 +582,7 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
         );
       },
     );
-    if (glass) return list;
+    if (floats) return list;
     return Column(
       children: [
         _buildHeader(displaySongs),

@@ -2119,7 +2119,7 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
       backgroundColor: _fg.withValues(alpha: 0.12),
       iconColor: _fg.withValues(alpha: 0.54),
     );
-    // 「播放页封面滑动切歌」开关（设置 → 播放 → 列表与交互，默认开启）：
+    // 「播放页封面滑动切歌」开关（设置 → 播放 → 列表、评论与匹配，默认开启）：
     // 与 TV / 车机门控串联，任一为 false 都不挂手势。订阅镜像而非读盘，设置页
     // 改完已打开的播放页即时生效；CoverFlipCrossfade.didUpdateWidget 已有
     // 「手势被关掉 → 撤掉在飞的手势路径」分支，无需在这里手动收尾。
@@ -5121,14 +5121,6 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
     final spacing = isExpanded ? 8.0 : 12.0;
     final skipIconSize = isExpanded ? 30.0 : 38.0;
     final playIconSize = isExpanded ? 44.0 : 54.0;
-    // 传输按钮线宽跟随同一页的「已播放进度条」：AM 页进度条是 md3Style=false 的
-    // 2px 常态轨道（见 _buildProgressBar；PlayerSeekBar 的 _idleFlatHeight），
-    // 所以按钮线宽取它的 2 倍（侧键 4px）与 3 倍（播放键 6px），保留「播放键比
-    // 侧键更粗」的层级。strokeWidth 是 24 基准 viewBox 单位、渲染时按 size/24
-    // 缩放（iconic_morph 的 _StaticIconPainter），故必须按各自图标尺寸反算成
-    // viewBox 值，常态档与停靠档的屏幕线宽才都恒为 4px / 6px。
-    const double amProgressBarStroke = 2.0;
-    final skipStrokeWidth = amProgressBarStroke * 2 * 24 / skipIconSize;
     final song = playerProvider.currentSong;
     // 根据歌曲来源（本地/在线）选择对应的收藏 Provider
     final isOnline = song is Song && song.isOnline;
@@ -5171,7 +5163,7 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
           ),
         ),
         // 上一曲 / 播放暂停 / 下一曲：中央为 PlayPauseMorphIcon 双轨实心形变，
-        // prev/next 点击描边重绘
+        // prev/next 为实心切歌图标，点击时播一次形变
         AMTransportControls(
           playIconColor: _fg,
           skipIconColor: _fg,
@@ -5179,7 +5171,6 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
           skipIconSize: skipIconSize,
           playIconSize: playIconSize,
           spacing: spacing,
-          strokeWidth: skipStrokeWidth,
           onPrevious: () {
             AppHaptics.click(HapticCategory.transport);
             playerProvider.previous();
@@ -6142,7 +6133,7 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
                       onChanged: theme.setUseArtistPhotoBackground,
                     ),
                   ),
-                  // 歌曲弹幕：与设置页「屏幕与视频」、MD3 播放页是同一个开关。
+                  // 歌曲弹幕：与设置页「屏幕、视频与弹幕」、MD3 播放页是同一个开关。
                   // 读静态镜像 ValueNotifier —— setter 写盘前就更新它，所以弹层
                   // 与封面区弹幕层同时生效，不需要 setState/setSheetState。
                   // tv: 弹幕正文输入依赖软键盘，TV 包不挂载弹幕层，故此处也不显示。

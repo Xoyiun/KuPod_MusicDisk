@@ -8,7 +8,9 @@ import 'package:provider/provider.dart';
 
 import '../../providers/kugou_provider.dart';
 import '../../services/kugou_api/kugou_models.dart';
+import '../../widgets/glass_floating_header.dart';
 import '../../widgets/md3_pull_to_refresh.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 import '../../widgets/playlist_cover_hero.dart';
 import '../../widgets/smart_artwork_image.dart';
 import 'audiobook_album_detail_page.dart';
@@ -131,13 +133,14 @@ class _AudiobookFreeLibraryPageState extends State<AudiobookFreeLibraryPage> {
     // 同一 id 只有首次出现的条目参与飞行（避免同子树重复 tag）。
     final heroFirstIndex = firstIndexById(albums.map((a) => a.id));
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('免费听书库')),
-      body: ContentWidth(
-        child: Column(
-        children: [
-          // 分类横向 chips（动态来自分类接口 + 首位「全部」）
-          SizedBox(
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    // 分类 chips + 排序/性别/状态筛选：毛玻璃态作为浮层头部（GlassFloatingHeader
+    // 会自动铺一条全宽模糊托底栏），其余态仍在 body Column 里正常占位。
+    final Widget filters = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 分类横向 chips（动态来自分类接口 + 首位「全部」）
+        SizedBox(
             height: 44,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
@@ -204,62 +207,92 @@ class _AudiobookFreeLibraryPageState extends State<AudiobookFreeLibraryPage> {
             ),
           ),
           const Divider(height: 1),
-          Expanded(
-            child: _firstLoading
-                ? const Center(child: M3ELoadingIndicator())
-                : albums.isEmpty
-                    ? _EmptyHint(hint: '该筛选条件下暂无免费听书')
-                    : Md3PullToRefresh(
-                        onRefresh: _reload,
-                        child: CustomScrollView(
-                          controller: _scrollController,
-                          slivers: [
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            sliver: SliverAdaptiveContentGrid(
-                              targetExtent: 360,
-                              childAspectRatio: 3,
-                          itemCount: albums.length + (loadingMore ? 1 : 0),
-                          itemBuilder: (context, i) {
-                            if (i >= albums.length) {
-                              return const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 16),
-                                child: Center(
-                                  child: SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-                            final album = albums[i];
-                            return _FreeAlbumTile(
-                              album: album,
-                              // 与听书专辑详情页头（audiobookCoverHeroTag）配对。
-                              heroTag: heroFirstIndex[album.id] == i
-                                  ? audiobookCoverHeroTag(album.id)
-                                  : null,
-                              onTap: () {
-                                AdaptiveNav.openDetail(context,
-                                      (_) => AudiobookAlbumDetailPage(
-                                      album: album,
-                                  ),
-                                );
-                              },
-                            );
-                          },
+        ],
+      );
+
+    Widget buildResult(double topInset) {
+      if (_firstLoading) {
+        return Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: const Center(child: M3ELoadingIndicator()),
+        );
+      }
+      if (albums.isEmpty) {
+        return Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: const _EmptyHint(hint: '该筛选条件下暂无免费听书'),
+        );
+      }
+      return Md3PullToRefresh(
+        onRefresh: _reload,
+        child: CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.only(top: 8 + topInset, bottom: 8),
+              sliver: SliverAdaptiveContentGrid(
+                targetExtent: 360,
+                childAspectRatio: 3,
+                itemCount: albums.length + (loadingMore ? 1 : 0),
+                itemBuilder: (context, i) {
+                  if (i >= albums.length) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                       ),
-          ],
-                      ),
-                    ),
+                    );
+                  }
+                  final album = albums[i];
+                  return _FreeAlbumTile(
+                    album: album,
+                    // 与听书专辑详情页头（audiobookCoverHeroTag）配对。
+                    heroTag: heroFirstIndex[album.id] == i
+                        ? audiobookCoverHeroTag(album.id)
+                        : null,
+                    onTap: () {
+                      AdaptiveNav.openDetail(
+                        context,
+                        (_) => AudiobookAlbumDetailPage(album: album),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
-        ],
+          ],
         ),
-      ),
+      );
+    }
+
+    return Scaffold(
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(context, title: const Text('免费听书库'))
+          : AppBar(title: const Text('免费听书库')),
+      body: frost
+          ? GlassFloatingHeader(
+              topInset: glassTopContentInset(context),
+              header: ContentWidth(child: filters),
+              child: Builder(
+                builder: (inner) {
+                  final double top = MediaQuery.paddingOf(inner).top;
+                  return ContentWidth(child: buildResult(top));
+                },
+              ),
+            )
+          : ContentWidth(
+              child: Column(
+                children: [
+                  filters,
+                  Expanded(child: buildResult(0)),
+                ],
+              ),
+            ),
     );
   }
 }

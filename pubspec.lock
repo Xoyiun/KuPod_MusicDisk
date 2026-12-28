@@ -543,14 +543,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.3"
-  iconic_morph:
-    dependency: "direct main"
-    description:
-      name: iconic_morph
-      sha256: ae57e89674e1301bba3e7ca75a2ac4b0fc32a2f4850e2dacbf0fc477c3ecb8ea
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.10.0"
   image:
     dependency: "direct main"
     description:

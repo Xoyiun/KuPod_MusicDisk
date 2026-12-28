@@ -17,6 +17,7 @@ import '../../core/platform_capabilities.dart';
 import '../../core/services/windows_audio_input_device_service.dart';
 import '../../core/services/windows_system_audio_capture_service.dart';
 import '../../core/theme/app_dimens.dart';
+import '../../core/theme/motion_constants.dart';
 import '../../core/utils/app_toast.dart';
 import '../../services/kugou_api/kugou_api_client.dart';
 import '../player/secondary_mini_player.dart';
@@ -31,8 +32,7 @@ class SongRecognitionPage extends StatefulWidget {
   State<SongRecognitionPage> createState() => _SongRecognitionPageState();
 }
 
-class _SongRecognitionPageState extends State<SongRecognitionPage>
-    with SingleTickerProviderStateMixin {
+class _SongRecognitionPageState extends State<SongRecognitionPage> {
   final AudioRecorder _recorder = AudioRecorder();
   bool _isRecording = false;
   bool _isRecognizing = false;
@@ -55,8 +55,28 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
   /// （M3EDropdownMenu 以列表同一性判断是否 setItems）。
   List<M3EDropdownItem<String>> _inputDeviceItems =
       _buildInputDeviceItems(const <WindowsAudioInputDevice>[], null);
-  late AnimationController _pulseController;
-  late Animation<double> _pulseAnimation;
+
+  /// 主按钮与外圈进度环尺寸（参考 Mornye `_MicrophoneButton`：环比按钮大一圈，
+  /// 光环最大 140×1.3=182 不会溢出 192 的环）。
+  static const double _micButtonSize = 140;
+  static const double _micRingSize = 192;
+
+  /// 聆听秒表：只在真正录音的 8s 段内计时（进度环 = 已听 / 56s）。
+  final Stopwatch _listenWatch = Stopwatch();
+
+  /// 已聆听时长（4fps Timer 步进）：只驱动进度环与「正在聆听 Xs / 56s」文案，
+  /// 不触发整页 setState（渲染性能 §10.2 / §10.4 第 2 条）。
+  final ValueNotifier<Duration> _elapsed = ValueNotifier<Duration>(Duration.zero);
+
+  /// 输入电平 0..1（record 振幅流 dBFS 归一化）：只驱动聆听光环缩放。
+  final ValueNotifier<double> _level = ValueNotifier<double>(0.0);
+
+  /// 进度环 4fps 步进定时器（仅聆听中运行，停录即停表置空）。
+  Timer? _elapsedTimer;
+
+  /// record 振幅流订阅（懒订阅：仅录音开始后建立，停录/离开取消，
+  /// 避免 record 内部的振幅轮询 Timer 在空闲时一直空转）。
+  StreamSubscription<Amplitude>? _amplitudeSub;
 
   /// 录音采样率（44100Hz，安卓原生支持率）
   static const int _recordSampleRate = 44100;
@@ -72,13 +92,6 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
     super.initState();
     // 监听悬浮窗识曲状态变化（开启/关闭）刷新入口按钮
     FloatingRecognitionService.instance.addListener(_onFloatingRecognitionChanged);
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
-    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.15).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
     if (isWindowsDesktop) {
       unawaited(_refreshInputDevices());
       unawaited(_restoreAudioSource());
@@ -144,9 +157,52 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
   @override
   void dispose() {
     FloatingRecognitionService.instance.removeListener(_onFloatingRecognitionChanged);
-    _pulseController.dispose();
+    _elapsedTimer?.cancel();
+    _elapsedTimer = null;
+    _amplitudeSub?.cancel();
+    _amplitudeSub = null;
+    _elapsed.dispose();
+    _level.dispose();
     _recorder.dispose();
     super.dispose();
+  }
+
+  /// 聆听计时起动（进入 8s 录音段时）：秒表续走 + 4fps 步进定时器。
+  ///
+  /// 进度环与「正在聆听 Xs / 56s」文案只在聆听中需要，按 §10.4 第 7 条：
+  /// Timer 停录即 cancel 并置空，dispose 兜底；不走 Ticker（§10.1）。
+  void _resumeListeningClock() {
+    _listenWatch.start();
+    _elapsedTimer ??= Timer.periodic(const Duration(milliseconds: 250), (_) {
+      _elapsed.value = _listenWatch.elapsed;
+    });
+  }
+
+  /// 聆听计时收口（录音段结束）：停秒表 + 停表，并把最终值落一次。
+  void _pauseListeningClock() {
+    _listenWatch.stop();
+    _elapsedTimer?.cancel();
+    _elapsedTimer = null;
+    _elapsed.value = _listenWatch.elapsed;
+  }
+
+  /// 懒订阅 record 振幅流（100ms 一档）：仅录音开始后建立。
+  void _ensureAmplitudeSubscription() {
+    _amplitudeSub ??= _recorder
+        .onAmplitudeChanged(const Duration(milliseconds: 100))
+        .listen(_onAmplitude, onError: (Object _) {});
+  }
+
+  /// dBFS 振幅（-160 静音 ~ 0 满幅）→ 0..1 电平，-60dB 以下视为静音
+  /// （与 Mornye `pcmLevel` 同一口径）。
+  void _onAmplitude(Amplitude amplitude) {
+    if (!_isRecording) return;
+    final double db = amplitude.current;
+    if (db.isNaN || db.isInfinite) return;
+    final double level = ((db + 60) / 60).clamp(0.0, 1.0);
+    // 0.02 的抖动不刷新，避免安静环境下的无意义重建。
+    if ((level - _level.value).abs() < 0.02) return;
+    _level.value = level;
   }
 
   Future<void> _toggleRecording() async {
@@ -169,6 +225,12 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
       _isLooping = true;
       _attemptCount = 0;
     });
+    // 新一轮识曲：聆听计时与电平从零开始（进度环 0，光环收起）。
+    _listenWatch
+      ..stop()
+      ..reset();
+    _elapsed.value = Duration.zero;
+    _level.value = 0;
 
     // 切换音频会话为录音模式（Android/iOS 概念，Windows 无对应实现）
     if (!isWindowsDesktop) {
@@ -225,13 +287,14 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
     final dir = await getTemporaryDirectory();
     final filePath = '${dir.path}/recording_${DateTime.now().millisecondsSinceEpoch}.wav';
     if (!await _startRecorder(filePath)) return;
+    _ensureAmplitudeSubscription();
 
     setState(() {
       _isRecording = true;
       _isRecognizing = false;
       _error = null;
     });
-    _pulseController.repeat(reverse: true);
+    _resumeListeningClock();
 
     await Future.delayed(const Duration(seconds: _segmentDuration));
 
@@ -244,7 +307,8 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
       print('[SongRecognition] stop recorder error: $e');
     }
 
-    _pulseController.stop();
+    _pauseListeningClock();
+    _level.value = 0;
     setState(() {
       _isRecording = false;
       _isRecognizing = true;
@@ -374,12 +438,12 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
       _isRecognizing = false;
       _error = null;
     });
-    _pulseController.repeat(reverse: true);
+    _resumeListeningClock();
 
     await Future.delayed(const Duration(seconds: _segmentDuration));
 
     final segment = await WindowsSystemAudioCaptureService.stop();
-    _pulseController.stop();
+    _pauseListeningClock();
 
     if (!_isLooping) return;
 
@@ -501,8 +565,10 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
 
   Future<void> _stopLoop() async {
     _isLooping = false;
-    _pulseController.stop();
-    _pulseController.reset();
+    _pauseListeningClock();
+    _level.value = 0;
+    _amplitudeSub?.cancel();
+    _amplitudeSub = null;
 
     try {
       await _recorder.stop();
@@ -554,7 +620,7 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
       builder: (context, _) {
         final glass = glassAppBarFloats();
         return Scaffold(
-          extendBodyBehindAppBar: glass,
+          extendBodyBehindAppBar: glass || frostAppBarFloats(context),
           // 与听书页同款 ScrollAwareAppBar（遮罩无断层，返回键自动玻璃化）。
           appBar: ScrollAwareAppBar(
             title: '听歌识曲',
@@ -600,9 +666,27 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
                         const SizedBox(height: 32),
                         _buildStatusText(textTheme, colorScheme),
                         const SizedBox(height: 32),
-                        if (_result != null)
-                          _buildResult(colorScheme, textTheme),
-                        if (_error != null) _buildError(colorScheme, textTheme),
+                        // 结果 / 错误卡片：淡入 + 轻微上浮（参考 Mornye 阶段切换）
+                        _revealCard(
+                          _result != null
+                              ? KeyedSubtree(
+                                  key: const ValueKey<String>('recognition-result'),
+                                  child: _buildResult(colorScheme, textTheme),
+                                )
+                              : const SizedBox.shrink(
+                                  key: ValueKey<String>('recognition-result-empty'),
+                                ),
+                        ),
+                        _revealCard(
+                          _error != null
+                              ? KeyedSubtree(
+                                  key: const ValueKey<String>('recognition-error'),
+                                  child: _buildError(colorScheme, textTheme),
+                                )
+                              : const SizedBox.shrink(
+                                  key: ValueKey<String>('recognition-error-empty'),
+                                ),
+                        ),
                       ],
                     ),
                   ),
@@ -774,68 +858,234 @@ class _SongRecognitionPageState extends State<SongRecognitionPage>
               onSelect: _toggleRecording,
               child: _buildPulseCircleBody(colorScheme),
             )
-          : GestureDetector(
+          : Semantics(
+              // 读屏语义：整钮单停点，朗读「开始/停止听歌识曲」并可激活。
+              button: true,
+              container: true,
+              label: _isLooping ? '停止听歌识曲' : '开始听歌识曲',
+              excludeSemantics: true,
               onTap: _toggleRecording,
-              child: _buildPulseCircleBody(colorScheme),
+              child: GestureDetector(
+                onTap: _toggleRecording,
+                child: _buildPulseCircleBody(colorScheme),
+              ),
             ),
     );
   }
 
+  /// 识曲主按钮（参考 Mornye `_MicrophoneButton`）：
+  ///
+  /// - 电平光环：跟随输入音量缩放（`1 + 0.3 × level`，静音时被按钮盖住）；
+  /// - 外圈进度环：m3e_core 波浪进度环（`M3ECircularWavyProgressIndicator`，
+  ///   对齐 Mornye `AppProgressIndicator.circular` 的 M3E 表达形式）——
+  ///   聆听中显示已听进度（已听 / 56s，4fps 步进）并持续滚动波纹，
+  ///   识别中为不确定态波浪；系统「移除动画」下退回扁平进度环；
+  /// - 主按钮：颜色平滑过渡，图标以缩放 + 淡入切换（mic ↔ stop）。
+  ///
+  /// 原先的 `AnimationController.repeat()` 整体缩放脉冲违反渲染性能 §10.1
+  /// （Ticker 常驻顶高帧率），已由上述「事件驱动的光环 + 进度环」替代；
+  /// 波浪环只在识别会话进行中（[active]）挂载，离开页面 / 结束即随子树销毁。
   Widget _buildPulseCircleBody(ColorScheme colorScheme) {
-    return ScaleTransition(
-      scale: _isRecording ? _pulseAnimation : const AlwaysStoppedAnimation(1.0),
-      child: Container(
-        width: 140,
-        height: 140,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: _isRecording
-              ? colorScheme.error
-              : _isLooping
-                  ? colorScheme.tertiary
-                  : colorScheme.primaryContainer,
-          boxShadow: _isRecording
-              ? [
-                  BoxShadow(
-                    color: colorScheme.error.withValues(alpha: 0.3),
-                    blurRadius: 24,
-                    spreadRadius: 8,
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bool listening = _isRecording;
+    final bool active = _isLooping;
+    final Color fill = listening
+        ? colorScheme.error
+        : active
+            ? colorScheme.tertiary
+            : colorScheme.primaryContainer;
+    final Color glyph = listening
+        ? colorScheme.onError
+        : active
+            ? colorScheme.onTertiary
+            : colorScheme.onPrimaryContainer;
+    final IconData iconData =
+        listening ? Icons.mic : (active ? Icons.stop : Icons.mic_none);
+
+    return SizedBox.square(
+      dimension: _micRingSize,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 1. 电平光环：跟随输入音量缩放（参考 Mornye `_MicrophoneButton`）。
+          //    静音时 scale=1 与按钮同尺寸被其盖住；有声时最多放大到 1.3 倍
+          //    （182 < 192 环径，不会溢出外圈）。
+          if (active)
+            ValueListenableBuilder<double>(
+              valueListenable: _level,
+              builder: (context, level, child) => AnimatedScale(
+                scale: !reduceMotion && listening ? 1 + 0.3 * level : 1,
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 120),
+                curve: Curves.easeOut,
+                child: child,
+              ),
+              child: Container(
+                width: _micButtonSize,
+                height: _micButtonSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colorScheme.error.withValues(alpha: 0.16),
+                ),
+              ),
+            ),
+          // 2. 外圈进度环：m3e_core 波浪进度环（对齐 Mornye
+          //    `AppProgressIndicator.circular`）：聆听中随已听进度（已听 / 56s，
+          //    4fps 步进）推进并持续滚动波纹（振幅按 M3E 规范在 10%~95% 段为 1、
+          //    两端为 0），识别中为不确定态旋转波浪；系统「移除动画」下退回扁平
+          //    进度环（不跑波浪 / 转圈，识别中停转显示整圈）。
+          if (active)
+            ValueListenableBuilder<Duration>(
+              valueListenable: _elapsed,
+              builder: (context, elapsed, _) {
+                final double progress = (elapsed.inMilliseconds /
+                        (_maxTotalDuration * 1000))
+                    .clamp(0.0, 1.0);
+                final Color ringColor = _isRecognizing
+                    ? colorScheme.tertiary
+                    : colorScheme.error;
+                if (reduceMotion) {
+                  return SizedBox.square(
+                    dimension: _micRingSize,
+                    child: CircularProgressIndicator(
+                      value: _isRecognizing ? 1.0 : progress,
+                      strokeWidth: 3,
+                      strokeCap: StrokeCap.round,
+                      backgroundColor: colorScheme.surfaceContainerHighest,
+                      color: ringColor,
+                    ),
+                  );
+                }
+                return M3ECircularWavyProgressIndicator(
+                  value: _isRecognizing ? null : progress,
+                  size: _micRingSize,
+                  strokeWidth: 3,
+                  trackStrokeWidth: 3,
+                  backgroundColor: colorScheme.surfaceContainerHighest,
+                  color: ringColor,
+                );
+              },
+            ),
+          // 3. 主按钮：颜色平滑过渡 + 图标缩放淡入切换
+          AnimatedContainer(
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            curve: M3ExpressiveMotion.expressiveEasing,
+            width: _micButtonSize,
+            height: _micButtonSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: fill,
+            ),
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.7, end: 1.0)
+                        .animate(animation),
+                    child: child,
                   ),
-                ]
-              : null,
-        ),
-        child: Center(
-          child: Icon(
-            _isRecording ? Icons.mic : (_isLooping ? Icons.stop : Icons.mic_none),
-            size: 56,
-            color: _isRecording
-                ? colorScheme.onError
-                : _isLooping
-                    ? colorScheme.onTertiary
-                    : colorScheme.onPrimaryContainer,
+                ),
+                child: Icon(
+                  iconData,
+                  key: ValueKey<IconData>(iconData),
+                  size: 56,
+                  color: glyph,
+                ),
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildStatusText(TextTheme textTheme, ColorScheme colorScheme) {
-    String text;
-    if (_isRecording) {
-      final elapsed = _attemptCount * _segmentDuration;
-      text = '正在聆听... ${elapsed}s / ${_maxTotalDuration}s';
-    } else if (_isRecognizing) {
-      text = '正在识别第 $_attemptCount 段...';
-    } else if (_isLooping) {
-      text = '准备录制第 $_attemptCount 段...';
-    } else {
-      text = '点击开始听歌识曲';
-    }
-    return Text(
-      text,
-      style: textTheme.titleMedium?.copyWith(
-        color: colorScheme.onSurfaceVariant,
+  /// 结果 / 错误卡片入场：淡入 + 轻微上浮（参考 Mornye 阶段切换的
+  /// `AnimatedSwitcher`；reduced-motion 下瞬时切换）。
+  Widget _revealCard(Widget child) {
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return AnimatedSwitcher(
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 320),
+      reverseDuration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+      switchInCurve: M3ExpressiveMotion.expressiveEasing,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.06),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
       ),
+      child: child,
+    );
+  }
+
+  Widget _buildStatusText(TextTheme textTheme, ColorScheme colorScheme) {
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final TextStyle? style = textTheme.titleMedium?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    final Widget child;
+    if (_isRecording) {
+      // 每 250ms 的已听时长更新只重建这一段文案（不整页 setState）。
+      child = ValueListenableBuilder<Duration>(
+        key: const ValueKey<String>('status-listening'),
+        valueListenable: _elapsed,
+        builder: (context, elapsed, _) => Text(
+          '正在聆听... ${elapsed.inSeconds}s / ${_maxTotalDuration}s',
+          style: style,
+        ),
+      );
+    } else if (_isRecognizing) {
+      child = Text(
+        '正在识别第 $_attemptCount 段...',
+        key: const ValueKey<String>('status-recognizing'),
+        style: style,
+      );
+    } else if (_isLooping) {
+      child = Text(
+        '准备录制第 $_attemptCount 段...',
+        key: const ValueKey<String>('status-preparing'),
+        style: style,
+      );
+    } else {
+      child = Text(
+        '点击开始听歌识曲',
+        key: const ValueKey<String>('status-idle'),
+        style: style,
+      );
+    }
+    // 阶段切换（待机 ↔ 聆听 ↔ 识别）淡入 + 上浮；同一阶段内每秒文案变化
+    // 不改 key，不触发切换动画。
+    return AnimatedSwitcher(
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.25),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: child,
     );
   }
 

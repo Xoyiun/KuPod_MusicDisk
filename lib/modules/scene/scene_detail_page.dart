@@ -169,7 +169,7 @@ class _SceneDetailPageState extends State<SceneDetailPage> {
     return Scaffold(
       // 玻璃态 body 顶到栏下，栏体透明 + 遮罩才有内容可透出；
       // 非玻璃态为 false，body 仍从栏底开始，逐像素与改动前一致。
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: widget.scene.name,
         opaque: true,

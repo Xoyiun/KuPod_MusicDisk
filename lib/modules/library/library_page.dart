@@ -219,6 +219,8 @@ class _LibraryPageState extends State<LibraryPage>
 
     final bool headerVisible = hasMusic || isScanning;
     final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏（与液态玻璃互斥）：沿用同一套「浮顶栏 + 浮层 header」布局。
+    final bool floats = glass || frostAppBarFloats(context);
     // 玻璃态列表顶部内衬 = 状态栏 + 工具栏（AppBar 的 bottom 已移除，分类区
     // 改为 body 内可折叠 header）。`extendBodyBehindAppBar` 把 body 顶到
     // 整个 AppBar 之下，补偿只需覆盖状态栏 + 工具栏；分类区高度不再计入 here，
@@ -228,7 +230,7 @@ class _LibraryPageState extends State<LibraryPage>
         : 0;
 
     return Scaffold(
-      extendBodyBehindAppBar: glass,
+      extendBodyBehindAppBar: floats,
       // 五件套走 [glassAppBar]。本页顶栏没有 bottom（分类区已改为 body 内
       // 可折叠 header），遮罩铺满整条栏；原先手写时漏了 scrolledUnderElevation
       // 与 surfaceTintColor —— M3 滚动会持续给栏体叠色，越滚越不透明。
@@ -282,7 +284,7 @@ class _LibraryPageState extends State<LibraryPage>
         hasMusic: hasMusic,
         isLandscape: isLandscape,
         compactHeader: compactHeader,
-        glass: glass,
+        glass: floats,
         appBarTotalHeight: appBarTotalHeight,
       ),
       floatingActionButton: isLandscape

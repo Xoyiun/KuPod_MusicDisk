@@ -2,6 +2,7 @@ import '../../core/build_flags.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/layout/page_layout.dart';
 import '../../main.dart' show requestPermissions;
+import '../../widgets/scroll_aware_app_bar.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -125,15 +126,29 @@ class _UserAgreementPageState extends State<UserAgreementPage>
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // 仅查看模式有顶栏：毛玻璃形态（与液态玻璃互斥，共用底栏开关）下换透明
+    // 栏体 + 模糊背景层，正文整体让出顶栏高度。
+    final bool frost = widget.isReview &&
+        !glassAppBarFloats() &&
+        frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
     return PopScope(
       // review 模式 / 非首次启动：允许返回
       // 首次启动：禁止返回跳过
       canPop: widget.isReview || !widget.isFirstLaunch,
       child: Scaffold(
-        appBar: widget.isReview ? AppBar(title: const Text('用户协议')) : null,
+        extendBodyBehindAppBar: frost,
+        appBar: widget.isReview
+            ? (frost
+                ? glassAppBar(context, title: const Text('用户协议'))
+                : AppBar(title: const Text('用户协议')))
+            : null,
         body: ContentWidth(
           maxWidth: AppLayout.readableMaxWidth,
           child: SafeArea(
+          top: !frost,
+          child: Padding(
+          padding: EdgeInsets.only(top: topInset),
           child: Column(
             children: [
               if (!widget.isReview) ...[
@@ -307,6 +322,7 @@ class _UserAgreementPageState extends State<UserAgreementPage>
                 ),
             ],
             ),
+          ),
           ),
         ),
       ),

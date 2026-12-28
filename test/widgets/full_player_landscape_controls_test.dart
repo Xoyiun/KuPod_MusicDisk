@@ -28,6 +28,7 @@ import 'package:kupod_musicdisk/modules/player/player_tab_pager.dart';
 import 'package:kupod_musicdisk/modules/player/player_volume_state.dart';
 import 'package:kupod_musicdisk/modules/player/player_zen_bridge.dart';
 import 'package:kupod_musicdisk/modules/player/player_wide_pane.dart';
+import 'package:kupod_musicdisk/modules/player/widgets/skip_morph_icon.dart';
 import 'package:kupod_musicdisk/providers/comment_display_provider.dart';
 import 'package:kupod_musicdisk/providers/device_provider.dart';
 import 'package:kupod_musicdisk/providers/favorites_provider.dart';
@@ -1858,7 +1859,7 @@ void main() {
     });
   }
 
-  testWidgets('AM 传输按钮侧键线宽 = 已播放进度条的 2 倍（4px）', (
+  testWidgets('AM 传输按钮侧键为实心切歌图标（按 skipIconSize 渲染、方向镜像）', (
     tester,
   ) async {
     await _runPlayerTest(
@@ -1869,15 +1870,30 @@ void main() {
         final controls = tester.widget<AMTransportControls>(
           find.byType(AMTransportControls),
         );
-        // AM 页进度条是 PlayerSeekBar(md3Style: false) 的 2px 常态轨道（已播放段）；
-        // iconic_morph 的 strokeWidth 是 24 基准 viewBox 单位、渲染时按 size/24
-        // 缩放（_StaticIconPainter），故屏幕线宽 = strokeWidth × iconSize / 24。
-        // 中央播放/暂停已改用 PlayPauseMorphIcon 实心双轨形变（无描边宽度参数）。
-        expect(
-          controls.strokeWidth * controls.skipIconSize / 24,
-          closeTo(4.0, 0.01),
-          reason: '侧键线宽应为已播放进度条（2px）的两倍',
+        final icons = tester
+            .widgetList<SkipMorphIcon>(
+              find.descendant(
+                of: find.byType(AMTransportControls),
+                matching: find.byType(SkipMorphIcon),
+              ),
+            )
+            .toList();
+        // 旧描边侧键的「4px 线宽」已被视频逐帧复刻的实心图标取代：
+        // 竖条 36×196、三角 151×181（24 视箱内竖条高 17 单位，高于三角）。
+        expect(icons, hasLength(2));
+        expect(icons[0].direction, SkipMorphDirection.previous);
+        expect(icons[1].direction, SkipMorphDirection.next);
+        for (final icon in icons) {
+          expect(icon.size, controls.skipIconSize);
+          expect(icon.color, Colors.white);
+        }
+        expect(controls.skipMorphDuration, kSkipMorphDuration);
+        final SkipMorphPose rest = sampleSkipMorphPose(
+          0,
+          SkipMorphDirection.next,
         );
+        expect(rest.barHeight, closeTo(17.0, 1e-9));
+        expect(rest.barHeight, greaterThan(rest.triangleHeight));
       },
     );
   });

@@ -56,10 +56,10 @@ void main() {
       }
 
       const category = 'settings|category|播放';
-      const subpage = 'settings|subpage|播放|屏幕与视频';
+      const subpage = 'settings|subpage|播放|屏幕、视频与弹幕';
       for (var round = 0; round < 2; round++) {
         // 返回后再次进入，覆盖上一次导航方向为 backward 的情况。
-        await tester.tap(find.widgetWithText(ListTile, '屏幕与视频'));
+        await tester.tap(find.widgetWithText(ListTile, '屏幕、视频与弹幕'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 45));
         expect(slideX(category), lessThan(0), reason: '进入时旧页应向左退出');
@@ -73,7 +73,7 @@ void main() {
           matching: find.text('播放')), findsNothing,
           reason: '三级页顶栏只显示当前页标题，不重复上一级分类');
         expect(find.descendant(of: find.byType(AppBar),
-          matching: find.text('屏幕与视频')), findsOneWidget);
+          matching: find.text('屏幕、视频与弹幕')), findsOneWidget);
 
         await tester.tap(find.byIcon(Icons.arrow_back));
         await tester.pump();

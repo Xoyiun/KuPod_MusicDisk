@@ -86,16 +86,19 @@ class _ListenStatsPageState extends State<ListenStatsPage> {
 
   Widget _buildContent(BuildContext context) {
     final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏（与液态玻璃互斥）：沿用同一套「浮顶栏 + 浮层切换条」布局，
+    // 只是栏体背景换成模糊（GlassFloatingHeader 已识别毛玻璃形态）。
+    final bool floats = glass || frostAppBarFloats(context);
     // 玻璃态：数据源切换条浮在顶栏下方，内容页滚到它和顶栏背后才透得出玻璃。
     // 非玻璃态仍是原来的「切换条占位 + Expanded 内容页」，逐像素不变。
     final Widget content = SecondaryMiniPlayerHost(
       child: _source == _StatsSource.cloud
           ? _buildBody()
-          : LocalListenStatsView(topInset: glass ? _localTopInset : 0),
+          : LocalListenStatsView(topInset: floats ? _localTopInset : 0),
     );
     return Scaffold(
       // body 延伸到顶栏之下：这是「顶栏背后有内容可被采样」的前提。
-      extendBodyBehindAppBar: glass,
+      extendBodyBehindAppBar: floats,
       // 五件套统一走 [glassAppBar]；本页顶栏没有 bottom，遮罩铺满整条栏。
       appBar: glassAppBar(
         context,
@@ -103,7 +106,7 @@ class _ListenStatsPageState extends State<ListenStatsPage> {
         title: const Text('听歌统计'),
       ),
       body: ContentWidth(
-        child: glass
+        child: floats
             // 浮切换条：与 [GlassFloatingHeader] 同一口径（切换条浮在浮顶栏
             // 正下方，内容从它背后滚过）。本页内容是 RefreshIndicator +
             // SingleChildScrollView（不是 ListView），无法直接套那个组件，
@@ -125,10 +128,10 @@ class _ListenStatsPageState extends State<ListenStatsPage> {
     );
   }
 
-  /// 本地视图的顶部让位：玻璃态取 [GlassFloatingHeader] 注入的值
-  /// （浮顶栏 + 实测切换条高度），与云端 Tab 同一口径；非玻璃态为 0。
+  /// 本地视图的顶部让位：玻璃 / 毛玻璃态取 [GlassFloatingHeader] 注入的值
+  /// （浮顶栏 + 实测切换条高度），与云端 Tab 同一口径；其余形态为 0。
   double get _localTopInset =>
-      glassAppBarFloats() ? MediaQuery.paddingOf(context).top : 0;
+      appBarFloats(context) ? MediaQuery.paddingOf(context).top : 0;
 
   /// 数据源切换（云端账号聚合 / 本地播放记录聚合）。
   Widget _buildSourceSwitch() {
@@ -175,17 +178,18 @@ class _ListenStatsPageState extends State<ListenStatsPage> {
       }
     }
     final agg = stats.aggregate();
-    final bool glass = glassAppBarFloats();
+    // 玻璃 / 毛玻璃顶栏形态：顶部让位由 [GlassFloatingHeader] 注入。
+    final bool floats = appBarFloats(context);
     // 玻璃态顶部让位由 [GlassFloatingHeader] 通过 MediaQuery.padding.top 注入
     // （= 浮顶栏 + 实测切换条高度），这里读它而不是自己估算 —— 原先写死
     // `AppSpacing.xxxl`（48dp）与切换条真实高度（≈52dp）对不上，首屏会被压住
     // 一点（2026-12-01 收敛到统一组件时改掉）。
-    final double topInset = glass
+    final double topInset = floats
         ? MediaQuery.paddingOf(context).top
         : AppSpacing.lg;
     // 显式 padding 会关掉 ScrollView 对 MediaQuery 的自动补白：玻璃态底部
     // 要把系统手势条净空 + 悬浮胶囊预留补回来（此处在宿主子树内取值）。
-    final double bottomInset = glass
+    final double bottomInset = floats
         ? AppSpacing.lg + MediaQuery.paddingOf(context).bottom
         : AppSpacing.lg;
     return RefreshIndicator(

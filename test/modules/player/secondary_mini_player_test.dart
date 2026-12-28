@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:kupod_musicdisk/core/glass/glass_mode.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_frost.dart';
 import 'package:kupod_musicdisk/core/layout/glass_wide_row.dart';
 import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
 import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
@@ -35,6 +36,10 @@ class _FakePlayer extends PlayerProvider {
   Song? _song;
   bool _playing = false;
   Duration? _duration;
+  bool initialStateSettledValue = true;
+
+  @override
+  bool get initialStateSettled => initialStateSettledValue;
 
   @override
   Song? get currentSong => _song;
@@ -48,6 +53,11 @@ class _FakePlayer extends PlayerProvider {
   void simulate({Song? song, bool? playing}) {
     if (song != null) _song = song;
     if (playing != null) _playing = playing;
+    notifyListeners();
+  }
+
+  void clearSong() {
+    _song = null;
     notifyListeners();
   }
 
@@ -136,12 +146,14 @@ void main() {
     bool tickerEnabled = true,
     VoidCallback? onRequestExpand,
     bool reduceMotion = false,
+    bool placeholderWhenEmpty = false,
   }) {
     Widget playerWidget = TickerMode(
       enabled: tickerEnabled,
       child: SecondaryMiniPlayer(
         collapsed: collapsed,
         onRequestExpand: onRequestExpand ?? () {},
+        placeholderWhenEmpty: placeholderWhenEmpty,
       ),
     );
     if (reduceMotion) {
@@ -289,6 +301,39 @@ void main() {
 
     expect(tester.widget<Text>(find.text('标题')).textAlign, TextAlign.center);
     expect(tester.widget<Text>(find.text('artist')).textAlign, TextAlign.center);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('毛玻璃：膠囊外形不變，底換成模糊，不透明度設定不包住模糊層', (tester) async {
+    _setViewport(tester, _kPhonePortrait);
+    collapsed.value = false;
+    addTearDown(() => kSecondaryPlayerOpacity.value = 1.0);
+    Widget framed(bool active) =>
+        BottomChromeFrostScope(active: active, child: host());
+    await tester.pumpWidget(framed(false));
+    await tester.pump();
+    final Rect plain = tester.getRect(capsule(tester));
+
+    await tester.pumpWidget(framed(true));
+    await tester.pump();
+    final Finder blur = find.descendant(
+      of: find.byType(SecondaryMiniPlayer),
+      matching: find.byType(BackdropFilter),
+    );
+    expect(blur, findsOneWidget);
+    expect(tester.getRect(blur), plain);
+
+    kSecondaryPlayerOpacity.value = 0.5;
+    await tester.pump();
+    final Material surface = tester.widget<Material>(
+      find.descendant(of: blur, matching: find.byType(Material)).first,
+    );
+    expect(surface.color!.a, closeTo(0.72 * 0.5, 1e-3));
+    for (final Element e
+        in find.ancestor(of: blur, matching: find.byType(Opacity)).evaluate()) {
+      expect((e.widget as Opacity).opacity, 1.0);
+    }
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -1812,6 +1857,52 @@ void main() {
         closeTo(kGlassCapsuleRestGap, 1.0),
         reason: '无系统净空时也不能贴死屏幕底边（卡片自身 12dp 内边距）',
       );
+
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('玻璃态无歌曲占位胶囊', () {
+    testWidgets('玻璃开：无歌曲时显示「未播放歌曲」占位胶囊，玻璃关不显示', (tester) async {
+      _setViewport(tester, _kPhonePortrait);
+      collapsed.value = false;
+      player.clearSong();
+
+      kLiquidGlassEnabled.value = true;
+      player.initialStateSettledValue = false;
+      await tester.pumpWidget(host(placeholderWhenEmpty: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.byKey(const ValueKey('secondary-player-empty-placeholder')),
+        findsNothing,
+        reason: '冷启动恢复未结束时不得先闪「未播放歌曲」占位',
+      );
+      player.initialStateSettledValue = true;
+      await tester.pumpWidget(host(placeholderWhenEmpty: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final textFinder = find.byKey(
+        const ValueKey('secondary-player-empty-placeholder'),
+      );
+      expect(textFinder, findsOneWidget);
+      expect(find.text('未播放歌曲'), findsOneWidget);
+      expect(tester.getSize(textFinder).height, lessThan(64));
+      expect(tester.takeException(), isNull);
+
+      // 二级页自带的宿主不放占位。
+      await tester.pumpWidget(host());
+      await tester.pump();
+      expect(textFinder, findsNothing);
+
+      kLiquidGlassEnabled.value = false;
+      await tester.pumpWidget(host(placeholderWhenEmpty: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(textFinder, findsNothing);
+      expect(find.text('未播放歌曲'), findsNothing);
+      expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox());
     });

@@ -71,7 +71,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
 
     return Scaffold(
       // 玻璃态 body 延伸到顶栏之下：这是「顶栏背后有内容可被采样」的前提。
-      extendBodyBehindAppBar: glass,
+      extendBodyBehindAppBar: glass || frostAppBarFloats(context),
       // 五件套统一走 [glassAppBar]。本页顶栏有切换条（bottom），遮罩只能
       // 盖到「状态栏 + 工具栏」：给 null 会把切换条一起糊住，它就不透内容了。
       appBar: glassAppBar(
@@ -155,6 +155,9 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
 
   Widget _buildBody(BuildContext context, ColorScheme cs) {
     final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏（与液态玻璃互斥）：沿用同一套浮顶栏布局（显式顶部内衬 +
+    // 首项直接进列表、不塞计数行），只是栏体背景换成模糊。
+    final bool floats = glass || frostAppBarFloats(context);
     final loggedIn = context.watch<KugouProvider>().isLoggedIn;
     final stats = context.watch<ListenStatsProvider>();
     if (!loggedIn) return _buildNotLoggedIn(cs);
@@ -180,7 +183,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         // 玻璃态写显式 padding 会关掉 ScrollView 对 MediaQuery 的自动补白，
         // 所以顶部内衬与底部系统净空都要显式补；非玻璃态保持 null 原样。
-        padding: glass
+        padding: floats
             ? EdgeInsets.only(
                 // 状态栏 + 工具栏 + 切换条 + 2×遮罩 overhang。切换条高度取
                 // [GlassSegmentBar.height]（玻璃 70 / 非玻璃 48），与
@@ -210,7 +213,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
         },
       ),
     );
-    if (glass) return list;
+    if (floats) return list;
     return Column(
       children: [
         _buildHeader(cs, songs, dataDate),
@@ -240,7 +243,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
           const Spacer(),
           // 手机/桌面玻璃态下「播放全部」已上提到顶栏右上角，行内不再重复；
           // 非玻璃态与 TV 构建保持行内原样（TV 的遥控焦点语义不变）。
-          if (songs.isNotEmpty && (kTvBuild || !glassAppBarFloats()))
+          if (songs.isNotEmpty && (kTvBuild || !appBarFloats(context)))
             TextButton.icon(
               onPressed: () {
                 final list = songs.map((r) => r.song).toList();

@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3e_core/m3e_core.dart' show M3EToggleButtonGroup;
 import 'package:material_ui/material_ui.dart';
+import 'package:kupod_musicdisk/core/layout/bottom_chrome_frost.dart';
 import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
+import 'package:kupod_musicdisk/widgets/glass/top_bar_frost.dart';
 import 'package:kupod_musicdisk/modules/settings/settings_page.dart';
 import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
 import 'package:kupod_musicdisk/providers/device_provider.dart';
@@ -40,17 +42,24 @@ void main() {
           ChangeNotifierProvider(create: (_) => CarModeProvider()),
           ChangeNotifierProvider(create: (_) => TabConfigProvider()),
         ],
-        child: const MaterialApp(home: SettingsPage()),
+        child: MaterialApp(
+          builder: (_, child) => ValueListenableBuilder<bool>(
+            valueListenable: kBottomChromeBlurEnabled,
+            builder: (_, active, _) =>
+                BottomChromeFrostScope(active: active, child: child!),
+          ),
+          home: const SettingsPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, '外观'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('导航与布局'));
+    await tester.tap(find.text('导航与窗口布局'));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('「导航与布局」只留有作用的選項', (tester) async {
+  testWidgets('「导航与窗口布局」只留有作用的選項', (tester) async {
     await open(tester);
     expect(find.text('滚动时收起导航栏'), findsOneWidget);
     // 底欄文字預設「仅当前页」，且排在第一個。
@@ -74,5 +83,19 @@ void main() {
     await tester.tap(find.text('显示播放进度'));
     await tester.pumpAndSettle();
     expect(kSecondaryPlayerProgressEnabled.value, !before);
+  });
+
+  testWidgets('模糊檔：列表延伸到標題欄下，標題下方不多留空白', (tester) async {
+    double firstRowTop() => tester.getRect(find.text('滚动时收起导航栏')).top;
+    await open(tester);
+    final classic = firstRowTop();
+
+    kBottomChromeBlurEnabled.value = true;
+    addTearDown(() => kBottomChromeBlurEnabled.value = false);
+    await tester.pumpAndSettle();
+    expect(find.byType(TopBarFrostLayer), findsOneWidget);
+    expect(firstRowTop(), closeTo(classic, 0.5));
+    expect(tester.getRect(find.byType(ListView).last).top, 0);
+    expect(tester.takeException(), isNull);
   });
 }

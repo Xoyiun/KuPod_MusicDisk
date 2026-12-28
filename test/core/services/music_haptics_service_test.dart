@@ -43,6 +43,7 @@ void main() {
   setUp(() {
     strikeCalls.clear();
     configureCalls.clear();
+    probeResult = -1;
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel(spectrumChannel), (call) async {
@@ -57,6 +58,7 @@ void main() {
         return <String, Object?>{
           'hasVibrator': true,
           'hasAmplitudeControl': true,
+          'hasPrimitiveHaptics': true,
           'sdkInt': 34,
         };
       }
@@ -351,6 +353,144 @@ void main() {
     expect(service.measuredLatencyMs, isNull);
     expect(service.offsetMs, 420, reason: '测量失败不得覆盖用户手调值');
 
+    service.dispose();
+    spectrum.dispose();
+  });
+
+  test('能力探测读入 hasPrimitiveHaptics', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AppHaptics.load();
+    final spectrum = SpectrumService.forTesting(isAndroid: true);
+    final service = MusicHapticsService.forTesting(
+      spectrum: spectrum,
+      isAndroid: true,
+    );
+    await service.load();
+    expect(service.nativeAvailable, isTrue);
+    expect(service.hasAmplitudeControl, isTrue);
+    expect(service.hasPrimitiveHaptics, isTrue);
+    service.dispose();
+    spectrum.dispose();
+  });
+
+  test('strike 按检测器动态强度下发 intensity，弱拍明显低于强拍', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AppHaptics.load();
+
+    Future<double> triggerWith(double stepTo) async {
+      final spectrum = SpectrumService.forTesting(isAndroid: true);
+      await spectrum.start(null, 'test-owner', false);
+      final service = MusicHapticsService.forTesting(spectrum: spectrum);
+      await service.load();
+      await service.setEnabled(true);
+      strikeCalls.clear();
+      for (var i = 0; i < 4; i++) {
+        await emitFeatures(kickFrame(1.0));
+      }
+      expect(strikeCalls, isEmpty, reason: '恒定基线不应触发');
+      await emitFeatures(kickFrame(stepTo));
+      expect(strikeCalls, isNotEmpty, reason: '阶跃应触发 kick');
+      final args = strikeCalls.last.arguments as Map;
+      final intensity = (args['intensity'] as num).toDouble();
+      expect(intensity, inInclusiveRange(0.35, 1.0));
+      service.dispose();
+      spectrum.dispose();
+      return intensity;
+    }
+
+    final weak = await triggerWith(1.16);
+    final strong = await triggerWith(4.0);
+    expect(strong, greaterThan(weak + 0.1),
+        reason: '动态强度应区分强弱拍（weak=$weak strong=$strong）');
+    expect(strong, closeTo(1.0, 0.05));
+  });
+
+  test('自动偏移：首次应用、差值 <40ms 不重发、≥40ms 更新，重启仍自动', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AppHaptics.load();
+    final spectrum = SpectrumService.forTesting(isAndroid: true);
+    probeResult = 320;
+    final service = MusicHapticsService.forTesting(spectrum: spectrum);
+    await service.load();
+    expect(service.autoOffsetEnabled, isTrue, reason: '首次安装默认自动模式');
+
+    configureCalls.clear();
+    await service.debugTryAutoOffset();
+    expect(service.offsetMs, 320);
+    expect(configureCalls, hasLength(1));
+    expect(service.autoOffsetEnabled, isTrue);
+
+    probeResult = 350; // 与当前差 30ms < 40ms
+    configureCalls.clear();
+    await service.debugTryAutoOffset();
+    expect(service.offsetMs, 320, reason: '小幅抖动不应覆盖');
+    expect(configureCalls, isEmpty, reason: '小幅抖动不应重复 configure');
+
+    probeResult = 480; // 差 160ms ≥ 40ms
+    configureCalls.clear();
+    await service.debugTryAutoOffset();
+    expect(service.offsetMs, 480);
+    expect(configureCalls, hasLength(1));
+    expect(service.autoOffsetEnabled, isTrue);
+    expect(service.measuredLatencyMs, 480);
+
+    // 重启：自动模式与偏移都应恢复；差值 <40ms 仍不覆盖
+    final restarted = MusicHapticsService.forTesting(spectrum: spectrum);
+    await restarted.load();
+    expect(restarted.autoOffsetEnabled, isTrue);
+    expect(restarted.offsetMs, 480);
+    probeResult = 460;
+    await restarted.debugTryAutoOffset();
+    expect(restarted.offsetMs, 480);
+    restarted.dispose();
+    service.dispose();
+    spectrum.dispose();
+  });
+
+  test('自动偏移：手动 setOffset 后探针不再覆盖，applyAutoOffset 恢复自动模式', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AppHaptics.load();
+    final spectrum = SpectrumService.forTesting(isAndroid: true);
+    probeResult = 320;
+    final service = MusicHapticsService.forTesting(spectrum: spectrum);
+    await service.load();
+
+    await service.setOffset(420);
+    expect(service.autoOffsetEnabled, isFalse);
+    probeResult = 480;
+    configureCalls.clear();
+    await service.debugTryAutoOffset();
+    expect(service.offsetMs, 420, reason: '手动值不得被自动探针覆盖');
+    expect(configureCalls, isEmpty);
+
+    // 点击「自动校准」：立即应用并重新进入自动模式，后续链路变化继续跟随
+    final ok = await service.applyAutoOffset();
+    expect(ok, isTrue);
+    expect(service.offsetMs, 480);
+    expect(service.autoOffsetEnabled, isTrue);
+    probeResult = 260;
+    await service.debugTryAutoOffset();
+    expect(service.offsetMs, 260, reason: '恢复自动模式后应继续跟随');
+    expect(service.autoOffsetEnabled, isTrue);
+
+    service.dispose();
+    spectrum.dispose();
+  });
+
+  test('自动偏移：旧版本只有偏移值无 auto 标记 → 按手动值保留', () async {
+    SharedPreferences.setMockInitialValues({
+      'settings_music_haptics_offset': 420,
+    });
+    await AppHaptics.load();
+    final spectrum = SpectrumService.forTesting(isAndroid: true);
+    probeResult = 480;
+    final service = MusicHapticsService.forTesting(spectrum: spectrum);
+    await service.load();
+    expect(service.offsetMs, 420);
+    expect(service.autoOffsetEnabled, isFalse,
+        reason: '升级用户的手动值不能被悄悄覆盖');
+    await service.debugTryAutoOffset();
+    expect(service.offsetMs, 420);
     service.dispose();
     spectrum.dispose();
   });

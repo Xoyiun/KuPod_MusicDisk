@@ -96,6 +96,10 @@ class MusicHapticsService with WidgetsBindingObserver {
   static const String _keySnare = 'settings_music_haptics_snare';
   static const String _keyScope = 'settings_music_haptics_scope';
   static const String _keyOffset = 'settings_music_haptics_offset';
+  static const String _keyOffsetAuto = 'settings_music_haptics_offset_auto';
+
+  /// 自动校准模式下，测得值与当前偏移差多少才重新下发（避免抖动）。
+  static const int _autoOffsetUpdateThresholdMs = 40;
 
   /// 自动校准时叠加的「探针测不到的部分」（毫秒）。
   ///
@@ -166,6 +170,7 @@ class MusicHapticsService with WidgetsBindingObserver {
   bool _loaded = false;
   bool _nativeAvailable = false;
   bool _hasAmplitudeControl = false;
+  bool _hasPrimitiveHaptics = false;
 
   // ── 用户偏好（内存态，UI 直接读；持久化由本类负责） ──
   bool _enabled = false;
@@ -207,8 +212,12 @@ class MusicHapticsService with WidgetsBindingObserver {
   /// 最近一次实测的输出排队深度（毫秒）；null = 未测到/不可用。
   int? measuredLatencyMs;
 
-  /// 用户从未手动校准过时为 true：此时由自动校准接管，直到首次测到值。
-  bool _autoOffsetPending = false;
+  /// 自动校准模式：首次安装默认开启；自动写入值保持开启；手动设过值后关闭，
+  /// 直到用户再次点击「自动校准」按钮。
+  bool _autoOffsetEnabled = false;
+
+  /// 自进入/恢复自动模式后是否已测过（首次测量即使差值 <40ms 也套用）。
+  bool _autoOffsetHasApplied = false;
   Duration _lastAutoProbeAt = Duration.zero;
 
   bool get enabled => _enabled;
@@ -226,6 +235,12 @@ class MusicHapticsService with WidgetsBindingObserver {
 
   /// 设备是否支持振幅控制。设置页据此决定「平滑」档是否可选。
   bool get hasAmplitudeControl => _hasAmplitudeControl;
+
+  /// 设备是否支持 THUD/CLICK 原生 primitive 触感（API 31+）。
+  bool get hasPrimitiveHaptics => _hasPrimitiveHaptics;
+
+  /// 当前是否处于自动偏移校准模式（内部状态，供测试与诊断）。
+  bool get autoOffsetEnabled => _autoOffsetEnabled;
 
   /// 原生侧是否存在可用马达。
   bool get nativeAvailable => _nativeAvailable;
@@ -251,10 +266,14 @@ class MusicHapticsService with WidgetsBindingObserver {
     _snareEnabled = prefs.getBool(_keySnare) ?? true;
     _scope = MusicHapticsScope.fromPersistKey(prefs.getString(_keyScope));
     final storedOffset = prefs.getInt(_keyOffset);
+    final storedAuto = prefs.getBool(_keyOffsetAuto);
     _offsetMs = (storedOffset ?? defaultOffsetMs).clamp(0, maxOffsetMs);
     kSpectrumVisualOffsetMs = _offsetMs; // 显示与点火共用同一补偿量
-    // 从没存过偏移 = 用户没手动校准过 → 交给自动校准（播放中首次测到即套用）
-    _autoOffsetPending = storedOffset == null;
+    // 首次安装（无偏移）→ 自动模式；旧版本只有偏移无 auto 标记 → 按手动值保留；
+    // 只有明确 auto=true 才恢复自动模式。
+    _autoOffsetEnabled =
+        storedOffset == null ? (storedAuto ?? true) : (storedAuto ?? false);
+    _autoOffsetHasApplied = storedOffset != null && _autoOffsetEnabled;
 
     _kickDetector.sensitivity = _sensitivity;
     _snareDetector.sensitivity = _sensitivity * 0.8;
@@ -303,6 +322,7 @@ class MusicHapticsService with WidgetsBindingObserver {
       if (caps == null) return;
       _nativeAvailable = caps['hasVibrator'] == true;
       _hasAmplitudeControl = caps['hasAmplitudeControl'] == true;
+      _hasPrimitiveHaptics = caps['hasPrimitiveHaptics'] == true;
     } catch (_) {
       // 通道未注册（非 Android / 引擎未就绪）：保持不可用，闸门自然关闭
       _nativeAvailable = false;
@@ -373,7 +393,7 @@ class MusicHapticsService with WidgetsBindingObserver {
     final kickHit = _kickDetector.process(low, now);
     if (kickHit) {
       _lastKickAt = now;
-      _strike('kick');
+      _strike('kick', _kickDetector.lastStrength);
     }
 
     // snare 能量双门：门不拦检测器状态（EMA 保持温热），只拦点火
@@ -384,7 +404,7 @@ class MusicHapticsService with WidgetsBindingObserver {
         lastKick != null && now - lastKick < _snareSuppressionAfterKick;
     if (_snareEnabled && snareEnergyOk && !snareSuppressed) {
       if (_snareDetector.process(high, now)) {
-        _strike('snare');
+        _strike('snare', _snareDetector.lastStrength);
       }
     } else if (_snareEnabled) {
       // 被门拦下的帧照常喂检测器，保持统计温热，但不点火
@@ -392,10 +412,14 @@ class MusicHapticsService with WidgetsBindingObserver {
     }
   }
 
-  void _strike(String kind) {
+  void _strike(String kind, double strength) {
     try {
+      final intensity = strength.clamp(0.0, 1.0);
       // ignore: discarded_futures
-      _channel.invokeMethod<void>('strike', {'kind': kind, 'intensity': 1.0});
+      _channel.invokeMethod<void>('strike', {
+        'kind': kind,
+        'intensity': intensity,
+      });
     } catch (_) {}
   }
 
@@ -587,15 +611,20 @@ class MusicHapticsService with WidgetsBindingObserver {
   }
 
   /// 设置节奏偏移（毫秒）。会自动夹到 `[0, maxOffsetMs]`。
+  ///
+  /// 这是**手动路径**（滑块松手 / 直接设定）：同时退出自动模式，之后链路变化
+  /// 不再覆盖用户手动值。即使拖动后数值与内存态相同也要落盘并清 auto 标记。
   Future<void> setOffset(int value) async {
     final v = value.clamp(0, maxOffsetMs);
-    if (_offsetMs == v) return;
+    final offsetChanged = _offsetMs != v;
+    final autoChanged = _autoOffsetEnabled;
     _offsetMs = v;
     kSpectrumVisualOffsetMs = v;
+    _autoOffsetEnabled = false;
+    _autoOffsetHasApplied = false;
     await _persist(_keyOffset, v);
-    await _pushConfig();
-    // 用户显式设过值就不再被自动校准覆盖
-    _autoOffsetPending = false;
+    if (autoChanged) await _persist(_keyOffsetAuto, false);
+    if (offsetChanged) await _pushConfig();
   }
 
   /// 拖动预览：只更新内存态并下发原生，**不写持久化**。
@@ -661,23 +690,59 @@ class MusicHapticsService with WidgetsBindingObserver {
 
   /// 自动套用：实测排队深度 + 上游预算。
   ///
-  /// 返回 false 表示测不到（无 AudioTrack 的输出路径），此时**不动**用户手调值。
+  /// 设置页「自动校准」按钮：立即应用并**重新进入自动模式**，后续换蓝牙/耳机
+  /// 等链路变化时看门狗会继续跟随。返回 false 表示测不到，不改动当前偏移。
   Future<bool> applyAutoOffset() async {
     final measured = await refreshMeasuredLatency();
     if (measured == null) return false;
-    await setOffset(measured + upstreamLatencyBudgetMs);
+    final target = (measured + upstreamLatencyBudgetMs).clamp(0, maxOffsetMs);
+    _autoOffsetEnabled = true;
+    _autoOffsetHasApplied = true;
+    _lastAutoProbeAt = _clock.elapsed;
+    await _applyAutoOffsetValue(target, persistAuto: true);
     return true;
   }
 
-  /// 看门狗里顺带做的自动校准试测：仅在用户从未手动校准过时进行。
-  Future<void> _tryAutoOffset() async {
-    if (!_autoOffsetPending) return;
-    if (_clock.elapsed - _lastAutoProbeAt < _autoProbeInterval) return;
-    _lastAutoProbeAt = _clock.elapsed;
+  /// 自动模式写入偏移（不退出自动模式），持久化并下发原生。
+  Future<void> _applyAutoOffsetValue(
+    int value, {
+    required bool persistAuto,
+  }) async {
+    _offsetMs = value;
+    kSpectrumVisualOffsetMs = value;
+    await _persist(_keyOffset, value);
+    if (persistAuto) await _persist(_keyOffsetAuto, true);
+    await _pushConfig();
+  }
+
+  /// 看门狗里顺带做的自动校准试测：自动模式开启时每 5s 探测一次。
+  ///
+  /// 首次测量直接套用；之后只有与当前偏移差值 ≥40ms 才更新，避免抖动和频繁
+  /// configure。只更新内存与原生，**不经过**手动 [setOffset]（否则会误关自动模式）。
+  Future<void> _tryAutoOffset({bool force = false}) async {
+    if (!_autoOffsetEnabled) return;
+    final now = _clock.elapsed;
+    if (!force && now - _lastAutoProbeAt < _autoProbeInterval) return;
+    _lastAutoProbeAt = now;
     final measured = await refreshMeasuredLatency();
     if (measured == null) return;
-    await setOffset(measured + upstreamLatencyBudgetMs);
+    final target = (measured + upstreamLatencyBudgetMs).clamp(0, maxOffsetMs);
+    final firstProbe = !_autoOffsetHasApplied;
+    if (!firstProbe && (target - _offsetMs).abs() < _autoOffsetUpdateThresholdMs) {
+      return;
+    }
+    _autoOffsetHasApplied = true;
+    if (target == _offsetMs) return;
+    await _applyAutoOffsetValue(target, persistAuto: true);
+    DiagnosticLogger.instance.info(
+      '[MusicHaptics] autoOffset=$target ms (measured=$measured)',
+    );
   }
+
+  /// 测试入口：绕过 5s 间隔立即跑一次自动探针（不引入常驻 Timer）。
+  @visibleForTesting
+  Future<void> debugTryAutoOffset({bool force = true}) =>
+      _tryAutoOffset(force: force);
 
   void _resetDetectors() {
     _kickDetector.reset();

@@ -212,6 +212,16 @@ public final class DefaultAudioSink implements AudioSink {
     }
   }
 
+  /**
+   * MD3Music fork: 处理链剪掉了多少片头。
+   *
+   * <p>剪掉的帧不会写进 AudioTrack，播放位置若不加回来，整首歌的进度与歌词都会慢这么多。
+   */
+  public interface LeadingTrimReporter {
+    /** 自上次重建处理链以来，在最前面剪掉的帧数。 */
+    long getLeadingTrimmedFrames();
+  }
+
   /** Provides the buffer size to use when creating an {@link AudioTrack}. */
   public interface AudioTrackBufferSizeProvider {
     /** Default instance. */
@@ -568,6 +578,8 @@ public final class DefaultAudioSink implements AudioSink {
   private boolean isWaitingForOffloadEndOfStreamHandled;
   @Nullable private Looper playbackLooper;
   private long skippedOutputFrameCountAtLastPosition;
+  /** MD3Music fork: 已通知过位置跳变的片头帧数。 */
+  private long reportedLeadingTrimFrames;
   private long accumulatedSkippedSilenceDurationUs;
   private @MonotonicNonNull Handler reportSkippedSilenceHandler;
 
@@ -1809,7 +1821,9 @@ public final class DefaultAudioSink implements AudioSink {
     if (mediaPositionParametersCheckpoints.isEmpty()) {
       long mediaDurationSinceLastCheckpointUs =
           audioProcessorChain.getMediaDuration(playoutDurationSinceLastCheckpointUs);
-      return mediaPositionParameters.mediaTimeUs + mediaDurationSinceLastCheckpointUs;
+      return mediaPositionParameters.mediaTimeUs
+          + mediaDurationSinceLastCheckpointUs
+          + getLeadingTrimUs();
     } else {
       // The processor chain has been configured with new parameters, but we're still playing audio
       // that was processed using previous parameters. We can't scale the playout duration using the
@@ -1829,6 +1843,27 @@ public final class DefaultAudioSink implements AudioSink {
               mediaPositionParameters.playbackParameters.speed);
       return nextMediaPositionParameters.mediaTimeUs - mediaDurationUntilNextCheckpointUs;
     }
+  }
+
+  /**
+   * MD3Music fork: 当前这一首被剪掉的片头长度。
+   *
+   * <p>只在没有等待中的检查点时使用：处理链的数字属于最新一次重建，上一首的尾巴
+   * 还在播时那是下一首的，由检查点倒推的分支负责，不能加进来。
+   */
+  private long getLeadingTrimUs() {
+    if (!(audioProcessorChain instanceof LeadingTrimReporter)
+        || !shouldApplyAudioProcessorPlaybackParameters()) {
+      return 0;
+    }
+    long frames = ((LeadingTrimReporter) audioProcessorChain).getLeadingTrimmedFrames();
+    if (frames != reportedLeadingTrimFrames) {
+      reportedLeadingTrimFrames = frames;
+      if (frames > 0) {
+        handleSkippedSilence(configuration.framesToDurationUs(frames));
+      }
+    }
+    return configuration.framesToDurationUs(frames);
   }
 
   private long applySkipping(long positionUs) {

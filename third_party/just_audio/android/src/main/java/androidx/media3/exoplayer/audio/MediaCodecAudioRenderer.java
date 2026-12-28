@@ -765,6 +765,7 @@ public class MediaCodecAudioRenderer extends MediaCodecRenderer implements Media
   @Override
   protected void onProcessedStreamChange() {
     super.onProcessedStreamChange();
+    audioSink.handleTrackBoundary();
     audioSink.handleDiscontinuity();
   }
 

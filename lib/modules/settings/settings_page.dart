@@ -483,6 +483,8 @@ class _SettingsPageState extends State<SettingsPage>
   // 交叉淡化（自动切歌时上一首渐出与下一首渐入叠加）
   bool _crossfadeEnabled = false;
   int _crossfadeSeconds = SettingsRepository.kCrossfadeDefaultSeconds;
+  // 无缝衔接（与交叉淡化互斥）
+  bool _gaplessEnabled = false;
   // 自动混音（AutoMix）：交叉淡化开启时按节拍对齐过渡点，由 Task 12 的播放器侧实现消费
   bool _automixEnabled = false;
 
@@ -1031,6 +1033,7 @@ class _SettingsPageState extends State<SettingsPage>
     final accompanySource = await _settingsRepository.getAccompanySource();
     final crossfadeEnabled = await _settingsRepository.getCrossfadeEnabled();
     final crossfadeSeconds = await _settingsRepository.getCrossfadeSeconds();
+    final gaplessEnabled = await _settingsRepository.getGaplessEnabled();
     final automixEnabled = await _settingsRepository.getAutomixEnabled();
     final skipLiveEnabled = await _settingsRepository.getSkipLiveEnabled();
     final volumeNormalizationEnabled = await _settingsRepository
@@ -1243,6 +1246,7 @@ class _SettingsPageState extends State<SettingsPage>
       _accompanySource = accompanySource;
       _crossfadeEnabled = crossfadeEnabled;
       _crossfadeSeconds = crossfadeSeconds;
+      _gaplessEnabled = gaplessEnabled;
       _automixEnabled = automixEnabled;
       _skipLiveEnabled = skipLiveEnabled;
       _volumeNormalizationEnabled = volumeNormalizationEnabled;
@@ -2399,7 +2403,7 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         // 交叉淡化只在 Android 生效，非 Android（含 Windows）隐藏整个目录
         if (supportsPlaybackTransition)
-          // search-sub: 播放过渡 后台与过渡 淡入淡出 交叉淡化 淡出时长 自动混音 AutoMix
+          // search-sub: 播放过渡 后台与过渡 无缝衔接 淡入淡出 交叉淡化 淡出时长 自动混音 AutoMix
           SettingsSubpage(
             title: '播放过渡',
             icon: Icons.timeline,
@@ -7111,7 +7115,24 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「播放过渡」三级子页：暂停淡入淡出、歌曲淡入淡出与自动混音。
+  /// 切换歌曲过渡方式：歌曲淡入淡出与无缝衔接只能开一个。
+  ///
+  /// 播放器把设置缓存在字段里，必须等两项都写完再通知它重新读取。
+  Future<void> _setSongTransition({
+    required bool crossfade,
+    required bool gapless,
+  }) async {
+    final player = context.read<PlayerProvider>();
+    setState(() {
+      _crossfadeEnabled = crossfade;
+      _gaplessEnabled = gapless;
+    });
+    await _settingsRepository.setCrossfadeEnabled(crossfade);
+    await _settingsRepository.setGaplessEnabled(gapless);
+    await player.refreshCrossfadeSettings();
+  }
+
+  /// 「播放过渡」三级子页：暂停淡入淡出、无缝衔接、歌曲淡入淡出与自动混音。
   Widget _buildPlaybackTransitionSubpage(ColorScheme colorScheme) {
     // 兜底直达路由/历史恢复：平台不支持时也不渲染这组死开关
     if (!supportsPlaybackTransition) return const SizedBox.shrink();
@@ -7130,20 +7151,29 @@ class _SettingsPageState extends State<SettingsPage>
             _settingsRepository.setPauseFadeEnabled(value);
           },
         ),
+        // search: 无缝衔接 无缝播放 歌曲过渡 gapless 直接续播 跳过静音
+        AppSwitchTile(
+          title: const Text('无缝衔接'),
+          subtitle: const Text('跳过首尾静音，直接衔接下一首；与歌曲淡入淡出二选一'),
+          value: _gaplessEnabled,
+          onChanged: (value) => unawaited(
+            _setSongTransition(
+              crossfade: value ? false : _crossfadeEnabled,
+              gapless: value,
+            ),
+          ),
+        ),
         // search: 歌曲淡入淡出 交叉淡化 crossfade 渐入渐出 叠加 衔接 无缝 过渡
         AppSwitchTile(
           title: const Text('歌曲淡入淡出'),
           subtitle: const Text('可能导致其他播放功能异常'),
           value: _crossfadeEnabled,
-          onChanged: (value) {
-            setState(() {
-              _crossfadeEnabled = value;
-            });
-            _settingsRepository.setCrossfadeEnabled(value);
-            // PlayerProvider 把设置缓存在字段里（判定在 ~200ms 的高频路径上），
-            // 改完必须通知它重新读取，否则本次运行内不生效
-            context.read<PlayerProvider>().refreshCrossfadeSettings();
-          },
+          onChanged: (value) => unawaited(
+            _setSongTransition(
+              crossfade: value,
+              gapless: value ? false : _gaplessEnabled,
+            ),
+          ),
         ),
         // 时长只在开关打开时才有意义，关闭时隐藏
         if (_crossfadeEnabled)

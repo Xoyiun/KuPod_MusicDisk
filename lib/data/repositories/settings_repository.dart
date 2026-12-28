@@ -1709,6 +1709,19 @@ class SettingsRepository {
     await prefs.setBool(_keyCrossfadeEnabled, value);
   }
 
+  static const String _keyGaplessEnabled = 'settings_gapless_enabled';
+
+  /// 无缝衔接：跳过首尾静音并连续播到下一首，默认关闭；与交叉淡化互斥。
+  Future<bool> getGaplessEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyGaplessEnabled) ?? false;
+  }
+
+  Future<void> setGaplessEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyGaplessEnabled, value);
+  }
+
   /// 交叉淡化时长（秒），默认 [kCrossfadeDefaultSeconds]。
   Future<int> getCrossfadeSeconds() async {
     final prefs = await SharedPreferences.getInstance();

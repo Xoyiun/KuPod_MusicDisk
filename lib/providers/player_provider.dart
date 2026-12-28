@@ -22,9 +22,11 @@ import '../core/services/stem_separation_service.dart';
 import '../core/services/audio_service.dart';
 import '../core/services/audio_service_io.dart'
     hide AudioService, createAudioSource;
+import '../core/services/automix/automix_analysis.dart';
 import '../core/services/automix/automix_analysis_store.dart';
 import '../core/services/automix/automix_analyzer.dart';
 import '../core/services/automix/automix_planner.dart';
+import '../core/services/volume_normalization_service.dart';
 import '../core/services/audio_source_load_deadline.dart';
 import '../core/services/desktop_lyric_service.dart';
 import '../core/services/diagnostic_logger.dart';
@@ -279,9 +281,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         outcome: 'ready',
         elapsed: timer.elapsed,
       );
-      return request == null
+      final isCurrent = request == null
           ? _currentSong?.id == song?.id
           : _isPlaybackRequestCurrent(request);
+      // 装载会清空播放器的响度。新歌由起播后的预热分析补上；同一首歌重新
+      // 装载不会再触发预热，要在这里补，否则音量均衡从此对它无效。
+      if (isCurrent && song != null && song.id == _crossfadeSettingsSongId) {
+        unawaited(_fillMissingLoudness());
+      }
+      return isCurrent;
     } catch (error) {
       final playerError = error is just_audio.PlayerException ? error : null;
       final httpStatusCode = playerError?.httpStatusCode;
@@ -395,6 +403,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Song? _currentSong;
   final Set<String> _trialSourceKeys = <String>{};
   bool _isPlaying = false;
+
+  /// 平台报错后界面已转为暂停，但平台的「想要播放」仍为 true。
+  ///
+  /// 之后重新装载成功时平台不会再发一次 playing=true（值没有变化），
+  /// 要靠处理态回到 ready 来把界面同步回播放中。
+  bool _playingClearedByError = false;
 
   /// 使用者主動暫停（或停止）後為 true，直到下一次明確播放。
   ///
@@ -652,6 +666,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// 当前规划对应的歌曲 id，换歌即失效。
   String? _automixPlanSongId;
 
+  /// 本轮 AutoMix 过渡的提示文案（fallback / 未规划时为 null）。
+  String? _automixHintLabel;
+
   /// 只对**当前这首歌**生效的规划：换过歌就当没有，避免拿上一首的拍点去卡这一首。
   AutomixPlan? get _activePlan =>
       (_automixPlan != null && _automixPlanSongId == _currentSong?.id)
@@ -778,6 +795,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   final ValueNotifier<bool> crossfadeActiveNotifier = ValueNotifier<bool>(
     false,
   );
+
+  /// AutoMix 过渡文案（仅过渡进行中非空，如「AutoMix 对拍中 124→120 BPM」）。
+  ///
+  /// 与 [crossfadeActiveNotifier] 一样用独立 [ValueNotifier]，播放页把它并入
+  /// 进度条那一段的监听，不触发整页重建。
+  final ValueNotifier<String?> automixHintNotifier = ValueNotifier<String?>(null);
 
   /// 伴唱模式（伴奏轨与原曲并行播放）是否已开启。
   ///
@@ -2989,6 +3012,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         // （无 Dart resume 调用、无 guestResume 日志，但 _isPlaying 被置回
         // true），必须能看到事件本体才能定位来源。
         debugPrint('[PlayerState] playingStream → $isPlaying');
+        _playingClearedByError = false;
         _isPlaying = isPlaying;
         if (isPlaying) {
           _adoptExternalResume();
@@ -3097,6 +3121,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           _completionReadyRequest = null;
           _isResolvingUrl = false;
           _isPlaying = false;
+          _playingClearedByError = true;
           // 带 HTTP 状态的上游失败（签名过期/限流/5xx）属于「网络连接在、API/CDN
           // 不通」：交自愈会话（前台短退避自动重解析，预算耗尽只 toast 一次）。
           // 无状态的解码器/容器错误重解析同样无效，维持常驻错误条供用户感知。
@@ -3151,6 +3176,16 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
               playerState.processingState != just_audio.ProcessingState.ready;
           if (playerState.processingState == just_audio.ProcessingState.ready) {
             artworkHighResolutionAllowed.value = true;
+            if (_playingClearedByError && playerState.playing) {
+              _playingClearedByError = false;
+              if (!_isPlaying) {
+                _isPlaying = true;
+                notifyListeners();
+                try {
+                  _updateNotification();
+                } catch (_) {}
+              }
+            }
           } else if (playerState.processingState ==
                   just_audio.ProcessingState.loading ||
               playerState.processingState ==
@@ -4137,6 +4172,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
     _automixPlan = null;
     _automixPlanSongId = null;
+    _automixHintLabel = null;
+    automixHintNotifier.value = null;
   }
 
   /// 保证「当前曲 + 下一曲」的分析就位。
@@ -4176,14 +4213,29 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     );
 
     if (currentUrl != null) {
+      // 当前曲的实际播放时长（`_duration` 尚未就绪时退回曲目元数据）
+      final currentDur = _duration;
+      final currentDurationMs = (currentDur != null && currentDur > Duration.zero
+              ? currentDur
+              : current.duration)
+          .inMilliseconds;
       // ignore: discarded_futures
-      _analyzeAndApplyLoudness(analyzer, current, currentUrl);
+      _analyzeAndApplyLoudness(
+        analyzer,
+        current,
+        currentUrl,
+        // 曲尾窗口是 AutoMix 专属开销：只开音量均衡时不做（needsTail 由调用方传入）
+        durationMs: _automixEnabled && currentDurationMs > 0
+            ? currentDurationMs
+            : null,
+      );
     }
     if (next != null && nextUrl != null) {
-      // ignore: discarded_futures
+      final nextDurationMs = next.duration.inMilliseconds;
       analyzer.analyze(
         key: buildAutomixKey(songId: next.id),
         url: nextUrl,
+        durationMs: nextDurationMs > 0 ? nextDurationMs : null,
       );
     }
   }
@@ -4193,6 +4245,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> handleVolumeNormalizationToggled() async {
     // 硬解輸出不經過 PCM 增益，開啟時必須讓路。
     unawaited(AudioOffloadService.instance.refresh());
+    await _fillMissingLoudness();
+  }
+
+  /// 為目前這首歌補取響度；音量均衡沒開或歌曲自帶響度時不處理。
+  Future<void> _fillMissingLoudness() async {
     final song = _currentSong;
     if (song == null ||
         song.loudnessLufs != null ||
@@ -4240,11 +4297,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _analyzeAndApplyLoudness(
     AutomixAnalyzer analyzer,
     Song song,
-    String url,
-  ) async {
+    String url, {
+    int? durationMs,
+  }) async {
     final analysis = await analyzer.analyze(
       key: buildAutomixKey(songId: song.id),
       url: url,
+      durationMs: durationMs,
     );
     if (analysis == null) return;
     if (_currentSong?.id != song.id) return;
@@ -4392,11 +4451,53 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       case CrossfadePhase.start:
         // AutoMix：吸附到拍点后再起淡。
         final plan = _activePlan;
-        if (plan != null && position < plan.fadeStartPosition) {
-          return; // 还没到拍点，等下一 tick
+        if (plan != null) {
+          if (position < plan.fadeStartPosition) {
+            return; // 还没到拍点，等下一 tick
+          }
+          // 起淡点已晚于计划（seek/卡顿）→ 按剩余时长压缩过渡或放弃参数
+          if (plan.strategy != AutomixStrategy.fallback) {
+            _shrinkAutomixPlanForLateStart(plan, position, total);
+          }
         }
         // ignore: discarded_futures
         _startCrossfade();
+    }
+  }
+
+  /// 起淡迟到处理：把过渡压缩到剩余时长能容纳的值；不够 3s 放弃
+  /// AutoMix 参数（退回普通 crossfade，与未开启 AutoMix 时行为一致）。
+  void _shrinkAutomixPlanForLateStart(
+    AutomixPlan plan,
+    Duration position,
+    Duration? total,
+  ) {
+    if (total == null || total <= Duration.zero) return;
+    final lateBy = position - plan.fadeStartPosition;
+    if (lateBy <= const Duration(milliseconds: 200)) return;
+    final remaining = total - position;
+    final fitted = shrinkAutomixPlanToRemaining(
+      plan,
+      position: position,
+      remaining: remaining,
+    );
+    if (fitted != null) {
+      _automixPlan = fitted;
+      // ignore: avoid_print
+      print('[Automix] 起淡迟到 ${lateBy.inMilliseconds}ms，过渡压缩 '
+          '${plan.fadeDuration.inMilliseconds}ms → ${fitted.fadeDuration.inMilliseconds}ms');
+    } else {
+      _automixPlan = AutomixPlan(
+        strategy: AutomixStrategy.fallback,
+        fadeDuration: _crossfadeDuration,
+        fadeStartPosition: position,
+        incomingRate: 1.0,
+        incomingStart: Duration.zero,
+      );
+      _automixHintLabel = null;
+      // ignore: avoid_print
+      print('[Automix] 起淡迟到 ${lateBy.inMilliseconds}ms，剩余 '
+          '${remaining.inMilliseconds}ms 不足以压缩 → 放弃 AutoMix 参数');
     }
   }
 
@@ -4499,6 +4600,38 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (song.isOnline && song.artworkUri != null) {
         MediaNotificationService.prefetchCover([song.artworkUri]);
       }
+      // 淡入第一帧就要带新歌自己的音量均衡衰减：优先用歌曲元数据，
+      // 其次查「url → 响度」缓存，最后只读 AutoMix 已落盘的分析结果
+      //（不触网、不解码）。否则响歌的 standby 衰减为 1.0，会淡入到满音量
+      // 后收尾才被压低。
+      var loudnessLufs = song.loudnessLufs;
+      var loudnessPeakDb = song.loudnessPeakDb;
+      if (loudnessLufs == null) {
+        final cachedLoudness = loudnessForUrl(url);
+        if (cachedLoudness != null) {
+          loudnessLufs = cachedLoudness.lufs;
+          loudnessPeakDb = cachedLoudness.peak;
+        }
+      }
+      if (loudnessLufs == null &&
+          _audioService?.volumeNormalizationEnabled == true) {
+        try {
+          final analyzer = await _automixAnalyzerFor();
+          if (!_isCrossfadePreparationCurrent(ticket)) return;
+          final analysis = await analyzer.cached(
+            buildAutomixKey(songId: song.id),
+          );
+          if (!_isCrossfadePreparationCurrent(ticket)) return;
+          final measuredLufs =
+              VolumeNormalizationService.loudnessFromMeasuredDbfs(
+                analysis?.loudnessDbfs,
+              );
+          if (measuredLufs != null) {
+            loudnessLufs = measuredLufs;
+            loudnessPeakDb = analysis?.peakDbfs;
+          }
+        } catch (_) {}
+      }
       final ok = await _audioService?.prepareCrossfade(
         url,
         speed: _speed,
@@ -4508,10 +4641,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         title: song.displayName,
         artist: song.artist,
         artUri: song.isOnline ? song.artworkUri : null,
-        loudnessLufs: song.loudnessLufs,
-        loudnessPeakDb: song.loudnessPeakDb,
+        loudnessLufs: loudnessLufs,
+        loudnessPeakDb: loudnessPeakDb,
         // 用户本身在用倍速时不叠加变速（避免叠出意外速率）
         automixRate: _speed == 1.0 ? (_activePlan?.incomingRate ?? 1.0) : 1.0,
+        incomingStart: _activePlan?.incomingStart ?? Duration.zero,
       );
       if (ok != true) {
         // ignore: avoid_print
@@ -4520,6 +4654,34 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (!_isCrossfadePreparationCurrent(ticket)) {
         return;
+      }
+      // 入场相位对齐校验：seek 失败/偏差过大时把对拍降级为平滑过渡，
+      // 不阻断 crossfade，也不能带着错误的拍点相位起淡。
+      final plannedStart = _activePlan?.incomingStart ?? Duration.zero;
+      final actualStart = _audioService?.preparedCrossfadeStart ?? Duration.zero;
+      if (isCrossfadeStartMisaligned(
+        planned: plannedStart,
+        actual: actualStart,
+      )) {
+        final plan = _activePlan;
+        if (plan != null) {
+          _automixPlan = AutomixPlan(
+            strategy: AutomixStrategy.gradualBlend,
+            fadeDuration: plan.fadeDuration,
+            fadeStartPosition: plan.fadeStartPosition,
+            incomingRate: 1.0,
+            outgoingRateEnd: 1.0,
+            incomingStart: Duration.zero,
+            score: plan.score,
+            candidateCount: plan.candidateCount,
+            downgradeReason: 'alignmentFailed',
+          );
+          _automixHintLabel = 'AutoMix 平滑过渡';
+          // ignore: avoid_print
+          print('[Automix] 入场对齐失败 '
+              'plan=${plannedStart.inMilliseconds}ms '
+              'actual=${actualStart.inMilliseconds}ms → gradualBlend');
+        }
       }
       _playlist[nextIndex] = song;
       _crossfadePreparedIndex = nextIndex;
@@ -4552,34 +4714,64 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// **只读缓存、不做任何网络或解码**。分析一律由 [_ensureAutomixAnalysis]
   /// 在起播时（距曲尾还有几分钟）跑完并落盘，这里只取结果：
-  /// prepare 的时间窗只有几秒，一旦在此发起解码，淡化必然来不及起。
+  /// prepare 窗口要留给链接解析、缓冲与入场定位，一旦在此发起解码，淡化必然来不及起。
   /// 拿不到就返回 null 传给 `planAutomix`，它会降级为 fallback。
   Future<void> _planAutomixFor(int nextIndex) async {
     final current = _currentSong;
-    if (current == null || nextIndex < 0 || nextIndex >= _playlist.length)
-      return;
+    if (current == null || nextIndex < 0 || nextIndex >= _playlist.length) return;
     final next = _playlist[nextIndex];
     final analyzer = await _automixAnalyzerFor();
     final out = await analyzer.cached(buildAutomixKey(songId: current.id));
     final incoming = await analyzer.cached(buildAutomixKey(songId: next.id));
+    final incomingDuration =
+        next.duration > Duration.zero ? next.duration : null;
     final plan = planAutomix(
       outgoing: out,
       incoming: incoming,
       position: _position,
       duration: _duration,
       userFade: _crossfadeDuration,
+      incomingDuration: incomingDuration,
     );
     _automixPlan = plan;
     _automixPlanSongId = current.id;
+    _automixHintLabel = _buildAutomixHintLabel(plan, out, incoming);
     // ignore: avoid_print
-    print(
-      '[Automix] plan ${plan.strategy.name} '
-      'out=${out?.bpm.toStringAsFixed(1) ?? '-'} '
-      'in=${incoming?.bpm.toStringAsFixed(1) ?? '-'} '
-      'fade=${plan.fadeDuration.inSeconds}s '
-      'start=${plan.fadeStartPosition.inSeconds}s '
-      'rate=${plan.incomingRate.toStringAsFixed(3)}',
-    );
+    print('[Automix] plan ${plan.strategy.name} '
+        'out=${out?.endingBpm.toStringAsFixed(1) ?? '-'}'
+        '${out?.tailUsable == true ? '(tail)' : ''} '
+        'in=${incoming?.bpm.toStringAsFixed(1) ?? '-'} '
+        'inStart=${plan.incomingStart.inMilliseconds}ms '
+        'fade=${plan.fadeDuration.inSeconds}s '
+        'start=${plan.fadeStartPosition.inSeconds}s '
+        'rate=${plan.incomingRate.toStringAsFixed(3)}→1 '
+        'outRate=1→${plan.outgoingRateEnd.toStringAsFixed(3)} '
+        'cand=${plan.candidateCount} '
+        'score=${plan.score.toStringAsFixed(3)}'
+        '${plan.downgradeReason != null ? ' reason=${plan.downgradeReason}' : ''}');
+  }
+
+  /// AutoMix 过渡的提示文案（P2 pill）：对拍成功带两端 BPM，平滑过渡给固定文案，
+  /// fallback 返回 null（沿用「音频过渡中」）。
+  String? _buildAutomixHintLabel(
+    AutomixPlan plan,
+    AutomixAnalysis? out,
+    AutomixAnalysis? incoming,
+  ) {
+    if (plan.strategy == AutomixStrategy.beatmatch) {
+      if (out != null && incoming != null) {
+        final outBpm = out.endingBpm.round();
+        final inBpm = foldBpmTo(incoming.bpm, out.endingBpm).round();
+        if (outBpm > 0 && inBpm > 0) {
+          return outBpm == inBpm
+              ? 'AutoMix 对拍中 $outBpm BPM'
+              : 'AutoMix 对拍中 $outBpm→$inBpm BPM';
+        }
+      }
+      return 'AutoMix 对拍中';
+    }
+    if (plan.strategy == AutomixStrategy.gradualBlend) return 'AutoMix 平滑过渡';
+    return null;
   }
 
   /// 启动淡化并把"当前歌曲"账目切到新歌。
@@ -4613,11 +4805,28 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _fadeToken++;
       _clearResumeFadeGuard();
       final prevSong = _currentSong;
+      final plan = _activePlan;
+      final tempoAllowed = _speed == 1.0;
+      final showAutomixHint = _automixEnabled &&
+          plan != null &&
+          plan.strategy != AutomixStrategy.fallback;
+      automixHintNotifier.value = showAutomixHint ? _automixHintLabel : null;
       // 「当前歌曲」的账目推迟到交叉点（淡化中点）再切：一开始就切会让
       // 界面/歌词/通知栏写着下一首，而这几秒听到的主体还是正在淡出的上一首。
       final fade = _audioService?.startCrossfade(
-        duration: _activePlan?.fadeDuration ?? _crossfadeDuration,
+        duration: plan?.fadeDuration ?? _crossfadeDuration,
         targetVolume: _volume,
+        // 双路速率包络（out 1→outgoingRateEnd、in incomingRate→1），
+        // 用户本身在用倍速时不叠加变速（避免叠出意外速率）。
+        outgoingRateEnd:
+            tempoAllowed ? (plan?.outgoingRateEnd ?? 1.0) : 1.0,
+        incomingRateStart:
+            tempoAllowed ? (plan?.incomingRate ?? 1.0) : 1.0,
+        userSpeed: _speed,
+        // AutoMix 生效时挂三频段 EQ（低频交接），fallback / 普通淡化不动 EQ
+        automixEq: showAutomixHint,
+        phaseLockEnabled:
+            tempoAllowed && plan?.strategy == AutomixStrategy.beatmatch,
         onCrossover: () {
           if (runGeneration != _crossfadeRunGeneration ||
               queueRevision != _queueRevision ||
@@ -4651,6 +4860,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // ignore: avoid_print
       print('[Crossfade] 启动失败: $e');
     } finally {
+      automixHintNotifier.value = null;
       if (runGeneration == _crossfadeRunGeneration) {
         _crossfadePreparedIndex = null;
         _crossfadePreparedSong = null;
@@ -6045,6 +6255,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // 偶发迟到/丢失会让 Dart 侧状态与实际脱节（实测「音乐在响但 isPlaying
     // 停留 false」→ 一起听 decideSync 永远判不中漂移纠偏分支）。用户意图
     // 优先，后续平台事件到达时再以真实值覆盖。
+    _playingClearedByError = false;
     _isPlaying = false;
     notifyListeners();
     // 乐观推送通知/小部件：playingStream 平台事件偶发迟到/丢失（见上注释），
@@ -9347,6 +9558,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     sleepTimerRemainingNotifier.dispose();
     positionNotifier.dispose();
     crossfadeActiveNotifier.dispose();
+    automixHintNotifier.dispose();
     accompanyActiveNotifier.dispose();
     accompanyLoadingNotifier.dispose();
     // 摘掉注册到 AudioService 的自动恢复回调，避免销毁后的 provider 被闭包钉住。

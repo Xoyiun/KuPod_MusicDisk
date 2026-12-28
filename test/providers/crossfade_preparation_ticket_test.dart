@@ -63,4 +63,30 @@ void main() {
       );
     });
   });
+
+  group('isCrossfadeStartMisaligned', () {
+    test('偏差 ≤60ms 视为对齐成功，>60ms 视为失败', () {
+      expect(
+        isCrossfadeStartMisaligned(
+          planned: const Duration(milliseconds: 350),
+          actual: const Duration(milliseconds: 410),
+        ),
+        isFalse,
+      );
+      expect(
+        isCrossfadeStartMisaligned(
+          planned: const Duration(milliseconds: 350),
+          actual: Duration.zero,
+        ),
+        isTrue,
+      );
+      expect(
+        isCrossfadeStartMisaligned(
+          planned: Duration.zero,
+          actual: const Duration(milliseconds: 80),
+        ),
+        isTrue,
+      );
+    });
+  });
 }

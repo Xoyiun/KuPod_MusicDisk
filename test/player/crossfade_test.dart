@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart' show ProcessingState;
 import 'package:kupod_musicdisk/core/services/audio_service_io.dart';
 
 void main() {
@@ -73,12 +74,16 @@ void main() {
     });
 
     test('进入"淡化时长 + 预加载提前量"窗口后开始预加载', () {
-      // 剩余 9s = fade(6s) + lead(3s) 的边界
+      // 剩余 16s = fade(6s) + lead(10s) 的边界
       expect(
         phaseAt(songLength - (fade + kCrossfadePrepareLead)),
         CrossfadePhase.prepare,
       );
-      // 剩余 10s，还没进窗口
+      expect(
+        phaseAt(songLength - (fade + const Duration(seconds: 10))),
+        CrossfadePhase.prepare,
+      );
+      // 剩余再多 1s，还没进窗口
       expect(
         phaseAt(songLength -
             (fade + kCrossfadePrepareLead + const Duration(seconds: 1))),
@@ -161,6 +166,44 @@ void main() {
         phaseAt(songLength + const Duration(seconds: 1), prepared: true),
         CrossfadePhase.idle,
       );
+    });
+  });
+
+  group('crossfadeOutgoingGone', () {
+    bool gone({
+      bool outPlaying = true,
+      ProcessingState out = ProcessingState.ready,
+      bool inPlaying = true,
+      ProcessingState incoming = ProcessingState.ready,
+    }) => crossfadeOutgoingGone(
+      outgoingPlaying: outPlaying,
+      outgoingState: out,
+      incomingPlaying: inPlaying,
+      incomingState: incoming,
+    );
+
+    test('两首都在响：照常淡化', () => expect(gone(), isFalse));
+
+    test('新歌还在缓冲：等它，不掐掉旧歌', () {
+      expect(gone(incoming: ProcessingState.buffering), isFalse);
+      expect(gone(incoming: ProcessingState.loading), isFalse);
+      expect(gone(inPlaying: false), isFalse);
+    });
+
+    test('旧歌播完：一定收尾，等待不会没完没了', () {
+      expect(gone(out: ProcessingState.completed), isTrue);
+      expect(
+        gone(
+          out: ProcessingState.completed,
+          incoming: ProcessingState.buffering,
+        ),
+        isTrue,
+      );
+    });
+
+    test('旧歌先卡住而新歌在响：收尾，不让新歌停在低音量', () {
+      expect(gone(out: ProcessingState.buffering), isTrue);
+      expect(gone(outPlaying: false), isTrue);
     });
   });
 

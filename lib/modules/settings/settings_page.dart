@@ -6907,15 +6907,15 @@ class _SettingsPageState extends State<SettingsPage>
                 label: '${_volumeNormalizationLufs.round()} LUFS',
                 slotWidth: kSliderValueSlotLufs,
                 icon: Icons.volume_up,
-                onChanged: (v) => setState(
-                  () => _volumeNormalizationLufs = v.roundToDouble(),
-                ),
-                onChangeEnd: (v) {
+                onChanged: (v) {
                   final lufs = v.roundToDouble();
+                  if (lufs == _volumeNormalizationLufs) return;
                   setState(() => _volumeNormalizationLufs = lufs);
-                  _settingsRepository.setVolumeNormalizationReferenceLufs(lufs);
+                  // 拖動時就套用，才聽得出每一格的差別；放手才存檔。
                   AudioService().setVolumeNormalization(referenceLufs: lufs);
                 },
+                onChangeEnd: (v) => _settingsRepository
+                    .setVolumeNormalizationReferenceLufs(v.roundToDouble()),
               ),
           ],
         ],

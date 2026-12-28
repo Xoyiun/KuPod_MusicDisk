@@ -168,6 +168,8 @@ class _PlayerControlDockState extends State<PlayerControlDock> {
       // 「音频过渡中」提示：交叉淡化起止只改这一个 notifier
       //（见 widgets/playback_hint_pills.dart）
       player.crossfadeActiveNotifier,
+      // AutoMix 具体过渡文案（如对拍 BPM）
+      player.automixHintNotifier,
       // 「伴唱中」提示：伴唱开关只改这一个 notifier
       player.accompanyActiveNotifier,
       // 「伴唱加载中」提示：加载阶段只改这一个 notifier

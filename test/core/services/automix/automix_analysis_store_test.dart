@@ -39,12 +39,17 @@ void main() {
   });
 
   test('超过上限时淘汰最旧的，保留最新的', () async {
-    for (var i = 0; i < AutomixAnalysisStore.maxEntries + 20; i++) {
-      await store.write(_a('k$i', i));
+    const capacity = 20;
+    final smallStore = AutomixAnalysisStore(
+      directory: dir,
+      entryLimit: capacity,
+    );
+    for (var i = 0; i < capacity + 5; i++) {
+      await smallStore.write(_a('k$i', i));
     }
-    expect(await store.read('k0'), isNull);
-    expect(await store.read('k${AutomixAnalysisStore.maxEntries + 19}'), isNotNull);
-    expect(await store.count(), AutomixAnalysisStore.maxEntries);
+    expect(await smallStore.read('k0'), isNull);
+    expect(await smallStore.read('k${capacity + 4}'), isNotNull);
+    expect(await smallStore.count(), capacity);
   });
 
   test('JSON 文件损坏时降级为空缓存而不是崩', () async {

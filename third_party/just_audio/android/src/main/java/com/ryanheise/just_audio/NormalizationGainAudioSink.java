@@ -77,9 +77,9 @@ public final class NormalizationGainAudioSink extends ForwardingAudioSink {
     private long limitedSamples;
     /** 已打过的软限幅日志条数，避免刷屏。 */
     private long limitedLogCount;
-    /** 上一段处理过的 pts 与字节数：同一个 buffer 的重试直接复用结果，不重算斜坡。 */
-    private long lastPtsUs = Long.MIN_VALUE;
-    private int lastBytes = -1;
+    /** 下层还没收完的那一段：渲染器给的原始 buffer，以及当时实际交给下层的 buffer。 */
+    @Nullable private ByteBuffer pendingInput;
+    @Nullable private ByteBuffer pendingOutput;
 
     private NormalizationGainAudioSink(AudioSink delegate) {
         super(delegate);
@@ -151,52 +151,65 @@ public final class NormalizationGainAudioSink extends ForwardingAudioSink {
         // 换源/重配后重新对齐当前增益：新曲不应继承上一首的斜坡中间值。
         currentGain = targetGain;
         rampRemainingSamples = 0;
-        // 新流的时间戳会重新开始，旧的 pts 不能用来判断「同 buffer 重试」。
-        lastPtsUs = Long.MIN_VALUE;
-        lastBytes = -1;
+    }
+
+    @Override
+    public void flush() {
+        clearPending();
+        super.flush();
+    }
+
+    @Override
+    public void reset() {
+        clearPending();
+        super.reset();
+    }
+
+    private void clearPending() {
+        pendingInput = null;
+        pendingOutput = null;
     }
 
     @Override
     public boolean handleBuffer(
             ByteBuffer buffer, long presentationTimeUs, int encodedAccessUnitCount)
             throws InitializationException, WriteException {
+        // 下层没收完时，渲染器会用同一个 buffer 再来一次。这时必须把**同一个对象**
+        // 原样交回去：下层会校验对象身份（不符直接抛 IllegalArgumentException 停播），
+        // 并且靠它的 position 记住已经收了多少，倒回 0 会让这段声音重播。
+        // 增益就算刚好在这期间改变，也要等下一段才生效。
+        ByteBuffer output = pendingOutput;
+        if (output == null || buffer != pendingInput) {
+            output = applyGain(buffer);
+        }
+        final boolean handled =
+                super.handleBuffer(output, presentationTimeUs, encodedAccessUnitCount);
+        if (handled) {
+            clearPending();
+        } else {
+            pendingInput = buffer;
+            pendingOutput = output;
+        }
+        return handled;
+    }
+
+    /** 返回要交给下层的 buffer：不需要或无法缩放时就是 [buffer] 本身。 */
+    private ByteBuffer applyGain(ByteBuffer buffer) {
         final int encoding = pcmEncoding;
         final float target = targetGain;
-        final boolean needRamp = target != currentGain;
         if (buffer == null
                 || !buffer.hasRemaining()
                 || encoding == C.ENCODING_INVALID
-                || (!needRamp && target == 1.0f)) {
+                || (target == currentGain && target == 1.0f)) {
             // 旁路：不缩放也不拷贝，行为与未包装完全一致。
-            return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount);
+            return buffer;
         }
-
         final int remaining = buffer.remaining();
-        // 底层 handleBuffer 返回 false 时 ExoPlayer 会用**同一个 buffer、同一个 pts**
-        // 重试。此时必须直接复用上一段缩放结果：重算会把斜坡按新的起点再走一遍
-        // （增益台阶被啃掉一小段），而结果本该逐字节相同。
-        if (scratch != null
-                && presentationTimeUs == lastPtsUs
-                && remaining == lastBytes
-                && scratch.limit() > 0) {
-            scratch.position(0);
-            return super.handleBuffer(scratch, presentationTimeUs, encodedAccessUnitCount);
-        }
         if (scratch == null || scratch.capacity() < remaining) {
             scratch = ByteBuffer.allocateDirect(remaining).order(ByteOrder.LITTLE_ENDIAN);
         }
-        scratch.clear();
-        final boolean ok = scaleIntoScratch(buffer, scratch, encoding, target);
-        if (!ok) {
-            // 未知/不支持的编码：退回透传，绝不半处理。
-            lastPtsUs = Long.MIN_VALUE;
-            return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount);
-        }
-        // 增益状态已由 scaleIntoScratch 按本段采样数推进（含斜坡剩余量）；
-        // 入参 buffer 全程只读，重试路径见上。
-        lastPtsUs = presentationTimeUs;
-        lastBytes = remaining;
-        return super.handleBuffer(scratch, presentationTimeUs, encodedAccessUnitCount);
+        // 未知/不支持的编码：退回透传，绝不半处理。
+        return scaleIntoScratch(buffer, scratch, encoding, target) ? scratch : buffer;
     }
 
     private static boolean isPcmEncoding(@C.Encoding int encoding) {

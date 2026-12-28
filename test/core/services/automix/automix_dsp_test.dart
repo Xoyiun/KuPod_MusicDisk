@@ -191,4 +191,106 @@ void main() {
       expect(peakDbfsOf(pcm), closeTo(0, 0.001));
     });
   });
+
+  group('loudnessCurve（P1 能量曲线）', () {
+    test('4s 半幅正弦 → 8 格（0.5s 步长），每格 ≈ -9dBFS', () {
+      final pcm = Int16List(48000 * 4);
+      for (var i = 0; i < pcm.length; i++) {
+        pcm[i] = (16384 * math.sin(2 * math.pi * 440 * i / 48000)).round();
+      }
+      final curve = loudnessCurve(pcm, sampleRate: 48000);
+      expect(curve.length, 8);
+      for (final v in curve) {
+        expect(v, closeTo(-9.03, 0.3));
+      }
+    });
+
+    test('静音段 → -120（不用 -inf，可直接进 JSON）', () {
+      final curve = loudnessCurve(Int16List(48000 * 2), sampleRate: 48000);
+      expect(curve.length, 4);
+      expect(curve.every((v) => v == -120), isTrue);
+    });
+
+    test('空 PCM / 非法采样率返回空列表', () {
+      expect(loudnessCurve(const <int>[], sampleRate: 48000), isEmpty);
+      expect(loudnessCurve(Int16List(100), sampleRate: 0), isEmpty);
+    });
+  });
+
+  group('fadeOutStartSec（曲尾淡出点）', () {
+    test('末尾持续下降：找到回落超过 4dB 的起点', () {
+      // 起点 10s，0.5s/格：前 9 格 -10dB，从第 9 格起下降
+      const curve = <double>[
+        -10, -10, -10, -10, -10, -10, -10, -10, -12, -16, -22, -30,
+      ];
+      final got = fadeOutStartSec(curve, startSec: 10);
+      expect(got, closeTo(10 + 9 * 0.5, 1e-9));
+    });
+
+    test('能量平坦（没有淡出）→ null', () {
+      final flat = List<double>.filled(12, -10);
+      expect(fadeOutStartSec(flat, startSec: 0), isNull);
+    });
+
+    test('只有最后一格掉下去（不算淡出）→ null', () {
+      const curve = <double>[-10, -10, -10, -10, -10, -10, -10, -30];
+      expect(fadeOutStartSec(curve, startSec: 0), isNull);
+    });
+
+    test('曲线太短 → null', () {
+      expect(fadeOutStartSec(const <double>[-10, -20, -30], startSec: 0), isNull);
+    });
+  });
+
+  group('estimateBarPhase（4/4 小节相位近似）', () {
+    Int16List accentedTrack({required int accentPhase}) {
+      const sr = 48000;
+      const n = sr * 16;
+      final out = Int16List(n);
+      final period = (sr * 60.0 / 120).round();
+      var beat = 0;
+      for (var t = 0; t + 200 < n; t += period, beat++) {
+        // 第 0 拍用中等力度保证 firstOnsetSec 锚定在第 0 拍（>0.3×max），
+        // 重音拍更强、其余拍弱 → 相位均值的最大者就是 accentPhase。
+        final amp = beat % 4 == accentPhase
+            ? 30000
+            : (beat % 4 == 0 ? 18000 : 6000);
+        for (var k = 0; k < 200; k++) {
+          final env = math.exp(-k / 40.0);
+          out[t + k] = (amp * env * (k % 2 == 0 ? 1 : -1)).round();
+        }
+      }
+      return out;
+    }
+
+    test('每 4 拍一个重音 → 能测出对应相位', () {
+      const sr = 48000;
+      final pcm = accentedTrack(accentPhase: 2);
+      final env = onsetEnvelope(pcm, sampleRate: sr);
+      final fr = envFrameRate(sampleRate: sr);
+      final first = firstOnsetSec(env, fr);
+      expect(
+        estimateBarPhase(env, frameRate: fr, firstBeatSec: first, bpm: 120),
+        2,
+      );
+    });
+
+    test('所有拍重音相同 → 认为没有小节重音，返回 null', () {
+      const sr = 48000;
+      final pcm = clickTrack(sampleRate: sr, bpm: 120, seconds: 16);
+      final env = onsetEnvelope(pcm, sampleRate: sr);
+      final fr = envFrameRate(sampleRate: sr);
+      final first = firstOnsetSec(env, fr);
+      expect(
+        estimateBarPhase(env, frameRate: fr, firstBeatSec: first, bpm: 120),
+        isNull,
+      );
+    });
+
+    test('参数非法 / 拍数太少 → null', () {
+      expect(estimateBarPhase(const <double>[], frameRate: 43.5, firstBeatSec: 0, bpm: 120), isNull);
+      expect(estimateBarPhase(const <double>[1, 1, 1], frameRate: 43.5, firstBeatSec: 0, bpm: 120), isNull);
+      expect(estimateBarPhase(const <double>[1, 1, 1, 1, 1, 1], frameRate: 43.5, firstBeatSec: 0, bpm: 0), isNull);
+    });
+  });
 }

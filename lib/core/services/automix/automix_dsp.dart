@@ -78,7 +78,7 @@ double normalizeBpm(double bpm) {
 /// 不插值的话 beat-match 的变速量会被这个误差吃掉）。
 ///
 /// [confidence] 即归一化自相关的峰值（0..1），低于
-/// [AutomixAnalysis.kMinConfidence] 视为没测出稳定节拍。
+/// [AutomixAnalysis.kUncertainMinConfidence] 视为没测出稳定节拍。
 ({double bpm, double confidence}) detectBpm(
   List<double> env, {
   required double frameRate,
@@ -257,4 +257,105 @@ double peakDbfsOf(List<int> pcm) {
   }
   if (peak <= 0) return -120;
   return _toDb(peak / 32768.0);
+}
+
+/// 能量曲线步长（秒）——与 AM++ 云端 loudnessCurve 的 0.5s 网格一致。
+const double kAutomixCurveStepSec = 0.5;
+
+/// 把 PCM 切成 [stepSec] 一段的短时 RMS 曲线（dBFS，≤0）。
+///
+/// 不是整段单值：规划器用它比较两首在过渡 7 个采样点的能量连续性。
+/// 曲线数值保留 2 位小数以控制缓存 JSON 体积。
+List<double> loudnessCurve(
+  List<int> pcm, {
+  required int sampleRate,
+  double stepSec = kAutomixCurveStepSec,
+}) {
+  final step = (sampleRate * stepSec).round();
+  if (pcm.isEmpty || step <= 0) return const <double>[];
+  final values = <double>[];
+  for (var i = 0; i + step <= pcm.length; i += step) {
+    var sum = 0.0;
+    for (var k = 0; k < step; k++) {
+      final v = pcm[i + k] / 32768.0;
+      sum += v * v;
+    }
+    final db = _toDb(math.sqrt(sum / step));
+    values.add(double.parse(db.toStringAsFixed(2)));
+  }
+  return values;
+}
+
+/// 从能量曲线估计「淡出开始时间」（整曲绝对秒）；判断不出返回 null。
+///
+/// 口径：以曲线的 p90 为峰值参考；末尾两格平均比峰值低至少 [dropDb] 才算
+/// 有淡出，再从末尾往前找到最后一个仍高于阈值的位置，其后一格即淡出起点。
+double? fadeOutStartSec(
+  List<double> curve, {
+  required double startSec,
+  double stepSec = kAutomixCurveStepSec,
+  double dropDb = 4.0,
+}) {
+  if (curve.length < 6) return null;
+  final sorted = [...curve]..sort();
+  final peak = sorted[((sorted.length - 1) * 0.9).round()];
+  final tailLevel = (curve[curve.length - 1] + curve[curve.length - 2]) / 2;
+  if (tailLevel > peak - dropDb) return null;
+  final threshold = peak - dropDb;
+  var i = curve.length - 1;
+  while (i >= 0 && curve[i] < threshold) {
+    i--;
+  }
+  if (i < 0) return null;
+  final next = i + 1;
+  // 只有末尾一格处于低位不算淡出（可能只是最后一拍收尾）
+  if (next >= curve.length - 1) return null;
+  return startSec + next * stepSec;
+}
+
+/// 估计 4/4 拍的小节相位（downbeat 落在 beat 网格的哪个相位，0..3）。
+///
+/// 做法：对拍点时刻采样 onset 包络的重音强度，按 `k % 4` 分组求均值，
+/// 取均值最大的相位；最强相位不比次强高出 15% 时认为没有可辨的小节重音，
+/// 返回 null（规划器就不做小节对齐加权）。只是本地近似，不是可靠乐理分析。
+int? estimateBarPhase(
+  List<double> env, {
+  required double frameRate,
+  required double firstBeatSec,
+  required double bpm,
+}) {
+  if (env.isEmpty || frameRate <= 0 || !bpm.isFinite || bpm <= 0) return null;
+  final periodFrames = frameRate * 60.0 / bpm;
+  if (!periodFrames.isFinite || periodFrames < 2) return null;
+  final firstFrame = firstBeatSec * frameRate;
+  if (firstFrame >= env.length) return null;
+  final sums = List<double>.filled(4, 0.0);
+  final counts = List<int>.filled(4, 0);
+  var k = 0;
+  while (k < 64) {
+    final frame = (firstFrame + k * periodFrames).round();
+    if (frame < 0 || frame >= env.length) break;
+    var v = env[frame];
+    if (frame > 0 && env[frame - 1] > v) v = env[frame - 1];
+    if (frame + 1 < env.length && env[frame + 1] > v) v = env[frame + 1];
+    sums[k % 4] += v;
+    counts[k % 4] += 1;
+    k++;
+  }
+  if (k < 8) return null;
+  final means = [
+    for (var i = 0; i < 4; i++) counts[i] == 0 ? 0.0 : sums[i] / counts[i],
+  ];
+  var best = 0;
+  for (var i = 1; i < 4; i++) {
+    if (means[i] > means[best]) best = i;
+  }
+  final bestV = means[best];
+  if (bestV <= 0) return null;
+  var second = 0.0;
+  for (var i = 0; i < 4; i++) {
+    if (i != best && means[i] > second) second = means[i];
+  }
+  if (bestV < second * 1.15) return null;
+  return best;
 }

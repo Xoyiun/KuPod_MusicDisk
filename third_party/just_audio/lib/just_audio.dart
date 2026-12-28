@@ -639,6 +639,18 @@ class AudioPlayer {
         'rampMs': 0,
       });
     }
+    // MD3Music fork（AutoMix EQ）：补发缓存的三频段 EQ 目标（同理）
+    final pendingEq = _pendingAutomixEqDb;
+    if (pendingEq != null) {
+      _pendingAutomixEqDb = null;
+      // ignore: discarded_futures
+      MethodChannel('com.ryanheise.just_audio.methods.$id')
+          .invokeMethod('setAutomixEq', {
+        'low': pendingEq[0],
+        'mid': pendingEq[1],
+        'high': pendingEq[2],
+      });
+    }
   }
 
   /// The current sequence of indexed audio sources.
@@ -1513,6 +1525,9 @@ class AudioPlayer {
   /// 播放器未就绪时在这里缓存，就绪后补发（与其它 fork 补发项同机制）。
   double? _pendingNormalizationGainDb;
 
+  /// MD3Music fork（AutoMix EQ）：本播放器最近一次请求的三频段过渡 EQ（dB）。
+  List<double>? _pendingAutomixEqDb;
+
   /// MD3Music fork（音量均衡）：设置本播放器的 PCM 归一增益（dB）。
   ///
   /// 与 [setVolume] 分工：音量是用户音量（0..1，只能衰减）；归一增益是曲目间响度
@@ -1542,6 +1557,37 @@ class AudioPlayer {
     } catch (e) {
       // ignore: avoid_print
       print('[NormGain] setNormalizationGain failed: $e');
+    }
+  }
+
+  /// MD3Music fork（AutoMix EQ）：设置本播放器的三频段过渡 EQ 增益（dB）。
+  ///
+  /// 只在 AutoMix 交叉淡化期间由 Dart 侧按进度下发（逐播放器：main / aux 各一份），
+  /// 结束 / 中止归零。仅 Android 有实现；其它平台静默返回。
+  Future<void> setAutomixEq(
+    double lowDb,
+    double midDb,
+    double highDb,
+  ) async {
+    if (_disposed) return;
+    if (!_isAndroid()) return;
+    _pendingAutomixEqDb = <double>[lowDb, midDb, highDb];
+    if (_id == null ||
+        _platformValue == null ||
+        _platformValue is _IdleAudioPlayer) {
+      return;
+    }
+    try {
+      final channel = MethodChannel('com.ryanheise.just_audio.methods.$_id');
+      await channel.invokeMethod('setAutomixEq', {
+        'low': lowDb,
+        'mid': midDb,
+        'high': highDb,
+      });
+      _pendingAutomixEqDb = null;
+    } catch (e) {
+      // ignore: avoid_print
+      print('[Automix] setAutomixEq failed: $e');
     }
   }
 

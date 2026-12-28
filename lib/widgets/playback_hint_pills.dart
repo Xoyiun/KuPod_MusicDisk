@@ -15,15 +15,18 @@ class PlaybackHintState {
     required this.fading,
     required this.accompanying,
     required this.accompanyLoading,
+    this.transitionLabel,
   });
 
   factory PlaybackHintState.resolve({
     required bool streamBuffering,
     required bool hasError,
     required bool crossfading,
+    String? transitionLabel,
     bool accompanying = false,
     bool accompanyLoading = false,
   }) {
+    final custom = transitionLabel?.trim();
     return PlaybackHintState._(
       // 只看「音频数据到没到位」，刻意不看 isPlaying：拖动进度条后播放器是被
       // `pauseForSeek()` 主动暂停的，而平台仍在为落点重新缓冲，用播放态门控会把
@@ -31,6 +34,10 @@ class PlaybackHintState {
       // `PlayerProvider.isStreamBuffering` 从处理态上排除。
       buffering: streamBuffering && !hasError,
       fading: crossfading,
+      // 过渡文案：AutoMix 进行中可给更具体的文案（如对拍 BPM），空则用默认「音频过渡中」。
+      transitionLabel: crossfading && custom != null && custom.isNotEmpty
+          ? custom
+          : null,
       // 加载阶段与「伴唱中」互斥：同一时刻只显示一条伴唱相关提示，
       // 否则会出现「伴唱加载中 + 伴唱中」并列的矛盾文案。
       accompanyLoading: accompanyLoading,
@@ -43,6 +50,9 @@ class PlaybackHintState {
 
   /// 交叉淡化（「音频过渡」）进行中。
   final bool fading;
+
+  /// 过渡提示的自定义文案（AutoMix 进行中）；null 时用默认「音频过渡中」。
+  final String? transitionLabel;
 
   /// 伴唱模式开启中（伴奏轨与原曲并行播放）。
   final bool accompanying;
@@ -59,7 +69,9 @@ class PlaybackHintState {
 /// - 「缓冲中」：音频流正在准备数据（解析地址 / 装载 / 缓冲，
 ///   `PlayerProvider.isStreamBuffering`），或已下发播放命令但平台迟迟没出声
 ///   （`PlayerProvider.isWaitingForAudioStart`，桌面端起播/定位延迟的兜底口径）。
-/// - 「音频过渡中」：交叉淡化（crossfade / AutoMix 的淡入斜坡）正在进行。
+/// - 「音频过渡中」：交叉淡化（crossfade / AutoMix 的淡入斜坡）正在进行；
+///   AutoMix 进行中有更具体的过渡文案时（如「AutoMix 对拍中 124→120 BPM」）
+///   优先显示该文案。
 /// - 「伴唱加载中」：点击伴唱后匹配伴奏 / 解析地址 / 装载伴唱轨的阶段。
 /// - 「伴唱中」：伴唱已就绪并出声。
 ///
@@ -71,9 +83,10 @@ class PlaybackHintState {
 /// 14dp 定高形态（有无提示不改变进度条总高，页面 chrome 不会上下抖）。
 ///
 /// 前置条件：调用点必须把 [PlayerProvider.crossfadeActiveNotifier]、
-/// [PlayerProvider.accompanyActiveNotifier]、[PlayerProvider.accompanyLoadingNotifier]
-/// 并入自己触发重建的 Listenable（进度条那一段），否则起止不会重算；
-/// 「缓冲中」跟随 provider 的低频通知与位置节拍刷新，无需额外接线。
+/// [PlayerProvider.automixHintNotifier]、[PlayerProvider.accompanyActiveNotifier]、
+/// [PlayerProvider.accompanyLoadingNotifier] 并入自己触发重建的 Listenable（进度条
+/// 那一段），否则起止不会重算；「缓冲中」跟随 provider 的低频通知与位置节拍刷新，
+/// 无需额外接线。
 Widget? playerHintPillsFor(PlayerProvider player, {required bool amStyle}) {
   // 「缓冲中」= 平台在装数据 **或** 已下发播放命令但迟迟没出声。
   // 后者专治 Windows/WinRT：seek 与「暂停后恢复」的起步延迟里它一直是 ready，
@@ -86,6 +99,7 @@ Widget? playerHintPillsFor(PlayerProvider player, {required bool amStyle}) {
     // 有错误在展示时不报「缓冲中」：上方 PlaybackStatusFeedback 的错误条才是当时的真话。
     hasError: player.resolveErrorForDisplay != null,
     crossfading: player.crossfadeActiveNotifier.value,
+    transitionLabel: player.automixHintNotifier.value,
     accompanying: player.accompanyActiveNotifier.value,
     accompanyLoading: player.accompanyLoadingNotifier.value,
   );
@@ -104,7 +118,7 @@ class PlaybackHintPills extends StatelessWidget {
   /// 「缓冲中」文案。
   static const String bufferingLabel = '缓冲中';
 
-  /// 「音频过渡中」文案。
+  /// 「音频过渡中」默认文案（AutoMix 有具体过渡文案时以状态里的为准）。
   static const String transitionLabel = '音频过渡中';
 
   /// 「伴唱加载中」文案。
@@ -123,7 +137,7 @@ class PlaybackHintPills extends StatelessWidget {
   Widget build(BuildContext context) {
     final labels = <String>[
       if (state.buffering) bufferingLabel,
-      if (state.fading) transitionLabel,
+      if (state.fading) state.transitionLabel ?? transitionLabel,
       if (state.accompanyLoading) accompanyLoadingLabel,
       if (state.accompanying) accompanyingLabel,
     ];

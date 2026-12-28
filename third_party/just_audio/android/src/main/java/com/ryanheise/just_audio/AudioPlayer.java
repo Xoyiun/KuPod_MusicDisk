@@ -139,12 +139,21 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     /// 每个 AudioPlayer 各持一份（main / aux / accompany），交叉淡化时两路是两首不同
     /// 的歌、响度不同，必须能分别下发增益 —— 原来的全局 INSTANCES 广播做不到这一点，
     /// 会把新歌的增益套到正在淡出的旧歌上。
-    private volatile NormalizationGainAudioSink normalizationSink;
+    ///
+    /// 一个播放器不只一个 sink：ALAC / FLAC 扩展渲染器各自再建一份，而实际出声的是
+    /// 哪个由格式决定，所以要全部记下。只记最后一个会让一般歌曲收不到增益。
+    private final List<NormalizationGainAudioSink> normalizationSinks =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /// 尚未落地到 sink 的目标增益（dB，正数=放大、负数=衰减）与斜坡时长。
     /// sink 在 buildAudioSink 时才创建，Dart 侧可能先到；建好后在这里补发。
     private volatile double pendingNormalizationGainDb = 0.0;
     private volatile int pendingNormalizationRampMs = 0;
+
+    /// 本实例的 AutoMix 三频段过渡 EQ 处理器（同样每个 sink 一份）与待下发目标（dB）。
+    private final List<AutoMixEqProcessor> automixEqProcessors =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private volatile float[] pendingAutomixEqDb = new float[] {0f, 0f, 0f};
 
     /// MD3Music fork（D4）：本实例是否配置了 handleAudioFocus（主播放器 true；
     /// aux / 伴唱 false）。owner 认领据此过滤 aux。
@@ -783,6 +792,18 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 result.success(new HashMap<String, Object>());
                 break;
             }
+            case "setAutomixEq": {
+                // MD3Music fork（AutoMix EQ）：三频段过渡 EQ（dB），逐播放器下发。
+                Object rawLow = call.argument("low");
+                Object rawMid = call.argument("mid");
+                Object rawHigh = call.argument("high");
+                double low = rawLow instanceof Number ? ((Number) rawLow).doubleValue() : 0.0;
+                double mid = rawMid instanceof Number ? ((Number) rawMid).doubleValue() : 0.0;
+                double high = rawHigh instanceof Number ? ((Number) rawHigh).doubleValue() : 0.0;
+                setAutomixEq(low, mid, high);
+                result.success(new HashMap<String, Object>());
+                break;
+            }
             case "setFocusPolicy":
                 // MD3Music fork（P1-1 / D1）：下发进程级焦点策略（NATIVE / DART_MANAGED / IGNORE）。
                 // 旧的三个 static 标志（忽略 / 保持播放 / Dart 托管短暂中断）已收敛为该策略。
@@ -1305,6 +1326,13 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                     // 见 DefaultRenderersFactory:640-646），仅追加蝰蛇母带处理链。
                     // float 输出在本 fork 恒为关闭（drf.setEnableAudioFloatOutput(false)），
                     // 处理链输入恒为 16bit PCM；链位于 silence-skip/sonic 之前。
+                    // AutoMix EQ：每播放器独立的三频段过渡 EQ，创建后补发 Dart 侧可能先到的目标增益。
+                    AutoMixEqProcessor automixEq = new AutoMixEqProcessor();
+                    automixEq.setTarget(
+                            pendingAutomixEqDb[0],
+                            pendingAutomixEqDb[1],
+                            pendingAutomixEqDb[2]);
+                    automixEqProcessors.add(automixEq);
                     AudioSink defaultSink = new DefaultAudioSink.Builder(ctx)
                             .setEnableFloatOutput(enableFloatOutput)
                             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
@@ -1319,7 +1347,9 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                                             // 分离结果再进蝰蛇母带，音效作用于「伴奏」而不是原曲；
                                             // 未启用时逐字节透传，不影响 USB 独占的 bit-perfect。
                                             new StemSeparateProcessor(),
-                                            new ViperMasterProcessor()))
+                                            new ViperMasterProcessor(),
+                                            // 作用于前述处理链之后的 16bit PCM；平时逐字节透传。
+                                            automixEq))
                             // MD3Music fork: 硬件解码播放（offload）能力收窄 + 实际状态回报。
                             // provider 只用「设备能力探测快照 + 机型黑名单」收窄，不随开关变化
                             // （否则改开关后要等一次渲染器 enable 才生效，表现为开关没反应）；
@@ -1340,7 +1370,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                     NormalizationGainAudioSink normSink = NormalizationGainAudioSink.wrap(
                             UsbAudioSinkController.wrapUsbOnly(defaultSink, ctx));
                     normSink.setNormalizationGainDb(pendingNormalizationGainDb, 0);
-                    normalizationSink = normSink;
+                    normalizationSinks.add(normSink);
                     return new DirectPcmSink(normSink);
                 }
 
@@ -3834,9 +3864,21 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     public void setNormalizationGain(final double gainDb, final int rampMs) {
         pendingNormalizationGainDb = gainDb;
         pendingNormalizationRampMs = rampMs;
-        final NormalizationGainAudioSink sink = normalizationSink;
-        if (sink != null) {
+        for (NormalizationGainAudioSink sink : normalizationSinks) {
             sink.setNormalizationGainDb(gainDb, rampMs);
+        }
+    }
+
+    /**
+     * MD3Music fork（AutoMix EQ）：设置本播放器的三频段过渡 EQ 增益（dB）。
+     *
+     * <p>只在 AutoMix 交叉淡化期间由 Dart 侧按进度下发；结束/中止会归零。
+     * 处理器尚未创建时先记到 pendingAutomixEqDb，buildAudioSink 创建后补发。
+     */
+    public void setAutomixEq(final double lowDb, final double midDb, final double highDb) {
+        pendingAutomixEqDb = new float[] {(float) lowDb, (float) midDb, (float) highDb};
+        for (AutoMixEqProcessor eq : automixEqProcessors) {
+            eq.setTarget((float) lowDb, (float) midDb, (float) highDb);
         }
     }
 

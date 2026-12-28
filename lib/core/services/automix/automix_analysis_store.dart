@@ -9,8 +9,10 @@ import 'automix_analysis.dart';
 /// 键为 `songId|urlHash`（同一首歌换音质/换 cdn 会换键）。
 /// 容量按 LRU（[analyzedAtMs] 最旧的先淘汰）封顶，避免长期累积。
 class AutomixAnalysisStore {
-  AutomixAnalysisStore({required Directory directory})
-      : _dir = directory,
+  AutomixAnalysisStore({required Directory directory, int entryLimit = maxEntries})
+      : assert(entryLimit > 0),
+        _entryLimit = entryLimit,
+        _dir = directory,
         _file = File(
             '${directory.path}${Platform.pathSeparator}automix_analysis.json');
 
@@ -19,6 +21,7 @@ class AutomixAnalysisStore {
 
   final Directory _dir;
   final File _file;
+  final int _entryLimit;
   Map<String, AutomixAnalysis>? _mem;
 
   Future<Map<String, AutomixAnalysis>> _load() async {
@@ -63,10 +66,10 @@ class AutomixAnalysisStore {
   Future<void> write(AutomixAnalysis analysis) async {
     final map = await _load();
     map[analysis.key] = analysis;
-    if (map.length > maxEntries) {
+    if (map.length > _entryLimit) {
       final sorted = map.values.toList()
         ..sort((a, b) => a.analyzedAtMs.compareTo(b.analyzedAtMs));
-      for (final old in sorted.take(map.length - maxEntries)) {
+      for (final old in sorted.take(map.length - _entryLimit)) {
         map.remove(old.key);
       }
     }

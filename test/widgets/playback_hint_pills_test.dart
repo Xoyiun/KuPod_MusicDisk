@@ -13,12 +13,14 @@ PlaybackHintState _resolve({
   bool streamBuffering = false,
   bool hasError = false,
   bool crossfading = false,
+  String? transitionLabel,
   bool accompanying = false,
   bool accompanyLoading = false,
 }) => PlaybackHintState.resolve(
   streamBuffering: streamBuffering,
   hasError: hasError,
   crossfading: crossfading,
+  transitionLabel: transitionLabel,
   accompanying: accompanying,
   accompanyLoading: accompanyLoading,
 );
@@ -59,6 +61,26 @@ void main() {
       final state = _resolve(crossfading: true);
       expect(state.fading, isTrue);
       expect(state.buffering, isFalse);
+      expect(state.transitionLabel, isNull);
+    });
+
+    test('AutoMix 过渡文案：交叉淡化中且非空才生效（trim 后）', () {
+      final withLabel = _resolve(
+        crossfading: true,
+        transitionLabel: ' AutoMix 对拍中 124→120 BPM ',
+      );
+      expect(withLabel.transitionLabel, 'AutoMix 对拍中 124→120 BPM');
+
+      // 空白 / 未在过渡中 → 回退默认「音频过渡中」
+      expect(
+        _resolve(crossfading: true, transitionLabel: '   ').transitionLabel,
+        isNull,
+      );
+      expect(
+        _resolve(crossfading: false, transitionLabel: 'AutoMix 对拍中')
+            .transitionLabel,
+        isNull,
+      );
     });
 
     test('两条可同时成立，任一成立即 visible', () {
@@ -113,6 +135,33 @@ void main() {
       expect(find.text(PlaybackHintPills.transitionLabel), findsOneWidget);
       expect(find.text(PlaybackHintPills.bufferingLabel), findsNothing);
       expect(_pillBoxes(), findsOneWidget);
+    });
+
+    testWidgets('AutoMix 过渡：胶囊显示具体文案（对拍 BPM），替代默认「音频过渡中」', (tester) async {
+      await tester.pumpWidget(_host(_resolve(
+        crossfading: true,
+        transitionLabel: 'AutoMix 对拍中 124→120 BPM',
+      )));
+
+      expect(find.text('AutoMix 对拍中 124→120 BPM'), findsOneWidget);
+      expect(find.text(PlaybackHintPills.transitionLabel), findsNothing);
+      expect(_pillBoxes(), findsOneWidget);
+    });
+
+    testWidgets('AutoMix 过渡 + 缓冲中：两枚胶囊并列，缓冲在左', (tester) async {
+      await tester.pumpWidget(_host(_resolve(
+        streamBuffering: true,
+        crossfading: true,
+        transitionLabel: 'AutoMix 平滑过渡',
+      )));
+
+      expect(find.text(PlaybackHintPills.bufferingLabel), findsOneWidget);
+      expect(find.text('AutoMix 平滑过渡'), findsOneWidget);
+      expect(_pillBoxes(), findsNWidgets(2));
+      expect(
+        tester.getCenter(find.text(PlaybackHintPills.bufferingLabel)).dx,
+        lessThan(tester.getCenter(find.text('AutoMix 平滑过渡')).dx),
+      );
     });
 
     testWidgets('两条同时出现：分别包裹、缓冲中在左', (tester) async {

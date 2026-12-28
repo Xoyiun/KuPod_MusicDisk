@@ -1338,6 +1338,7 @@ class MainActivity : FlutterActivity() {
         // 图片保存到相册（长按评论图片保存）：UI 引擎专用，不需要注册到播放服务的
         // headless 引擎（那里没有查看器界面），故只在这里注册一次。
         ImageSaverPlugin(this).register(flutterEngine)
+        YearReportView.register(flutterEngine)
 
         // 注册桌面小组件 MethodChannel：Flutter 侧推送播放状态到 AppWidget
         HomeWidgetChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)

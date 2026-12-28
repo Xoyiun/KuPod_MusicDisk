@@ -5,7 +5,7 @@ const Size rewindShareCardSize = Size(360, 640);
 const double _shareCardPixelRatio = 3.0;
 const double _shareCardRowHeight = 40.0;
 
-/// 汇总卡片：收听的分钟数、Top 艺人和 Top 歌曲放在一张图上。
+/// 汇总卡片：播放次数（酷狗年报为全年分钟数）、Top 艺人和 Top 歌曲放在一张图上。
 /// 布局忽略设备字号与像素密度，保证手机/桌面产出同一张卡片。
 class RewindShareCard extends StatelessWidget {
   const RewindShareCard({
@@ -86,14 +86,16 @@ class RewindShareCard extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(
-                            text: _formatNumber(rewind.minutes),
+                            text: _formatNumber(
+                              rewind.report?.minutes ?? rewind.summary.plays,
+                            ),
                             style: textTheme.displaySmall?.copyWith(
                               fontWeight: FontWeight.w800,
                               color: Colors.white,
                             ),
                           ),
                           TextSpan(
-                            text: ' 分钟',
+                            text: rewind.report == null ? ' 次播放' : ' 分钟',
                             style: textTheme.titleMedium?.copyWith(
                               color: Colors.white,
                             ),
@@ -115,7 +117,9 @@ class RewindShareCard extends StatelessWidget {
                           artist: true,
                         ),
                         title: artist.key,
-                        subtitle: _minutesLabel(artist.value),
+                        subtitle: artist.value > 0
+                            ? _playsLabel(artist.value)
+                            : '',
                       ),
                   ],
                   if (tracks.isNotEmpty) ...[

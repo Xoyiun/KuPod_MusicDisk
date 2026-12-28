@@ -2,7 +2,7 @@ part of 'listening_rewind_page.dart';
 
 enum _Slide {
   intro,
-  minutes,
+  total,
   yearNumbers,
   months,
   topArtist,
@@ -16,17 +16,21 @@ enum _Slide {
   discoveries,
   rhythm,
   replay,
+  cloud,
   outro,
 }
 
 /// 自然年会在常规亮点之间插入年度专属页；数据不足的分项直接省略。
-List<_Slide> _slidesFor(ListeningRewind rewind) {
+List<_Slide> _slidesFor(
+  ListeningRewind rewind,
+  List<ListeningCloudTrack> cloudTracks,
+) {
   final year = rewind.year;
   return [
     _Slide.intro,
-    _Slide.minutes,
+    _Slide.total,
     if (year != null) _Slide.yearNumbers,
-    if (year != null && rewind.monthlyMilliseconds.length >= 2) _Slide.months,
+    if (year != null && rewind.monthlyPlays.length >= 2) _Slide.months,
     if (rewind.topArtists.isNotEmpty) _Slide.topArtist,
     if (rewind.topArtists.length >= 3) _Slide.artists,
     if (year != null && year.monthlyTopArtists.length >= 2)
@@ -40,6 +44,7 @@ List<_Slide> _slidesFor(ListeningRewind rewind) {
     if (rewind.newArtists.isNotEmpty) _Slide.discoveries,
     if (rewind.peakDay != null) _Slide.rhythm,
     if (rewind.replay != null) _Slide.replay,
+    if (cloudTracks.isNotEmpty) _Slide.cloud,
     _Slide.outro,
   ];
 }
@@ -49,11 +54,13 @@ List<_Slide> _slidesFor(ListeningRewind rewind) {
 class _RewindStory extends StatefulWidget {
   const _RewindStory({
     required this.rewind,
+    required this.cloudTracks,
     required this.period,
     required this.now,
   });
 
   final ListeningRewind rewind;
+  final List<ListeningCloudTrack> cloudTracks;
   final ListeningRewindPeriod period;
   final DateTime now;
 
@@ -66,7 +73,10 @@ class _RewindStoryState extends State<_RewindStory>
   static const int _slideDurationMs = 6000;
   static const int _tickMs = 250;
 
-  late final List<_Slide> _slides = _slidesFor(widget.rewind);
+  late final List<_Slide> _slides = _slidesFor(
+    widget.rewind,
+    widget.cloudTracks,
+  );
   final PageController _pages = PageController();
   final FocusNode _storyFocus = FocusNode(debugLabel: 'rewind/story');
   final GlobalKey _captureKey = GlobalKey();
@@ -397,6 +407,7 @@ class _RewindStoryState extends State<_RewindStory>
                                 ),
                                 slide: _slides[index],
                                 rewind: widget.rewind,
+                                cloudTracks: widget.cloudTracks,
                                 period: widget.period,
                                 palette: palettes[index],
                               ),

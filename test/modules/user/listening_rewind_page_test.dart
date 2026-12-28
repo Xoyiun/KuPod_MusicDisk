@@ -9,7 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
+import 'package:kupod_musicdisk/data/models/song.dart';
 import 'package:kupod_musicdisk/data/db/listen_stats_db.dart';
+import 'package:kupod_musicdisk/modules/user/listening_rewind/kugou_year_report.dart';
+import 'package:kupod_musicdisk/modules/user/listening_rewind/kugou_year_report_page.dart';
+import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind.dart';
 import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind_artwork.dart';
 import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind_page.dart';
 import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind_source.dart';
@@ -17,6 +22,43 @@ import 'package:kupod_musicdisk/modules/share/share_card_visuals.dart';
 import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../../test_helpers/fake_secure_storage.dart';
+
+/// 固定返回一份酷狗年报；若页面仍去查云端补充则直接失败。
+class _ReportSource extends LocalListeningRewindSource {
+  _ReportSource(super.db);
+
+  @override
+  Future<ListeningRewind> read({
+    required ListeningRewindPeriod period,
+    int? year,
+    DateTime? now,
+  }) async => listeningRewindFromKugouReport({
+    'play_all': {
+      'a_info': {
+        'play_duration_m': 6000,
+        'play_song_cnt': 321,
+        'play_singer_cnt': 88,
+        'play_days': 200,
+      },
+    },
+    'year_singer': {
+      'a_info': {
+        'singer_info': {'name': '年报歌手'},
+      },
+    },
+    'year_song': {
+      'a_info': {
+        'play_cnt': 50,
+        'song_info': {'songname': '年报歌', 'author_name': '年报歌手'},
+      },
+    },
+  }, ListeningRewindRange.of(period, DateTime.now(), year: year))!;
+
+  @override
+  Future<List<ListeningCloudTrack>> cloudOnlyTracks(
+    ListeningRewindRange range,
+  ) => throw StateError('年报不需要云端补充');
+}
 
 /// 年度回顾页widget 测试。
 ///
@@ -69,10 +111,10 @@ void main() {
     }
   });
 
-  /// 预置当年流水（全部有效，每条 10 分钟）：
+  /// 预置当年流水（全部有效）：
   /// - 周杰伦 5 次（晴天 3 + 稻香 2）、五月天 2 次；
   /// - 晴天 1/2 → 1/20 → 3/5、稻香 2/3 → 2/20；4/1、4/2 两天；
-  /// - 总计 7 次 × 10 分钟 = 70 分钟，7 个活跃日，4 个月份；
+  /// - 总计 7 次，7 个活跃日，4 个月份；
   /// - 年度艺人周杰伦（5 天），年度歌曲晴天，年度专辑叶惠美；
   /// - 再埋一条无效记录，验证不计入统计。
   Future<void> seedCurrentYear() async {
@@ -224,6 +266,84 @@ void main() {
     await unmount(tester);
   });
 
+  Future<void> pumpWithCloud(
+    WidgetTester tester,
+    Future<List<KugouHistoryEntry>> Function() cloudHistory,
+  ) async {
+    await tester.runAsync(seedCurrentYear);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ListeningRewindPage(
+          source: SyncedListeningRewindSource(db, cloudHistory: cloudHistory),
+          artworkResolver: offlineResolver(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await pumpIntro(tester);
+  }
+
+  testWidgets('云端补充页排在末页之前并标示不计入次数', (tester) async {
+    await pumpWithCloud(
+      tester,
+      () async => [
+        KugouHistoryEntry(
+          song: const Song(
+            id: 'cloud',
+            title: '云端歌',
+            artist: '云端歌手',
+            album: '',
+            duration: Duration(minutes: 3),
+          ),
+          timestampSec: atMs(1, 1) ~/ 1000,
+          playCount: 8,
+        ),
+      ],
+    );
+    expect(storyCount(tester), 14);
+    for (var i = 0; i < 12; i++) {
+      await pressArrow(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(find.text('云端歌'), findsOneWidget);
+    expect(find.text('云端歌手 · 云端累计 8 次'), findsOneWidget);
+    expect(find.text('本机没有记录的 1 首，不计入播放次数'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('有酷狗年报时用年报内容并标示来源，不再补云端歌曲', (tester) async {
+    await tester.runAsync(seedCurrentYear);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ListeningRewindPage(
+          source: _ReportSource(db),
+          artworkResolver: offlineResolver(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await pumpIntro(tester);
+    expect(find.text('数据来自酷狗概念版年度报告'), findsOneWidget);
+    // 封面、总数、年度数据、第一歌手、年度歌曲、末页
+    expect(storyCount(tester), 6);
+
+    await pressArrow(tester, LogicalKeyboardKey.arrowRight);
+    expect(find.text('你收听了'), findsOneWidget);
+    expect(find.text('分钟'), findsOneWidget);
+    expect(find.text('321 首曲目 · 200 天活跃'), findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      await pressArrow(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(find.text('6,000 分钟'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('云端缓存读取失败时照常显示本机回顾', (tester) async {
+    await pumpWithCloud(tester, () async => throw StateError('bad cache'));
+    expect(storyCount(tester), 13);
+    await unmount(tester);
+  });
+
   testWidgets('键盘左右键翻页，左边界不回绕', (tester) async {
     await tester.runAsync(seedCurrentYear);
     await pumpPage(tester);
@@ -235,7 +355,7 @@ void main() {
 
     await pressArrow(tester, LogicalKeyboardKey.arrowRight);
     expect(currentPage(tester), closeTo(1, 0.001));
-    expect(find.text('你收听了'), findsOneWidget);
+    expect(find.text('你播放了'), findsOneWidget);
 
     await pressArrow(tester, LogicalKeyboardKey.arrowLeft);
     expect(currentPage(tester), closeTo(0, 0.001));
@@ -308,6 +428,66 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('入口弹层可打开已保存的酷狗原版年报', (tester) async {
+    late Directory reportDir;
+    await tester.runAsync(() async {
+      await seedCurrentYear();
+      reportDir = await Directory.systemTemp.createTemp('official_report');
+      await File('${reportDir.path}/7_2026.json').writeAsString(
+        '{"year_data":{"a":1},"nickname":"n"}',
+      );
+    });
+    final channel = SystemChannels.platform_views;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'create' ? 1 : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showListeningRewind(
+                context,
+                source: LocalListeningRewindSource(db),
+                yearReports: KugouYearReportStore(
+                  directory: () async => reportDir,
+                  account: () async => '7',
+                  fetcher: (_) => throw StateError('已有存档，不应联网'),
+                ),
+              ),
+              child: const Text('打开回顾'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开回顾'));
+    await tester.pump();
+    final entry = find.byKey(const ValueKey<String>('kugou_report_2026'));
+    await pumpUntil(tester, entry);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(entry);
+    await tester.pump();
+    await tester.tap(entry);
+    await tester.pump();
+    final page = find.byType(KugouYearReportPage);
+    await pumpUntil(tester, page);
+    final report = tester.widget<KugouYearReportPage>(page).report;
+    expect(report.year, 2026);
+    expect(report.account, '7');
+    expect(report.dataPath, endsWith('7_2026.json'));
+    expect(report.archivePath, endsWith('7_2026'));
+    await unmount(tester);
+    await tester.runAsync(() => reportDir.delete(recursive: true));
+  });
+
   testWidgets('入口弹层选择时间段与往年回顾，打开对应故事', (tester) async {
     final lastYear = year - 1;
     await tester.runAsync(() async {
@@ -376,7 +556,7 @@ void main() {
 
       await scrollWheel(tester, 100);
       expect(currentPage(tester), closeTo(1, 0.001));
-      expect(find.text('你收听了'), findsOneWidget);
+      expect(find.text('你播放了'), findsOneWidget);
 
       await scrollWheel(tester, -100);
       expect(currentPage(tester), closeTo(0, 0.001));
@@ -405,7 +585,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 6100));
     await tester.pump(const Duration(milliseconds: 450));
     expect(currentPage(tester), closeTo(1, 0.001));
-    expect(find.text('你收听了'), findsOneWidget);
+    expect(find.text('你播放了'), findsOneWidget);
 
     await unmount(tester);
 

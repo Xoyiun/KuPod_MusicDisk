@@ -3,21 +3,29 @@
 /// 页面只依赖 [ListeningRewindSource]；要换来源（例如服务端听歌记录）时新增
 /// 一个实现，并改 [ListeningRewindSource.new] 的默认实现即可。
 ///
-/// 默认的 [LocalListeningRewindSource] 从 [ListenStatsDb] 的 `play_records` 聚合，
+/// 默认的 [SyncedListeningRewindSource] 年度优先使用酷狗年度报告；没有报告时
+/// 使用本机记录，并列出只在云端历史缓存里出现的歌曲。
+///
+/// [LocalListeningRewindSource] 从 [ListenStatsDb] 的 `play_records` 聚合，
 /// 所有查询都通过 [ListenStatsDb.readForCurrentUser] 固定当前账号；
-/// 统计口径与听歌统计页一致：有效播放（`valid = 1`）+ 净播放时长。
+/// 只统计有效播放（`valid = 1`）的次数。
 library;
 
 import 'package:sqflite/sqflite.dart' show DatabaseExecutor;
 
 import '../../../data/db/listen_stats_db.dart';
 import '../../../data/models/song.dart';
+import '../../../data/repositories/settings_repository.dart';
+import '../../../providers/listen_stats_provider.dart';
+import '../../../services/kugou_api/kugou_api_client.dart';
+import '../../../services/kugou_api/kugou_models.dart';
+import 'kugou_year_report.dart';
 import 'listening_rewind.dart';
 
 abstract interface class ListeningRewindSource {
   /// App 使用的默认来源。
   factory ListeningRewindSource() =>
-      LocalListeningRewindSource(ListenStatsDb.instance);
+      SyncedListeningRewindSource(ListenStatsDb.instance);
 
   /// 当前账号有收听数据的年份（降序）；空列表 = 没有任何数据。
   Future<List<int>> availableYears();
@@ -28,6 +36,157 @@ abstract interface class ListeningRewindSource {
     int? year,
     DateTime? now,
   });
+
+  /// [range] 内本机没有记录的云端歌曲；没有云端数据时为空列表。
+  Future<List<ListeningCloudTrack>> cloudOnlyTracks(ListeningRewindRange range);
+}
+
+/// 读取当前账号的云端历史。
+typedef ListeningCloudHistoryLoader = Future<List<KugouHistoryEntry>> Function();
+
+/// 可同步的数据优先：年度用酷狗年度报告，其余用本机记录加云端历史补充。
+///
+/// 云端历史只读播放历史页已存在本机的缓存；任何情况都不修改本机播放记录。
+class SyncedListeningRewindSource extends LocalListeningRewindSource {
+  SyncedListeningRewindSource(
+    super.db, {
+    ListeningCloudHistoryLoader? cloudHistory,
+    KugouYearReportStore? reports,
+  }) : _cloudHistory = cloudHistory ?? _readCachedHistory,
+       _reports = reports ?? KugouYearReportStore();
+
+  final ListeningCloudHistoryLoader _cloudHistory;
+  final KugouYearReportStore _reports;
+
+  @override
+  Future<List<int>> availableYears() async {
+    final years = <int>{
+      ...await super.availableYears(),
+      ...await _reports.years(),
+    };
+    return years.toList()..sort((a, b) => b.compareTo(a));
+  }
+
+  @override
+  Future<ListeningRewind> read({
+    required ListeningRewindPeriod period,
+    int? year,
+    DateTime? now,
+  }) async {
+    if (period == ListeningRewindPeriod.year) {
+      final current = now ?? DateTime.now();
+      final report = await _reports.load(year ?? current.year);
+      final rewind = report == null
+          ? null
+          : listeningRewindFromKugouReport(
+              report,
+              ListeningRewindRange.of(period, current, year: year),
+            );
+      if (rewind != null) return rewind;
+    }
+    return super.read(period: period, year: year, now: now);
+  }
+
+  static Future<List<KugouHistoryEntry>> _readCachedHistory() async {
+    final client = KugouApiClient();
+    if (!await client.isLoggedInWhenReady()) return const [];
+    final userid = client.userid;
+    if (userid == null) return const [];
+    return ListenStatsProvider.readCachedHistory(
+      userid: userid,
+      source: await SettingsRepository().getPlayHistoryReadSource(),
+    );
+  }
+
+  @override
+  Future<List<ListeningCloudTrack>> cloudOnlyTracks(
+    ListeningRewindRange range,
+  ) async {
+    final start = range.start.millisecondsSinceEpoch;
+    final end = range.end.millisecondsSinceEpoch;
+    final entries = [
+      for (final entry in await _cloudHistory())
+        if (entry.timestampSec * 1000 >= start &&
+            entry.timestampSec * 1000 < end)
+          entry,
+    ]..sort((a, b) {
+        final byPlays = b.playCount.compareTo(a.playCount);
+        return byPlays != 0
+            ? byPlays
+            : b.timestampSec.compareTo(a.timestampSec);
+      });
+    if (entries.isEmpty) return const [];
+
+    // 含无效播放：本机听过几秒的歌也不算「本机没有」。
+    final seen = await db.readForCurrentUser((database, userId) async {
+      final rows = await database.rawQuery(
+        'SELECT DISTINCT song_id, mixsongid, title, artist FROM play_records '
+        'WHERE user_id = ? AND played_at >= ? AND played_at < ?',
+        <Object?>[userId, start, end],
+      );
+      return <String>{
+        for (final row in rows)
+          ..._identities(
+            songId: row['song_id'] as String?,
+            mixsongid: row['mixsongid'] as String?,
+            title: row['title'] as String?,
+            artist: row['artist'] as String?,
+          ),
+      };
+    });
+
+    final result = <ListeningCloudTrack>[];
+    for (final entry in entries) {
+      final song = entry.song;
+      final title = song.title.trim();
+      if (title.isEmpty) continue;
+      final ids = _identities(
+        songId: song.id,
+        mixsongid: song.albumAudioId,
+        title: title,
+        artist: song.artist,
+      );
+      final known = ids.any(seen.contains);
+      seen.addAll(ids);
+      if (known) continue;
+      result.add(
+        ListeningCloudTrack(
+          track: ListeningTrack(
+            key: title,
+            title: title,
+            artist: song.artist.trim(),
+            album: song.album.trim(),
+            artwork: song.artworkUri,
+            songId: song.id,
+            mixsongid: song.albumAudioId,
+          ),
+          lastPlayed: DateTime.fromMillisecondsSinceEpoch(
+            entry.timestampSec * 1000,
+          ),
+          totalPlays: entry.playCount,
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// 同一首歌在两边可能只有部分标识相同，任一相符即视为同一首。
+  static Set<String> _identities({
+    String? songId,
+    String? mixsongid,
+    String? title,
+    String? artist,
+  }) {
+    final id = songId?.trim().toLowerCase() ?? '';
+    final mix = mixsongid?.trim() ?? '';
+    final name = title?.trim().toLowerCase() ?? '';
+    final by = artist?.trim().toLowerCase() ?? '';
+    return {
+      if (id.isNotEmpty) 'sid:$id',
+      if (mix.isNotEmpty && mix != '0') 'mix:$mix',
+      if (name.isNotEmpty) 'ta:$name\u001f$by',
+    };
+  }
 }
 
 /// 本机播放记录。
@@ -35,6 +194,11 @@ class LocalListeningRewindSource implements ListeningRewindSource {
   LocalListeningRewindSource(this.db);
 
   final ListenStatsDb db;
+
+  @override
+  Future<List<ListeningCloudTrack>> cloudOnlyTracks(
+    ListeningRewindRange range,
+  ) async => const [];
 
   @override
   Future<List<int>> availableYears() {
@@ -81,7 +245,7 @@ class LocalListeningRewindSource implements ListeningRewindSource {
       final previousStartKey = listeningRewindDayKey(range.previousStart);
       final previousEndKey = listeningRewindDayKey(range.previousEnd);
 
-      var previousMilliseconds = 0;
+      var previousPlays = 0;
       final currentRows = <_DailyRow>[];
       for (final row in rows) {
         if (_inDayRange(row.day, startKey, endKey)) {
@@ -91,7 +255,7 @@ class LocalListeningRewindSource implements ListeningRewindSource {
           previousStartKey,
           previousEndKey,
         )) {
-          previousMilliseconds += row.milliseconds;
+          previousPlays += row.plays;
         }
       }
 
@@ -99,7 +263,7 @@ class LocalListeningRewindSource implements ListeningRewindSource {
       final days = <String, int>{};
       final dailyTrack = <(String, String), _DailyTrackAggregate>{};
       for (final row in currentRows) {
-        days[row.day] = (days[row.day] ?? 0) + row.milliseconds;
+        days[row.day] = (days[row.day] ?? 0) + row.plays;
         final track = tracks.putIfAbsent(
           row.trackKey,
           () => _TrackAggregate(row),
@@ -110,7 +274,6 @@ class LocalListeningRewindSource implements ListeningRewindSource {
           key,
           () => _DailyTrackAggregate(row.day, row.trackKey),
         );
-        dayAgg.milliseconds += row.milliseconds;
         dayAgg.plays += row.plays;
       }
 
@@ -118,23 +281,19 @@ class LocalListeningRewindSource implements ListeningRewindSource {
           .map(
             (track) => ListeningTrackTotal(
               track: track.toTrack(),
-              milliseconds: track.milliseconds,
               plays: track.plays,
             ),
           )
           .toList()
         ..sort(_compareTrackTotals);
 
-      var totalMilliseconds = 0;
       var totalPlays = 0;
       final artistTotals = <String, int>{};
       final artistArtwork = <String, String?>{};
       for (final total in trackTotals) {
-        totalMilliseconds += total.milliseconds;
         totalPlays += total.plays;
         for (final artist in splitSongArtistNames(total.track.artist)) {
-          artistTotals[artist] =
-              (artistTotals[artist] ?? 0) + total.milliseconds;
+          artistTotals[artist] = (artistTotals[artist] ?? 0) + total.plays;
           final existing = artistArtwork[artist];
           if (existing == null || existing.isEmpty) {
             artistArtwork[artist] = total.track.artwork;
@@ -143,7 +302,6 @@ class LocalListeningRewindSource implements ListeningRewindSource {
       }
 
       final summary = ListeningSummary(
-        milliseconds: totalMilliseconds,
         plays: totalPlays,
         tracks: trackTotals,
         artists: artistTotals,
@@ -190,7 +348,7 @@ class LocalListeningRewindSource implements ListeningRewindSource {
         if (bestReplay == null ||
             agg.plays > bestReplay.plays ||
             (agg.plays == bestReplay.plays &&
-                agg.milliseconds > bestReplay.milliseconds)) {
+                agg.day.compareTo(bestReplay.day) < 0)) {
           bestReplay = agg;
         }
       }
@@ -212,7 +370,7 @@ class LocalListeningRewindSource implements ListeningRewindSource {
       return ListeningRewind.compute(
         range: range,
         summary: summary,
-        previousMilliseconds: previousMilliseconds,
+        previousPlays: previousPlays,
         newArtistNames: newArtistNames,
         replay: replay,
         year: yearDetails,
@@ -233,7 +391,7 @@ class LocalListeningRewindSource implements ListeningRewindSource {
       'title, COALESCE(artist, \'\') AS artist, '
       'COALESCE(album, \'\') AS album, '
       "COALESCE(MAX(artwork_uri), '') AS artwork_uri, "
-      'COUNT(*) AS plays, COALESCE(SUM(played_ms), 0) AS total_ms '
+      'COUNT(*) AS plays '
       'FROM play_records '
       'WHERE user_id = ? AND valid = 1 '
       'AND played_at >= ? AND played_at < ? '
@@ -273,7 +431,6 @@ class LocalListeningRewindSource implements ListeningRewindSource {
           album: album,
           artwork: artwork.isEmpty ? null : artwork,
           plays: (row['plays'] as int?) ?? 0,
-          milliseconds: (row['total_ms'] as int?) ?? 0,
         ),
       );
     }
@@ -286,15 +443,15 @@ class LocalListeningRewindSource implements ListeningRewindSource {
   ) {
     final monthly = <int, Map<String, int>>{};
     final daysByArtist = <String, Set<String>>{};
-    final timeByArtist = <String, int>{};
+    final playsByArtist = <String, int>{};
     for (final row in rows) {
       final month = int.parse(row.day.substring(5, 7));
       final totals = monthly.putIfAbsent(month, () => <String, int>{});
       for (final artist in splitSongArtistNames(row.artist)) {
         if (isUnknownArtist(artist)) continue;
-        totals[artist] = (totals[artist] ?? 0) + row.milliseconds;
+        totals[artist] = (totals[artist] ?? 0) + row.plays;
         daysByArtist.putIfAbsent(artist, () => <String>{}).add(row.day);
-        timeByArtist[artist] = (timeByArtist[artist] ?? 0) + row.milliseconds;
+        playsByArtist[artist] = (playsByArtist[artist] ?? 0) + row.plays;
       }
     }
 
@@ -302,8 +459,8 @@ class LocalListeningRewindSource implements ListeningRewindSource {
     for (final entry in monthly.entries) {
       final names = entry.value.keys.toList()
         ..sort((a, b) {
-          final byTime = entry.value[b]!.compareTo(entry.value[a]!);
-          return byTime != 0 ? byTime : a.compareTo(b);
+          final byPlays = entry.value[b]!.compareTo(entry.value[a]!);
+          return byPlays != 0 ? byPlays : a.compareTo(b);
         });
       if (names.isNotEmpty) {
         monthlyTopArtists[entry.key] = names.first;
@@ -312,18 +469,18 @@ class LocalListeningRewindSource implements ListeningRewindSource {
 
     String? loyalArtist;
     var loyalDays = 0;
-    var loyalTime = 0;
+    var loyalPlays = 0;
     for (final entry in daysByArtist.entries) {
       final days = entry.value.length;
-      final time = timeByArtist[entry.key] ?? 0;
+      final plays = playsByArtist[entry.key] ?? 0;
       if (days > loyalDays ||
-          (days == loyalDays && time > loyalTime) ||
+          (days == loyalDays && plays > loyalPlays) ||
           (days == loyalDays &&
-              time == loyalTime &&
+              plays == loyalPlays &&
               (loyalArtist == null || entry.key.compareTo(loyalArtist) < 0))) {
         loyalArtist = entry.key;
         loyalDays = days;
-        loyalTime = time;
+        loyalPlays = plays;
       }
     }
 
@@ -341,9 +498,6 @@ class LocalListeningRewindSource implements ListeningRewindSource {
         if (best == null ||
             row.plays > best.plays ||
             (row.plays == best.plays &&
-                row.milliseconds > best.milliseconds) ||
-            (row.plays == best.plays &&
-                row.milliseconds == best.milliseconds &&
                 row.title.compareTo(best.title) < 0)) {
           best = row;
         }
@@ -376,7 +530,6 @@ class _DailyRow {
     required this.album,
     required this.artwork,
     required this.plays,
-    required this.milliseconds,
   });
 
   final String day;
@@ -388,7 +541,6 @@ class _DailyRow {
   final String album;
   final String? artwork;
   final int plays;
-  final int milliseconds;
 }
 
 class _TrackAggregate {
@@ -406,11 +558,9 @@ class _TrackAggregate {
   String? artwork;
   String? songId;
   String? mixsongid;
-  int milliseconds = 0;
   int plays = 0;
 
   void merge(_DailyRow row) {
-    milliseconds += row.milliseconds;
     plays += row.plays;
     if (artist.isEmpty && row.artist.isNotEmpty) artist = row.artist;
     if (album.isEmpty && row.album.isNotEmpty) album = row.album;
@@ -439,7 +589,6 @@ class _DailyTrackAggregate {
 
   final String day;
   final String trackKey;
-  int milliseconds = 0;
   int plays = 0;
 }
 
@@ -453,8 +602,6 @@ DateTime _parseDayKey(String value) => DateTime(
     );
 
 int _compareTrackTotals(ListeningTrackTotal a, ListeningTrackTotal b) {
-  final byTime = b.milliseconds.compareTo(a.milliseconds);
-  if (byTime != 0) return byTime;
   final byPlays = b.plays.compareTo(a.plays);
   if (byPlays != 0) return byPlays;
   final byTitle = a.track.title.compareTo(b.track.title);

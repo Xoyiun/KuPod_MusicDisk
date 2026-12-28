@@ -144,7 +144,7 @@ void main() {
 
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       expect(currentPage(tester), closeTo(1, 0.001));
-      expect(find.text('你收听了'), findsOneWidget);
+      expect(find.text('你播放了'), findsOneWidget);
 
       await pressKey(tester, LogicalKeyboardKey.arrowLeft);
       expect(currentPage(tester), closeTo(0, 0.001));
@@ -168,7 +168,7 @@ void main() {
 
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       expect(currentPage(tester), closeTo(1, 0.001));
-      expect(find.text('你收听了'), findsOneWidget);
+      expect(find.text('你播放了'), findsOneWidget);
 
       await pressKey(tester, LogicalKeyboardKey.arrowLeft);
       expect(currentPage(tester), closeTo(0, 0.001));
@@ -184,7 +184,7 @@ void main() {
 
       await pressKey(tester, LogicalKeyboardKey.select);
       expect(currentPage(tester), closeTo(1, 0.001));
-      expect(find.text('你收听了'), findsOneWidget);
+      expect(find.text('你播放了'), findsOneWidget);
     });
   }, skip: !kTvBuild);
 }

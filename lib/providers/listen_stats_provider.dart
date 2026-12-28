@@ -67,7 +67,43 @@ class ListenStatsProvider extends ChangeNotifier {
   String? _historyCacheKey() {
     final uid = _lastUserid?.trim() ?? '';
     if (uid.isEmpty) return null;
-    return '${_historyCachePrefix}_${uid}_$_historyReadSource';
+    return _historyCacheKeyOf(uid, _historyReadSource);
+  }
+
+  static String _historyCacheKeyOf(String userid, String source) =>
+      '${_historyCachePrefix}_${userid}_$source';
+
+  /// 只读本机已有的云端历史缓存，不发起网络请求；没有缓存时返回空列表。
+  static Future<List<KugouHistoryEntry>> readCachedHistory({
+    required String userid,
+    required String source,
+  }) async {
+    final uid = userid.trim();
+    if (uid.isEmpty) return const [];
+    final raw = await SyncCache.read(_historyCacheKeyOf(uid, source));
+    if (raw == null || raw.isEmpty) return const [];
+    final decoded = jsonDecode(raw);
+    return decoded is Map ? _decodeHistoryEntries(decoded) : const [];
+  }
+
+  static List<KugouHistoryEntry> _decodeHistoryEntries(
+    Map<dynamic, dynamic> decoded,
+  ) {
+    final rawEntries = decoded['entries'];
+    if (rawEntries is! List) return const [];
+    final entries = <KugouHistoryEntry>[];
+    for (final item in rawEntries) {
+      if (item is! Map) continue;
+      final songMap = item['song'];
+      if (songMap is! Map) continue;
+      final song = Song.fromJson(Map<String, dynamic>.from(songMap));
+      final ts = (item['ts'] is num) ? (item['ts'] as num).toInt() : 0;
+      final pc = (item['pc'] is num) ? (item['pc'] as num).toInt() : 0;
+      entries.add(
+        KugouHistoryEntry(song: song, timestampSec: ts, playCount: pc),
+      );
+    }
+    return entries;
   }
 
   String? _rankingCacheKey(int type) {
@@ -86,18 +122,7 @@ class ListenStatsProvider extends ChangeNotifier {
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
-      final rawEntries = decoded['entries'];
-      if (rawEntries is! List) return;
-      final entries = <KugouHistoryEntry>[];
-      for (final item in rawEntries) {
-        if (item is! Map) continue;
-        final songMap = item['song'];
-        if (songMap is! Map) continue;
-        final song = Song.fromJson(Map<String, dynamic>.from(songMap));
-        final ts = (item['ts'] is num) ? (item['ts'] as num).toInt() : 0;
-        final pc = (item['pc'] is num) ? (item['pc'] as num).toInt() : 0;
-        entries.add(KugouHistoryEntry(song: song, timestampSec: ts, playCount: pc));
-      }
+      final entries = _decodeHistoryEntries(decoded);
       if (entries.isEmpty) return;
       _historyEntries = entries;
       _historyNextBp = decoded['nextBp'] as String?;

@@ -2340,6 +2340,7 @@ fn concept_routes_registered_and_ordered() {
         "/youth/listen/level/rank",
         "/youth/playhistory/upload",
         "/youth/playhistory/get",
+        "/youth/year/report",
         "/user/batch/union/vipinfo",
         "/user/batch/union/vipinfo/v1",
         "/get/mode/info",
@@ -2375,6 +2376,26 @@ fn concept_routes_registered_and_ordered() {
             );
         }
     }
+}
+
+/// 年报请求：web 盐签名必须覆盖除 signature 外的全部 query，且带上活动代号。
+#[test]
+fn concept_year_report_query_is_web_signed() {
+    let cred = kugou_server::concept::Cred {
+        dfid: "d".into(),
+        mid: "m".into(),
+        userid: "7".into(),
+        token: "t".into(),
+    };
+    let mut query =
+        kugou_server::modules::youth::year_report_query(&cred, "v2026_young", "1700000000000");
+    assert_eq!(query["biz"], "v2026_young");
+    assert_eq!(query["userid"], "7");
+    let signature = query.remove("signature").unwrap();
+    assert_eq!(
+        signature,
+        kugou_server::helper::signature_web_params(&serde_json::Value::Object(query))
+    );
 }
 
 /// `u_info` 必须是 AES-256-CBC/PKCS7(`{"token":token}`) 的 hex，且能原样解回。
@@ -2520,7 +2541,7 @@ fn concept_live_smoke() {
     }
 
     // 缺登录态必须本地快速失败（502 + 中文提示），不允许把空 userid 打给上游
-    for path in ["/youth/listen/rank", "/youth/playhistory/get"] {
+    for path in ["/youth/listen/rank", "/youth/playhistory/get", "/youth/year/report"] {
         let resp = get(path);
         println!("---- {path}\n{}", &resp.chars().take(300).collect::<String>());
         assert!(

@@ -39,9 +39,6 @@ String _weekdayName(int weekday) {
   return names[(weekday - 1).clamp(0, 6)];
 }
 
-String _minutesLabel(int milliseconds) =>
-    '${(milliseconds / 60000).round()} 分钟';
-
 String _playsLabel(int plays) =>
     plays == 1 ? '1次播放' : '${_formatNumber(plays)} 次播放';
 
@@ -385,18 +382,18 @@ class _StatGrid extends StatelessWidget {
 /// 十二个月的收听柱状图，[highlight] 以完整强调色突出。
 class _MonthChart extends StatelessWidget {
   const _MonthChart({
-    required this.milliseconds,
+    required this.plays,
     required this.highlight,
     required this.accent,
   });
 
-  final Map<int, int> milliseconds;
+  final Map<int, int> plays;
   final int highlight;
   final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    final peak = milliseconds.values.fold(0, math.max);
+    final peak = plays.values.fold(0, math.max);
     final labelStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
       fontWeight: FontWeight.w600,
       color: accent.withValues(alpha: 0.8),
@@ -426,11 +423,11 @@ class _MonthChart extends StatelessWidget {
                           curve: Curves.easeOutCubic,
                           builder: (context, t, _) => FractionallySizedBox(
                             heightFactor:
-                                peak <= 0 || (milliseconds[month] ?? 0) <= 0
+                                peak <= 0 || (plays[month] ?? 0) <= 0
                                 ? 0
                                 : math.max(
                                         0.04,
-                                        (milliseconds[month] ?? 0) / peak,
+                                        (plays[month] ?? 0) / peak,
                                       ) *
                                       t,
                             child: DecoratedBox(
@@ -461,7 +458,7 @@ class _MonthChart extends StatelessWidget {
   }
 }
 
-/// 每个月份旁边显示当月听最久的艺人，两列排列。
+/// 每个月份旁边显示当月播放最多的艺人，两列排列。
 class _MonthArtists extends StatelessWidget {
   const _MonthArtists({required this.months, required this.artwork});
 

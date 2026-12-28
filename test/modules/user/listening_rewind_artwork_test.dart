@@ -36,12 +36,11 @@ void main() {
       songId: 'local_0001',
     );
     final summary = ListeningSummary(
-      milliseconds: 900000,
       plays: 10,
       tracks: [
-        ListeningTrackTotal(track: onlineA, milliseconds: 400000, plays: 5),
-        ListeningTrackTotal(track: onlineB, milliseconds: 300000, plays: 3),
-        ListeningTrackTotal(track: local, milliseconds: 200000, plays: 2),
+        ListeningTrackTotal(track: onlineA, plays: 5),
+        ListeningTrackTotal(track: onlineB, plays: 3),
+        ListeningTrackTotal(track: local, plays: 2),
       ],
       artists: const {'甲': 600000, '乙': 300000},
       artistArtwork: const {'甲': null, '乙': 'stale-cover'},
@@ -50,7 +49,7 @@ void main() {
     return ListeningRewind.compute(
       range: range,
       summary: summary,
-      previousMilliseconds: 0,
+      previousPlays: 0,
       replay: ListeningReplay(onlineA, DateTime(2025, 1, 2), 5),
       year: ListeningYearDetails(
         firstPlay: ListeningFirstPlay(local, DateTime(2025, 1, 2)),

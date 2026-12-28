@@ -151,7 +151,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
     final tt = Theme.of(context).textTheme;
 
     return Scaffold(
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: '我的',
         // 有壁纸时顶栏完全透明（与发现页一致），无壁纸时恒不透明 surface
@@ -209,7 +209,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
                   child: SizedBox(
                     height:
                         glassTopContentInset(context) +
-                        (glassAppBarFloats() ? _kAvatarOverhangY : 0),
+                        (appBarFloats(context) ? _kAvatarOverhangY : 0),
                   ),
                 ),
                 _buildUserHeader(cs, tt, kugou),

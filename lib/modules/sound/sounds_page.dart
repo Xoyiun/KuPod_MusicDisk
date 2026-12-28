@@ -12,6 +12,7 @@ import '../../core/utils/app_toast.dart';
 import '../../services/kugou_api/kugou_api_client.dart';
 import '../../widgets/glass/glass_controls.dart';
 import '../../widgets/glass/glass_sheet.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 
 /// 社区音效条目（/get/model → ocean/v6/sound/list 的 data[] 元素）。
 ///
@@ -584,27 +585,35 @@ class _SoundsPageState extends State<SoundsPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: _searchMode ? _buildSearchField(cs) : const Text('音效'),
-        actions: [
-          AppIconButton(
-            icon: Icon(_searchMode ? Icons.close : Icons.search),
-            tooltip: _searchMode ? '退出搜索' : '搜索音效',
-            onPressed: () {
-              setState(() {
-                _searchMode = !_searchMode;
-                if (!_searchMode) {
-                  _searchController.clear();
-                  _searchResults = [];
-                  _searchKeyword = '';
-                }
-              });
-            },
-          ),
-        ],
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；筛选面板与结果列表顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
+    final Widget title = _searchMode ? _buildSearchField(cs) : const Text('音效');
+    final List<Widget> actions = [
+      AppIconButton(
+        icon: Icon(_searchMode ? Icons.close : Icons.search),
+        tooltip: _searchMode ? '退出搜索' : '搜索音效',
+        onPressed: () {
+          setState(() {
+            _searchMode = !_searchMode;
+            if (!_searchMode) {
+              _searchController.clear();
+              _searchResults = [];
+              _searchKeyword = '';
+            }
+          });
+        },
       ),
-      body: _searchMode ? _buildSearchBody(cs) : _buildBrowseBody(cs),
+    ];
+    return Scaffold(
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(context, title: title, actions: actions)
+          : AppBar(title: title, actions: actions),
+      body: _searchMode
+          ? _buildSearchBody(cs, topInset)
+          : _buildBrowseBody(cs, topInset),
     );
   }
 
@@ -627,7 +636,7 @@ class _SoundsPageState extends State<SoundsPage> {
     );
   }
 
-  Widget _buildSearchBody(ColorScheme cs) {
+  Widget _buildSearchBody(ColorScheme cs, double topInset) {
     if (_searching) {
       return const Center(child: M3ELoadingIndicator());
     }
@@ -652,7 +661,12 @@ class _SoundsPageState extends State<SoundsPage> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      padding: EdgeInsets.fromLTRB(
+        0,
+        AppSpacing.sm + topInset,
+        0,
+        AppSpacing.sm,
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
@@ -675,7 +689,7 @@ class _SoundsPageState extends State<SoundsPage> {
     );
   }
 
-  Widget _buildBrowseBody(ColorScheme cs) {
+  Widget _buildBrowseBody(ColorScheme cs, double topInset) {
     if (_loading) {
       return const Center(child: M3ELoadingIndicator());
     }
@@ -683,7 +697,14 @@ class _SoundsPageState extends State<SoundsPage> {
     return CustomScrollView(
       controller: _scrollController,
       slivers: [
-        SliverToBoxAdapter(child: _buildFilterPanel(cs)),
+        SliverToBoxAdapter(
+          child: topInset > 0
+              ? Padding(
+                  padding: EdgeInsets.only(top: topInset),
+                  child: _buildFilterPanel(cs),
+                )
+              : _buildFilterPanel(cs),
+        ),
         if (_catalog == _SoundCatalog.community &&
             _tag == null &&
             _classify == null)

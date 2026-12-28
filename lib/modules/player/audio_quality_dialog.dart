@@ -6,7 +6,7 @@ import '../../widgets/m3e_vertical_squish_group.dart';
 
 /// 播放页可切换的音质档位（两个播放器页共用的唯一来源）。
 ///
-/// 与设置页「音质与输出」的五档不同：这里只列实际能一键切换的四档
+/// 与设置页「音质、VIP 与输出」的五档不同：这里只列实际能一键切换的四档
 /// （标准 / 高品质 / 无损 / Hi-Res），「蝰蛇母带」仍由设置页的实验开关控制。
 const List<AudioQuality> kPlayerAudioQualities = <AudioQuality>[
   AudioQuality.standard,
@@ -33,7 +33,7 @@ String audioQualityShortLabel(AudioQuality quality) {
 
 /// 播放页音质选择弹窗：一列 [M3EVerticalSquishGroup]。
 ///
-/// 控件与设置页「主题与配色 → 主题模式」是同一套 m3e_core 组件
+/// 控件与设置页「主题与质感 → 主题模式」是同一套 m3e_core 组件
 /// （同一个 `M3EToggleButton` + 同样的邻居挤压），只是排成竖向——弹窗宽度只有
 /// 约 280dp，五档横排必然放不下，纵排才是它本来的样子。
 ///

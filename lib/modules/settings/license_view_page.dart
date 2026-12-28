@@ -41,8 +41,22 @@ class _LicenseViewPageState extends State<LicenseViewPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；许可证正文顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
     return Scaffold(
-      appBar: AppBar(leading: glassBackLeading(context), title: const Text('本应用许可证')),
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(
+              context,
+              leading: glassBackLeading(context),
+              title: const Text('本应用许可证'),
+            )
+          : AppBar(
+              leading: glassBackLeading(context),
+              title: const Text('本应用许可证'),
+            ),
       body: ContentWidth(
         maxWidth: AppLayout.readableMaxWidth,
         child: _error != null
@@ -50,7 +64,7 @@ class _LicenseViewPageState extends State<LicenseViewPage> {
           : _text.isEmpty
               ? const Center(child: M3ELoadingIndicator())
               : SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  padding: EdgeInsets.fromLTRB(16, 12 + topInset, 16, 24),
                   child: SelectableText(
                     _text,
                     contextMenuBuilder: buildAppTextContextMenu,

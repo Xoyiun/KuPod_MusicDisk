@@ -32,6 +32,8 @@ import '../../widgets/glass/glass_controls.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/glass/glass_dock_crop.dart';
 import '../../widgets/glass/glass_top_mask.dart';
+import '../../widgets/glass/top_bar_frost.dart';
+import '../../core/layout/bottom_chrome_frost.dart';
 import '../../widgets/pinchable_grid_view.dart';
 import '../../widgets/playlist_cover_hero.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
@@ -279,6 +281,9 @@ class _SearchPageState extends State<SearchPage>
         !kugouProvider.hasSearchResultForType(_query, _currentSearchType);
     // 液态玻璃开启时：搜索框外套玻璃胶囊、类型切换行换成底部 Dock 同款样式。
     final bool glass = kLiquidGlassSupported && kLiquidGlassEnabled.value;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：栏体透明 + 常驻
+    // 模糊背景层；搜索框回落普通 SearchBar，不再照搬透明胶囊适配。
+    final bool frost = !glass && frostAppBarFloats(context);
     return Scaffold(
       body: SecondaryMiniPlayerHost(
         child: NestedScrollView(
@@ -304,7 +309,7 @@ class _SearchPageState extends State<SearchPage>
                 // 玻璃模式同样置透明:顶栏让位给玻璃搜索框,才能让整帧背景
                 // 捕获把滚动内容折射进输入框胶囊(与底部 Dock 同款透过效果)。
                 backgroundColor:
-                    useBackgroundImage || glass
+                    useBackgroundImage || glass || frost
                     ? Colors.transparent
                     : colorScheme.surface,
                 surfaceTintColor: Colors.transparent,
@@ -313,8 +318,12 @@ class _SearchPageState extends State<SearchPage>
                 // 滚动时会莫名起一道阴影，翻页对比时最刺眼。
                 scrolledUnderElevation: 0,
                 // 液态玻璃：顶栏透明 + 顶部 alpha 渐变遮罩，让下方滚动内容
-                // 从状态栏/工具栏底下透出；关闭玻璃时不挂遮罩，逐像素不变。
-                flexibleSpace: glass ? const GlassTopMask() : null,
+                // 从状态栏/工具栏底下透出；毛玻璃：整条顶栏常驻模糊背景层。
+                flexibleSpace: glass
+                    ? const GlassTopMask()
+                    : frost
+                    ? const TopBarFrostLayer()
+                    : null,
                 // 玻璃模式换成正圆玻璃返回键（本页以路由形态存在时有返回键）；
                 // 关闭时回落 Material 自动 leading，与现状逐像素一致。
                 leading: glassBackLeading(context),
@@ -380,6 +389,7 @@ class _SearchPageState extends State<SearchPage>
                         : tabBar.preferredSize.height,
                     useBackgroundImage: useBackgroundImage,
                     glass: glass,
+                    frost: frost,
                   ),
                 ),
             ];
@@ -1537,11 +1547,15 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
   /// （与底部 Dock 同款透过效果；旧版此处垫的不透明 surface 是遮挡来源）。
   final bool glass;
 
+  /// 毛玻璃模式：切换行也铺一条常驻模糊托底栏，与上方顶栏连成一块。
+  final bool frost;
+
   _TabBarDelegate({
     required this.child,
     required this.extent,
     required this.useBackgroundImage,
     required this.glass,
+    required this.frost,
   });
 
   @override
@@ -1555,7 +1569,8 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
     return child != oldDelegate.child ||
         extent != oldDelegate.extent ||
         useBackgroundImage != oldDelegate.useBackgroundImage ||
-        glass != oldDelegate.glass;
+        glass != oldDelegate.glass ||
+        frost != oldDelegate.frost;
   }
 
   @override
@@ -1566,6 +1581,8 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
   ) {
     // 玻璃：不垫任何底色，内容逐帧透出（与壁纸分支同处理）。
     if (glass) return child;
+    // 毛玻璃：切换行铺模糊托底栏，与顶栏同款。
+    if (frost) return BottomChromeFrostBar(child: child);
     final colorScheme = Theme.of(context).colorScheme;
     if (!useBackgroundImage) {
       return Container(color: colorScheme.surface, child: child);

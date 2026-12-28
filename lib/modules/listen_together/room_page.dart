@@ -12,6 +12,7 @@ import '../../widgets/glass/glass_controls.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/glass/glass_sheet.dart';
 import '../../widgets/glass/glass_top_mask.dart';
+import '../../widgets/glass/top_bar_frost.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
 import 'widgets/chat_panel.dart';
 import 'widgets/members_sheet.dart';
@@ -152,6 +153,10 @@ class _RoomPageState extends State<RoomPage> {
     final hasPendingOrders = session.hasPendingSongOrders;
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
+    // 顶栏浮层形态：液态玻璃或毛玻璃（与底栏共用毛玻璃开关）二者其一。
+    // 毛玻璃只换栏体背景层（模糊），内衬 / 透明栏体等五件套沿用同一口径。
+    final bool frost = !_glassOn && appBarFloats(context);
+    final bool floats = _glassOn || frost;
 
     return PopScope(
       canPop: false,
@@ -160,8 +165,8 @@ class _RoomPageState extends State<RoomPage> {
         if (!didPop) _minimize();
       },
       child: Scaffold(
-        // 玻璃态：内容滚到浮顶栏下，GlassTopMask 才有内容可透出。
-        extendBodyBehindAppBar: _glassOn,
+        // 玻璃 / 毛玻璃态：内容滚到浮顶栏下，背景层才有内容可透出。
+        extendBodyBehindAppBar: floats,
         // 手写五件套外套一层 [GlassChromeAppBar]。本页用 `always`（恒显示）：
         // 竖屏是 `SingleChildScrollView + ConstrainedBox(minHeight: 可用高)` 的
         // 贴边布局，内容常不满一屏、几乎滚不动，auto 会让遮罩永远不出现。
@@ -171,15 +176,17 @@ class _RoomPageState extends State<RoomPage> {
           appBar: AppBar(
             // 独立房间页（非一级 tab）：标题按屏幕中心对齐
             centerTitle: true,
-            // 玻璃态栏体透明 + 顶部 alpha 渐变遮罩（与其它页面同款）；
-            // 非玻璃态保持原有 AppBar 外观逐像素不变。
-            backgroundColor: _glassOn ? Colors.transparent : null,
-            elevation: _glassOn ? 0 : null,
-            scrolledUnderElevation: _glassOn ? 0 : null,
-            surfaceTintColor: _glassOn ? Colors.transparent : null,
-            foregroundColor: _glassOn ? cs.onSurface : null,
+            // 浮层态栏体透明 + 背景层（玻璃是顶部 alpha 渐变遮罩，毛玻璃是
+            // 整条栏的模糊层）；其余态保持原有 AppBar 外观逐像素不变。
+            backgroundColor: floats ? Colors.transparent : null,
+            elevation: floats ? 0 : null,
+            scrolledUnderElevation: floats ? 0 : null,
+            surfaceTintColor: floats ? Colors.transparent : null,
+            foregroundColor: floats ? cs.onSurface : null,
             flexibleSpace: _glassOn
                 ? const GlassChromeFade(child: GlassTopMask())
+                : frost
+                ? const TopBarFrostLayer()
                 : null,
             leading: AppIconButton(
               icon: const Icon(Icons.keyboard_arrow_down),
@@ -226,13 +233,13 @@ class _RoomPageState extends State<RoomPage> {
             ],
           ),
         ),
-        // 玻璃态顶栏浮在内容之上：SafeArea 不再另吃一份状态栏高度，
-        // 改由显式内衬把内容压到顶栏之下（含 8dp 呼吸），首行不被遮罩压暗。
+        // 玻璃 / 毛玻璃态顶栏浮在内容之上：SafeArea 不再另吃一份状态栏高度，
+        // 改由显式内衬把内容压到顶栏之下（含 8dp 呼吸），首行不被背景层压暗。
         body: SafeArea(
-          top: !_glassOn,
+          top: !floats,
           child: Padding(
             padding: EdgeInsets.only(
-              top: _glassOn ? glassTopContentInset(context) + 8 : 0,
+              top: floats ? glassTopContentInset(context) + 8 : 0,
             ),
             child: isLandscape
                 ? _buildLandscape(session, player, song, hasUnreadChat, hasPendingOrders)

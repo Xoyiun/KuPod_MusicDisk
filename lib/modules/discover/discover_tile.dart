@@ -798,7 +798,9 @@ class DiscoverMiniCard extends StatelessWidget {
           rotation,
         );
       }
-      return _buildBody(context, effective, cs, tt);
+      // 圆角网格卡片统一按安卓手机的覆盖样式渲染：封面满铺，底部标题 + 播放钮；
+      // 桌面大卡片按尺寸放大标题、边距与按钮，不再切成白底列表行。
+      return _buildBody(context, cs, tt, constraints.biggest);
     });
   }
 
@@ -1010,16 +1012,18 @@ class DiscoverMiniCard extends StatelessWidget {
       child: tappable,
     );
   }
-  Widget _buildBody(BuildContext context, DiscoverSectionSize effective,
-      ColorScheme cs, TextTheme tt) {
-    final compact = effective == DiscoverSectionSize.compact;
-    final wide = effective == DiscoverSectionSize.wide;
+  Widget _buildBody(BuildContext context, ColorScheme cs, TextTheme tt, Size cardSize) {
+    final shortest = cardSize.shortestSide;
+    final big = shortest >= 160;
+    final pad = (shortest * 0.08).clamp(10.0, 32.0);
+    final playDiameter =
+        big ? (shortest * 0.14).clamp(44.0, 72.0) : 36.0;
     final Widget art;
     if (artworkUri != null) {
       art = SmartArtworkImage(
         artworkUri: artworkUri,
         songId: songId,
-        size: compact ? double.infinity : 64,
+        size: double.infinity,
         borderRadius: 0,
       );
     } else {
@@ -1030,173 +1034,48 @@ class DiscoverMiniCard extends StatelessWidget {
         ),
       );
     }
-
-    final Widget content;
-    if (compact) {
-      content = Stack(
-        fit: StackFit.expand,
-        children: [
-          art,
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, cs.scrim.withValues(alpha: 0.6)],
-              ),
+    final titleStyle = (shortest >= 480
+            ? tt.headlineMedium
+            : big ? tt.headlineSmall : tt.labelLarge)
+        ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700);
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        art,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.transparent, cs.scrim.withValues(alpha: 0.6)],
             ),
           ),
+        ),
+        Positioned(
+          left: pad,
+          right: onPlay != null ? pad + playDiameter + 8 : pad,
+          bottom: pad,
+          child: Text(
+            title,
+            maxLines: big ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: titleStyle,
+          ),
+        ),
+        if (onPlay != null)
           Positioned(
-            left: 10,
-            right: onPlay != null ? 40 : 10,
-            bottom: 10,
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tt.labelLarge?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-              ),
+            right: pad * 0.6,
+            bottom: pad * 0.6,
+            child: _MiniPlayButton(
+              playing: playing,
+              onTap: onPlay!,
+              label: '播放$title',
+              filled: true,
+              diameter: playDiameter,
             ),
           ),
-          if (onPlay != null)
-            Positioned(
-              right: 6,
-              bottom: 6,
-              child: _MiniPlayButton(
-                playing: playing,
-                onTap: onPlay!,
-                label: '播放$title',
-                filled: true,
-              ),
-            ),
-        ],
-      );
-    } else if (wide) {
-      content = Padding(
-        padding: const EdgeInsets.all(10),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(width: 56, height: 56, child: art),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (onPlay != null) ...[
-              const SizedBox(width: 6),
-              _MiniPlayButton(
-                playing: playing,
-                onTap: onPlay!,
-                label: '播放$title',
-              ),
-            ],
-          ],
-        ),
-      );
-    } else {
-      // large 2×2
-      content = Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: artworkUri != null
-                        ? SmartArtworkImage(
-                            artworkUri: artworkUri,
-                            songId: songId,
-                            size: double.infinity,
-                            borderRadius: 0,
-                          )
-                        : art,
-                  ),
-                  if (badge != null)
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: cs.primary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          badge!,
-                          style: tt.labelSmall?.copyWith(color: cs.onPrimary),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      if (subtitle != null && subtitle!.isNotEmpty)
-                        Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                        ),
-                    ],
-                  ),
-                ),
-                if (onPlay != null) ...[
-                  const SizedBox(width: 6),
-                  _MiniPlayButton(
-                    playing: playing,
-                    onTap: onPlay!,
-                    label: '播放$title',
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
+      ],
+    );
     final tappable = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -1216,12 +1095,14 @@ class _MiniPlayButton extends StatelessWidget {
     required this.onTap,
     required this.label,
     this.filled = false,
+    this.diameter = 36,
   });
 
   final bool playing;
   final VoidCallback onTap;
   final String label;
   final bool filled;
+  final double diameter;
 
   @override
   Widget build(BuildContext context) {
@@ -1233,11 +1114,11 @@ class _MiniPlayButton extends StatelessWidget {
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
-          width: 36,
-          height: 36,
+          width: diameter,
+          height: diameter,
           child: Icon(
             playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            size: 20,
+            size: diameter * 0.55,
             color: filled ? cs.onPrimary : cs.onPrimaryContainer,
           ),
         ),

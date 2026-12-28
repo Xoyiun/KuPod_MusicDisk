@@ -12,7 +12,6 @@ class SettingsSubpage {
   const SettingsSubpage({
     required this.title,
     required this.icon,
-    required this.description,
     required this.builder,
     this.hideEntry = false,
   });
@@ -20,11 +19,8 @@ class SettingsSubpage {
   /// 子页标题，同时作为导航键（同一分类内唯一）
   final String title;
 
-  /// 二级页入口行与（预留的）子页标题区图标
+  /// 二级页入口行图标
   final IconData icon;
-
-  /// 二级页入口行的副标题
-  final String description;
 
   /// 三级页内容构建器。由设置页 State 提供，可访问其全部本地状态与仓储。
   final Widget Function(ColorScheme colorScheme) builder;
@@ -52,7 +48,6 @@ class SettingsCategory {
   const SettingsCategory({
     required this.title,
     required this.icon,
-    required this.description,
     this.leading,
     this.body,
     this.subpages = const <SettingsSubpage>[],
@@ -64,9 +59,6 @@ class SettingsCategory {
 
   /// 分类总览入口行图标
   final IconData icon;
-
-  /// 分类总览入口行副标题；空串表示不显示副标题
-  final String description;
 
   /// 二级页在三级入口列表**之前**渲染的内容；null 表示入口列表置顶。
   /// 目前仅「播放页样式」使用（风格选择卡决定其余项可用性，必须常驻可见，见 R3）。
@@ -104,7 +96,6 @@ SettingsCategory settingsCategoryFromLegacy(
   return SettingsCategory(
     title: title,
     icon: icon,
-    description: '',
     body: builder,
   );
 }

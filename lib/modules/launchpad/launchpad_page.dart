@@ -128,7 +128,7 @@ class _LaunchPadPageState extends State<LaunchPadPage> {
         (windowWidth - ContentWidth.resolveWidth(context, windowWidth)) / 2;
 
     return Scaffold(
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: '启动台',
         tabId: 'launchpad',

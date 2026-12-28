@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 /// play↔pause 双轨实心形变图标（AM 播放器中央按钮）。
 ///
 /// 画法为自绘 [CustomPainter]（24×24 视箱实心填充 + 圆角多边形），不依赖
-/// SVG 资源与 iconic_morph（prev/next 仍走 iconic_morph 描边重绘）。
+/// SVG 资源与 iconic_morph（prev/next 见 SkipMorphIcon）。
 /// 形变进度由内部 [AnimationController] 双向驱动：[PlayPauseMorphIcon.isPlaying]
 /// 翻转时 forward（播放→暂停）/ reverse（暂停→播放），初值直接取目标形态
 /// 静止帧（无入场动画）。点击触发的过渡属于"必须跟手的交互"，按项目帧率

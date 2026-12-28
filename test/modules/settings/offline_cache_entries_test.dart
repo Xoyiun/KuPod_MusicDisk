@@ -43,7 +43,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, '缓存与数据'));
+    await tester.tap(find.widgetWithText(ListTile, '本地服务与数据'));
     await tester.pumpAndSettle();
     expect(find.text('管理离线歌曲'), findsNothing);
 

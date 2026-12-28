@@ -105,23 +105,23 @@ void main() {
     expect(appBarText('设置'), findsOneWidget);
     expect(appBarText('播放'), findsNothing);
 
-    // 三级页：再次进二级 → 进三级「屏幕与视频」
+    // 三级页：再次进二级 → 进三级「屏幕、视频与弹幕」
     await tester.tap(find.widgetWithText(ListTile, '播放'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, '屏幕与视频'));
+    await tester.tap(find.widgetWithText(ListTile, '屏幕、视频与弹幕'));
     await tester.pumpAndSettle();
-    expect(appBarText('屏幕与视频'), findsOneWidget);
+    expect(appBarText('屏幕、视频与弹幕'), findsOneWidget);
 
     await sim.start(progress: 0.0);
     await sim.update(progress: 0.5);
     await tester.pump();
     expect(appBarText('播放'), findsOneWidget, reason: '预览下层二级页');
-    expect(appBarText('屏幕与视频'), findsOneWidget, reason: '当前三级页仍在场');
+    expect(appBarText('屏幕、视频与弹幕'), findsOneWidget, reason: '当前三级页仍在场');
 
     await sim.commit();
     await tester.pumpAndSettle();
     expect(appBarText('播放'), findsOneWidget);
-    expect(appBarText('屏幕与视频'), findsNothing);
+    expect(appBarText('屏幕、视频与弹幕'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -176,7 +176,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(ListTile, '播放'));
     await tester.pumpAndSettle();
-    expect(find.text('屏幕与视频'), findsOneWidget);
+    expect(find.text('屏幕、视频与弹幕'), findsOneWidget);
 
     final sim = BackGestureSimulator();
     await sim.start(progress: 0.0);
@@ -184,7 +184,7 @@ void main() {
     await tester.pump();
     expect(find.text('从左侧选择分类进行配置'), findsOneWidget,
         reason: '右栏底层预览总览空态');
-    expect(find.text('屏幕与视频'), findsOneWidget,
+    expect(find.text('屏幕、视频与弹幕'), findsOneWidget,
         reason: '当前右栏内容仍在场并跟手');
     // 跟手层须自带不透明底色并铺满右栏，否则两层内容会叠在一起。
     final surface = find.byKey(
@@ -192,7 +192,7 @@ void main() {
     );
     expect(tester.widget<Material>(surface).color!.a, 1.0);
     expect(
-      find.descendant(of: surface, matching: find.text('屏幕与视频')),
+      find.descendant(of: surface, matching: find.text('屏幕、视频与弹幕')),
       findsOneWidget,
     );
     expect(
@@ -206,7 +206,7 @@ void main() {
     await sim.commit();
     await tester.pumpAndSettle();
     expect(find.text('从左侧选择分类进行配置'), findsOneWidget);
-    expect(find.text('屏幕与视频'), findsNothing);
+    expect(find.text('屏幕、视频与弹幕'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

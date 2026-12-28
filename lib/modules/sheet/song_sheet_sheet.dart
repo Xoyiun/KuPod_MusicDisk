@@ -12,6 +12,7 @@ import '../../data/models/song.dart';
 import '../../services/kugou_api/kugou_api_client.dart';
 import '../../services/kugou_api/kugou_models.dart';
 import '../../widgets/glass/glass_sheet.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 
 /// 曲谱类型：1 吉他 / 2 尤克里里 / 3 钢琴 / 4 简谱。
 const _kInstruments = <int, String>{1: '吉他', 2: '尤克里里', 3: '钢琴', 4: '简谱'};
@@ -521,14 +522,24 @@ class _SheetRenderPageState extends State<SheetRenderPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；H5 谱面整体让出顶栏高度，不与栏体重叠。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
-      body: Stack(
-        children: [
-          WebViewWidget(controller: _controller),
-          if (_loading)
-            const Center(child: M3ELoadingIndicator()),
-        ],
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(context, title: Text(widget.title))
+          : AppBar(title: Text(widget.title)),
+      body: Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: Stack(
+          children: [
+            WebViewWidget(controller: _controller),
+            if (_loading)
+              const Center(child: M3ELoadingIndicator()),
+          ],
+        ),
       ),
     );
   }

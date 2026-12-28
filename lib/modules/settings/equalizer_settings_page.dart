@@ -43,34 +43,48 @@ class _EqualizerSettingsPageState extends State<EqualizerSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；均衡器内容顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
+    final List<Widget> actions = [
+      ListenableBuilder(
+        listenable: _eq,
+        builder: (context, _) {
+          final hasNonZero =
+              _eq.bandLevels.any((l) => l != 0) && _eq.enabled;
+          return AppIconButton(
+            icon: const Icon(Icons.restart_alt),
+            tooltip: '重置',
+            onPressed: hasNonZero
+                ? () {
+                    AppHaptics.lightImpact(HapticCategory.control);
+                    _eq.reset();
+                    showToast('已重置所有频段');
+                  }
+                : null,
+          );
+        },
+      ),
+    ];
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      appBar: AppBar(
-        leading: glassBackLeading(context),
-        title: const Text('均衡器'),
-        centerTitle: true,
-        actions: [
-          ListenableBuilder(
-            listenable: _eq,
-            builder: (context, _) {
-              final hasNonZero =
-                  _eq.bandLevels.any((l) => l != 0) && _eq.enabled;
-              return AppIconButton(
-                icon: const Icon(Icons.restart_alt),
-                tooltip: '重置',
-                onPressed: hasNonZero
-                    ? () {
-                        AppHaptics.lightImpact(HapticCategory.control);
-                        _eq.reset();
-                        showToast('已重置所有频段');
-                      }
-                    : null,
-              );
-            },
-          ),
-        ],
-      ),
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(
+              context,
+              leading: glassBackLeading(context),
+              title: const Text('均衡器'),
+              centerTitle: true,
+              actions: actions,
+            )
+          : AppBar(
+              leading: glassBackLeading(context),
+              title: const Text('均衡器'),
+              centerTitle: true,
+              actions: actions,
+            ),
       body: ContentWidth(
         child: kIsWeb
           ? _buildUnsupportedPlatform(colorScheme)
@@ -83,7 +97,7 @@ class _EqualizerSettingsPageState extends State<EqualizerSettingsPage> {
                 if (!_eq.isBound) {
                   return _buildNotBound(colorScheme);
                 }
-                return _buildEqualizerContent(colorScheme);
+                return _buildEqualizerContent(colorScheme, topInset);
               },
               ),
             ),
@@ -185,9 +199,9 @@ class _EqualizerSettingsPageState extends State<EqualizerSettingsPage> {
 
   // ─── 主内容 ───
 
-  Widget _buildEqualizerContent(ColorScheme colorScheme) {
+  Widget _buildEqualizerContent(ColorScheme colorScheme, double topInset) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 8 + topInset, 16, 24),
       children: [
         _buildStatusCard(colorScheme),
         const SizedBox(height: 16),

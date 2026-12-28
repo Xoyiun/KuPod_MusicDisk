@@ -409,7 +409,7 @@ class _UpdatePageState extends State<UpdatePage> {
     final changelog = latest != null ? _extractChangelog(latest.body) : '';
 
     return Scaffold(
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: '檢查更新',
         scrollController: _scrollController,

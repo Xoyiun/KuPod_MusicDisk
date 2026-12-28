@@ -6,6 +6,7 @@ import '../../core/build_flags.dart';
 import '../../core/remote/remote_slider.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../providers/dlna_provider.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 
 /// 投屏遥控页面：从悬浮窗点击进入，提供完整的传输控制。
 class DlnaRemotePage extends StatefulWidget {
@@ -38,15 +39,29 @@ class _DlnaRemotePageState extends State<DlnaRemotePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；遥控内容整体让出顶栏高度，避免与栏体重叠。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
+    final Widget leading = IconButton(
+      icon: const Icon(Icons.arrow_back),
+      onPressed: () => Navigator.pop(context),
+    );
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('投屏遥控'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: ListenableBuilder(
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(
+              context,
+              title: const Text('投屏遥控'),
+              leading: leading,
+            )
+          : AppBar(
+              title: const Text('投屏遥控'),
+              leading: leading,
+            ),
+      body: Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: ListenableBuilder(
         listenable: context.read<DlnaProvider>(),
         builder: (context, _) {
           final dlna = context.read<DlnaProvider>();
@@ -243,6 +258,7 @@ class _DlnaRemotePageState extends State<DlnaRemotePage> {
             ),
           );
         },
+        ),
       ),
     );
   }

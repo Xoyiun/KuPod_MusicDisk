@@ -11,6 +11,7 @@ import '../../providers/favorites_provider.dart';
 import '../../providers/kugou_provider.dart';
 import '../player/car_mode_panel.dart';
 import '../../services/kugou_api/kugou_models.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -311,10 +312,19 @@ class _LoginPageState extends State<LoginPage>
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；登录表单让出顶栏高度，避免与栏体重叠。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('登录酷狗音乐')),
-      body: ContentWidth(
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(context, title: const Text('登录酷狗音乐'))
+          : AppBar(title: const Text('登录酷狗音乐')),
+      body: Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: ContentWidth(
         child: Center(
           child: SingleChildScrollView(
             child: Column(
@@ -372,6 +382,7 @@ class _LoginPageState extends State<LoginPage>
                   ),
                 ],
               ],
+            ),
             ),
           ),
         ),

@@ -501,7 +501,7 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
         MediaQuery.orientationOf(context) == Orientation.landscape;
 
     return Scaffold(
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: '私人 FM',
         opaque: true,

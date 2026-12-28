@@ -189,7 +189,7 @@ void main() {
     // 普通仓库设置也要在标签页再次激活时重新读取，不能只同步主题。
     await tester.tap(find.widgetWithText(ListTile, '播放'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, '音质与输出'));
+    await tester.tap(find.widgetWithText(ListTile, '音质、VIP 与输出'));
     await tester.pumpAndSettle();
     final vip = find.widgetWithText(SwitchListTile, '自动领取VIP');
     final previousVip = tester.widget<SwitchListTile>(vip).value;
@@ -199,11 +199,11 @@ void main() {
     active.value = true;
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(vip).value, !previousVip);
-    final output = tester.widget<SwitchListTile>(
-      find.widgetWithText(SwitchListTile, '32bit 播放支持'),
+    expect(
+      find.text('32bit 播放支持'),
+      findsNothing,
+      reason: 'Windows 未实现的原生选项不显示',
     );
-    expect(output.onChanged, isNull, reason: 'Windows 未实现的原生选项不能假装设置成功');
-    expect(output.value, isFalse);
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.arrow_back));
@@ -325,7 +325,7 @@ void main() {
     library.dispose();
   }, skip: !Platform.isWindows);
 
-  testWidgets('Windows 不支持的自动画中画设置显示关闭且不可修改', (tester) async {
+  testWidgets('Windows 不支持的自动画中画设置不显示，也不改写原偏好', (tester) async {
     final paths = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _TestPaths();
     addTearDown(() => PathProviderPlatform.instance = paths);
@@ -377,17 +377,12 @@ void main() {
     await tester.ensureVisible(play);
     await tester.tap(play);
     await tester.pumpAndSettle();
-    final screenVideo = find.widgetWithText(ListTile, '屏幕与视频');
+    final screenVideo = find.widgetWithText(ListTile, '屏幕、视频与弹幕');
     await tester.ensureVisible(screenVideo);
     await tester.tap(screenVideo);
     await tester.pumpAndSettle();
 
-    final autoPip = tester.widget<SwitchListTile>(
-      find.widgetWithText(SwitchListTile, '播放 MV 时自动画中画'),
-    );
-    expect(autoPip.value, isFalse);
-    expect(autoPip.onChanged, isNull);
-    expect(find.text('当前 Windows 版本暂不支持画中画'), findsOneWidget);
+    expect(find.text('播放 MV 时自动画中画'), findsNothing);
     expect(
       (await SharedPreferences.getInstance()).getBool('settings_auto_pip'),
       isTrue,

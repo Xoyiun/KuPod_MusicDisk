@@ -68,7 +68,7 @@ class _ChartsPageState extends State<ChartsPage> {
   Widget _buildContent(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: '排行榜',
         // 有壁纸时顶栏完全透明（与发现页一致），无壁纸时恒不透明 surface
@@ -448,7 +448,7 @@ class _RankSongPageState extends State<_RankSongPage> {
     return Scaffold(
       // 玻璃态 body 顶到栏下：栏体透明 + 遮罩才有内容可透出。非玻璃态为 false，
       // body 仍从栏底开始，逐像素与改动前一致。
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       // 榜单页是二级页（从根页 push 进来）：玻璃态顶栏带正圆玻璃返回键 +
       // alpha 渐变遮罩，与发现页二级页同款；`leading` 由 ScrollAwareAppBar
       // 内部走 glassBackLeading，非玻璃态回落 Material 自动 leading。

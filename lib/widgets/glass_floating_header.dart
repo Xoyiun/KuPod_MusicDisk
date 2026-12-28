@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../core/layout/bottom_chrome_frost.dart';
 import 'measure_size.dart';
 import 'scroll_aware_app_bar.dart';
 
@@ -91,10 +92,38 @@ class _GlassFloatingHeaderState extends State<GlassFloatingHeader> {
 
   @override
   Widget build(BuildContext context) {
-    // 玻璃关闭时不做浮层：调用方保留自己的占位结构。
-    if (!glassAppBarFloats()) return widget.child;
+    // 玻璃 / 毛玻璃顶栏关闭时不做浮层：调用方保留自己的占位结构。
+    // `appBarFloats(context)` 同时识别液态玻璃与毛玻璃顶栏形态（且建立
+    // InheritedWidget 依赖：毛玻璃开关切换时本组件随之重建）。
+    if (!appBarFloats(context)) return widget.child;
 
     final double top = widget.topInset;
+    // 毛玻璃形态（与液态玻璃互斥）：浮层头部不能只把搜索框 / 按钮裸浮在
+    // 内容上——整块头部铺一条全宽模糊托底栏（与顶栏同一套 tint + sigma），
+    // 视觉上与顶栏连成一块毛玻璃面。托底只垫在背后（Positioned.fill），
+    // 不改变头部原本的宽松约束，免得把分段按钮 / 输入框撑宽或改变对齐。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final Widget measured = MeasureSize(
+      onChanged: (size) {
+        if (_headerHeight.value != size.height) {
+          _headerHeight.value = size.height;
+        }
+      },
+      child: widget.header,
+    );
+    final Widget headerArea = frost
+        ? SizedBox(
+            width: double.infinity,
+            child: Stack(
+              children: [
+                const Positioned.fill(
+                  child: BottomChromeFrostBar(child: SizedBox.shrink()),
+                ),
+                measured,
+              ],
+            ),
+          )
+        : measured;
     return ValueListenableBuilder<double>(
       valueListenable: _headerHeight,
       builder: (context, headerHeight, _) {
@@ -123,14 +152,7 @@ class _GlassFloatingHeaderState extends State<GlassFloatingHeader> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(height: top),
-                    MeasureSize(
-                      onChanged: (size) {
-                        if (_headerHeight.value != size.height) {
-                          _headerHeight.value = size.height;
-                        }
-                      },
-                      child: widget.header,
-                    ),
+                    headerArea,
                   ],
                 ),
               ),

@@ -235,10 +235,13 @@ class _IpDetailPageState extends State<IpDetailPage>
   /// 内衬下沉进各 tab 的滚动视图，而不是在 body 顶部放固定占位：后者会让内容
   /// 永远滚不到页签背后（`938392c4` 修本地音乐时的同一结论）。
   double get _glassTabTopInset {
-    if (!glassAppBarFloats()) return 0;
+    final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏（与液态玻璃互斥）：栏体同样浮在内容上，页签条在毛玻璃下
+    // 仍是普通 Material TabBar（高度 kTextTabBarHeight，非玻璃 Dock 高度）。
+    if (!glass && !frostAppBarFloats(context)) return 0;
     return MediaQuery.viewPaddingOf(context).top +
         kToolbarHeight +
-        GlassTabBar.glassHeight;
+        (glass ? GlassTabBar.glassHeight : kTextTabBarHeight);
   }
 
   @override
@@ -258,7 +261,7 @@ class _IpDetailPageState extends State<IpDetailPage>
     final bool glass = glassAppBarFloats();
     return Scaffold(
       // body 延伸到顶栏之下：这是「页签能透出背后内容」的前提。
-      extendBodyBehindAppBar: glass,
+      extendBodyBehindAppBar: glass || frostAppBarFloats(context),
       // 五件套统一走 [glassAppBar]。本页顶栏有页签条（bottom），遮罩只能
       // 盖到「状态栏 + 工具栏」，否则页签被糊住、透不出下方内容。
       appBar: glassAppBar(

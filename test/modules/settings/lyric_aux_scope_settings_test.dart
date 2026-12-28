@@ -52,7 +52,7 @@ void main() {
     expect(stored.containsKey('lyric_aux_scope'), isFalse);
   });
 
-  test('搜索索引收录副行范围（歌词效果子页，含三档同义词）', () {
+  test('搜索索引收录副行范围（歌词显示与交互子页，含三档同义词）', () {
     // UI 已改为单行 M3E 字段式下拉（TvDropdownMenu），索引按 tile 标题收录，
     // 三档名（仅当前行 / 所有行 / 已播行除外）不再是独立 tile，而是 aliases
     // 同义词——搜索任一档名都能命中本项。
@@ -60,7 +60,7 @@ void main() {
       (e) => e.label == '副行范围',
     );
     expect(entry.category, '播放页样式');
-    expect(entry.subpage, '歌词效果');
+    expect(entry.subpage, '歌词显示与交互');
     expect(entry.aliases, contains('副行'));
     expect(entry.aliases, contains('翻译'));
     expect(entry.aliases, contains('所有行'));

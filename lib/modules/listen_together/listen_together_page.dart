@@ -9,6 +9,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../../core/build_flags.dart';
 import '../../core/glass/glass_mode.dart';
 import '../../core/glass/glass_style.dart';
+import '../../core/layout/bottom_chrome_frost.dart';
 import '../../core/layout/bottom_chrome_scope.dart';
 import '../../core/layout/floating_chrome_drop.dart';
 import '../../core/layout/glass_dock_raise.dart';
@@ -25,6 +26,7 @@ import '../../widgets/glass/glass_controls.dart';
 import '../../widgets/glass/glass_sheet.dart';
 import '../../widgets/glass/glass_tab_bar.dart';
 import '../../widgets/glass/glass_top_mask.dart';
+import '../../widgets/glass/top_bar_frost.dart';
 import '../../widgets/md3_pull_to_refresh.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
 import 'create_room_sheet.dart';
@@ -85,14 +87,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       _kSearchCapsulePaddingY * 2 +
       _kSearchRowPaddingY * 2;
 
-  /// 玻璃浮顶栏 + 页签 + 搜索行之下，滚动内容顶部应让出的高度。玻璃关为 0。
+  /// 玻璃浮顶栏 + 页签 + 搜索行之下，滚动内容顶部应让出的高度。非浮层形态为 0。
   ///
   /// 内衬放在**滚动视图内部**（列表 listPadding）：静止时首项落在搜索框
   /// 下方不被遮住；滚动时首项上移、从浮层玻璃件**背后**经过 ——
   /// prism 才能折射到真实卡片（其他页面同款做法）。
-  double _glassTopInset(BuildContext context) => _glassOn
+  ///
+  /// 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）沿用同一套浮层几何：
+  /// 栏体变模糊，页签条回落普通 Material 页签（48）而非加高的玻璃页签（70）。
+  double _glassTopInset(BuildContext context) => appBarFloats(context)
       ? glassTopContentInset(context) +
-          GlassTabBar.glassHeight +
+          (_glassOn ? GlassTabBar.glassHeight : kTextTabBarHeight) +
           (_scopeIndex == 0 ? _kGlassSearchRowHeight : 0)
       : 0;
 
@@ -248,14 +253,19 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
   Widget _buildScaffold(BuildContext context) {
     final provider = context.watch<ListenTogetherProvider>();
+    // 顶栏浮层形态：液态玻璃或毛玻璃（与底栏共用毛玻璃开关）二者其一。
+    // 毛玻璃只换栏体背景层（模糊），页签条 / 搜索框 / 按钮栏沿用浮层几何。
+    final bool glassLike = appBarFloats(context);
     return Scaffold(
-      // 玻璃态：内容滚到浮顶栏之下，GlassTopMask 才有内容可透出。
-      extendBodyBehindAppBar: _glassOn,
-      appBar: _glassOn
+      // 玻璃 / 毛玻璃态：内容滚到浮顶栏之下，背景层才有内容可透出。
+      extendBodyBehindAppBar: glassLike,
+      appBar: glassLike
           // 手写五件套外套一层 [GlassChromeAppBar]：停在列表顶部时隐去遮罩与
           // 顶栏按钮的玻璃底，开始滚动后淡入（见 glass_chrome.dart）。
-          // 非玻璃态走下面的 ScrollAwareAppBar 分支，不经过本外壳。
+          // 非玻璃 / 非毛玻璃态走下面的 ScrollAwareAppBar 分支，不经过本外壳。
           ? GlassChromeAppBar(
+              // 显隐驱动器只服务液态玻璃；毛玻璃顶栏是常驻衬底，不经 Host。
+              enabled: _glassOn,
               appBar: AppBar(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
@@ -274,17 +284,19 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                       .titleLarge
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
-                // 遮罩只覆盖「状态栏 + 工具栏」，否则下面的页签 Dock 会被糊住
-                // （同 favorites_page.dart 的做法）。
-                flexibleSpace: GlassChromeFade(
-                  child: GlassTopMask(
-                    height:
-                        MediaQuery.viewPaddingOf(context).top + kToolbarHeight,
-                  ),
-                ),
-                // 玻璃态切换行换成与底部 Dock 同款的玻璃页签；非玻璃态由
-                // materialBuilder 逐像素回落原 M3E 二选一（此处不会走到，
-                // 因为非玻璃态整个 AppBar 都走 ScrollAwareAppBar 分支）。
+                // 玻璃态遮罩只覆盖「状态栏 + 工具栏」，否则下面的页签 Dock 会被
+                // 糊住（同 favorites_page.dart 的做法）；毛玻璃态整条顶栏（含
+                // 页签条）共用一块模糊背景层。
+                flexibleSpace: _glassOn
+                    ? GlassChromeFade(
+                        child: GlassTopMask(
+                          height: MediaQuery.viewPaddingOf(context).top +
+                              kToolbarHeight,
+                        ),
+                      )
+                    : const TopBarFrostLayer(),
+                // 玻璃态切换行换成与底部 Dock 同款的玻璃页签；毛玻璃 / 普通态
+                // 由 materialBuilder 逐像素回落原 M3E 二选一（非玻璃页签高 48）。
                 bottom: GlassTabBar(
                   labels: const ['广场', '我的房间'],
                   selectedIndex: _scopeIndex,
@@ -297,10 +309,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               ),
             )
           : ScrollAwareAppBar(title: '一起听'),
-      // 玻璃态用 Stack：列表铺满、玻璃搜索框与底栏作为浮层盖在列表之上，
-      // 房间卡片从它们**底下滚过**，玻璃才有内容可折射（否则玻璃后面只有
-      // 一片纯色背景，看着「没优化」）。非玻璃态保持原 Column 逐像素不变。
-      body: _glassOn
+      // 玻璃 / 毛玻璃态用 Stack：列表铺满、搜索框与底栏作为浮层盖在列表之上，
+      // 房间卡片从它们**底下滚过**，背景层才有内容可采样（否则玻璃后面只有
+      // 一片纯色背景，看着「没优化」）。其余态保持原 Column 逐像素不变。
+      body: glassLike
           ? _buildGlassBody(provider)
           : Column(
               children: [
@@ -337,9 +349,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   /// 玻璃态页面主体：列表铺满整屏，顶部留出自状态栏 + 工具栏 + 页签的高度，
   /// 底部留出浮层按钮栏高度；玻璃搜索框与按钮栏浮在列表之上，卡片从其后滚过。
   Widget _buildGlassBody(ListenTogetherProvider provider) {
+    final bool frost = !_glassOn && appBarFloats(context);
+    final double tabBarHeight =
+        _glassOn ? GlassTabBar.glassHeight : kTextTabBarHeight;
     final double searchTop = MediaQuery.viewPaddingOf(context).top +
         kToolbarHeight +
-        GlassTabBar.glassHeight;
+        tabBarHeight;
     return Stack(
       children: [
         // 列表本体：顶/底内衬都放进滚动视图内部（见 _buildBody 的 listPadding），
@@ -362,33 +377,69 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             ),
           ),
         ),
-        // 玻璃搜索框浮层（仅广场 Tab）：钉在页签下方，卡片从它背后滚过。
+        // 搜索框浮层（仅广场 Tab）：钉在页签下方，卡片从它背后滚过。
+        // 毛玻璃态整行由 BottomChromeFrostBar 托底（模糊 + 着色），搜索框回落
+        // 普通 M3 输入框，不再照搬液态玻璃的透明胶囊。
         if (_scopeIndex == 0)
           Positioned(
             top: searchTop,
             left: 0,
             right: 0,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _kSquareMaxWidth),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    16,
-                    _kSearchRowPaddingY,
-                    16,
-                    _kSearchRowPaddingY,
+            child: frost
+                ? BottomChromeFrostBar(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints:
+                            const BoxConstraints(maxWidth: _kSquareMaxWidth),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            _kSearchRowPaddingY,
+                            16,
+                            _kSearchRowPaddingY,
+                          ),
+                          child: SizedBox(
+                            height: _kSearchFieldHeight +
+                                _kSearchCapsulePaddingY * 2,
+                            child: Center(child: _buildSearchField()),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                : Center(
+                    child: ConstrainedBox(
+                      constraints:
+                          const BoxConstraints(maxWidth: _kSquareMaxWidth),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          16,
+                          _kSearchRowPaddingY,
+                          16,
+                          _kSearchRowPaddingY,
+                        ),
+                        child: _buildSearchField(),
+                      ),
+                    ),
                   ),
-                  child: _buildSearchField(),
-                ),
-              ),
-            ),
           ),
-        // 玻璃按钮栏浮层（钉底），卡片从它背后滚过，玻璃采样到真实内容。
+        // 按钮栏浮层（钉底），卡片从它背后滚过，玻璃采样到真实内容。
+        // 毛玻璃态整条按钮栏由 BottomChromeFrostBar 托底（模糊 + 着色），
+        // 不再用实色 ColoredBox 遮死列表，也不是液态玻璃的透明按钮样式。
         Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          child: _CreateRoomBar(onCreate: _createRoom, onJoin: _joinById),
+          child: _glassOn
+              ? _CreateRoomBar(onCreate: _createRoom, onJoin: _joinById)
+              : frost
+              ? BottomChromeFrostBar(
+                  child: _CreateRoomBar(
+                    onCreate: _createRoom,
+                    onJoin: _joinById,
+                  ),
+                )
+              : _CreateRoomBar(onCreate: _createRoom, onJoin: _joinById),
         ),
       ],
     );
@@ -533,14 +584,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       // 东西可折射），这里不再占一行；顶部内衬已把搜索行高度算进去。
       child: Column(
         children: [
-          if (!_glassOn)
+          if (!appBarFloats(context))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: _buildSearchField(),
             ),
-          // 脱离横幅在玻璃态需要避开浮顶栏（body 从 y=0 起），
-          // 非玻璃态保持原来的紧贴布局。
-          if (_glassOn && detachBanner != null)
+          // 脱离横幅在浮层态需要避开浮顶栏（body 从 y=0 起），
+          // 非浮层态保持原来的紧贴布局。
+          if (appBarFloats(context) && detachBanner != null)
             Padding(
               padding: EdgeInsets.only(top: _glassTopInset(context)),
               child: detachBanner,

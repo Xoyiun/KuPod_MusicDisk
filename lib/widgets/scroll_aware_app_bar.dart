@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/glass/glass_mode.dart';
+import '../core/layout/bottom_chrome_frost.dart';
 import '../core/layout/page_title_alignment.dart';
 import '../providers/theme_provider.dart';
 import 'glass/glass_chrome.dart';
 import 'glass/glass_controls.dart';
 import 'glass/glass_top_mask.dart';
+import 'glass/top_bar_frost.dart';
 
 // 手写顶栏的页面（曲谱 / 一起听 / MV / 房间）只需 import 本文件，就能同时拿到
 // 外壳与那两层零件，不必为一个枚举 + 一个包装层多引一行。
@@ -25,7 +29,24 @@ const double _kTitleTrailingGap = 8.0;
 bool glassAppBarFloats() =>
     kLiquidGlassSupported && kLiquidGlassEnabled.value;
 
-/// 玻璃模式下滚动内容需要让出的**顶部**高度（关闭玻璃时为 0）。
+/// 毛玻璃形态下顶栏是否浮在内容之上（与底栏共用同一个毛玻璃开关）。
+///
+/// 成立条件见 `bottomChromeBlurActive`（液态玻璃 / 桌面外壳 / TV 不生效）。
+/// 只表示**顶栏毛玻璃形态**；玻璃专属视觉（正圆玻璃返回键、玻璃遮罩、玻璃按钮）
+/// 仍只认 [glassAppBarFloats]。建立 InheritedWidget 依赖：开关切换时调用方随之
+/// 重建，`extendBodyBehindAppBar` / 顶部内衬不会停在旧值。
+bool frostAppBarFloats(BuildContext context) =>
+    BottomChromeFrostScope.of(context);
+
+/// 顶栏是否浮在内容之上（`Scaffold.extendBodyBehindAppBar` 与顶部内衬判据）：
+/// 液态玻璃或毛玻璃形态二者其一。
+///
+/// 页面判断 `extendBodyBehindAppBar`、内容顶部 padding、`AppBar` 透明背景时用
+/// 本函数；判断玻璃专属视觉继续用 [glassAppBarFloats]。
+bool appBarFloats(BuildContext context) =>
+    glassAppBarFloats() || frostAppBarFloats(context);
+
+/// 玻璃 / 毛玻璃模式下滚动内容需要让出的**顶部**高度（都未开启时为 0）。
 ///
 /// 页面在**自己的 Scaffold 之上**构建滚动视图（slivers 用的是页面 context），
 /// 这时 `MediaQuery.padding.top` 只有状态栏高度，拿不到本页 AppBar 的工具栏
@@ -37,10 +58,19 @@ bool glassAppBarFloats() =>
 /// 内容会压在切换条下面（玻璃态 bottom 的高度与非玻璃态不同，见
 /// `GlassSegmentBar` / `GlassTabBar.glassHeight`）。
 double glassTopContentInset(BuildContext context, {double bottomBarHeight = 0}) {
-  if (!glassAppBarFloats()) return 0;
-  return MediaQuery.viewPaddingOf(context).top +
-      kToolbarHeight +
+  if (!appBarFloats(context)) return 0;
+  final MediaQueryData mq = MediaQuery.of(context);
+  final double toolbarHeight = kToolbarHeight +
       (bottomBarHeight > 0 ? bottomBarHeight : 0);
+  // 两种调用位置都要拿到整条顶栏高度：
+  // - Scaffold 之上的页面 context：padding.top 只有状态栏高度，
+  //   靠 viewPadding.top + 工具栏（+ bottom）得到栏底；
+  // - Scaffold body 之内（ListView 的 padding、Selector.builder 等）：
+  //   Scaffold 已 removePadding(removeTop: true) 把 padding / viewPadding.top
+  //   清掉，但 extendBodyBehindAppBar 又经 _BodyBuilder 把完整 AppBar 高度写进
+  //   padding.top（此时 viewPadding.top 为 0，不能只靠 viewPadding）。
+  // 取两者较大值，避免 body 内调用少算状态栏高度、首行被顶栏遮住。
+  return math.max(mq.padding.top, mq.viewPadding.top + toolbarHeight);
 }
 
 /// 玻璃模式下内容顶部应留出的**完整**高度：顶栏总高 + 2 × [kGlassTopOverhang]。
@@ -55,13 +85,14 @@ double glassTopContentInsetWithMask(
     glassTopContentInset(context, bottomBarHeight: bottomBarHeight) +
     (glassAppBarFloats() ? kGlassTopOverhang * 2 : 0);
 
-/// 玻璃模式下滚动内容需要让出的**底部**高度（关闭玻璃时返回 [min]）。
+/// 滚动内容需要让出的**底部**高度（玻璃与毛玻璃底栏形态之外返回 [min]）。
 ///
-/// body 现在延伸到悬浮 Dock 之下（`Scaffold.extendBody`），这段 padding 已包含
-/// Dock 槽位与悬浮播放器预留；同样只有 `ListView` 会自动消费，自绘滚动视图
-/// 需要显式补白。
+/// 玻璃模式 / 毛玻璃底栏形态下 body 都延伸到悬浮底栏之下（`Scaffold.extendBody`），
+/// 这段 padding 已包含底栏槽位与悬浮播放器预留；`ListView` 会自动消费，自绘滚动
+/// 视图需要显式补白。毛玻璃形态经 [BottomChromeFrostScope] 识别，
+/// 让位高度同样取自 `MediaQuery.padding.bottom`。
 double glassBottomContentInset(BuildContext context, {double min = 0}) {
-  if (!glassAppBarFloats()) return min;
+  if (!glassAppBarFloats() && !BottomChromeFrostScope.of(context)) return min;
   final double bottom = MediaQuery.paddingOf(context).bottom;
   return bottom > min ? bottom : min;
 }
@@ -111,6 +142,11 @@ PreferredSizeWidget glassAppBar(
   GlassAppBarChrome chrome = GlassAppBarChrome.auto,
 }) {
   final bool glass = glassAppBarFloats();
+  // 毛玻璃形态（与液态玻璃互斥）：同一套五件套的透明栏体，但把背景层换成
+  // 毛玻璃（TopBarFrostLayer）。毛玻璃覆盖整条顶栏（含 bottom 的页签条 /
+  // 切换条）—— 顶栏是一整块模糊面，不像玻璃遮罩那样只糊上半区。
+  final bool frost = !glass && frostAppBarFloats(context);
+  final bool floats = glass || frost;
   final AppBar appBar = AppBar(
     leading: leading,
     title: title,
@@ -119,16 +155,20 @@ PreferredSizeWidget glassAppBar(
     centerTitle: centerTitle,
     // 与页边距对齐的页面会传自定义 titleSpacing（如本地音乐页的分类行缩进）。
     titleSpacing: titleSpacing,
-    // elevation 与 scrolledUnderElevation 都归零：玻璃态不能有投影边。
-    elevation: glass ? 0 : null,
-    scrolledUnderElevation: glass ? 0 : null,
-    backgroundColor: glass ? Colors.transparent : null,
-    surfaceTintColor: glass ? Colors.transparent : null,
+    // elevation 与 scrolledUnderElevation 都归零：玻璃 / 毛玻璃态不能有投影边。
+    elevation: floats ? 0 : null,
+    scrolledUnderElevation: floats ? 0 : null,
+    backgroundColor: floats ? Colors.transparent : null,
+    surfaceTintColor: floats ? Colors.transparent : null,
     flexibleSpace: glass
         ? GlassChromeFade(child: GlassTopMask(height: maskHeight))
+        : frost
+        ? const TopBarFrostLayer()
         : null,
   );
-  // 非玻璃态 / 恒显示：不挂驱动器，逐像素与改造前一致。
+  // 只有液态玻璃且 auto 才挂显隐驱动器（停在顶部时遮罩淡出）。毛玻璃栏是
+  // 常驻衬底，直接返回内层 AppBar：不挂驱动器，模糊层不会随滚动 / 列表刷新
+  // 淡出成透明；非浮层形态逐像素与改造前一致。
   if (!glass || chrome == GlassAppBarChrome.always) return appBar;
   return GlassChromeAppBar(appBar: appBar, chrome: chrome);
 }
@@ -232,19 +272,25 @@ class ScrollAwareAppBar extends StatefulWidget implements PreferredSizeWidget {
 class _ScrollAwareAppBarState extends State<ScrollAwareAppBar> {
   double _scrollOffset = 0;
 
+  /// 上一次 build 是否处于毛玻璃顶栏形态（`_onScroll` 在 build 之外，不能在那里
+  /// 调 InheritedWidget 依赖查找；build 时记下，滚动回调里直接读）。
+  bool _frostFloats = false;
+
   void _onScroll() {
     if (!mounted) return;
     // **只有 backgroundColor 真的依赖滚动进度时才重建**。
     //
     // 原先无条件 setState：滚动每帧都会重建整个 AppBar 子树（标题、
     // titleTrailing 里的胶囊、actions、玻璃返回键），但 opaque=true 或
-    // 玻璃模式下 backgroundColor 根本不依赖 t —— 每帧重建纯属浪费，
+    // 玻璃 / 毛玻璃模式下 backgroundColor 根本不依赖 t —— 每帧重建纯属浪费，
     // 是「发现页上下滑动卡」的主要来源。
     //
-    // 只有在「非 opaque 且非玻璃」这条分支里，
+    // 只有在「非 opaque 且非玻璃且非毛玻璃」这条分支里，
     // backgroundColor = surface.withValues(alpha: t) 才随滚动变化，
-    // 此时才需要 setState。发现页是 opaque=true，滚动时完全跳过 setState。
-    final needsScrollTint = !widget.opaque && !glassAppBarFloats();
+    // 此时才需要 setState。发现页是 opaque=true，滚动时完全跳过 setState；
+    // 毛玻璃形态的顶栏背景由常驻 TopBarFrostLayer 绘制，同样不随 t 变，跳过。
+    final needsScrollTint =
+        !widget.opaque && !glassAppBarFloats() && !_frostFloats;
     if (!needsScrollTint) return;
     final offset = widget.scrollController?.offset ?? 0;
     if ((offset - _scrollOffset).abs() > 0.5) {
@@ -292,7 +338,11 @@ class _ScrollAwareAppBarState extends State<ScrollAwareAppBar> {
     // 液态玻璃模式：栏体完全透明，改由 [GlassTopMask] 画参考同款的
     // 「顶部不透明 → 栏底渐隐」遮罩，内容可从栏下滚过。
     final bool glass = glassAppBarFloats();
-    final backgroundColor = glass
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：栏体透明，背景交给
+    // 常驻 TopBarFrostLayer（模糊 + 半透明着色）。
+    final bool frost = !glass && frostAppBarFloats(context);
+    _frostFloats = frost;
+    final backgroundColor = (glass || frost)
         ? Colors.transparent
         : widget.opaque
         ? (useBackgroundImage
@@ -306,9 +356,12 @@ class _ScrollAwareAppBarState extends State<ScrollAwareAppBar> {
       scrolledUnderElevation: 0, // 关闭 Material 3 自带突变变色
       surfaceTintColor: Colors.transparent, // 关闭 surfaceTint 着色
       foregroundColor: colorScheme.onSurface,
-      // 玻璃态的 alpha 遮罩随「是否离开顶部」淡入淡出（见 GlassChromeHost）。
+      // 玻璃态的 alpha 遮罩随「是否离开顶部」淡入淡出（见 GlassChromeHost）；
+      // 毛玻璃态换成常驻的模糊背景层。
       flexibleSpace: glass
           ? const GlassChromeFade(child: GlassTopMask())
+          : frost
+          ? const TopBarFrostLayer()
           : null,
       // 玻璃模式用正圆玻璃返回键替代 Material 自动 leading 的裸图标。
       leading: widget.leading ?? glassBackLeading(context),

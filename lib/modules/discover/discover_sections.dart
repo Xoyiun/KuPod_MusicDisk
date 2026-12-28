@@ -320,6 +320,7 @@ class DiscoverSectionConfig {
       cardUiSections: cardUiSections,
       shapes: shapes,
       rotations: Map.unmodifiable(next),
+      hiddenCardSlots: hiddenCardSlots,
     );
   }
 
@@ -677,6 +678,7 @@ class DiscoverSectionConfig {
       cardUiSections: cardUiSections,
       shapes: forceRounded ? Map.unmodifiable(nextShapes) : shapes,
       rotations: forceRounded ? Map.unmodifiable(nextRotations) : rotations,
+      hiddenCardSlots: hiddenCardSlots,
     );
   }
 

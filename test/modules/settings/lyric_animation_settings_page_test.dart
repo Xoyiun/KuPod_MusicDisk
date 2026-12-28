@@ -241,7 +241,7 @@ void main() {
       }
 
       await scrollToTitle('距离衰减系数');
-      expect(find.text('按行距渐隐歌词'), findsNothing, reason: '开关在「歌词效果」');
+      expect(find.text('按行距渐隐歌词'), findsNothing, reason: '开关在「歌词显示与交互」');
       expect(find.text('距离衰减系数'), findsOneWidget);
       expect(find.text('远端透明度下限'), findsOneWidget);
       expect(find.text('80%'), findsWidgets);

@@ -46,11 +46,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, '外观'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('导航与布局'));
+    await tester.tap(find.text('导航与窗口布局'));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('「导航与布局」只留有作用的選項', (tester) async {
+  testWidgets('「导航与窗口布局」只留有作用的選項', (tester) async {
     await open(tester);
     expect(find.text('滚动时收起导航栏'), findsOneWidget);
     // 底欄文字預設「仅当前页」，且排在第一個。

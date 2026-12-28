@@ -1,4 +1,4 @@
-// 「我的」板块 5 个二级页（播放历史 / 听歌排行 / 听歌统计 / 年度总结 / 已购）
+// 「我的」板块 4 个二级页（播放历史 / 听歌排行 / 听歌统计 / 已购）
 // 的液态玻璃适配回归钉。
 //
 // 这批页面的共同缺陷（与 charts / scene / ip_detail 同源）：顶栏是裸 `AppBar`
@@ -32,7 +32,6 @@ import 'package:kupod_musicdisk/core/glass/glass_style.dart';
 import 'package:kupod_musicdisk/data/models/song.dart';
 import 'package:kupod_musicdisk/modules/user/listen_ranking_page.dart';
 import 'package:kupod_musicdisk/modules/user/listen_stats_page.dart';
-import 'package:kupod_musicdisk/modules/user/listen_wrapped_page.dart';
 import 'package:kupod_musicdisk/modules/user/play_history_page.dart';
 import 'package:kupod_musicdisk/modules/user/purchased_page.dart';
 import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
@@ -421,43 +420,6 @@ void main() {
   });
 
   // ==================== 年度总结 ====================
-
-  group('年度总结页', () {
-    testWidgets('玻璃开：遮罩 + body 在栏下 + 玻璃返回键', (tester) async {
-      // 未登录时的空态同样要套玻璃顶栏（本页读本地库，登录态不影响顶栏）
-      await pumpDetail(
-        tester,
-        page: const ListenWrappedPage(),
-        glass: true,
-        loggedIn: false,
-      );
-
-      expect(find.byType(GlassTopMask), findsOneWidget);
-      expect(
-        tester.widget<Scaffold>(find.byType(Scaffold).last)
-            .extendBodyBehindAppBar,
-        isTrue,
-      );
-      expect(find.byType(AppBackButton), findsOneWidget);
-    });
-
-    testWidgets('玻璃关：逐像素回落', (tester) async {
-      await pumpDetail(
-        tester,
-        page: const ListenWrappedPage(),
-        glass: false,
-        loggedIn: false,
-      );
-
-      expect(find.byType(GlassTopMask), findsNothing);
-      expect(
-        tester.widget<Scaffold>(find.byType(Scaffold).last)
-            .extendBodyBehindAppBar,
-        isFalse,
-      );
-      expect(find.byType(AppBackButton), findsNothing);
-    });
-  });
 
   // ==================== 已购 ====================
 

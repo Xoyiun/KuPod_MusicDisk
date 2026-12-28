@@ -40,6 +40,9 @@ Future<void> ensureDbFactory() async {
 class ListenStatsDb {
   ListenStatsDb({String? dbPath}) : _dbPathOverride = dbPath;
 
+  /// 进程内共享的只读/默认库入口，避免各页面重复建实例。
+  static final ListenStatsDb instance = ListenStatsDb();
+
   /// 测试注入的库文件路径；null 时使用应用支持目录下的默认路径。
   final String? _dbPathOverride;
 
@@ -76,8 +79,9 @@ class ListenStatsDb {
     _db = await databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
       ),
     );
     _dbUser = user;
@@ -94,6 +98,7 @@ class ListenStatsDb {
         title TEXT NOT NULL,
         artist TEXT,
         album TEXT,
+        artwork_uri TEXT,
         duration_ms INTEGER,
         played_ms INTEGER NOT NULL,
         played_at INTEGER NOT NULL,
@@ -113,6 +118,20 @@ class ListenStatsDb {
     );
   }
 
+  /// v1 → v2：仅追加可空封面列，历史记录保持原样。
+  Future<void> _onUpgrade(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion >= 2) return;
+    final columns = await db.rawQuery('PRAGMA table_info(play_records)');
+    final hasArtwork = columns.any((row) => row['name'] == 'artwork_uri');
+    if (!hasArtwork) {
+      await db.execute('ALTER TABLE play_records ADD COLUMN artwork_uri TEXT');
+    }
+  }
+
   /// 写入一条播放记录。
   ///
   /// [playedAt] 缺省取当前毫秒时间戳；`user_id` 在写入瞬间实时取当前账号。
@@ -122,6 +141,7 @@ class ListenStatsDb {
     required String title,
     String? artist,
     String? album,
+    String? artworkUri,
     int? durationMs,
     required int playedMs,
     int? playedAt,
@@ -136,12 +156,21 @@ class ListenStatsDb {
       'title': title,
       'artist': artist,
       'album': album,
+      'artwork_uri': artworkUri,
       'duration_ms': durationMs,
       'played_ms': playedMs,
       'played_at': playedAt ?? DateTime.now().millisecondsSinceEpoch,
       'end_reason': endReason,
       'valid': valid ? 1 : 0,
     });
+  }
+
+  /// 以当前账号身份执行只读查询，避免调用方自行拼装 `user_id` 条件。
+  Future<T> readForCurrentUser<T>(
+    Future<T> Function(Database db, String userId) query,
+  ) async {
+    final db = await _open();
+    return query(db, _userId);
   }
 
   /// 统计当前账号的记录条数。[validOnly] 为 true 时只数有效播放。

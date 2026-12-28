@@ -32,9 +32,10 @@ Future<void> applyAppearanceTier(
 ) async {
   final bool wantGlass = tier == AppearanceTier.liquidGlass;
   final bool wantBlur = tier != AppearanceTier.classic;
-  if (kLiquidGlassEnabled.value != wantGlass) {
-    await applyLiquidGlassEnabled(wantGlass, repo);
-  }
+  // 兩個開關在同一幀內改完才存檔：中間若等待存檔，從液態玻璃切到經典會先
+  // 畫出一幀「模糊」，按鈕與頂欄都會閃一下。
+  setLiquidGlassEnabled(wantGlass);
   kBottomChromeBlurEnabled.value = wantBlur;
+  await repo.setLiquidGlassEnabled(wantGlass);
   await repo.setBottomChromeBlurEnabled(wantBlur);
 }

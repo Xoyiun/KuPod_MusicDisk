@@ -1655,7 +1655,7 @@ class _SettingsPageState extends State<SettingsPage>
     return Scaffold(
       // 液态玻璃：顶栏浮在内容之上，alpha 渐变遮罩平滑渐隐；
       // body 从 y=0 起，顶部内衬见 _buildSinglePaneBody / _buildTwoPaneBody。
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: glassAppBar(
         context,
         // 玻璃模式：总览页的返回键也走正圆玻璃（此前交给 Material 自动
@@ -1795,7 +1795,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
     return Center(
       child: ContentWidth(
-        child: glassAppBarFloats()
+        child: appBarFloats(context)
             // 玻璃态：搜索框浮在列表上方（[GlassFloatingHeader] 实测头部高度
             // 并让位），列表从胶囊背后滚过。
             ? GlassFloatingHeader(
@@ -1836,7 +1836,7 @@ class _SettingsPageState extends State<SettingsPage>
         const Gap(AppSpacing.xxl),
       ],
     );
-    return glassAppBarFloats()
+    return appBarFloats(context)
         ? GlassFloatingHeader(
             topInset: glassTopContentInset(context),
             header: showSearch
@@ -1868,7 +1868,7 @@ class _SettingsPageState extends State<SettingsPage>
         : ListView(
             key: _sectionListKey(level),
             padding: EdgeInsets.only(
-              top: glassAppBarFloats()
+              top: appBarFloats(context)
                   ? glassTopContentInset(context)
                   : glassTopContentInsetWithMask(context),
             ),

@@ -48,7 +48,7 @@ void main() {
   M3EToggleButtonGroup groupOf(WidgetTester tester) =>
       tester.widget<M3EToggleButtonGroup>(find.byType(M3EToggleButtonGroup));
 
-  testWidgets('三段等宽铺满整行，默认选中经典', (tester) async {
+  testWidgets('三档都带图标，样式与同页其他按钮组一致，默认选中经典', (tester) async {
     await pumpSelector(tester);
 
     expect(find.text('经典').hitTestable(), findsOneWidget);
@@ -56,9 +56,8 @@ void main() {
     expect(find.text('液态玻璃').hitTestable(), findsOneWidget);
     final group = groupOf(tester);
     expect(group.selectedIndex, AppearanceTier.classic.index);
-    // 360 - 左右内边距 32 - 两段间距 8 = 320，三等分向下取整 106。
-    expect(group.actions.map((a) => a.width), everyElement(106.0));
-    expect(tester.getSize(find.byType(M3EToggleButtonGroup)).width, 328.0);
+    expect(group.actions.map((a) => a.icon), everyElement(isNotNull));
+    expect(group.actions.map((a) => a.width), everyElement(isNull));
     expect(tester.takeException(), isNull);
   });
 

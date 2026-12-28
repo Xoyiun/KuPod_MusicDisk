@@ -82,4 +82,13 @@ void main() {
     expect(await repo.getLiquidGlassEnabled(), isFalse);
     expect(await repo.getBottomChromeBlurEnabled(), isFalse);
   });
+
+  test('液态玻璃 → 经典：两个开关同步改完，存档前不会停在「模糊」', () async {
+    final repo = SettingsRepository();
+    await applyAppearanceTier(AppearanceTier.liquidGlass, repo);
+    final saving = applyAppearanceTier(AppearanceTier.classic, repo);
+    expect(kLiquidGlassEnabled.value, isFalse);
+    expect(kBottomChromeBlurEnabled.value, isFalse);
+    await saving;
+  });
 }

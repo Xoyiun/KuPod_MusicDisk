@@ -10,11 +10,17 @@ import '../../data/repositories/settings_repository.dart';
 
 /// 「外观 › 主题与质感」的「界面质感」三档选择器：经典 / 模糊 / 液态玻璃。
 ///
-/// 狀態由液態玻璃與毛玻璃兩個開關推導（见 [resolveAppearanceTier]），三段等宽铺满整行。
+/// 狀態由液態玻璃與毛玻璃兩個開關推導（見 [resolveAppearanceTier]），樣式與同頁其他按鈕組一致。
 class AppearanceTierSelector extends StatelessWidget {
   const AppearanceTierSelector({super.key, required this.repository});
 
   final SettingsRepository repository;
+
+  static IconData _iconOf(AppearanceTier tier) => switch (tier) {
+    AppearanceTier.classic => Icons.layers,
+    AppearanceTier.blur => Icons.blur_on,
+    AppearanceTier.liquidGlass => Icons.water_drop,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -30,36 +36,21 @@ class AppearanceTierSelector extends StatelessWidget {
         );
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              const spacing = AppSpacing.xs;
-              final segmentWidth = constraints.hasBoundedWidth
-                  ? ((constraints.maxWidth - spacing * 2) / 3).floorToDouble()
-                  : null;
-              return M3EToggleButtonGroup(
-                spacing: spacing,
-                neighborSquish: false,
-                actions: [
-                  for (final option in AppearanceTier.values)
-                    M3EToggleButtonGroupAction(
-                      label: Text(
-                        option.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                      ),
-                      width: segmentWidth,
-                    ),
-                ],
-                selectedIndex: current.index,
-                onSelectedIndexChanged: (index) async {
-                  if (index == null) return;
-                  final next = AppearanceTier.values[index];
-                  if (next == current) return;
-                  AppHaptics.lightImpact(HapticCategory.control);
-                  await applyAppearanceTier(next, repository);
-                },
-              );
+          child: M3EToggleButtonGroup(
+            actions: [
+              for (final option in AppearanceTier.values)
+                M3EToggleButtonGroupAction(
+                  label: Text(option.label),
+                  icon: Icon(_iconOf(option)),
+                ),
+            ],
+            selectedIndex: current.index,
+            onSelectedIndexChanged: (index) async {
+              if (index == null) return;
+              final next = AppearanceTier.values[index];
+              if (next == current) return;
+              AppHaptics.lightImpact(HapticCategory.control);
+              await applyAppearanceTier(next, repository);
             },
           ),
         );

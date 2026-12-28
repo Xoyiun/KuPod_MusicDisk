@@ -7,6 +7,8 @@ import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/utils/app_haptics.dart';
+import '../../../core/utils/swipe_trigger_haptic.dart';
 import '../cover_flip_physics.dart';
 import '../cover_switch_physics.dart' show CoverSwitchIntent;
 import '../cover_swipe_flip_physics.dart';
@@ -725,6 +727,8 @@ class _CoverFlipCrossfadeState extends State<CoverFlipCrossfade>
 
   // ── 手势路径：入口（跟手 → 判定 → 提交 / 回弹 → 收尾） ─────────────────
 
+  final SwipeTriggerHaptic _haptic = SwipeTriggerHaptic(HapticCategory.gesture);
+
   void _onSwipeStart(DragStartDetails _) {
     if (widget.onSwipeCommit == null || widget.version == null) return;
     // 自动过渡 / 就绪等待在飞时**直接接管**：真机上「动画窗口内就开滑」很常见，
@@ -741,6 +745,7 @@ class _CoverFlipCrossfadeState extends State<CoverFlipCrossfade>
     _swipePhase = _CoverFlipSwipePhase.dragging;
     _swipeDirection = 0;
     _swipeCanSwitch = false;
+    _haptic.reset();
     _swipeStrength = CoverSwipeReboundStrength.gentle;
     _swipeOvershoot = 1.0;
     _swipeCommitVelocity = 0;
@@ -790,6 +795,14 @@ class _CoverFlipCrossfadeState extends State<CoverFlipCrossfade>
     // 进度直接当时钟：p=0.5 是 90°（侧立），p=1 翻完 180°（卡背朝前）。
     // 越界信息留在 `_swipeProgress` 里供判定，画面只取 [0, 1]。
     _motion.value = _swipeProgress.clamp(0.0, 1.0).toDouble();
+    // 与松手判定同一函数、速度取 0：越过它的那一刻就是「现在松手会翻面」。
+    final armed = coverSwipeShouldCommit(
+      progress: _swipeProgress,
+      velocity: 0,
+      acceleration: 0,
+      canSwitch: _swipeCanSwitch,
+    );
+    _haptic.update(armed ? _swipeDirection : 0);
   }
 
   void _onSwipeEnd(DragEndDetails details) {
@@ -817,6 +830,7 @@ class _CoverFlipCrossfadeState extends State<CoverFlipCrossfade>
       canSwitch: _swipeCanSwitch,
     );
     if (commit) {
+      _haptic.commit(dir);
       _awaitCommit(dir);
     } else {
       // 到头了（无邻居侧）也上报一次提交意图：让按钮路径的「已经是最后一首了」

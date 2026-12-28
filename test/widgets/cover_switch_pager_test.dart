@@ -335,6 +335,8 @@ void main() {
 
     expect(key.currentState!.progress, 0);
     expect(key.currentState!.isSettled, isTrue);
+    // 拖过半会震动：放掉 AppHaptics 的 300ms 看门狗
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
   testWidgets('playChange(+1)：先瞬移到 -1 再滑回 0，视口里始终是同一件内容', (tester) async {

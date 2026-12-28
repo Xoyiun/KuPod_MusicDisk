@@ -9,6 +9,9 @@ import 'package:kupod_musicdisk/core/utils/app_haptics.dart';
 /// 判定以真实通道调用为准（AGENTS.md 0.1）：关开关时必须原生震动通道和
 /// flutter/platform（HapticFeedback 走的就是它）都一个调用也收不到；选类型时必须
 /// 真的按所选类型下发。光看设置页的勾选/下拉状态不构成证据。
+/// 兼容模式：断言「直接控制马达」路径的用例用它起步。
+const _compat = <String, Object>{'settings_haptics_compat_mode': true};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -54,6 +57,7 @@ void main() {
     await AppHaptics.load();
 
     expect(AppHaptics.enabled, isTrue);
+    expect(AppHaptics.compatMode, isFalse, reason: '默认走系统接口');
     for (final category in HapticCategory.values) {
       expect(AppHaptics.allows(category), isTrue, reason: '$category 默认应开');
       expect(AppHaptics.typeFor(category), isNull, reason: '$category 默认无类型');
@@ -61,7 +65,7 @@ void main() {
   });
 
   test('闸门开着时震动照常下发，且不重复回落', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(_compat);
     await AppHaptics.load();
     nativeCalls.clear();
 
@@ -74,7 +78,7 @@ void main() {
   });
 
   test('总开关关闭：原生通道与 flutter/platform 都收不到震动', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(_compat);
     await AppHaptics.load();
     await AppHaptics.setEnabled(false);
     nativeCalls.clear();
@@ -106,7 +110,7 @@ void main() {
   });
 
   test('偏好持久化：类别关掉后重新 load 仍然是关', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(_compat);
     await AppHaptics.load();
     await AppHaptics.setCategoryEnabled(HapticCategory.gesture, false);
 
@@ -121,7 +125,7 @@ void main() {
   });
 
   test('悬浮播放器拖拽：默认发原生 longPress，关掉该类别后两通道都静默', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(_compat);
     await AppHaptics.load();
     nativeCalls.clear();
 
@@ -162,9 +166,84 @@ void main() {
     expect(sliderGateCalls().last.arguments['enabled'], isFalse);
   });
 
-  group('类别震动类型', () {
-    test('默认类型下，Flutter 类触点仍只走 flutter/platform', () async {
+  group('系统接口（默认）与兼容模式', () {
+    List<Object?> systemFeedback() => platformCalls
+        .where((call) => call.method == 'HapticFeedback.vibrate')
+        .map((call) => call.arguments)
+        .toList();
+
+    test('默认：所有触点只走系统接口，不直接控制马达', () async {
       SharedPreferences.setMockInitialValues({});
+      await AppHaptics.load();
+      nativeCalls.clear();
+
+      AppHaptics.click(HapticCategory.transport);
+      AppHaptics.tick(HapticCategory.navigation);
+      AppHaptics.heavy(HapticCategory.transport);
+      AppHaptics.longPress(HapticCategory.gesture);
+      AppHaptics.lightImpact(HapticCategory.control);
+      await settle();
+
+      expect(vibratedTypes(), isEmpty);
+      expect(systemFeedback(), [
+        'HapticFeedbackType.lightImpact',
+        'HapticFeedbackType.selectionClick',
+        'HapticFeedbackType.heavyImpact',
+        'HapticFeedbackType.mediumImpact',
+        'HapticFeedbackType.lightImpact',
+      ]);
+      // 音乐震动靠它让位；漏发会让触感被鼓点盖掉
+      expect(
+        nativeCalls.map((call) => call.method).toList(),
+        List.filled(5, 'noteInteraction'),
+      );
+    });
+
+    test('默认：类别选定的类型换成最接近的系统触感', () async {
+      SharedPreferences.setMockInitialValues({});
+      await AppHaptics.load();
+      await AppHaptics.setCategoryType(HapticCategory.control, HapticType.heavy);
+
+      AppHaptics.lightImpact(HapticCategory.control);
+      await settle();
+
+      expect(vibratedTypes(), isEmpty);
+      expect(systemFeedback(), ['HapticFeedbackType.heavyImpact']);
+    });
+
+    test('兼容模式：切换立即生效、持久化，并同步给 m3e 滑条闸门', () async {
+      SharedPreferences.setMockInitialValues({});
+      await AppHaptics.load();
+      expect(sliderGateCalls().last.arguments['compat'], isFalse);
+
+      await AppHaptics.setCompatMode(true);
+      expect(sliderGateCalls().last.arguments['compat'], isTrue);
+      AppHaptics.lightImpact(HapticCategory.control);
+      await settle();
+      expect(vibratedTypes(), ['click']);
+      expect(systemFeedback(), isEmpty);
+
+      await AppHaptics.load();
+      expect(AppHaptics.compatMode, isTrue);
+      await AppHaptics.setCompatMode(false);
+    });
+
+    test('兼容模式：原生失败时回落系统接口', () async {
+      SharedPreferences.setMockInitialValues(_compat);
+      await AppHaptics.load();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(hapticsChannel, (_) async => false);
+
+      AppHaptics.click(HapticCategory.transport);
+      await settle();
+
+      expect(systemFeedback(), ['HapticFeedbackType.lightImpact']);
+    });
+  });
+
+  group('类别震动类型', () {
+    test('兼容模式默认类型下，lightImpact 也直接控制马达', () async {
+      SharedPreferences.setMockInitialValues(_compat);
       await AppHaptics.load();
       nativeCalls.clear();
       platformCalls.clear();
@@ -172,12 +251,12 @@ void main() {
       AppHaptics.lightImpact(HapticCategory.control);
       await settle();
 
-      expect(vibratedTypes(), isEmpty);
-      expect(platformCalls, hasLength(1));
+      expect(vibratedTypes(), ['click']);
+      expect(platformCalls, isEmpty);
     });
 
-    test('选定类型后，Flutter 类触点升级为原生下发', () async {
-      SharedPreferences.setMockInitialValues({});
+    test('选定类型后，lightImpact 按所选类型下发', () async {
+      SharedPreferences.setMockInitialValues(_compat);
       await AppHaptics.load();
       await AppHaptics.setCategoryType(HapticCategory.control, HapticType.heavy);
       nativeCalls.clear();
@@ -192,7 +271,7 @@ void main() {
     });
 
     test('选定类型覆盖原生类触点自己的强度', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(_compat);
       await AppHaptics.load();
       await AppHaptics.setCategoryType(
         HapticCategory.transport,
@@ -207,7 +286,7 @@ void main() {
     });
 
     test('类型互不串味：只影响所选类别', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(_compat);
       await AppHaptics.load();
       await AppHaptics.setCategoryType(HapticCategory.listItem, HapticType.tick);
       nativeCalls.clear();
@@ -216,13 +295,13 @@ void main() {
       AppHaptics.lightImpact(HapticCategory.navigation);
       await settle();
 
-      // navigation 未选类型 → 走 flutter/platform，不占原生通道
-      expect(vibratedTypes(), ['tick']);
-      expect(platformCalls, hasLength(1));
+      // navigation 未选类型 → 仍是触点自身的效果
+      expect(vibratedTypes(), ['tick', 'click']);
+      expect(platformCalls, isEmpty);
     });
 
     test('类别关掉后即使选了类型也不震动', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(_compat);
       await AppHaptics.load();
       await AppHaptics.setCategoryEnabled(HapticCategory.gesture, false);
       await AppHaptics.setCategoryType(
@@ -241,7 +320,7 @@ void main() {
     });
 
     test('类型持久化；回到默认会清掉键', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(_compat);
       await AppHaptics.load();
       await AppHaptics.setCategoryType(HapticCategory.listItem, HapticType.tick);
 

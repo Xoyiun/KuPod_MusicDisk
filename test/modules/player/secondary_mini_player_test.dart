@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,6 +70,22 @@ class _FakePlayer extends PlayerProvider {
 
 /// ⚠️ Flutter 测试默认视口是 800×600，其 `shortestSide` **恰好 = 600** →
 /// `isPadLayout` 会判为 true。所以凡涉及布局分支的用例都必须显式指定视口。
+/// 记录系统触感接口（默认路径）收到的类型。
+List<String> _recordHaptics() {
+  const channel = SystemChannels.platform;
+  final log = <String>[];
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    if (call.method == 'HapticFeedback.vibrate') {
+      log.add(call.arguments as String);
+    }
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  return log;
+}
+
 void _setViewport(WidgetTester tester, Size logical) {
   tester.view.devicePixelRatio = 3.0;
   tester.view.physicalSize = Size(logical.width * 3, logical.height * 3);
@@ -577,6 +594,34 @@ void main() {
       reason: '吸附结果应持久化（重启保持）',
     );
 
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('直接拖动圆盘：起手不震，换停靠位那一刻才震', (tester) async {
+    _setViewport(tester, _kPhonePortrait);
+    final haptics = _recordHaptics();
+    collapsed.value = true;
+    kSecondaryPlayerDock.value = SecondaryPlayerDockSide.center;
+    await tester.pumpWidget(host());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(capsule(tester)),
+    );
+    await gesture.moveBy(const Offset(30, 0));
+    await gesture.moveBy(const Offset(20, 0));
+    await tester.pump();
+    expect(haptics, isEmpty, reason: '还没离开原停靠位');
+
+    await gesture.moveBy(const Offset(100, 0));
+    await tester.pump();
+    expect(haptics, ['HapticFeedbackType.selectionClick'], reason: '最近停靠位变成右侧');
+
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(haptics, hasLength(1), reason: '松手吸附不再震');
+    expect(kSecondaryPlayerDock.value, SecondaryPlayerDockSide.right);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -1579,6 +1624,32 @@ void main() {
         isFalse,
         reason: '路由在等待期被移除时也要收掉覆盖层（不留幽灵面板）',
       );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('上拉越过 20% 屏高那一刻震，起手不震、拖回静默', (tester) async {
+      _setViewport(tester, _kPhonePortrait);
+      final haptics = _recordHaptics();
+      collapsed.value = false;
+      await tester.pumpWidget(host());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(capsule(tester)),
+      );
+      await gesture.moveBy(const Offset(0, -100));
+      await tester.pump();
+      expect(haptics, isEmpty);
+      await gesture.moveBy(const Offset(0, -100)); // 阈值 0.2 × 屏高
+      await tester.pump();
+      expect(haptics, ['HapticFeedbackType.lightImpact'], reason: '手指还按着就该震');
+      await gesture.moveBy(const Offset(0, 120));
+      await tester.pump();
+      expect(haptics, hasLength(1));
+
+      await gesture.cancel();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpWidget(const SizedBox());
     });
 

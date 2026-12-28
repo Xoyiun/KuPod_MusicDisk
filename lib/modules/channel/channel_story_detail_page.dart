@@ -172,7 +172,7 @@ class _ChannelStoryDetailPageState extends State<ChannelStoryDetailPage> {
     final bool glass = glassAppBarFloats();
     return Scaffold(
       // 五件套第 1 条：body 顶到栏下，内容才能滚到浮顶栏背后被采样。
-      extendBodyBehindAppBar: glass,
+      extendBodyBehindAppBar: glass || frostAppBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: widget.title,
         scrollController: _scrollController,

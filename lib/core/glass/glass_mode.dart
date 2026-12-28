@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../../data/repositories/settings_repository.dart';
 import '../build_flags.dart';
 
 /// 液态玻璃外观总开关：**唯一真值**，默认关闭。
@@ -223,13 +222,4 @@ prism.ThemeData prismThemeDataFrom(BuildContext context) {
 /// 包住整棵 App 会改掉全站 Material 图标的默认颜色。
 Widget prismThemed(BuildContext context, Widget child) {
   return prism.Theme(data: prismThemeDataFrom(context), child: child);
-}
-
-/// 应用液态玻璃总开关：写运行时真值 + 持久化。
-Future<void> applyLiquidGlassEnabled(
-  bool value,
-  SettingsRepository repo,
-) async {
-  setLiquidGlassEnabled(value);
-  await repo.setLiquidGlassEnabled(value);
 }

@@ -267,10 +267,12 @@ class FolderSongsPage extends StatelessWidget {
     final library = context.read<LibraryProvider>();
     final songs = library.getSongsInFolder(folder.path);
     final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏（与液态玻璃互斥）：沿用同一套「浮顶栏 + 浮层计数行」布局。
+    final bool floats = glass || frostAppBarFloats(context);
 
     return Scaffold(
-      // 玻璃态 body 延伸到顶栏下：歌曲列表才能滚到栏底遮罩背后透出。
-      extendBodyBehindAppBar: glass,
+      // 玻璃 / 毛玻璃态 body 延伸到顶栏下：歌曲列表才能滚到栏底遮罩背后透出。
+      extendBodyBehindAppBar: floats,
       // 五件套走 [glassAppBar]；本页顶栏没有 bottom，遮罩铺满整条栏。
       appBar: glassAppBar(
         context,
@@ -295,7 +297,7 @@ class FolderSongsPage extends StatelessWidget {
             // 计数行 + 列表。玻璃态计数行必须是**浮层**：若留在 Column 里占位，
             // 列表从它下方才开始，顶栏遮罩背后永远是空白的页面底，玻璃透不出
             // 内容（与云盘页 / 设置页同一条教训）。
-            : glass
+            : floats
             ? GlassFloatingHeader(
                 topInset: glassTopContentInset(context),
                 header: _buildCountRow(context, songs),

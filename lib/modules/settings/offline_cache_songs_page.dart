@@ -135,7 +135,7 @@ class _OfflineCacheSongsPageState extends State<OfflineCacheSongsPage> {
     return ListenableBuilder(
       listenable: kLiquidGlassEnabled,
       builder: (context, _) {
-        final bool glass = glassAppBarFloats();
+        final bool glass = appBarFloats(context);
         final double bottomInset = MediaQuery.paddingOf(context).bottom;
         return Scaffold(
           extendBodyBehindAppBar: glass,

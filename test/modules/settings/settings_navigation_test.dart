@@ -20,7 +20,7 @@ void main() {
 
     test('分类与子页都有 = 三级子页', () {
       expect(
-        resolveSettingsLevel(category: '外观', subpage: '主题与配色'),
+        resolveSettingsLevel(category: '外观', subpage: '主题与质感'),
         SettingsLevel.subpage,
       );
     });
@@ -29,7 +29,7 @@ void main() {
   group('settingsBackTarget', () {
     test('三级返回二级：保留分类、清空子页', () {
       expect(
-        settingsBackTarget(category: '外观', subpage: '主题与配色'),
+        settingsBackTarget(category: '外观', subpage: '主题与质感'),
         (category: '外观', subpage: null),
       );
     });
@@ -80,19 +80,17 @@ void main() {
       final category = SettingsCategory(
         title: '外观',
         icon: Icons.palette_outlined,
-        description: '主题、字体与界面背景',
         body: (_) => const SizedBox.shrink(),
         subpages: [
           SettingsSubpage(
-            title: '主题与配色',
+            title: '主题与质感',
             icon: Icons.brightness_6_outlined,
-            description: '明暗模式、OLED 纯黑与主题色来源',
             builder: (_) => const SizedBox.shrink(),
           ),
         ],
       );
       expect(category.hasSubpages, isTrue);
-      expect(category.subpageNamed('主题与配色')?.title, '主题与配色');
+      expect(category.subpageNamed('主题与质感')?.title, '主题与质感');
       expect(category.subpageNamed('不存在的子页'), isNull);
       expect(category.subpageNamed(null), isNull);
     });

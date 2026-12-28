@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryMouseButton;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerHoverEvent, kPrimaryMouseButton;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
@@ -132,6 +133,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
 
   // ---- 指针会话（长按拾起） ----
   int? _activePointer;
+  bool _activePointerIsMouse = false;
   DiscoverSection? _pendingSection;
   Offset _pointerDownPosition = Offset.zero;
   Timer? _pickupTimer;
@@ -139,8 +141,16 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
   static const double _kSlop = 12;
 
   // ---- 落位/回弹动画 ----
+  /// 排序拖动松手后的落位动画。
   AnimationController? _settleController;
   Animation<Rect?>? _settleAnimation;
+
+  /// 调整大小松手后的收敛动画。必须与拖动落位动画分开：两者共用控制器时，
+  /// 先拖动过一次（控制器由 [_animateSettle] 创建、未挂 [_onResizeSettleStatus]）
+  /// 再调整大小，收敛结束回调永远不会触发，浮起预览会永久停在 Overlay 里
+  /// 无法退出，滚动时也会盖在其它卡片上。
+  AnimationController? _resizeSettleController;
+  Animation<Rect?>? _resizeSettleAnimation;
 
   // ---- 拖动边缘自动滚动 ----
   Ticker? _autoScrollTicker;
@@ -173,6 +183,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     _removeOverlay();
     _autoScrollTicker?.dispose();
     _settleController?.dispose();
+    _resizeSettleController?.dispose();
     _resizeBounceController?.dispose();
     _floatingRect.dispose();
     super.dispose();
@@ -236,7 +247,18 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     if (!_canDrag || _dragSection != null || _settling || _resizeSection != null) {
       return;
     }
-    if (_activePointer != null) return;
+    if (_activePointer != null) {
+      // 上一次鼠标驱动在窗口外松开时收不到 PointerUp/Cancel：新的鼠标按下
+      // 先收尾旧会话，避免整页从此点不动/卡在调整大小状态。
+      if (event.kind == PointerDeviceKind.mouse && _activePointerIsMouse) {
+        _finishActivePointerSession();
+      } else {
+        return;
+      }
+      if (!_canDrag || _dragSection != null || _settling || _resizeSection != null) {
+        return;
+      }
+    }
     if (event.kind == PointerDeviceKind.mouse &&
         event.buttons != kPrimaryMouseButton) {
       return;
@@ -247,6 +269,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     final resizeSection = _resizeSectionAt(event.position);
     if (resizeSection != null) {
       _activePointer = event.pointer;
+      _activePointerIsMouse = event.kind == PointerDeviceKind.mouse;
       _beginResizeSession(resizeSection, event.position);
       return;
     }
@@ -255,6 +278,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     // 管理 ⋯ 按钮：点它不进长按/拖动，让按钮自己的 onTap 处理。
     if (_isOn(_moreKeys[section], event.position)) return;
     _activePointer = event.pointer;
+    _activePointerIsMouse = event.kind == PointerDeviceKind.mouse;
     _pendingSection = section;
     _pointerDownPosition = event.position;
     if (_isOn(_handleKeys[section], event.position)) {
@@ -278,6 +302,14 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
   /// 调整尺寸会话中更新跟手宽高与最近的档位候选。
   void handlePointerMove(PointerMoveEvent event) {
     if (event.pointer != _activePointer) return;
+    if (event.kind == PointerDeviceKind.mouse && _activePointerIsMouse) {
+      // 鼠标按键已全部松开却仍收到 move（抬起事件在窗口外丢失）：按松手收尾。
+      if ((event.buttons & kPrimaryMouseButton) == 0) {
+        _dragPointer = event.position;
+        _finishActivePointerSession();
+        return;
+      }
+    }
     _dragPointer = event.position;
     if (_resizeSection != null) {
       _updateResizeSession(event.position);
@@ -293,37 +325,58 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     }
   }
 
+  /// 鼠标悬停（无按键）落在窗口内时，若仍有未收尾的鼠标会话说明抬起事件
+  /// 在窗口外丢失，主动结束调整大小/拖动会话，保证浮起预览能退出。
+  void handlePointerHover(PointerHoverEvent event) {
+    if (_activePointer == null || !_activePointerIsMouse) return;
+    if ((event.buttons & kPrimaryMouseButton) != 0) return;
+    _finishActivePointerSession();
+  }
+
   void handlePointerUp(PointerUpEvent event) {
     if (event.pointer != _activePointer) return;
-    _pickupTimer?.cancel();
-    _pickupTimer = null;
-    if (_resizeSection != null) {
-      _activePointer = null;
-      _endResizeSession();
-      return;
-    }
-    final hadDrag = _dragSection != null;
-    _activePointer = null;
-    _pendingSection = null;
-    if (hadDrag) {
-      _endDrag(cancelled: false);
-    }
+    _dragPointer = event.position;
+    _finishActivePointerSession();
   }
 
   void handlePointerCancel(PointerCancelEvent event) {
     if (event.pointer != _activePointer) return;
+    _pickupTimer?.cancel();
+    _pickupTimer = null;
+    _pendingSection = null;
+    _activePointer = null;
+    _activePointerIsMouse = false;
     if (_resizeSection != null) {
-      _cancelPendingPointer(cancelDrag: false);
       _cancelResizeSession();
       return;
     }
-    _cancelPendingPointer(cancelDrag: true);
+    if (_dragSection != null) {
+      _endDrag(cancelled: true);
+    }
+  }
+
+  /// 以正常松手收尾当前指针会话：调整大小按候选档位提交，拖动按落位提交。
+  void _finishActivePointerSession() {
+    if (_activePointer == null) return;
+    _pickupTimer?.cancel();
+    _pickupTimer = null;
+    _pendingSection = null;
+    _activePointer = null;
+    _activePointerIsMouse = false;
+    if (_resizeSection != null) {
+      _endResizeSession();
+      return;
+    }
+    if (_dragSection != null) {
+      _endDrag(cancelled: false);
+    }
   }
 
   void _cancelPendingPointer({bool cancelDrag = true}) {
     _pickupTimer?.cancel();
     _pickupTimer = null;
     _activePointer = null;
+    _activePointerIsMouse = false;
     _pendingSection = null;
     if (cancelDrag && _dragSection != null) {
       _endDrag(cancelled: true);
@@ -373,6 +426,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
 
   void _beginResizeSession(DiscoverSection section, Offset pointerGlobal) {
     if (_resizeSection != null || _dragSection != null || _settling) return;
+    _discardResizeSettle();
     final startSize = widget.config.sizeOf(section);
     if (startSize == DiscoverSectionSize.full) return;
     final rect = _globalRectOf(section);
@@ -501,17 +555,17 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     DiscoverSection section,
     bool changed,
   ) {
-    _settleController ??= AnimationController(
+    _resizeSettleController ??= AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 220),
     )
       ..addListener(() {
-        final v = _settleAnimation?.value;
+        final v = _resizeSettleAnimation?.value;
         if (v != null) _floatingRect.value = v;
       })
       ..addStatusListener(_onResizeSettleStatus);
-    final controller = _settleController!;
-    _settleAnimation = RectTween(begin: from, end: to).animate(
+    final controller = _resizeSettleController!;
+    _resizeSettleAnimation = RectTween(begin: from, end: to).animate(
       CurvedAnimation(parent: controller, curve: Curves.easeOutBack),
     );
     _resizeSettleChanged = changed;
@@ -533,9 +587,24 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     _resizeSettleChanged = false;
     _removeOverlay();
     _floatingRect.value = null;
-    _settleAnimation = null;
+    _resizeSettleAnimation = null;
     if (changed && section != null) _bounceResize(section);
     setState(() {});
+  }
+
+  /// 开始新的拖动/调整大小会话前，停掉尚未播完的调整大小收敛动画并移除
+  /// 旧的浮起预览，避免旧 OverlayEntry 泄漏和两条动画同时写 [_floatingRect]。
+  void _discardResizeSettle() {
+    if (_resizeSettleSection == null &&
+        !(_resizeSettleController?.isAnimating ?? false)) {
+      return;
+    }
+    _resizeSettleController?.stop();
+    _resizeSettleSection = null;
+    _resizeSettleChanged = false;
+    _resizeSettleAnimation = null;
+    _removeOverlay();
+    _floatingRect.value = null;
   }
 
   void _cancelResizeSession() {
@@ -546,6 +615,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     _resizeCandidateSize = null;
     _candidate = null;
     _activePointer = null;
+    _activePointerIsMouse = false;
     _setDragLock(false);
     _announce('已取消，${section.label}保持原大小');
     if (live != null) {
@@ -641,6 +711,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
     if (_dragSection != null || _settling || _resizeSection != null) return;
     final rect = _globalRectOf(section);
     if (rect == null) return;
+    _discardResizeSettle();
     _pickupTimer?.cancel();
     _pickupTimer = null;
     _settleController?.stop();
@@ -1499,11 +1570,23 @@ class _ShapeStrip extends StatelessWidget {
       ignoring: !enabled,
       child: Opacity(
         opacity: enabled ? 1 : 0.38,
-        child: SingleChildScrollView(
-          key: ValueKey('discover-shape-strip-${section.name}'),
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          child: Row(
+        // Windows 桌面默认的 ScrollBehavior 不允许鼠标拖拽滚动；外形条在窄
+        // 弹层里会横向溢出，这里显式放开鼠标/触控板按住左键左右拖动。
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              PointerDeviceKind.touch,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.stylus,
+              PointerDeviceKind.trackpad,
+              PointerDeviceKind.invertedStylus,
+            },
+          ),
+          child: SingleChildScrollView(
+            key: ValueKey('discover-shape-strip-${section.name}'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (var i = 0; i < DiscoverCardShape.values.length; i++) ...[
@@ -1518,6 +1601,7 @@ class _ShapeStrip extends StatelessWidget {
                 ),
               ],
             ],
+            ),
           ),
         ),
       ),

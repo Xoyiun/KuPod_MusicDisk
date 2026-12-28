@@ -274,7 +274,7 @@ class _PlaylistBrowsePageState extends State<PlaylistBrowsePage> {
       listenable: kLiquidGlassEnabled,
       builder: (context, _) {
         return Scaffold(
-          extendBodyBehindAppBar: glassAppBarFloats(),
+          extendBodyBehindAppBar: appBarFloats(context),
           appBar: ScrollAwareAppBar(
             title: '热门歌单',
             opaque: true,
@@ -359,12 +359,25 @@ class _RankDetailPageState extends State<RankDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 液态玻璃 / 毛玻璃开关翻转时本页必须自己重建（同 charts_page 的教训）。
+    return ListenableBuilder(
+      listenable: kLiquidGlassEnabled,
+      builder: (context, _) => _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
+    // 顶部内衬取 State 的 context（Scaffold 之上），body 子树的
+    // viewPadding.top 会被清零，少算状态栏。
+    final double inset = glassTopContentInsetWithMask(context);
+    final double listTop = inset > AppSpacing.lg ? inset : AppSpacing.lg;
     return Scaffold(
+      extendBodyBehindAppBar: appBarFloats(context),
       // 播放全部 / 随机播放：与 charts_page 的榜单歌曲页同款（本页原先同样
       // 没有整表播放入口）。两页形态必须一致，否则同一个榜单从不同入口进
       // 会看到两种顶栏。
-      appBar: AppBar(
-        title: Text(widget.rankName),
+      appBar: ScrollAwareAppBar(
+        title: widget.rankName,
         actions: [
           Selector<KugouProvider, List<KugouSongDetail>>(
             selector: (_, kugou) => kugou.rankSongs,
@@ -425,7 +438,7 @@ class _RankDetailPageState extends State<RankDetailPage> {
                   horizontalEdge: DpadEdgeBehavior.leave,
                   child: ListView.builder(
                     padding: EdgeInsets.fromLTRB(
-                      AppSpacing.lg, AppSpacing.lg, AppSpacing.lg,
+                      AppSpacing.lg, listTop, AppSpacing.lg,
                       AppSpacing.lg + MediaQuery.paddingOf(context).bottom,
                     ),
                     itemCount: songs.length,

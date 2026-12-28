@@ -182,7 +182,7 @@ class _PurchasedPageState extends State<PurchasedPage> {
     final bool glass = glassAppBarFloats();
     return Scaffold(
       // 玻璃态 body 延伸到顶栏之下：这是「顶栏背后有内容可被采样」的前提。
-      extendBodyBehindAppBar: glass,
+      extendBodyBehindAppBar: glass || frostAppBarFloats(context),
       // 五件套统一走 [glassAppBar]。本页顶栏有切换条（bottom），遮罩只能
       // 盖到「状态栏 + 工具栏」，否则切换条被糊住、透不出下方内容。
       appBar: glassAppBar(
@@ -259,6 +259,8 @@ class _PurchasedPageState extends State<PurchasedPage> {
       return _buildMessage(cs, '暂无已购单曲', Icons.music_note);
     }
     final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏与液态玻璃同一套浮顶栏列表布局（显式内衬、不塞计数行）。
+    final bool floats = glass || frostAppBarFloats(context);
     final Widget list = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification is ScrollEndNotification &&
@@ -284,7 +286,7 @@ class _PurchasedPageState extends State<PurchasedPage> {
           padding: EdgeInsets.only(
             // 状态栏 + 工具栏 + 切换条 + 2×遮罩 overhang；切换条高度取
             // [GlassSegmentBar.height]，与 AppBar.bottom 的 preferredSize 同源。
-            top: glass
+            top: floats
                 ? glassTopContentInsetWithMask(
                     context,
                     bottomBarHeight: GlassSegmentBar.height,
@@ -314,7 +316,7 @@ class _PurchasedPageState extends State<PurchasedPage> {
         ),
       ),
     );
-    if (glass) return list;
+    if (floats) return list;
     return Column(
       children: [
         _buildSongsHeader(cs),
@@ -365,7 +367,7 @@ class _PurchasedPageState extends State<PurchasedPage> {
             // 玻璃态顶部加内衬（列表视口仍在栏下，内容才能被玻璃采样）：
             // 状态栏 + 工具栏 + 切换条 + 2×遮罩 overhang，同上方单曲列表口径。
             top: 12 +
-                (glassAppBarFloats()
+                (appBarFloats(context)
                     ? glassTopContentInsetWithMask(
                         context,
                         bottomBarHeight: GlassSegmentBar.height,
@@ -409,7 +411,7 @@ class _PurchasedPageState extends State<PurchasedPage> {
           const Spacer(),
           // 手机/桌面玻璃态下「播放全部」已上提到顶栏右上角，行内不再重复；
           // 非玻璃态与 TV 构建保持行内原样（TV 的遥控焦点语义不变）。
-          if (_songs.items.isNotEmpty && (kTvBuild || !glassAppBarFloats()))
+          if (_songs.items.isNotEmpty && (kTvBuild || !appBarFloats(context)))
             TextButton.icon(
               onPressed: () => _playAt(0),
               icon: const Icon(Icons.play_arrow),

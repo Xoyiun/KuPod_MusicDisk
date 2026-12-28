@@ -356,7 +356,7 @@ class _ListeningRewindPageState extends State<ListeningRewindPage> {
             body = _RewindMessage(
               text: recordingEnabled
                   ? '此时间段收听不足。使用内置播放器播放一些音乐。'
-                  : '此期间的收听记录还不够，且「听歌统计记录」已关闭，不会再新增记录。可在「设置 → 播放 → 播放行为」打开。',
+                  : '此期间的收听记录还不够，且「听歌统计记录」已关闭，不会再新增记录。可在「设置 → 播放 → 听歌数据」打开。',
               foreground: foreground,
             );
           } else {

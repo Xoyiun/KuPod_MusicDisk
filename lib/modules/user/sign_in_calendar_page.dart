@@ -8,6 +8,7 @@ import '../../widgets/verify_captcha_dialog.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/utils/app_toast.dart';
 import '../../providers/kugou_provider.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 import 'vip_status.dart';
 
 /// 签到日历二级页面：从「我的」页面会员卡片左侧入口进入。
@@ -40,9 +41,16 @@ class _SignInCalendarPageState extends State<SignInCalendarPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；日历内容顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('签到日历')),
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(context, title: const Text('签到日历'))
+          : AppBar(title: const Text('签到日历')),
       body: Consumer<KugouProvider>(
         builder: (context, kugou, _) {
           // 监听 20028 二次安全验证请求，弹出腾讯滑块验证码
@@ -58,9 +66,9 @@ class _SignInCalendarPageState extends State<SignInCalendarPage> {
               await kugou.getVipMonthRecord(force: true);
             },
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 AppSpacing.lg,
-                AppSpacing.lg,
+                AppSpacing.lg + topInset,
                 AppSpacing.lg,
                 80,
               ),

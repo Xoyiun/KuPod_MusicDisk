@@ -620,6 +620,26 @@ class _DiscoverPageState extends State<DiscoverPage>
       cardsLoading ? -1 : cardCount,
     );
 
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 大屏內容欄置中後左右會留白（手機／窄面板為 0）：頂欄標題跟著同一欄
+        // 走，與下方區塊外框的左緣對齊。
+        final double sideGutter = constraints.maxWidth.isFinite
+            ? (constraints.maxWidth -
+                      ContentWidth.resolveWidth(context, constraints.maxWidth)) /
+                  2
+            : 0;
+        return _buildPage(context, colorScheme, sectionConfig, sideGutter);
+      },
+    );
+  }
+
+  Widget _buildPage(
+    BuildContext context,
+    ColorScheme colorScheme,
+    DiscoverSectionConfig sectionConfig,
+    double sideGutter,
+  ) {
     return PopScope(
       // Launcher 编辑态：返回键先退出编辑态，不离开页面。
       canPop: !_editing,
@@ -628,11 +648,12 @@ class _DiscoverPageState extends State<DiscoverPage>
       },
       child: Scaffold(
       // 液态玻璃：内容滚到顶栏下，顶栏渐变遮罩才有内容可透出。
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: '发现',
         tabId: 'discover',
         scrollController: _scrollController,
+        titleSpacing: sideGutter + AppSpacing.lg,
         // 公开版偏好：无壁纸时顶部恒为不透明 surface（文字区稳定）；
         // 有壁纸时顶栏完全透明，壁纸透出与页面主体透明度上下一致
         opaque: true,
@@ -684,6 +705,9 @@ class _DiscoverPageState extends State<DiscoverPage>
                 : null,
             onPointerMove: _editing
                 ? (e) => _gridKey.currentState?.handlePointerMove(e)
+                : null,
+            onPointerHover: _editing
+                ? (e) => _gridKey.currentState?.handlePointerHover(e)
                 : null,
             onPointerUp: _editing
                 ? (e) => _gridKey.currentState?.handlePointerUp(e)
@@ -1780,7 +1804,7 @@ class _DailyRecommendDetailPageState extends State<DailyRecommendDetailPage> {
       builder: (context, _) {
         final glass = glassAppBarFloats();
         return Scaffold(
-          extendBodyBehindAppBar: glass,
+          extendBodyBehindAppBar: glass || frostAppBarFloats(context),
           // 与听书页同款 ScrollAwareAppBar：玻璃态透明栏体 + alpha 渐变遮罩
           // （关掉 elevation 边界，遮罩无断层），返回键自动走玻璃圆钮；
           // 非玻璃态恒不透明 surface。播放全部在右上角，空数据不渲染。
@@ -2109,7 +2133,7 @@ class _HomeDiscoverDetailPageState extends State<HomeDiscoverDetailPage> {
       builder: (context, _) {
         final glass = glassAppBarFloats();
         return Scaffold(
-          extendBodyBehindAppBar: glass,
+          extendBodyBehindAppBar: glass || frostAppBarFloats(context),
           // 与听书页同款 ScrollAwareAppBar（遮罩无断层，返回键自动玻璃化）。
           appBar: ScrollAwareAppBar(
             title: '刷歌推荐',
@@ -2362,7 +2386,7 @@ class _NewSongDetailPageState extends State<NewSongDetailPage> {
       builder: (context, _) {
         final glass = glassAppBarFloats();
         return Scaffold(
-          extendBodyBehindAppBar: glass,
+          extendBodyBehindAppBar: glass || frostAppBarFloats(context),
           // 与听书页同款 ScrollAwareAppBar（遮罩无断层，返回键自动玻璃化）。
           appBar: ScrollAwareAppBar(
             title: '新歌速递',
@@ -2616,7 +2640,7 @@ class _ConceptNewSongDetailPageState extends State<ConceptNewSongDetailPage> {
       builder: (context, _) {
         final glass = glassAppBarFloats();
         return Scaffold(
-          extendBodyBehindAppBar: glass,
+          extendBodyBehindAppBar: glass || frostAppBarFloats(context),
           appBar: ScrollAwareAppBar(
             title: '概念新歌速递',
             opaque: true,
@@ -2780,7 +2804,7 @@ class _DiscoverCardDetailPageState extends State<DiscoverCardDetailPage> {
       builder: (context, _) {
         final glass = glassAppBarFloats();
         return Scaffold(
-          extendBodyBehindAppBar: glass,
+          extendBodyBehindAppBar: glass || frostAppBarFloats(context),
           appBar: ScrollAwareAppBar(
             title: detailTitle,
             opaque: true,

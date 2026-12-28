@@ -17,7 +17,7 @@ import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
 
 /// 「桌面布局」开关的 UI 回显一致性回归。
 ///
-/// **Bug**：用户开着桌面布局（左侧是侧栏），但设置页「导航与布局 →
+/// **Bug**：用户开着桌面布局（左侧是侧栏），但设置页「导航与窗口布局 →
 /// 桌面布局」开关显示为**关**。实查持久化 `settings_desktop_mode_enabled = True`
 /// —— 存储是对的，**是 UI 用了过时的本地字段**。
 ///
@@ -67,11 +67,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// 进入「外观 → 导航与布局 → 桌面布局」三级页
+  /// 进入「外观 → 导航与窗口布局 → 桌面布局」三级页
   Future<void> openDesktopToggle(WidgetTester tester) async {
     await tester.tap(find.widgetWithText(ListTile, '外观'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('导航与布局'));
+    await tester.tap(find.text('导航与窗口布局'));
     await tester.pumpAndSettle();
   }
 

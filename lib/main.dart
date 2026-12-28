@@ -16,6 +16,7 @@ import 'app.dart';
 import 'core/build_flags.dart';
 import 'core/platform_capabilities.dart';
 import 'core/remote/tv_focus_debug.dart';
+import 'core/layout/bottom_chrome_frost.dart';
 import 'core/layout/responsive_layout.dart';
 import 'core/utils/app_haptics.dart';
 import 'core/services/cache/cache_maintenance.dart';
@@ -467,6 +468,11 @@ Future<(bool, bool, bool, bool, ThemeMode?)> runBootstrap() async {
     final bool navBarScrollCollapse =
         SettingsRepository.navBarScrollCollapseOf(prefs);
     kNavBarScrollCollapseEnabled.value = navBarScrollCollapse;
+    // 毛玻璃外观（默认关）：首帧前播种，避免冷启动先画不透明栏再跳变。
+    kBottomChromeBlurEnabled.value =
+        !kTvBuild &&
+        (prefs.getBool(SettingsRepository.bottomChromeBlurPreferenceKey) ??
+            false);
     // 滚动时播放条下沉为胶囊：默认开。与上一项**互斥** —— 两项都为真只可能来自
     // 旧版本遗留的「滚动时收起导航栏」，尊重用户显式选择：保留旧开关、本项置假。
     kMiniPlayerScrollSinkEnabled.value = navBarScrollCollapse

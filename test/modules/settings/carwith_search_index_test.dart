@@ -2,7 +2,7 @@
 //
 // 覆盖三件事（说明书 §一「主题」段 + §五 改动清单 + §七 文案探针）：
 //  1) 两条新条目确实在索引里，且 category / subpage 落在正确层级
-//     （歌词 → 设备歌词、外观 → 主题与配色）；
+//     （歌词 → 设备歌词、外观 → 主题与质感）；
 //  2) 索引是编译期常量、看不穿运行时平台，所以这两条由消费端按
 //     `supportsCarWith` 过滤 —— 过滤函数双向断言（支持/不支持都要成立）；
 //  3) §七 列为「0 命中」的旧文案探针不得出现在索引里（改名没改净的证据）。
@@ -83,10 +83,10 @@ void main() {
       expect(entry.subpage, '设备歌词');
     });
 
-    test('主题条目 跟随CarWith 在索引里且归属 外观 › 主题与配色', () {
+    test('主题条目 跟随CarWith 在索引里且归属 外观 › 主题与质感', () {
       final entry = byLabel(kThemeLabel).single;
       expect(entry.category, '外观');
-      expect(entry.subpage, '主题与配色');
+      expect(entry.subpage, '主题与质感');
     });
 
     test('两条都带别名，且别名含用户最可能输入的「车机」', () {

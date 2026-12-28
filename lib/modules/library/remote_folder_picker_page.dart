@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRoundin
 import '../../core/services/remote/ftp_client.dart';
 import '../../core/services/remote/remote_storage_config.dart';
 import '../../core/services/remote/webdav_client.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 
 /// 远程目录浏览选择器：逐级进入子目录，选中后返回路径。
 ///
@@ -99,13 +100,20 @@ class _RemoteFolderPickerPageState extends State<RemoteFolderPickerPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；目录列表顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('选择目录')),
-      body: _buildBody(context),
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(context, title: const Text('选择目录'))
+          : AppBar(title: const Text('选择目录')),
+      body: _buildBody(context, topInset),
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildBody(BuildContext context, double topInset) {
     if (_loading) {
       return const Center(child: M3ELoadingIndicator());
     }
@@ -133,6 +141,7 @@ class _RemoteFolderPickerPageState extends State<RemoteFolderPickerPage> {
 
     final parent = _parentPath;
     return ListView(
+      padding: topInset > 0 ? EdgeInsets.only(top: topInset) : null,
       children: [
         // 选择当前目录：返回并回填路径
         ListTile(

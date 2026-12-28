@@ -285,6 +285,21 @@ class SettingsRepository {
     await prefs.setBool(_keyLiquidGlassEnabled, value);
   }
 
+  /// 毛玻璃外观（顶栏、悬浮底栏与悬浮播放器）。**默认 false = 关闭**，
+  /// 见 `lib/core/layout/bottom_chrome_frost.dart`。
+  static const String bottomChromeBlurPreferenceKey =
+      'settings_bottom_chrome_blur';
+
+  Future<bool> getBottomChromeBlurEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(bottomChromeBlurPreferenceKey) ?? false;
+  }
+
+  Future<void> setBottomChromeBlurEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(bottomChromeBlurPreferenceKey, enabled);
+  }
+
   /// 液态玻璃绘制质量档：'standard' | 'ultra'，默认标准档。
   ///
   /// 与总开关分开存：关闭玻璃后再次开启沿用上次选的档位。

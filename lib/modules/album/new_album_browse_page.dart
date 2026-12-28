@@ -54,7 +54,7 @@ class _NewAlbumBrowsePageState extends State<NewAlbumBrowsePage> {
       builder: (context, _) {
         final glass = glassAppBarFloats();
         return Scaffold(
-          extendBodyBehindAppBar: glass,
+          extendBodyBehindAppBar: glass || frostAppBarFloats(context),
           // 与听书页同款 ScrollAwareAppBar（遮罩无断层，返回键自动玻璃化）。
           appBar: ScrollAwareAppBar(
             title: '新碟上架',

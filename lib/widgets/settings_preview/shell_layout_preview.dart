@@ -5,7 +5,7 @@ import '../../../core/layout/responsive_layout.dart';
 import '../../../core/build_flags.dart';
 import 'settings_preview_frame.dart';
 
-/// 「导航与布局」三级子页的演示卡。
+/// 「导航与窗口布局」三级子页的演示卡。
 ///
 /// 两个并排手机框，演三件事：
 /// 1. 底部导航栏标签按 [navLabelMode] 显隐（0 始终显示 / 1 仅当前页 /

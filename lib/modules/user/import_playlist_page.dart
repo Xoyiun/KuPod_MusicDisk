@@ -402,26 +402,41 @@ class _ImportPlaylistPageState extends State<ImportPlaylistPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；页签表单整体让出顶栏高度（TabBar 仍在栏下方，不压进模糊栏）。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
 
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
-        appBar: AppBar(leading: glassBackLeading(context), title: const Text('导入外部歌单')),
+        extendBodyBehindAppBar: frost,
+        appBar: frost
+            ? glassAppBar(
+                context,
+                leading: glassBackLeading(context),
+                title: const Text('导入外部歌单'),
+              )
+            : AppBar(leading: glassBackLeading(context), title: const Text('导入外部歌单')),
         body: SafeArea(
+          top: !frost,
           // 大屏「重组而非拉伸」：表单内容约束到可读宽度并居中，
           // 窄屏（手机）不足此宽度时无副作用，宽屏多余宽度留白。
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppLayout.readableMaxWidth,
+          child: Padding(
+            padding: EdgeInsets.only(top: topInset),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.readableMaxWidth,
+                ),
+                child: _phase == _ImportPhase.success
+                    ? _buildSuccessPanel(cs)
+                    : _phase == _ImportPhase.failure
+                        ? _buildFailurePanel(cs)
+                        : _busy
+                            ? _buildWorkingPanel(cs)
+                            : _buildForm(),
               ),
-              child: _phase == _ImportPhase.success
-                  ? _buildSuccessPanel(cs)
-                  : _phase == _ImportPhase.failure
-                      ? _buildFailurePanel(cs)
-                      : _busy
-                          ? _buildWorkingPanel(cs)
-                          : _buildForm(),
             ),
           ),
         ),

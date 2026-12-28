@@ -53,12 +53,12 @@ void main() {
     expect(stored.containsKey('lyric_position'), isFalse);
   });
 
-  test('搜索索引收录歌词位置（歌词效果子页，含三档同义词）', () {
+  test('搜索索引收录歌词位置（歌词显示与交互子页，含三档同义词）', () {
     final entry = kSettingsSearchIndex.firstWhere(
       (e) => e.label == '歌词位置',
     );
     expect(entry.category, '播放页样式');
-    expect(entry.subpage, '歌词效果');
+    expect(entry.subpage, '歌词显示与交互');
     for (final alias in <String>['置左', '居中', '置右', '对齐']) {
       expect(entry.aliases, contains(alias));
     }

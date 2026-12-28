@@ -45,6 +45,10 @@ import 'playlist_cover_morph.dart';
 import 'widgets/offline_banner.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
 
+/// 毛玻璃态收藏页页签条高度，与 `Tab(height: 52)` 一致；放进 `AppBar.bottom`
+/// 与内容顶部内衬必须用同一个值，否则页签条与列表对不齐。
+const double _kFavoritesTabBarHeight = 52;
+
 class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
 
@@ -1113,6 +1117,9 @@ class _FavoritesPageState extends State<FavoritesPage>
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final bool glass = glassAppBarFloats();
+    final bool frost = !glass && frostAppBarFloats(context);
+    final bool floats = glass || frost;
     // 批量管理模式下拦截系统返回：退出管理模式而非退出 App
     return PopScope(
       canPop: !_isManaging,
@@ -1121,20 +1128,28 @@ class _FavoritesPageState extends State<FavoritesPage>
         _exitManageMode();
       },
       child: Scaffold(
-        // 玻璃模式：body 延伸到顶栏下，页签后面的列表内容才能透出玻璃。
-        extendBodyBehindAppBar: glassAppBarFloats(),
-        // 五件套统一走 [glassAppBar]。本页顶栏有页签（bottom），遮罩只能
-        // 盖到「状态栏 + 工具栏」，否则页签被糊住、透不出下方内容。
+        // 玻璃 / 毛玻璃模式：body 延伸到顶栏下，页签后面的列表内容才能透出
+        // 玻璃 / 被毛玻璃栏采样。
+        extendBodyBehindAppBar: floats,
+        // 五件套统一走 [glassAppBar]。
         appBar: glassAppBar(
           context,
           leading: glassBackLeading(context),
-          maskHeight: glassAppBarMaskHeight(context),
+          maskHeight: glass ? glassAppBarMaskHeight(context) : null,
           // 统一对齐规则：作为底部导航栏一级页面时左对齐，被 push 成二级页面时居中
           centerTitle: centerPageTitle(context, tabId: 'favorites'),
           title: Text(
             '我的收藏',
             style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
+          // 毛玻璃态页签条进顶栏（AppBar.bottom），整条页签连指示器一起坐在
+          // 顶栏的模糊背景上——不再像液态玻璃那样把透明页签浮在列表上方。
+          bottom: frost
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(_kFavoritesTabBarHeight),
+                  child: _buildTabStrip(textTheme),
+                )
+              : null,
           actions: [
             // 新建/导入/排序等常规操作已收敛到歌单分组头右侧的 ⋯ 弹层，
             // 这里只在批量管理模式下保留删除按钮。
@@ -1152,10 +1167,12 @@ class _FavoritesPageState extends State<FavoritesPage>
         body: NotificationListener<ScrollNotification>(
           // 只看纵向滚动：TabBarView 横滑切 tab 的 PageView 滚动要放过。
           onNotification: _onVerticalScroll,
-          // 玻璃态把页签/离线横幅改成**浮层头部**，列表铺满整页从它背后滚过；
-          // 非玻璃态仍是原来的「占位头部 + Expanded 列表」，逐像素不变。
-          child: glassAppBarFloats()
+          // 液态玻璃态：可折叠页签与离线横幅做浮层头部；毛玻璃态：页签已进
+          // 顶栏，浮层只留离线横幅；其余态保持原「占位头部 + Expanded 列表」。
+          child: glass
               ? _buildGlassBody(textTheme)
+              : frost
+              ? _buildFrostBody(textTheme)
               : _buildMaterialBody(textTheme),
         ),
       ),
@@ -1200,6 +1217,35 @@ class _FavoritesPageState extends State<FavoritesPage>
             // 让位值来自组件写进 MediaQuery.padding.top 的「内衬 + 实测头部高」。
             // **必须显式读**：三处列表都自带 padding（底部要叠系统净空与胶囊
             // 避让），ScrollView 一旦收到非 null padding 就不再消费 MediaQuery。
+            final double top = MediaQuery.paddingOf(inner).top;
+            return TabBarView(
+              controller: _tabController,
+              physics: const TabSnapPhysics(),
+              children: [
+                _buildPlaylistsTab(top),
+                _buildAlbumsTab(top),
+                _buildArtistsTab(top),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// 毛玻璃态 body：页签条已进顶栏（`AppBar.bottom`），这里只剩可能出现的离线
+/// 横幅做浮层头部；列表顶部内衬 = 状态栏 + 工具栏 + 页签条高（由顶栏的
+/// 毛玻璃背景整块覆盖），滚动时内容从整条毛玻璃顶栏背后穿过。
+  Widget _buildFrostBody(TextTheme textTheme) {
+    return ContentWidth(
+      child: GlassFloatingHeader(
+        topInset: glassTopContentInset(
+          context,
+          bottomBarHeight: _kFavoritesTabBarHeight,
+        ),
+        header: _buildOfflineBanner(),
+        child: Builder(
+          builder: (inner) {
             final double top = MediaQuery.paddingOf(inner).top;
             return TabBarView(
               controller: _tabController,

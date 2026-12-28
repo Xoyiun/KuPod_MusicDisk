@@ -14,6 +14,7 @@ import 'song_sheet_sheet.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
 import '../../widgets/glass/glass_tab_bar.dart';
 import '../../widgets/glass/glass_top_mask.dart';
+import '../../widgets/glass/top_bar_frost.dart';
 import '../../widgets/glass_floating_header.dart';
 
 /// 乐器选项（接口契约：1 吉他 / 2 尤克里里 / 3 钢琴 / 4 简谱）。
@@ -248,7 +249,7 @@ class _SheetSquarePageState extends State<SheetSquarePage>
         );
       },
     );
-    return glassAppBarFloats()
+    return appBarFloats(context)
         ? pages
         : Column(children: [
             _buildFilterBar(context),
@@ -269,19 +270,28 @@ class _SheetSquarePageState extends State<SheetSquarePage>
 
   Widget _buildContent(BuildContext context) {
     final glass = glassAppBarFloats();
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：栏体透明 + 模糊
+    // 背景层（TopBarFrostLayer），页签条 / 筛选栏沿用浮层布局。
+    final bool frost = !glass && frostAppBarFloats(context);
+    final bool floats = glass || frost;
     return Scaffold(
-      // 玻璃态 body 延伸到顶栏之下：页签与下拉字段才有背后内容可透。
-      extendBodyBehindAppBar: glass,
+      // 玻璃 / 毛玻璃态 body 延伸到顶栏之下：页签与下拉字段才有背后内容可透。
+      extendBodyBehindAppBar: floats,
       // 手写五件套外套一层 [GlassChromeAppBar]：停在列表顶部时隐去遮罩与顶栏
-      // 按钮的玻璃底，开始滚动后淡入（见 glass_chrome.dart）。非玻璃态
+      // 按钮的玻璃底，开始滚动后淡入（见 glass_chrome.dart）。非玻璃 / 非毛玻璃态
       // `enabled: false` 时它原样返回内层 AppBar，逐像素等于改造前。
       appBar: GlassChromeAppBar(
+        // 显隐驱动器只服务液态玻璃；毛玻璃顶栏是常驻衬底，不经 Host。
         enabled: glass,
         appBar: AppBar(
           leading: glassBackLeading(context),
           title: Text('曲谱'),
-          backgroundColor: glass ? Colors.transparent : null,
-          // 遮罩只画到工具栏底，不糊住页签区，页签才能透出下方内容。
+          backgroundColor: floats ? Colors.transparent : null,
+          elevation: frost ? 0 : null,
+          scrolledUnderElevation: frost ? 0 : null,
+          surfaceTintColor: frost ? Colors.transparent : null,
+          // 遮罩只画到工具栏底，不糊住页签区，页签才能透出下方内容；毛玻璃
+          // 则整条顶栏（含页签条）共用一块模糊背景层。
           flexibleSpace: glass
               ? GlassChromeFade(
                   child: GlassTopMask(
@@ -289,6 +299,8 @@ class _SheetSquarePageState extends State<SheetSquarePage>
                         MediaQuery.viewPaddingOf(context).top + kToolbarHeight,
                   ),
                 )
+              : frost
+              ? const TopBarFrostLayer()
               : null,
           bottom: GlassTabBar(
             labels: const ['广场', '排行榜'],
@@ -307,13 +319,16 @@ class _SheetSquarePageState extends State<SheetSquarePage>
       // 玻璃态：列表铺满整个 body（从 y=0 起），内容才能滚到浮顶栏/页签
       // 背后被玻璃采样；筛选栏浮在列表上方，列表让出它的**实测**高度
       // （[GlassFloatingHeader] 负责测量与让位，不再写死常量）。
-      body: glass
+      body: floats
           ? GlassFloatingHeader(
               // 本页顶栏有页签条（AppBar.bottom），内衬必须把它算进去；
               // 且必须在**页面 context** 求值 —— body 内 viewPadding.top 是 0。
+              // 玻璃态页签条是加高的玻璃页签（70），毛玻璃态回落普通 Material
+              // 页签（48），高度各按各自形态取，不能混用。
               topInset: glassTopContentInset(
                 context,
-                bottomBarHeight: GlassTabBar.glassHeight,
+                bottomBarHeight:
+                    glass ? GlassTabBar.glassHeight : kTextTabBarHeight,
               ),
               header: _buildFilterBar(context),
               child: _buildPages(context),
@@ -487,7 +502,7 @@ class _SheetSquarePageState extends State<SheetSquarePage>
               // （浮顶栏 + 页签条 + 筛选栏实测高度），由 `_buildPages` 的内层
               // Builder 显式读出传进来；非玻璃态筛选栏在 Column 里正常占位，
               // 列表只需 4dp，沿用原值。
-              top: glassAppBarFloats() ? 4 + topInset : 4,
+              top: appBarFloats(context) ? 4 + topInset : 4,
               bottom: glassBottomContentInset(context, min: 24),
             ),
             itemCount: items.length + (loading || (_hasMore[tab] ?? false) ? 1 : 0),

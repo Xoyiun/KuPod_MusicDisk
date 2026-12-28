@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
@@ -13,6 +14,7 @@ import '../../core/build_flags.dart';
 import '../../core/glass/glass_mode.dart';
 import '../../core/glass/glass_style.dart';
 import '../../core/layout/bottom_chrome_dimens.dart';
+import '../../core/layout/bottom_chrome_frost.dart';
 import '../../core/layout/bottom_chrome_scope.dart';
 import '../../core/layout/bottom_chrome_sink.dart';
 import '../../core/layout/covered_navigation.dart';
@@ -247,10 +249,10 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
     // 否则列表最后几项会被悬浮栏遮挡（见改版计划补充四）。
     // 通过注入 MediaQuery 底部 padding 让子树里按 MediaQuery.padding.bottom
     // 计算内边距的列表/ SafeArea 自动预留空间，无需逐页改。
-    // 仅在有正在播放的歌曲时预留（无歌曲时悬浮栏不显示）。
-    final hasSong = context.select<PlayerProvider, bool>(
-      (p) => p.currentSong != null,
-    );
+    // 仅在有正在播放的歌曲、或玻璃态外壳显示占位胶囊时预留。
+    final hasSong =
+        context.select<PlayerProvider, bool>((p) => p.currentSong != null) ||
+        _showsPlaceholder(context);
     final carMode = context.select<CarModeProvider, bool>((p) => p.enabled);
     // 键盘弹出期间悬浮条被 ImeCollapse 收没，预留高度同步归零，否则列表底部
     // 白留一段 76dp 空带。
@@ -276,6 +278,7 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
         SecondaryMiniPlayer(
           collapsed: _collapsed,
           onRequestExpand: _expandManually,
+          placeholderWhenEmpty: widget.ownsBottomBar,
         ),
       ),
     );
@@ -397,8 +400,21 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
     );
   }
 
+  /// 玻璃态外壳没有歌曲时改放占位胶囊：上滑后底栏让位，中间不能留空档。
+  ///
+  /// 冷启动恢复结束前 `currentSong` 只是暂时为空，不显示，免得先闪一下。
+  bool _showsPlaceholder(BuildContext context) =>
+      widget.ownsBottomBar &&
+      kLiquidGlassSupported &&
+      kLiquidGlassEnabled.value &&
+      context.select<PlayerProvider, bool>(
+        (p) => p.currentSong == null && p.initialStateSettled,
+      );
+
   /// 套上使用者設定的不透明度。
   Widget _capsuleBar(Widget player) {
+    // 毛玻璃底不能包在 Opacity 裡（模糊會失效），不透明度由膠囊自己套用。
+    if (BottomChromeFrostScope.of(context)) return player;
     final bool glassShell = kLiquidGlassSupported && kLiquidGlassEnabled.value;
     return ValueListenableBuilder<double>(
       valueListenable: kSecondaryPlayerOpacity,
@@ -427,8 +443,9 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
     final hasSong = context.select<PlayerProvider, bool>(
       (p) => p.currentSong != null,
     );
+    final placeholder = _showsPlaceholder(context);
     final carMode = context.select<CarModeProvider, bool>((p) => p.enabled);
-    final bool shown = hasSong && !carMode;
+    final bool shown = (hasSong || placeholder) && !carMode;
     return _SecondaryPlayerHostScope(
       child: ListenableBuilder(
         listenable: navigation.playerShrink,
@@ -448,7 +465,9 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
               kLiquidGlassSupported && kLiquidGlassEnabled.value;
           final double sinkInset = _sinkInsetOf(context);
           // 設定類頁面不放播放器：隨頁面進場沉到螢幕外。
-          final bool leaves = ResidentBarSuppressor.suppresses(widget.tabId);
+          // 佔位膠囊只替一級頁的底欄補空檔，進二級頁時同樣沉出去。
+          final bool leaves =
+              placeholder || ResidentBarSuppressor.suppresses(widget.tabId);
           final double leave = leaves
               ? navigation.cover.value.clamp(0.0, 1.0)
               : 0.0;
@@ -517,6 +536,7 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
                       SecondaryMiniPlayer(
                         collapsed: _discCollapsed,
                         cover: navigation.playerShrink,
+                        placeholderWhenEmpty: true,
                         onRequestExpand: () {
                           if (navigation.cover.value < 1) {
                             navigation.onExpand();
@@ -793,7 +813,11 @@ class SecondaryMiniPlayer extends StatefulWidget {
     required this.collapsed,
     required this.onRequestExpand,
     this.cover,
+    this.placeholderWhenEmpty = false,
   });
+
+  /// 玻璃态没有歌曲时是否显示「未播放歌曲」占位胶囊（只有外壳那一层用）。
+  final bool placeholderWhenEmpty;
 
   /// 二級頁的覆蓋進度；有值時未蓋滿前的收縮逐幀跟著它，蓋滿後才由彈簧接手。
   final ValueListenable<double>? cover;
@@ -987,7 +1011,12 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     // 拖动偏移与浮起共用一层驱动（见 [_buildMorph]），合并监听器同样只建一次。
     _offsetAndLift = Listenable.merge([_dragOffset, _liftCurve]);
     // 展开交接与形态几何合用一个驱动源（同上，只建一次）。
-    _morphAndExpansion = Listenable.merge([_morph, playerExpansion]);
+    _morphAndExpansion = Listenable.merge([
+      _morph,
+      playerExpansion,
+      // 毛玻璃時不透明度由膠囊自己套用，拖動設定滑塊要即時跟上。
+      kSecondaryPlayerOpacity,
+    ]);
     // 上拉松手未达阈值时的回弹（一次性 forward，不常驻）。
     _pullRelease = DragReleaseAnimator(this);
   }
@@ -1170,7 +1199,14 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     // 表现为「已经不可见却仍在产帧」（§10.4.3）。
     if (song == null) {
       _haltProgress();
-      return const SizedBox.shrink();
+      if (!widget.placeholderWhenEmpty ||
+          !kLiquidGlassSupported ||
+          !kLiquidGlassEnabled.value ||
+          !player.initialStateSettled ||
+          context.watch<CarModeProvider>().enabled) {
+        return const SizedBox.shrink();
+      }
+      return _buildEmptyPlaceholder(context);
     }
     // 车机模式：播放器常驻侧边面板，任何界面都不显示悬浮播放器（沿用现有规则）。
     if (context.watch<CarModeProvider>().enabled) {
@@ -1260,6 +1296,43 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
                 },
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 玻璃态无播放歌曲时的占位胶囊：与展开态胶囊同高、同一玻璃表面与底距，
+  /// 上划下沉后内收到两颗圆钮之间显示「未播放歌曲」，不留空档。
+  Widget _buildEmptyPlaceholder(BuildContext context) {
+    final bool rowMode = glassWideRowActive(MediaQuery.sizeOf(context));
+    final TextStyle? titleStyle = playerBarTextStyles(context).title;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: rowMode
+            ? EdgeInsets.zero
+            : const EdgeInsets.fromLTRB(0, 0, 0, 12),
+        child: prismThemed(
+          context,
+          prism.LiquidGlass(
+            style: glassPillStyleOf(context),
+            borderRadius: BorderRadius.circular(_disc / 2),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(_disc / 2),
+              child: SizedBox(
+                height: _disc,
+                child: Center(
+                  child: Text(
+                    '未播放歌曲',
+                    key: const ValueKey('secondary-player-empty-placeholder'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: titleStyle,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -1490,10 +1563,21 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
             cs,
             useBackgroundImage: useBackgroundImage,
           );
+    // 毛玻璃：同一個容器色改成半透明，墊在模糊之上；使用者設定的不透明度也在這裡套用。
+    final bool frost = BottomChromeFrostScope.of(context);
+    final double userOpacity = frost ? kSecondaryPlayerOpacity.value : 1.0;
+    final Color surface = frost
+        ? resolveBottomChromeFrostTint(
+            cs,
+            useBackgroundImage: useBackgroundImage,
+            base: widget.cover != null ? cs.surfaceContainer : null,
+          )
+        : background;
     // 底色随交接淡出：alpha 按 chrome 缩放（p=0 时 chrome=1 → 与原值逐位相等）。
-    final chromeBackground = chrome >= 1.0
-        ? background
-        : background.withValues(alpha: background.a * chrome);
+    final double surfaceOpacity = chrome * userOpacity;
+    final chromeBackground = surfaceOpacity >= 1.0
+        ? surface
+        : surface.withValues(alpha: surface.a * surfaceOpacity);
     // 液态玻璃表面：支持玻璃的平台（Android / Windows）且总开关打开时替换胶囊表面。
     // 玻璃分支不再铺 `chromeBackground` 不透明底（由玻璃自己画半透明折射面），
     // 关闭时下面的 Material 分支与此前逐像素一致。
@@ -1695,6 +1779,25 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
                           borderRadius: BorderRadius.circular(radius),
                           child: pillBody,
                         ),
+                      ),
+                    ),
+                  ),
+                )
+              : frost
+              // 毛玻璃：模糊半徑跟著展開交接一起收掉，不留一塊糊掉的膠囊在半空。
+              ? ClipRRect(
+                  key: _pillKey,
+                  borderRadius: BorderRadius.circular(radius),
+                  child: BackdropFilter(
+                    enabled: surfaceOpacity > 0,
+                    filter: ImageFilter.blur(
+                      sigmaX: kBottomChromeBlurSigma * surfaceOpacity,
+                      sigmaY: kBottomChromeBlurSigma * surfaceOpacity,
+                    ),
+                    child: RepaintBoundary(
+                      child: Material(
+                        color: chromeBackground,
+                        child: Opacity(opacity: userOpacity, child: pillBody),
                       ),
                     ),
                   ),

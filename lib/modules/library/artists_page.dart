@@ -76,16 +76,56 @@ class ArtistSongsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: glassBackLeading(context),
-        title: Text(
-          artist.name,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-        ),
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；歌曲列表顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
+    final Widget title = Text(
+      artist.name,
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+    );
+    final Widget header = Padding(
+      padding: EdgeInsets.fromLTRB(16, 8 + topInset, 16, 8),
+      child: Row(
+        children: [
+          Text(
+            '${songs.length} 首歌曲 · ${artist.albumCount} 张专辑',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+          const Spacer(),
+          IconButton(
+            icon: const Icon(Icons.shuffle),
+            tooltip: '随机播放',
+            onPressed: () {
+              final shuffled = List<Song>.from(songs)..shuffle();
+              context.read<PlayerProvider>().playPlaylist(shuffled, 0);
+            },
+          ),
+        ],
       ),
+    );
+    Widget songAt(int index) {
+      return SongListItem(
+        song: songs[index],
+        onTap: () {
+          context.read<PlayerProvider>().playPlaylist(songs, index);
+        },
+      );
+    }
+
+    return Scaffold(
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(
+              context,
+              leading: glassBackLeading(context),
+              title: title,
+            )
+          : AppBar(leading: glassBackLeading(context), title: title),
       body: SecondaryMiniPlayerHost(
         child: songs.isEmpty
           ? Center(
@@ -96,53 +136,29 @@ class ArtistSongsPage extends StatelessWidget {
                     ),
               ),
             )
-          : Column(
-              children: [
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8,
+          : frost
+              ? CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(child: header),
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => songAt(index),
+                        childCount: songs.length,
+                      ),
                     ),
-                  child: Row(
-                    children: [
-                      Text(
-                        '${songs.length} 首歌曲 · ${artist.albumCount} 张专辑',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color:
-                                  Theme.of(context,
-                                ).colorScheme.onSurfaceVariant,
-                            ),
+                  ],
+                )
+              : Column(
+                  children: [
+                    header,
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: songs.length,
+                        itemBuilder: (context, index) => songAt(index),
                       ),
-                      const Spacer(),
-                      IconButton(
-                        icon: const Icon(Icons.shuffle),
-                        tooltip: '随机播放',
-                        onPressed: () {
-                          final shuffled = List<Song>.from(songs)..shuffle();
-                          context.read<PlayerProvider>().playPlaylist(shuffled, 0,
-                            );
-                        },
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: songs.length,
-                    itemBuilder: (context, index) {
-                      return SongListItem(
-                        song: songs[index],
-                        onTap: () {
-                          context
-                              .read<PlayerProvider>()
-                              .playPlaylist(songs, index,
-                            );
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
       ),
     );
   }

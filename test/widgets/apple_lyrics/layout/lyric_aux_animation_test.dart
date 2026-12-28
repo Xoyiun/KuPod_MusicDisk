@@ -96,7 +96,7 @@ void main() {
       (e) => e.label == '副行动画',
     );
     expect(entry.category, '播放页样式');
-    expect(entry.subpage, '歌词效果');
+    expect(entry.subpage, '歌词显示与交互');
     expect(entry.aliases, contains('副行'));
     expect(entry.aliases, contains('翻译'));
     expect(entry.aliases, contains('翻转'));

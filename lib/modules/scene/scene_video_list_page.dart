@@ -150,7 +150,7 @@ class _SceneVideoListPageState extends State<SceneVideoListPage> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       // 玻璃态 body 顶到栏下，栏体透明 + 遮罩才有内容可透出；非玻璃态为 false。
-      extendBodyBehindAppBar: glassAppBarFloats(),
+      extendBodyBehindAppBar: appBarFloats(context),
       appBar: ScrollAwareAppBar(
         title: widget.title ?? '场景视频',
         opaque: true,

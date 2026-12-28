@@ -480,7 +480,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   // 音质降级提示开关（设置→播放→音质降级提示）。默认关闭。
   bool _showQualityDowngradeToast = false;
 
-  // 「音频播放失败时尝试 MV 音频」开关（设置→音质与输出）。默认关闭。
+  // 「音频播放失败时尝试 MV 音频」开关（设置→播放行为）。默认关闭。
   // 开启后：当前在线歌曲拿不到播放地址、或播放/装载/异步播放报错时，
   // 尝试用该歌曲关联的曲库 MV 音轨兜底（对齐 EchoMusic tryMvAudioFallback）。
   bool _mvAudioFallbackEnabled = false;
@@ -1794,6 +1794,16 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   // —— 播放状态持久化 ——
   final PlayerStateRepository _stateRepo;
   bool _stateRestored = false;
+  // 冷启动持久化状态读取是否已结束：区分「启动恢复中暂时无歌」与「确实无歌」，
+  // 供无歌曲占位 UI 判断，避免恢复完成前闪一下占位。
+  bool _initialStateSettled = false;
+  bool get initialStateSettled => _initialStateSettled;
+  void _markInitialStateSettled() {
+    if (_initialStateSettled || _isDisposed) return;
+    _initialStateSettled = true;
+    notifyListeners();
+  }
+
   // 「记忆播放状态」开关（默认开启）。关闭时：冷启动不恢复上次播放、
   // 不再写游标/队列持久化数据；开启瞬间起重新开始积累。
   bool _restoreMemoryEnabled = true;
@@ -2142,6 +2152,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // 恢复上次播放状态
       await _restoreState();
     } catch (e) {}
+    _markInitialStateSettled();
     // 无论初始化是否成功都通知原生端：状态恢复流程已结束。
     // 进程被杀场景下 AudioPlaybackService 等待该信号后才派发线控耳机命令
     //（唤醒播放），避免对尚未就绪的播放器派发命令导致空操作。

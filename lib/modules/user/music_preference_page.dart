@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/utils/app_toast.dart';
 import '../../providers/kugou_provider.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 import '../login/login_page.dart';
 
 /// 听歌偏好设置页：账号管理面板入口进入（登录态作用域，与黑名单管理同级）。
@@ -260,15 +261,22 @@ class _MusicPreferencePageState extends State<MusicPreferencePage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final loggedIn = context.watch<KugouProvider>().isLoggedIn;
+    // 毛玻璃顶栏（与液态玻璃互斥，共用底栏的毛玻璃开关）：透明栏体 + 模糊
+    // 背景层；偏好表单顶部让出顶栏高度，滚动内容从模糊栏下穿过。
+    final bool frost = !glassAppBarFloats() && frostAppBarFloats(context);
+    final double topInset = frost ? glassTopContentInset(context) : 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('听歌偏好')),
+      extendBodyBehindAppBar: frost,
+      appBar: frost
+          ? glassAppBar(context, title: const Text('听歌偏好'))
+          : AppBar(title: const Text('听歌偏好')),
       body: !loggedIn
           ? _buildLoginPrompt(cs)
           : _loading
               ? const Center(child: M3ELoadingIndicator())
               : _loadFailed
                   ? _buildErrorView(cs)
-                  : _buildForm(),
+                  : _buildForm(topInset),
     );
   }
 
@@ -328,11 +336,11 @@ class _MusicPreferencePageState extends State<MusicPreferencePage> {
     );
   }
 
-  Widget _buildForm() {
+  Widget _buildForm(double topInset) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
-        AppSpacing.md,
+        AppSpacing.md + topInset,
         AppSpacing.lg,
         AppSpacing.lg,
       ),

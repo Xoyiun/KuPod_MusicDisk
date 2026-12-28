@@ -650,9 +650,12 @@ class _CloudMusicPageState extends State<CloudMusicPage> {
 
   Widget _buildContent(BuildContext context) {
     final bool glass = glassAppBarFloats();
+    // 毛玻璃顶栏（与液态玻璃互斥）：沿用同一套「浮顶栏 + 浮层头部」布局，
+    // 只是栏体背景换成模糊。
+    final bool floats = glass || frostAppBarFloats(context);
     return Scaffold(
-      // 玻璃态 body 延伸到顶栏之下：这是「顶栏背后有内容可被采样」的前提。
-      extendBodyBehindAppBar: glass,
+      // 玻璃 / 毛玻璃态 body 延伸到顶栏之下：这是「顶栏背后有内容可被采样」的前提。
+      extendBodyBehindAppBar: floats,
       // 五件套统一走 [glassAppBar]；本页顶栏没有 bottom，遮罩铺满整条栏。
       appBar: glassAppBar(
         context,
@@ -700,8 +703,8 @@ class _CloudMusicPageState extends State<CloudMusicPage> {
                     // 2× 内衬：空态图标与文案属"文字"，要离开渐隐区）。
                     // 显式 padding 关掉了自动补白，系统净空也要补回来。
                     padding: EdgeInsets.only(
-                      top: glass ? _glassTopInset : 0,
-                      bottom: glass
+                      top: floats ? _glassTopInset : 0,
+                      bottom: floats
                           ? MediaQuery.paddingOf(context).bottom
                           : 0,
                     ),
@@ -714,7 +717,7 @@ class _CloudMusicPageState extends State<CloudMusicPage> {
                   // 列表之上：占位时列表从头部下方才开始，玻璃背后永远是空白的
                   // 页面底，内容透不出来（真机反馈「底下无法透过内容」）。
                   // 浮层实现见 [GlassFloatingHeader]（全仓统一）。
-                  child: glass
+                  child: floats
                       ? GlassFloatingHeader(
                           // 内衬在**页面 context** 算好传进去：组件在 body 内读
                           // `viewPadding.top` 会被 Scaffold 清成 0，少一整个

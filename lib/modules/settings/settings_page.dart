@@ -117,6 +117,7 @@ import '../player/car_mode_panel.dart';
 import '../player/player_cover_shadow.dart';
 import '../../providers/car_mode_provider.dart';
 import '../sound/sounds_page.dart';
+import 'credits_page.dart';
 import 'equalizer_settings_page.dart';
 import 'desktop_lyric_settings_panel.dart';
 import 'appearance_tier_selector.dart';
@@ -8777,24 +8778,24 @@ class _SettingsPageState extends State<SettingsPage>
             ),
           ),
         ),
-        // search: 基於 md3Music commit 版本 編號 上游 github
+        // search: 鳴謝 鸣谢 致谢 感谢 貢獻者 贡献者 作者 上游 md3Music github
         ListTile(
-          title: const Text('基於 md3Music'),
-          subtitle: const Text('184fba8d'),
-          leading: const Icon(Icons.commit),
-          trailing: const Icon(Icons.open_in_new, size: 18),
-          onTap: () => openUpdateWebPage('https://github.com/zzyoxml/md3Music'),
+          title: const Text('鳴謝'),
+          subtitle: const Text('上游專案、開源專案與貢獻者'),
+          leading: const Icon(Icons.favorite_outline),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const CreditsPage())),
         ),
-        if (Platform.isWindows) ...[
-          // search: 项目地址 GitHub 开源 仓库 网页
-          ListTile(
-            title: const Text('项目地址'),
-            subtitle: const Text(updateProjectUrl),
-            leading: const Icon(Icons.code),
-            trailing: const Icon(Icons.open_in_new, size: 18),
-            onTap: () => openUpdateWebPage(updateProjectUrl),
-          ),
-        ],
+        // search: 项目地址 倉庫地址 GitHub 开源 仓库 网页
+        ListTile(
+          title: const Text('项目地址'),
+          subtitle: const Text(updateProjectUrl),
+          leading: const Icon(Icons.code),
+          trailing: const Icon(Icons.open_in_new, size: 18),
+          onTap: () => openUpdateWebPage(updateProjectUrl),
+        ),
         // 渲染引擎与版本号同属"当前构建的事实"，故并入版本组：
         // 由构建期 flavor 决定（skia / impeller），运行时不可切换，只读展示。
         // search: 渲染引擎 渲染 引擎 图形 兼容 skia impeller 构建

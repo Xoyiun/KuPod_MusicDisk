@@ -616,6 +616,16 @@ pub fn handle_qr_key(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, ModuleRespo
     )
 }
 
+const LITE_P3_KEY: &str = "c24f74ca2820225badc01946dba4fdf7";
+const LITE_P3_IV: &str = "adc01946dba4fdf7";
+
+/// 續期請求的 `p3`：目前 token 的密文，必須是 hex 字串本身。
+/// 上游 `cryptoAesEncrypt` 在指定 key 時直接回傳字串，不能包成 `{str: ...}`。
+fn renewal_p3(token: &str, now_ms: i64) -> String {
+    let plain = json!({ "clienttime": now_ms / 1000, "token": token });
+    aes_hex_fixed(&crate::util::json_stringify(&plain), LITE_P3_KEY, LITE_P3_IV)
+}
+
 /// login_token.js → /login/token（刷新登录）。
 pub fn handle_token(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, ModuleResponse> {
     let date_now = now_ms();
@@ -636,11 +646,7 @@ pub fn handle_token(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, ModuleRespon
         }
     };
     let userid = if userid.is_empty() { "0".to_string() } else { userid };
-    let encrypt = aes_hex(
-        &crate::util::json_stringify(&json!({ "clienttime": date_now / 1000, "token": token })),
-        Some("c24f74ca2820225badc01946dba4fdf7"),
-        Some("adc01946dba4fdf7"),
-    );
+    let p3 = renewal_p3(&token, date_now);
     let encrypt_params = aes_hex("{}", None, None);
     let key = encrypt_params.1.unwrap_or_default();
     let pk = rsa_pk(&json!({ "clienttime_ms": date_now, "key": key }));
@@ -670,7 +676,7 @@ pub fn handle_token(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, ModuleRespon
     };
     let mut m = Map::new();
     m.insert("dfid".into(), json!(dfid));
-    m.insert("p3".into(), json!({ "str": encrypt.0 }));
+    m.insert("p3".into(), json!(p3));
     m.insert("plat".into(), json!(1));
     m.insert("t1".into(), json!(t1));
     m.insert("t2".into(), json!(t2));
@@ -1505,6 +1511,16 @@ fn qr_png_data_url(url: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renewal_p3_is_the_encrypted_token_itself() {
+        let p3 = renewal_p3("tok123", 1_728_000_000_999);
+        assert!(p3.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(
+            crypto_aes_decrypt(&p3, LITE_P3_KEY, Some(LITE_P3_IV)),
+            json!({ "clienttime": 1_728_000_000, "token": "tok123" })
+        );
+    }
 
     /// 上游契约回归：四元组透传 + h5 RSA token 格式（'h5' + 1024 位模长 256 hex 大写）。
     /// 回归背景：旧实现用 AES 加密 token 且把四元组硬编码成本机值，

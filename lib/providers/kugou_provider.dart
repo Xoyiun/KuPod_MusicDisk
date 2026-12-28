@@ -19,6 +19,7 @@ import '../services/kugou_api/kugou_api_client.dart';
 import '../services/kugou_api/lyric_candidate.dart';
 import '../services/kugou_api/lyric_lookup_result.dart';
 import '../services/kugou_api/kugou_models.dart';
+import '../services/kugou_api/login_session_policy.dart';
 import 'lyric_request_lifecycle.dart';
 import 'lyric_selection_controller.dart';
 
@@ -96,9 +97,14 @@ class KugouProvider extends ChangeNotifier {
   final KugouApiClient _apiClient = KugouApiClient();
 
   KugouProvider({bool registerDeviceOnStart = true}) {
+    _apiClient.sessionExpiredUserid.addListener(notifyListeners);
+    _apiClient.sessionRecoveredCount.addListener(_onSessionRecovered);
     _loadLocalSignedDays();
     if (registerDeviceOnStart) _autoConnect();
   }
+
+  /// 失效的登录态已自动续期：重载此前可能加载失败的用户资料。
+  void _onSessionRecovered() => unawaited(refreshUserInfo());
 
   Future<void> _loadLocalSignedDays() async {
     try {
@@ -140,6 +146,8 @@ class KugouProvider extends ChangeNotifier {
         // 每次打开 App 自动从云端同步一次听歌时长（拉取服务器权威 d_sec 并抬升
         // 本地基准）。放在最后：不阻塞上面的关键路径，且失败由方法内部吞掉。
         await getGradeInfo();
+        // 放在最后：换 token 不与上面的启动请求交错。
+        await _apiClient.renewSessionOnLaunch();
       }
     } catch (_) {}
   }
@@ -2438,17 +2446,15 @@ class KugouProvider extends ChangeNotifier {
     return null;
   }
 
-  /// 后台定时检查当前账号登录态：
-  /// 仅在「确定已过期」时标记账号并通知 UI；无网络/未知一律返回 false，不误弹。
-  /// 返回 true=确定已过期（此时可调用方弹窗）；false=有效或未知。
-  Future<bool> checkCurrentTokenExpired() async {
+  /// 定时器入口：当天还没续期过就续期一次，已续期则不发请求。
+  /// 返回 true=确定已过期且续期被拒（账号已标记，调用方可弹窗）；
+  /// false=仍有效、无需续期或外部原因未知。
+  Future<bool> renewSessionIfDue() async {
     if (!_isLoggedIn || _apiClient.userid == null) return false;
-    final expired = await _apiClient.checkTokenExpired();
-    if (expired != true) return false;
+    final state = await _apiClient.renewSessionIfDue();
+    if (state != LoginSessionState.expired) return false;
 
-    final uid = _apiClient.userid!;
-    await _apiClient.markAccountExpired(uid);
-    debugPrint('⚠️ [Account] 后台检查发现账号 $uid 登录已过期');
+    debugPrint('⚠️ [Account] 续期被拒，当前账号登录已过期');
     notifyListeners();
     return true;
   }
@@ -2491,9 +2497,12 @@ class KugouProvider extends ChangeNotifier {
     if (_isLoggedIn) {
       // 检查目标账号登录态是否过期（token 已切换到该账号，直接校验）。
       // 过期时仍在账号列表标记「登录已过期」，由 UI 引导重新登录/删除。
-      final valid = await _apiClient.checkTokenValid();
-      if (!valid) {
-        await _apiClient.markAccountExpired(userid);
+      // 断网等外部原因不算过期；失效时会先自动续期。
+      final session = await _apiClient.verifySession(
+        reason: 'switch',
+        announce: false,
+      );
+      if (session == LoginSessionState.expired) {
         debugPrint('⚠️ [Account] 账号 $userid 登录已过期');
         notifyListeners();
         return SwitchAccountResult.tokenExpired;
@@ -4212,6 +4221,8 @@ class KugouProvider extends ChangeNotifier {
     // 未触发的登录后签到定时器必须取消，否则 provider 销毁后仍会跑一次签到
     // 请求（并可能 notifyListeners 抛「used after dispose」）。
     _cancelPendingSignIn();
+    _apiClient.sessionExpiredUserid.removeListener(notifyListeners);
+    _apiClient.sessionRecoveredCount.removeListener(_onSessionRecovered);
     _vipCalendarConnSub?.cancel();
     _hotSearch.dispose();
     super.dispose();

@@ -27,6 +27,7 @@ import '../../core/layout/page_title_alignment.dart';
 import '../../core/layout/responsive_layout.dart';
 import '../../core/layout/ui_density.dart';
 import '../../core/utils/app_haptics.dart';
+import '../../core/utils/swipe_trigger_haptic.dart';
 import '../../core/widgets/page_reveal_backdrop.dart' show pageRevealRestingRect;
 import '../../data/repositories/settings_repository.dart';
 import '../../providers/car_mode_provider.dart';
@@ -868,6 +869,11 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   /// 识别器接手，原地按住满 500ms 由长按识别器接手（此时拖动识别器已被淘汰）。
   /// 所以「拾起后继续拖」必须由长按自己的 move 事件驱动，见 [_onLongPressMoveUpdate]。
   _DiscDragSource? _dragSource;
+
+  /// 拖动中圆盘此刻最近的停靠位（松手会吸附到它），变化时震一次刻度。
+  SecondaryPlayerDockSide? _dragNearestDock;
+
+  final SwipeTriggerHaptic _expandHaptic = SwipeTriggerHaptic(HapticCategory.gesture);
   /// 长按拾起路径上，上一次手指上报的本机 x，用于差分出移动增量
   /// （见 [_onLongPressMoveUpdate]）。
   double? _longPressLastLocalX;
@@ -1303,7 +1309,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
       _morph.value >= 0.5 &&
       !glassWideRowActive(MediaQuery.sizeOf(context));
 
-  /// 拾起：浮起（= 进入可拖拽态）+ 震动。两个入口都走这里——直接拖动圆盘、
+  /// 拾起：浮起（= 进入可拖拽态）。两个入口都走这里——直接拖动圆盘、
   /// 以及原地长按 —— 这样「浮起」始终等价于「现在能拖」，不再各说各话。
   ///
   /// [source] 记下会话归属，只有同一来源才能结束它（见 [_endDiscDrag]）。
@@ -1311,9 +1317,13 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     if (!_discDraggable) return;
     _dragSource = source;
     _snap.stop();
-    // 震动可在设置页「震动反馈 → 悬浮播放器拖拽」关；浮起不受该开关影响，
-    // 关掉震动也该看得出已经拾起来了。
-    AppHaptics.longPress(HapticCategory.floatingPlayer);
+    _dragNearestDock = kSecondaryPlayerDock.value;
+    // 只有长按在此刻震动：识别成功就是它的触发点。直接拖动的触发点是换停靠位，
+    // 由 [_moveDiscDrag] 给。震动可在设置页「震动反馈 → 悬浮播放器拖拽」关，
+    // 浮起不受该开关影响。
+    if (source == _DiscDragSource.longPress) {
+      AppHaptics.longPress(HapticCategory.floatingPlayer);
+    }
     // 系统「移除动画」：浮起瞬时到位（跟手反馈在 reduced-motion 下让位，
     // 拾起态本身仍由 _lift 的值表达，圆盘照常可拖）。
     if (_reduceMotion) {
@@ -1329,6 +1339,10 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     final double maxDx = trackW - _disc;
     final double base = _dockBase(kSecondaryPlayerDock.value, maxDx);
     _dragOffset.value = (_dragOffset.value + dx).clamp(-base, maxDx - base);
+    final nearest = _nearestDock(base + _dragOffset.value, maxDx);
+    if (nearest == _dragNearestDock) return;
+    _dragNearestDock = nearest;
+    AppHaptics.tick(HapticCategory.floatingPlayer);
   }
 
   /// 结束会话：落回（退出可拖拽态）+ 吸附到最近槽位。
@@ -1409,25 +1423,29 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     _endDiscDrag(_DiscDragSource.longPress, trackW);
   }
 
+  /// 圆盘左缘 [x] 最近的停靠位（左/中/右）。
+  SecondaryPlayerDockSide _nearestDock(double x, double maxDx) {
+    var best = SecondaryPlayerDockSide.values.first;
+    var bestDist = double.infinity;
+    for (final side in SecondaryPlayerDockSide.values) {
+      final dist = (_dockBase(side, maxDx) - x).abs();
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = side;
+      }
+    }
+    return best;
+  }
+
   /// 松手吸附：取圆盘左缘与三槽位（左/中/右）的最近者，切换停靠位并把
   /// 残余偏移动画归零（Align 瞬移到新槽位 + 反相补偿 = "圆盘滑向槽位"）。
   void _snapToNearestSlot(double trackW) {
     final double maxDx = trackW - _disc;
-    final slots = <double>[0.0, maxDx / 2, maxDx];
     final double x =
         _dockBase(kSecondaryPlayerDock.value, maxDx) + _dragOffset.value;
 
-    var best = 0;
-    var bestDist = double.infinity;
-    for (var i = 0; i < slots.length; i++) {
-      final dist = (slots[i] - x).abs();
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = i;
-      }
-    }
-    final target = SecondaryPlayerDockSide.values[best];
-    _snapStartOffset = x - slots[best];
+    final target = _nearestDock(x, maxDx);
+    _snapStartOffset = x - _dockBase(target, maxDx);
     if (kSecondaryPlayerDock.value != target) {
       kSecondaryPlayerDock.value = target;
       unawaited(
@@ -1944,6 +1962,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     _pullDownY = down.dy;
     _pullDistance = 0.0;
     _pullActivated = false;
+    _expandHaptic.reset();
     _pullLastVelocity = null;
     _pullLastY = down.dy;
     _pullLastSampleTime = e.timeStamp;
@@ -1994,6 +2013,11 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
       playerExpansion.value = (_pullDistance / _pullBodyRect.top).clamp(
         0.0,
         1.0,
+      );
+      final threshold =
+          MediaQuery.sizeOf(context).height * kPlayerExpandDistanceRatio;
+      _expandHaptic.update(
+        activePlayerRoute == null && _pullDistance >= threshold ? 1 : 0,
       );
     }
   }
@@ -2047,7 +2071,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
       playerExpansion.value = 0.0;
       return;
     }
-    AppHaptics.lightImpact(HapticCategory.gesture);
+    _expandHaptic.commit(1);
     final scene = capsuleMorphScene(
       panelRect: _pullBodyRect,
       screenHeight: MediaQuery.sizeOf(context).height,

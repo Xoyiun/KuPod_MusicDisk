@@ -167,6 +167,7 @@ const List<({String label, String category, String subpage, String aliases})>
   (label: '节奏偏移', category: '震动反馈', subpage: '', aliases: '偏移 延迟 补偿 对齐 滞后 提前 offset 拍点'),
   (label: '高频触发', category: '震动反馈', subpage: '', aliases: '高频 军鼓 踩镲 镲片 细节'),
   (label: '设备能力与当前阈值', category: '震动反馈', subpage: '', aliases: '设备 能力 马达 状态 阈值 振幅 排障'),
+  (label: '兼容模式', category: '震动反馈', subpage: '', aliases: '兼容模式 相容模式 马达 直接控制 系统接口 澎湃 HyperOS 小米 没有震动 不震动'),
   (label: '网络音质', category: '播放', subpage: '音质与输出', aliases: '音质 清晰度 wifi 移动'),
   (label: '自动领取VIP', category: '播放', subpage: '音质与输出', aliases: 'vip 会员 自动领取'),
   (label: '32bit 播放支持', category: '播放', subpage: '音质与输出', aliases: '32bit 无损 高解析 音质 float'),

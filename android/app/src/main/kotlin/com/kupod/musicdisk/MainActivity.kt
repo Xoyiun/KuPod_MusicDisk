@@ -29,6 +29,7 @@ import android.os.VibratorManager
 import android.provider.Settings
 import android.util.Log
 import android.util.Rational
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterView
@@ -54,6 +55,10 @@ private object HapticsGate {
     /// 非空时覆盖 m3e 传来的 type（轻点/刻度/重击/双击/长按）；空则用 m3e 自己的类型。
     @Volatile
     var sliderType: String? = null
+
+    /// 兼容模式：true = 直写马达；false（默认）= 走系统触感接口。
+    @Volatile
+    var compatMode: Boolean = false
 }
 
 class MainActivity : FlutterActivity() {
@@ -1502,10 +1507,17 @@ class MainActivity : FlutterActivity() {
         hapticsChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "vibrate" -> handleHapticVibrate(call, result)
+                // 默认模式下触感由 Flutter 直接交给系统，这里只负责让音乐震动让位
+                "noteInteraction" -> {
+                    MusicHapticsPlugin.noteInteraction()
+                    result.success(null)
+                }
                 "setSliderEnabled" -> {
                     HapticsGate.sliderEnabled =
                         call.argument<Boolean>("enabled") ?: true
                     HapticsGate.sliderType = call.argument<String>("type")
+                    HapticsGate.compatMode =
+                        call.argument<Boolean>("compat") ?: false
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -1521,9 +1533,16 @@ class MainActivity : FlutterActivity() {
                 // 拦住时回 success(true) 而非 error：m3e 的 applyTypedHaptic 只在
                 // error 时回落 HapticFeedback，那样马达又被另一条路径驱动了。
                 "vibrate" ->
-                    if (HapticsGate.sliderEnabled)
+                    if (!HapticsGate.sliderEnabled) {
+                        result.success(true)
+                    } else if (HapticsGate.compatMode) {
                         handleHapticVibrate(call, result, HapticsGate.sliderType)
-                    else result.success(true)
+                    } else {
+                        performSystemHaptic(
+                            HapticsGate.sliderType ?: call.argument<String>("type") ?: "",
+                        )
+                        result.success(true)
+                    }
                 else -> result.notImplemented()
             }
         }
@@ -1558,6 +1577,20 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /// m3e 滑条的系统触感：常量与 Flutter HapticFeedback 的 Android 映射一致
+    /// （light=VIRTUAL_KEY、medium=KEYBOARD_TAP、heavy=CONTEXT_CLICK、selection=CLOCK_TICK），
+    /// 保证滑条与 AppHaptics 发出的震动是同一套手感。
+    private fun performSystemHaptic(type: String) {
+        MusicHapticsPlugin.noteInteraction()
+        val constant = when (type) {
+            "tick", "tickCrossing" -> HapticFeedbackConstants.CLOCK_TICK
+            "heavy", "bookendUpper" -> HapticFeedbackConstants.CONTEXT_CLICK
+            "double", "longPress" -> HapticFeedbackConstants.KEYBOARD_TAP
+            else -> HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        window.decorView.performHapticFeedback(constant)
     }
 
     /// 原生震动分发：把 Dart/m3e_core 传入的语义 type 映射到系统预定义

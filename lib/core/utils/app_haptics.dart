@@ -27,17 +27,17 @@ enum HapticCategory {
   /// 手势与长按：封面长按、滑动切歌、点击歌词行跳转、下拉刷新。
   gesture,
 
-  /// 悬浮播放器拖拽：拖动悬浮迷你播放条、或原地长按把它拾起时的反馈。
-  /// 单独成类而非并入 [HapticCategory.gesture]：这里只标记「已拾起、当前可拖拽」，
+  /// 悬浮播放器拖拽：原地长按把悬浮圆盘拾起、或拖过停靠位切换点时的反馈。
+  /// 单独成类而非并入 [HapticCategory.gesture]：这里只跟圆盘的拖放有关，
   /// 关掉它不该把封面长按、滑动切歌一起弄没。
   floatingPlayer,
 }
 
 /// 类别可选的震动类型，取值与原生 `handleHapticVibrate` 的 type 一一对应。
 ///
-/// 语义只有一个：默认（null）= 各触点继续用自己的强度（播放键重击、列表行轻点……）；
-/// 选中某项 = 整类统一改用该预定义效果。覆盖不是纯增益，原生不可用时仍回落到该触点
-/// 原本的 Flutter 触感，所以低端 ROM 上不会因此变成「没震动」。
+/// 语义只有一个：默认（null）= 各触点继续用自己的强度（播放键轻点、列表行长按……）；
+/// 选中某项 = 整类统一改用该效果。系统接口没有逐一对应的效果，取最接近的一种
+/// （见 [systemFeedback]，双击与长按同为中等强度）。
 enum HapticType {
   click('click', '轻点'),
   tick('tick', '刻度'),
@@ -53,6 +53,21 @@ enum HapticType {
   /// 设置页展示名
   final String label;
 
+  /// 走系统接口时对应的触感；兼容模式下原生失败也回落到它。
+  void systemFeedback() {
+    switch (this) {
+      case HapticType.click:
+        HapticFeedback.lightImpact();
+      case HapticType.tick:
+        HapticFeedback.selectionClick();
+      case HapticType.heavy:
+        HapticFeedback.heavyImpact();
+      case HapticType.doubleTap:
+      case HapticType.longPress:
+        HapticFeedback.mediumImpact();
+    }
+  }
+
   static HapticType? fromNativeName(String? name) {
     for (final type in values) {
       if (type.nativeName == name) return type;
@@ -61,22 +76,23 @@ enum HapticType {
   }
 }
 
-/// 原生震动封装：绕过 HyperOS 等 ROM 丢弃的 [HapticFeedback]（performHapticFeedback），
-/// 通过 MethodChannel 调原生 VibratorManager + VibrationEffect 直写马达。
+/// 全站震动的统一出口与**唯一闸门**。
 ///
-/// 每个方法先尝试原生震动，300ms 超时或返回非 true / 异常时回退到 Flutter 的
-/// [HapticFeedback]（其 lightImpact 在多数 ROM 仍有效）。fire-and-forget，不 await。
+/// 默认走系统触感接口（[HapticFeedback] → `performHapticFeedback`），强弱与是否
+/// 震动由系统决定。HyperOS 等 ROM 可能丢弃这类请求，此时可开「兼容模式」
+/// （[compatMode]）：改由 MethodChannel 调原生 Vibrator 直写马达，300ms 超时或
+/// 返回非 true / 异常时仍回退到系统接口。fire-and-forget，不 await。
 ///
-/// 本类同时是全站震动的**唯一闸门**：总开关、类别开关、类别震动类型都存在内存里
-/// （启动时由 [load] 从 SharedPreferences 恢复），[allows] 为 false 时不发通道、
-/// 不回落、不震动。因此调用点一律走这里，不要再直接调 [HapticFeedback]（闸门版的
-/// [lightImpact]/[mediumImpact]/[heavyImpact]/[selectionClick] 与原行为等价）。
+/// 总开关、类别开关、类别震动类型、兼容模式都存在内存里（启动时由 [load] 从
+/// SharedPreferences 恢复），[allows] 为 false 时两条路径都不走。因此调用点一律
+/// 走这里，不要再直接调 [HapticFeedback]。
 class AppHaptics {
   AppHaptics._();
 
   static const MethodChannel _channel = MethodChannel('kupod_musicdisk/haptics');
 
   static const String _keyEnabled = 'settings_haptics_enabled';
+  static const String _keyCompatMode = 'settings_haptics_compat_mode';
   static const String _keyTypePrefix = 'settings_haptics_type_';
 
   static String _keyFor(HapticCategory category) =>
@@ -87,6 +103,7 @@ class AppHaptics {
 
   // 默认全开、类型取默认（各触点自身强度）：引入该设置不改变既有用户的震动体验。
   static bool _enabled = true;
+  static bool _compatMode = false;
   static final Map<HapticCategory, bool> _categories = {
     for (final category in HapticCategory.values) category: true,
   };
@@ -96,6 +113,9 @@ class AppHaptics {
 
   /// 总开关（内存态，UI 直接读它，避免设置页与调用点各持一份真相）。
   static bool get enabled => _enabled;
+
+  /// 兼容模式：true = 直接控制马达，false（默认）= 走系统触感接口。
+  static bool get compatMode => _compatMode;
 
   /// 某类交互此刻是否应当震动。
   static bool allows(HapticCategory category) =>
@@ -112,6 +132,7 @@ class AppHaptics {
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     _enabled = prefs.getBool(_keyEnabled) ?? true;
+    _compatMode = prefs.getBool(_keyCompatMode) ?? false;
     for (final category in HapticCategory.values) {
       _categories[category] = prefs.getBool(_keyFor(category)) ?? true;
       _types[category] = HapticType.fromNativeName(
@@ -127,6 +148,14 @@ class AppHaptics {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyEnabled, value);
     _syncSliderGate();
+  }
+
+  static Future<void> setCompatMode(bool value) async {
+    if (_compatMode == value) return;
+    _compatMode = value;
+    _syncSliderGate();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyCompatMode, value);
   }
 
   static Future<void> setCategoryEnabled(
@@ -157,7 +186,7 @@ class AppHaptics {
   }
 
   /// m3e_core 的滑条震动不经本类（它自己直连 `m3e_haptics/haptics` 通道，
-  /// 由 MainActivity 处理），所以「滑块调节」的开关与类型都只能下发给原生闸门，
+  /// 由 MainActivity 处理），所以「滑块调节」的开关、类型与兼容模式都只能下发给原生闸门，
   /// 否则总开关/类别开关/类型改了，拖动 m3e 滑块仍按老样子震动。
   static void _syncSliderGate() {
     // ignore: discarded_futures
@@ -165,6 +194,7 @@ class AppHaptics {
         .invokeMethod<void>('setSliderEnabled', {
           'enabled': allows(HapticCategory.slider),
           'type': _types[HapticCategory.slider]?.nativeName,
+          'compat': _compatMode,
         })
         // 非 Android 平台或通道尚未注册：原生闸门不存在，Dart 侧判定照常生效。
         .catchError((_) {});
@@ -192,23 +222,27 @@ class AppHaptics {
     }
   }
 
-  /// 统一的发震动入口：先过闸门，再决定用类别指定类型还是调用点自身强度。
+  /// 统一的发震动入口：先过闸门，再按兼容模式选路径。
   ///
-  /// [defaultNativeType] 为 null 的调用点（等价于裸 `HapticFeedback.*`）平时只走
-  /// Flutter；一旦该类别指定了类型就升级为原生下发，原生失败仍回落原本触感。
+  /// [nativeType] 是兼容模式下触点自身的马达效果，[system] 是它的系统触感；
+  /// 类别指定了类型时两者都换成该类型。
   static void _emit(
     HapticCategory category,
-    String? defaultNativeType, {
-    required void Function() fallback,
-  }) {
+    HapticType nativeType,
+    void Function() system,
+  ) {
     if (!_platformHasHaptics) return;
     if (!allows(category)) return;
-    final type = _types[category]?.nativeName ?? defaultNativeType;
-    if (type == null) {
-      fallback();
+    final override = _types[category];
+    final feedback = override?.systemFeedback ?? system;
+    if (_compatMode) {
+      _fire((override ?? nativeType).nativeName, fallback: feedback);
       return;
     }
-    _fire(type, fallback: fallback);
+    // 系统接口不经过我们的原生代码：单独通知音乐震动让位，否则触感会被鼓点盖掉。
+    // ignore: discarded_futures
+    _channel.invokeMethod<void>('noteInteraction').catchError((_) {});
+    feedback();
   }
 
   static void _fire(
@@ -242,51 +276,33 @@ class AppHaptics {
     });
   }
 
-  /// 轻点：映射 EFFECT_CLICK，回退 lightImpact
-  static void click(HapticCategory category) => _emit(
-    category,
-    HapticType.click.nativeName,
-    fallback: HapticFeedback.lightImpact,
-  );
+  /// 轻点：兼容模式 EFFECT_CLICK，系统 lightImpact
+  static void click(HapticCategory category) =>
+      _emit(category, HapticType.click, HapticFeedback.lightImpact);
 
-  /// 刻度：映射 EFFECT_TICK，回退 selectionClick
-  static void tick(HapticCategory category) => _emit(
-    category,
-    HapticType.tick.nativeName,
-    fallback: HapticFeedback.selectionClick,
-  );
+  /// 刻度：兼容模式 EFFECT_TICK，系统 selectionClick
+  static void tick(HapticCategory category) =>
+      _emit(category, HapticType.tick, HapticFeedback.selectionClick);
 
-  /// 重击：映射 EFFECT_HEAVY_CLICK，回退 heavyImpact
-  static void heavy(HapticCategory category) => _emit(
-    category,
-    HapticType.heavy.nativeName,
-    fallback: HapticFeedback.heavyImpact,
-  );
+  /// 重击：兼容模式 EFFECT_HEAVY_CLICK，系统 heavyImpact
+  static void heavy(HapticCategory category) =>
+      _emit(category, HapticType.heavy, HapticFeedback.heavyImpact);
 
-  /// 双击：映射 EFFECT_DOUBLE_CLICK，回退 mediumImpact
-  static void doubleClick(HapticCategory category) => _emit(
-    category,
-    HapticType.doubleTap.nativeName,
-    fallback: HapticFeedback.mediumImpact,
-  );
+  /// 双击：兼容模式 EFFECT_DOUBLE_CLICK，系统 mediumImpact
+  static void doubleClick(HapticCategory category) =>
+      _emit(category, HapticType.doubleTap, HapticFeedback.mediumImpact);
 
-  /// 长按：映射 createOneShot(25)，回退 mediumImpact
-  static void longPress(HapticCategory category) => _emit(
-    category,
-    HapticType.longPress.nativeName,
-    fallback: HapticFeedback.mediumImpact,
-  );
+  /// 长按：兼容模式 createOneShot(25)，系统 mediumImpact
+  static void longPress(HapticCategory category) =>
+      _emit(category, HapticType.longPress, HapticFeedback.mediumImpact);
 
-  /// 闸门版的 [HapticFeedback.lightImpact]：类别未指定类型时与原调用等价。
-  static void lightImpact(HapticCategory category) =>
-      _emit(category, null, fallback: HapticFeedback.lightImpact);
+  static void lightImpact(HapticCategory category) => click(category);
 
+  /// 兼容模式没有「中等」预定义效果，取 EFFECT_CLICK（与 m3e 滑条的 medium 同口径）。
   static void mediumImpact(HapticCategory category) =>
-      _emit(category, null, fallback: HapticFeedback.mediumImpact);
+      _emit(category, HapticType.click, HapticFeedback.mediumImpact);
 
-  static void heavyImpact(HapticCategory category) =>
-      _emit(category, null, fallback: HapticFeedback.heavyImpact);
+  static void heavyImpact(HapticCategory category) => heavy(category);
 
-  static void selectionClick(HapticCategory category) =>
-      _emit(category, null, fallback: HapticFeedback.selectionClick);
+  static void selectionClick(HapticCategory category) => tick(category);
 }

@@ -8060,7 +8060,7 @@ class _SettingsPageState extends State<SettingsPage>
           // search: 悬浮 迷你播放器 播放条 悬浮条 圆盘 拖拽 拖动 长按 secondary mini player
           AppSwitchTile(
             title: const Text('悬浮播放器拖拽'),
-            subtitle: const Text('拖动或长按拾起悬浮圆盘时的震动；浮起动效不受本开关影响'),
+            subtitle: const Text('长按拾起悬浮圆盘、拖过停靠位切换点时的震动；浮起动效不受本开关影响'),
             value: AppHaptics.isCategoryEnabled(HapticCategory.floatingPlayer),
             onChanged: (value) =>
                 _setHapticCategoryEnabled(HapticCategory.floatingPlayer, value),
@@ -8237,6 +8237,21 @@ class _SettingsPageState extends State<SettingsPage>
             ],
           ),
         ),
+        // search: 兼容模式 相容模式 马达 直接控制 系统接口 澎湃 HyperOS 小米 没有震动 不震动
+        if (AppHaptics.enabled)
+          AppSwitchTile(
+            title: const Text('兼容模式'),
+            subtitle: const Text(
+              '默认使用系统震动接口。如果点按时没有震动，可开启此项改为直接控制马达；不影响音乐节奏震动',
+            ),
+            value: AppHaptics.compatMode,
+            onChanged: (value) {
+              // 先切再震：这一下就是新模式的手感，用户当场能判断有没有用。
+              AppHaptics.setCompatMode(value);
+              AppHaptics.lightImpact(HapticCategory.control);
+              setState(() {});
+            },
+          ),
       ],
     );
   }

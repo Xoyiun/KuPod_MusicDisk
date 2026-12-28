@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/utils/app_haptics.dart';
+import '../../../core/utils/swipe_trigger_haptic.dart';
 import '../cover_switch_physics.dart';
 
 /// 封面横向切换 pager：把「上一首 / 当前 / 下一首」三张封面按横向位移排布，
@@ -80,6 +82,8 @@ class CoverSwitchPagerState extends State<CoverSwitchPager>
   /// 逐帧读取的进度（唯一真值）。用 `ValueNotifier` 而非 `AnimatedBuilder`：
   /// 重建范围精确收在 pager 的 `ValueListenableBuilder` 内。
   final ValueNotifier<double> _progress = ValueNotifier<double>(0);
+
+  final SwipeTriggerHaptic _haptic = SwipeTriggerHaptic(HapticCategory.gesture);
 
   bool _dragging = false;
   CoverSwitchIntent? _pendingIntent;
@@ -252,6 +256,7 @@ class CoverSwitchPagerState extends State<CoverSwitchPager>
     _motion.stop();
     _dragging = true;
     _dragDx = 0;
+    _haptic.reset();
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
@@ -265,6 +270,15 @@ class CoverSwitchPagerState extends State<CoverSwitchPager>
       pitch: _pitch,
       minProgress: _minProgress,
       maxProgress: _maxProgress,
+    );
+    // 与松手判定同一函数、速度取 0：越过它的那一刻就是「现在松手会翻页」。
+    _haptic.update(
+      coverSettleTarget(
+        progress: _motion.value,
+        velocityPxPerSec: 0,
+        minProgress: _minProgress,
+        maxProgress: _maxProgress,
+      ).toInt(),
     );
   }
 
@@ -294,6 +308,7 @@ class CoverSwitchPagerState extends State<CoverSwitchPager>
       _settleTo(target, velocityPxPerSec: velocityPxPerSec);
       return;
     }
+    _haptic.commit(target.toInt());
     _commit(intent, target, velocityPxPerSec: velocityPxPerSec);
   }
 

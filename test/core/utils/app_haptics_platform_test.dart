@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kupod_musicdisk/core/utils/app_haptics.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -53,7 +54,11 @@ void main() {
     expect(calls, isEmpty);
   });
 
-  testWidgets('Android：点击仍下发原生震动（原行为不变）', (tester) async {
+  testWidgets('Android 兼容模式：点击下发原生震动', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await AppHaptics.setCompatMode(true);
+    addTearDown(() => AppHaptics.setCompatMode(false));
+    calls.clear();
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     installHandler((MethodCall call) async {
       calls.add(call);

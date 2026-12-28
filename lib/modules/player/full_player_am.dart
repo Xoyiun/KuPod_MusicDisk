@@ -41,6 +41,7 @@ import '../../core/widgets/windows_caption_buttons.dart';
 import '../../core/utils/local_lyric_loader.dart';
 import '../../core/utils/lyric_identity.dart';
 import '../../core/utils/app_haptics.dart';
+import '../../core/utils/swipe_trigger_haptic.dart';
 import '../../main.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/artist_resolver.dart';
@@ -393,6 +394,7 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
   double? _topBarDragLastY; // 上次 Y（速度估计用）
   Duration? _topBarDragLastTime;
   double _topBarDragVelocity = 0.0; // 向下速度 px/s
+  final SwipeTriggerHaptic _collapseHaptic = SwipeTriggerHaptic(HapticCategory.gesture);
 
   /// 上次的物理尺寸，用于 didChangeMetrics 方向变化防抖。
   /// 避免 immersiveSticky 下用户触摸边缘唤醒系统栏等 insets 抖动
@@ -1142,9 +1144,8 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
     );
   }
 
-  /// 拖动提交：与 MD pager / 传输按钮同款，触感 + 真正切歌。
+  /// 拖动提交：真正切歌。震动由 [CoverFlipCrossfade] 在越过翻面触发点时给。
   void _onCoverSwipeCommit(CoverSwitchIntent intent) {
-    AppHaptics.click(HapticCategory.transport);
     final player = context.read<PlayerProvider>();
     switch (intent) {
       case CoverSwitchIntent.previous:
@@ -2433,6 +2434,7 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
     _topBarDragLastY = toDisplaySpace(context, details.globalPosition).dy;
     _topBarDragLastTime = null;
     _topBarDragVelocity = 0.0;
+    _collapseHaptic.reset();
   }
 
   /// 顶栏向下拖拽：播放页跟随手指原路下滑（向下为正，向上忽略）。
@@ -2458,6 +2460,9 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
     }
     _topBarDragLastY = toDisplaySpace(context, details.globalPosition).dy;
     _topBarDragLastTime = ts;
+    final threshold =
+        MediaQuery.sizeOf(context).height * kPlayerExpandDistanceRatio;
+    _collapseHaptic.update(_topBarDragDistance >= threshold ? 1 : 0);
     // 完整收起距离 = MiniPlayer 顶端（与展开镜像）；value 从 1（全屏）→ 0（MiniPlayer）
     final total = _topBarDragTotal;
     if (total <= 0) return;
@@ -2486,9 +2491,8 @@ class _AmStyleFullPlayerState extends State<_AmStyleFullPlayerPage>
         (_topBarDragDistance >= threshold ||
             downVelocity > kPlayerFlingVelocityThreshold);
     if (collapse) {
-      // 只在收起成立时震动（与上滑展开 commit 的触觉对称）；弹回全屏那侧不给——
-      // 未发生状态跃迁，震了会把「手势被拒」也报成「手势成功」。
-      AppHaptics.lightImpact(HapticCategory.gesture);
+      // 下拉越过阈值时已经震过；这里只给「距离没到、靠甩动收起」补震。
+      _collapseHaptic.commit(1);
       route.dismiss(); // 原路返回：reverse 到 0 + removeRoute
     } else {
       route.settleToFull(); // 弹回全屏

@@ -135,4 +135,97 @@ void main() {
       expect(await db.countByUser(validOnly: false), 1);
     });
   });
+
+  group('v2 封面列与迁移', () {
+    test('写入 artworkUri 后可按当前账号只读回查', () async {
+      await db.insertRecord(
+        title: '有封面',
+        artist: '歌手A',
+        artworkUri: 'https://example.com/a.jpg',
+        playedMs: 60000,
+        valid: true,
+      );
+      await db.insertRecord(
+        title: '无封面',
+        playedMs: 60000,
+        valid: true,
+      );
+
+      final rows = await db.readForCurrentUser(
+        (raw, userId) => raw.query(
+          'play_records',
+          columns: ['title', 'artwork_uri', 'user_id'],
+          where: 'user_id = ?',
+          whereArgs: [userId],
+          orderBy: 'id ASC',
+        ),
+      );
+      expect(rows, hasLength(2));
+      expect(rows[0]['artwork_uri'], 'https://example.com/a.jpg');
+      expect(rows[1]['artwork_uri'], isNull);
+      expect(rows.every((row) => row['user_id'] == ''), isTrue);
+    });
+
+    test('v1 旧库升级到 v2：追加 artwork_uri 列且历史记录可读', () async {
+      final legacyPath =
+          '${tmpDir.path}${Platform.pathSeparator}legacy_v1.db';
+      final legacy = await databaseFactory.openDatabase(
+        legacyPath,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (raw, version) async {
+            await raw.execute('''
+              CREATE TABLE play_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                song_id TEXT,
+                mixsongid TEXT,
+                title TEXT NOT NULL,
+                artist TEXT,
+                album TEXT,
+                duration_ms INTEGER,
+                played_ms INTEGER NOT NULL,
+                played_at INTEGER NOT NULL,
+                end_reason TEXT,
+                valid INTEGER NOT NULL
+              )
+            ''');
+          },
+        ),
+      );
+      await legacy.insert('play_records', {
+        'user_id': '',
+        'title': '旧歌',
+        'artist': '旧歌手',
+        'played_ms': 60000,
+        'played_at': 1700000000000,
+        'valid': 1,
+      });
+      await legacy.close();
+
+      final upgraded = ListenStatsDb(dbPath: legacyPath);
+      addTearDown(upgraded.close);
+      expect(await upgraded.countByUser(validOnly: true), 1);
+
+      final columns = await upgraded.readForCurrentUser(
+        (raw, _) => raw.rawQuery('PRAGMA table_info(play_records)'),
+      );
+      expect(
+        columns.any((row) => row['name'] == 'artwork_uri'),
+        isTrue,
+        reason: '升级后应追加 artwork_uri 列',
+      );
+      final rows = await upgraded.readForCurrentUser(
+        (raw, userId) => raw.query(
+          'play_records',
+          columns: ['title', 'artwork_uri'],
+          where: 'user_id = ?',
+          whereArgs: [userId],
+        ),
+      );
+      expect(rows, hasLength(1));
+      expect(rows.first['title'], '旧歌');
+      expect(rows.first['artwork_uri'], isNull);
+    });
+  });
 }

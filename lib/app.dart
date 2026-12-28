@@ -424,8 +424,8 @@ class _AppViewState extends State<_AppView> {
       unawaited(MediaNotificationService.consumePendingOpenCardLyric().then((pending) {
         if (pending) _openFullPlayerOnLyrics();
       }));
-      // 当前账号登录态后台检查：首帧后开始计时，10 分钟后首次检查，
-      // 确定过期才复用账号过期弹窗（无网络/未知不弹）。
+      // 登录态维护：每日续期，并在确定过期时弹出账号过期提示
+      // （无网络/未知不弹）。
       LoginExpiryMonitor.instance.attach();
     });
     // Windows：F11 全局快捷键 + 启动时校正全屏状态镜像（原生窗口可能被

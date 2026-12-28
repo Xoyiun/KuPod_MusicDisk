@@ -17,6 +17,7 @@ import 'lyric_candidate.dart';
 import 'lyric_lookup_result.dart';
 import 'comment_send_result.dart';
 import 'favorite_list_paging.dart';
+import 'login_session_policy.dart';
 import 'playlist_track_order.dart' as track_order;
 import '../local_server_lifecycle.dart';
 
@@ -33,6 +34,8 @@ enum AdClaimOutcome {
 }
 
 enum _LyricApiFailure { transient, invalidData }
+
+typedef _Credential = ({String token, String userid, String? vipToken});
 
 /// 一次歌词匹配的查询条件。
 ///
@@ -86,6 +89,7 @@ class KugouApiClient {
         onResponse: (response, handler) {
           // dio 拿到了响应（无论 statusCode），视为服务端可达
           networkReachable.value = true;
+          _inspectSessionFailure(response);
           handler.next(response);
         },
         onError: (e, handler) {
@@ -97,6 +101,7 @@ class KugouApiClient {
               KugouApiClient.onLocalServerUnavailable?.call();
             }
           }
+          _inspectSessionFailure(e.response);
           handler.next(e);
         },
       ),
@@ -227,13 +232,22 @@ class KugouApiClient {
     // 关键修复：每次请求前验证用户身份
     // /images 接口不需要登录态，带 token 会导致上游返回不同响应（缺少 imgs 字段）
     final skipAuth = options.path.contains('/images');
-    if (_token != null && _userid != null && !skipAuth) {
+    // 登录态探测/续期固定使用检查开始时的凭证，不受期间切换账号影响。
+    final credential =
+        options.extra[_kSessionCredential] as _Credential? ??
+        _currentCredential;
+    if (credential != null && !skipAuth) {
       // 把 vip_token 一并写入 Authorization，服务端的 cookieToJson
       // 会按 ; 切成 cookie 对象，song_url_new 等模块可直接读取。
-      final authParts = <String>['token=$_token', 'userid=$_userid'];
-      if (_vipToken != null && _vipToken!.isNotEmpty) {
-        authParts.add('vip_token=$_vipToken');
+      final authParts = <String>[
+        'token=${credential.token}',
+        'userid=${credential.userid}',
+      ];
+      final vipToken = credential.vipToken;
+      if (vipToken != null && vipToken.isNotEmpty) {
+        authParts.add('vip_token=$vipToken');
       }
+      options.extra[_kRequestToken] = credential.token;
       options.headers['Authorization'] = authParts.join(';');
 
       // 已认证的请求绕过 Rust apicache：其缓存 key 不含 token，
@@ -388,13 +402,17 @@ class KugouApiClient {
     String path, {
     Map<String, dynamic>? queryParameters,
     bool noCache = false,
+    _Credential? sessionCredential,
   }) async {
     try {
       final response = await _dio.get(
         path,
         queryParameters: queryParameters,
         options: Options(
-          extra: {'noCache': noCache},
+          extra: {
+            'noCache': noCache,
+            _kSessionCredential: ?sessionCredential,
+          },
           validateStatus: (_) => true,
         ),
       );
@@ -649,7 +667,16 @@ class KugouApiClient {
 
     // 等待 _initFromStorage 完成，避免其旧版分支覆盖本方法刚写入的内存凭证
     await _ensureInitialized();
+    return _withCredentialLock(
+      () => _setLoginCookiesLocked(token, userid, vipToken),
+    );
+  }
 
+  Future<void> _setLoginCookiesLocked(
+    String token,
+    String userid,
+    String? vipToken,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       // 敏感凭证（token/vip_token）写入加密存储（Keystore），
@@ -698,6 +725,8 @@ class KugouApiClient {
       _token = token;
       _userid = userid;
       _vipToken = vipToken;
+      _rejectedToken = null;
+      sessionExpiredUserid.value = null;
     } catch (e) {
       debugPrint('❌ [Auth] 保存登录状态失败: $e');
       throw StateError('登录凭证保存失败，请重试');
@@ -708,6 +737,10 @@ class KugouApiClient {
   /// 返回是否切换成功（凭证不完整时返回 false）。
   Future<bool> switchToUser(String userid) async {
     await _ensureInitialized();
+    return _withCredentialLock(() => _switchToUserLocked(userid));
+  }
+
+  Future<bool> _switchToUserLocked(String userid) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       // 凭证从加密存储读取
@@ -723,6 +756,7 @@ class KugouApiClient {
       _vipToken = await secure.read(key: 'kugou_vip_token_$userid');
 
       await prefs.setString('kugou_current_userid', uid);
+      sessionExpiredUserid.value = null;
       return true;
     } catch (e) {
       debugPrint('❌ [Auth] 切换账号失败: $e');
@@ -733,13 +767,16 @@ class KugouApiClient {
   /// 标记账号登录态已过期（切换时校验 token 失败）。
   /// 过期账号在账号管理列表显示「登录已过期」，重新登录成功后由
   /// [setLoginCookies] 清除该标记。
-  Future<void> markAccountExpired(String userid) async {
+  Future<void> markAccountExpired(String userid) =>
+      _setAccountExpired(userid, true);
+
+  Future<void> _setAccountExpired(String userid, bool expired) async {
     if (userid.isEmpty) return;
     await _ensureInitialized();
     final idx = _accounts.indexWhere((a) => a.userid == userid);
     if (idx < 0) return;
-    if (_accounts[idx].expired) return;
-    _accounts[idx] = _accounts[idx].copyWith(expired: true);
+    if (_accounts[idx].expired == expired) return;
+    _accounts[idx] = _accounts[idx].copyWith(expired: expired);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kAccountsKey, KugouAccount.encodeList(_accounts));
@@ -776,6 +813,10 @@ class KugouApiClient {
   /// 若删除的是当前账号，同时清空内存凭证与 `kugou_current_userid`。
   Future<void> removeAccount(String userid) async {
     await _ensureInitialized();
+    return _withCredentialLock(() => _removeAccountLocked(userid));
+  }
+
+  Future<void> _removeAccountLocked(String userid) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       const secure = FlutterSecureStorage();
@@ -793,6 +834,7 @@ class KugouApiClient {
         _token = null;
         _userid = null;
         _vipToken = null;
+        sessionExpiredUserid.value = null;
         await prefs.remove('kugou_current_userid');
       }
     } catch (e) {
@@ -804,12 +846,18 @@ class KugouApiClient {
     // v34：对齐其余登录态写者（setLoginCookies/switchToUser/removeAccount 均
     // 先 ensure）——init 读回 Keystore 在途时，同步清空会被续延的 init 覆写。
     await _ensureInitialized();
+    return _withCredentialLock(_clearCookiesLocked);
+  }
+
+  Future<void> _clearCookiesLocked() async {
     final oldUserid = _userid;
 
     _token = null;
     _userid = null;
     _vipToken = null;
     _dfid = null;
+    _rejectedToken = null;
+    sessionExpiredUserid.value = null;
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -838,6 +886,304 @@ class KugouApiClient {
       debugPrint('❌ [Auth] 清除登录状态失败: $e');
     }
   }
+
+  // ==================== 登录态检查与续期 ====================
+
+  static const String _kSessionCredential = 'sessionCredential';
+  static const String _kRequestToken = 'requestToken';
+
+  /// 当前账号确定失效且续期被拒时为其 userid，否则为 null。
+  /// 用状态而非一次性事件：启动早期就失效时，稍后挂载的监听者也能读到。
+  final ValueNotifier<String?> sessionExpiredUserid = ValueNotifier(null);
+
+  /// 失效的 token 被成功换新时递增，供上层重载此前加载失败的用户数据。
+  final ValueNotifier<int> sessionRecoveredCount = ValueNotifier(0);
+
+  Future<LoginSessionState>? _sessionCheck;
+  String? _sessionCheckToken;
+
+  /// 已确认需要重新登录的 token，它的后续失败不再重复检查。
+  String? _rejectedToken;
+
+  /// 已查明与登录态无关的失败（路径 + 错误码），仅对 [_clearedToken] 成立。
+  /// 例如无版权歌曲每次都报 31863，同一原因只需检查一次。
+  final Set<String> _clearedFailures = {};
+  String? _clearedToken;
+
+  /// 当前检查进行期间出现的失败。
+  final Set<String> _pendingFailures = {};
+
+  /// 正在进行的凭证读写；空闲时为 null。
+  Future<void>? _credentialTail;
+
+  /// 串行化凭证读写，避免续期落盘与登录/切换/删除账号互相覆盖。
+  Future<T> _withCredentialLock<T>(Future<T> Function() body) async {
+    final previous = _credentialTail;
+    final done = Completer<void>();
+    final tail = done.future;
+    _credentialTail = tail;
+    try {
+      if (previous != null) await previous;
+      return await body();
+    } finally {
+      if (identical(_credentialTail, tail)) _credentialTail = null;
+      done.complete();
+    }
+  }
+
+  _Credential? get _currentCredential {
+    final token = _token;
+    final userid = _userid;
+    if (token == null || userid == null) return null;
+    return (token: token, userid: userid, vipToken: _vipToken);
+  }
+
+  /// 已登录请求收到酷狗业务失败时，后台检查登录态。
+  /// 断网、超时、本地服务忙等没有业务错误码，不会触发。
+  void _inspectSessionFailure(Response<dynamic>? response) {
+    if (response == null) return;
+    final options = response.requestOptions;
+    if (options.extra[_kSessionCredential] != null ||
+        options.path.startsWith('/login') ||
+        !_isLocalApiUri(options.uri)) {
+      return;
+    }
+    final credential = _currentCredential;
+    // 用旧 token 发出的请求晚到失败，与当前登录态无关。
+    if (credential == null ||
+        options.extra[_kRequestToken] != credential.token ||
+        credential.token == _rejectedToken) {
+      return;
+    }
+    final code = LoginSessionPolicy.failureCode(response.data);
+    if (code == null) return;
+    final failure = '${options.path}#$code';
+    if (_clearedToken == credential.token &&
+        _clearedFailures.contains(failure)) {
+      return;
+    }
+    _pendingFailures.add(failure);
+    unawaited(_startSessionCheck(credential, reason: failure));
+  }
+
+  /// 检查当前账号登录态，确定失效时先尝试续期。
+  /// [announce] 为 false 时不发布 [sessionExpiredUserid]，由调用方自行提示。
+  Future<LoginSessionState> verifySession({
+    String reason = 'manual',
+    bool announce = true,
+  }) async {
+    await _ensureInitialized();
+    final credential = _currentCredential;
+    if (credential == null) return LoginSessionState.unknown;
+    return _startSessionCheck(credential, reason: reason, announce: announce);
+  }
+
+  /// 启动后趁 token 仍有效主动换新，避免用到自然到期。
+  Future<LoginSessionState> renewSessionOnLaunch() async {
+    await _ensureInitialized();
+    final credential = _currentCredential;
+    if (credential == null || credential.token == _rejectedToken) {
+      return LoginSessionState.unknown;
+    }
+    return _startSessionCheck(credential, reason: 'launch', renewFirst: true);
+  }
+
+  /// 上次续期得到酷狗明确答复（成功或被拒）的账号与日期。
+  ({String userid, DateTime day})? _lastRenewal;
+
+  @visibleForTesting
+  DateTime Function() sessionNow = DateTime.now;
+
+  DateTime get _today {
+    final now = sessionNow();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  /// 供定时器调用。App 可能连续开着很多天，不能只靠启动时续期。
+  /// 当天已续期过则不发任何请求：登录态是否失效由请求失败触发检查。
+  Future<LoginSessionState> renewSessionIfDue() async {
+    await _ensureInitialized();
+    final credential = _currentCredential;
+    if (credential == null ||
+        credential.token == _rejectedToken ||
+        _lastRenewal == (userid: credential.userid, day: _today)) {
+      return LoginSessionState.unknown;
+    }
+    return _startSessionCheck(credential, reason: 'daily', renewFirst: true);
+  }
+
+  Future<LoginSessionState> _startSessionCheck(
+    _Credential credential, {
+    required String reason,
+    bool announce = true,
+    bool renewFirst = false,
+  }) {
+    final running = _sessionCheck;
+    if (running != null && _sessionCheckToken == credential.token) {
+      return running;
+    }
+    late final Future<LoginSessionState> check;
+    check =
+        _runSessionCheck(
+              credential,
+              announce: announce,
+              renewFirst: renewFirst,
+            )
+            .catchError((Object e) {
+              debugPrint('❌ [Session] 检查异常: ${e.runtimeType}');
+              return LoginSessionState.unknown;
+            })
+            .then((state) {
+              debugPrint('[Session] 检查完成 reason=$reason 结果=${state.name}');
+              return state;
+            })
+            .whenComplete(() {
+              if (!identical(_sessionCheck, check)) return;
+              _sessionCheck = null;
+              _sessionCheckToken = null;
+              _pendingFailures.clear();
+            });
+    _sessionCheck = check;
+    _sessionCheckToken = credential.token;
+    return check;
+  }
+
+  Future<LoginSessionState> _runSessionCheck(
+    _Credential credential, {
+    required bool announce,
+    required bool renewFirst,
+  }) async {
+    SessionRenewal? renewal;
+    if (renewFirst) {
+      renewal = await _renewCredential(credential);
+      if (renewal == SessionRenewal.accepted) return LoginSessionState.renewed;
+      if (renewal == SessionRenewal.external) return LoginSessionState.unknown;
+      // 续期被拒不代表现有 token 不能用，继续探测。
+    }
+
+    final probe = await _probeCredential(credential);
+    if (_token != credential.token) return LoginSessionState.unknown;
+    if (probe == SessionProbe.external) return LoginSessionState.unknown;
+    if (probe == SessionProbe.valid) {
+      _clearPendingFailures(credential.token);
+      await _setAccountExpired(credential.userid, false);
+      return LoginSessionState.valid;
+    }
+
+    renewal ??= await _renewCredential(credential);
+    if (renewal == SessionRenewal.accepted) {
+      sessionRecoveredCount.value++;
+      return LoginSessionState.renewed;
+    }
+    if (_token != credential.token || renewal == SessionRenewal.external) {
+      return LoginSessionState.unknown;
+    }
+    if (renewal == SessionRenewal.rejectedOther &&
+        probe == SessionProbe.ambiguous) {
+      // 两个接口都没有明确指向登录态：不误报，同一失败也不反复检查。
+      _clearPendingFailures(credential.token);
+      return LoginSessionState.unknown;
+    }
+
+    _rejectedToken = credential.token;
+    await _setAccountExpired(credential.userid, true);
+    if (announce && _token == credential.token) {
+      sessionExpiredUserid.value = credential.userid;
+    }
+    return LoginSessionState.expired;
+  }
+
+  void _clearPendingFailures(String token) {
+    if (_clearedToken != token) {
+      _clearedToken = token;
+      _clearedFailures.clear();
+    }
+    _clearedFailures.addAll(_pendingFailures);
+  }
+
+  Future<SessionProbe> _probeCredential(_Credential credential) async {
+    final json = await _getAllowNonOk(
+      KugouEndpoints.userDetail,
+      noCache: true,
+      sessionCredential: credential,
+    );
+    final probe = LoginSessionPolicy.classifyProbe(json);
+    debugPrint(
+      '[Session] 探测=${probe.name} '
+      'status=${json?['status']} code=${json?['error_code']}',
+    );
+    return probe;
+  }
+
+  /// 换取新 token，确认可用后再替换旧凭证。
+  Future<SessionRenewal> _renewCredential(_Credential old) async {
+    final renewal = await _requestRenewal(old);
+    // 外部原因没有得到答复，留给下次定时检查重试。
+    if (renewal != SessionRenewal.external) {
+      _lastRenewal = (userid: old.userid, day: _today);
+    }
+    return renewal;
+  }
+
+  Future<SessionRenewal> _requestRenewal(_Credential old) async {
+    // token/userid 由 Authorization 带给本地服务，不放进 URL。
+    final json = await _getAllowNonOk(
+      KugouEndpoints.loginToken,
+      noCache: true,
+      sessionCredential: old,
+    );
+    final renewal = LoginSessionPolicy.classifyRenewal(
+      json,
+      userid: old.userid,
+    );
+    debugPrint(
+      '[Session] 续期=${renewal.name} '
+      'status=${json?['status']} code=${json?['error_code']}',
+    );
+    if (renewal != SessionRenewal.accepted) return renewal;
+
+    final data = json!['data'] as Map;
+    final newVipToken = data['vip_token']?.toString() ?? '';
+    final renewed = (
+      token: data['token'] as String,
+      userid: old.userid,
+      vipToken: newVipToken.isEmpty ? old.vipToken : newVipToken,
+    );
+    if (await _probeCredential(renewed) == SessionProbe.invalid) {
+      return SessionRenewal.rejectedAuth;
+    }
+    return await _replaceCredential(old, renewed)
+        ? SessionRenewal.accepted
+        : SessionRenewal.external;
+  }
+
+  /// 仅当存储里仍是 [old] 时替换；期间重新登录或删除账号则放弃。
+  /// 不更新 loginTime：它表示用户上次真正登录的时间。
+  Future<bool> _replaceCredential(_Credential old, _Credential renewed) =>
+      _withCredentialLock(() async {
+        const secure = FlutterSecureStorage();
+        final uid = old.userid;
+        try {
+          if (await secure.read(key: 'kugou_token_$uid') != old.token) {
+            return false;
+          }
+          await secure.write(key: 'kugou_token_$uid', value: renewed.token);
+          final vipToken = renewed.vipToken;
+          if (vipToken != null && vipToken.isNotEmpty) {
+            await secure.write(key: 'kugou_vip_token_$uid', value: vipToken);
+          }
+        } catch (e) {
+          debugPrint('❌ [Session] 续期凭证保存失败: ${e.runtimeType}');
+          return false;
+        }
+        await _setAccountExpired(uid, false);
+        if (_token != old.token || _userid != uid) return false;
+        _token = renewed.token;
+        _vipToken = renewed.vipToken;
+        _rejectedToken = null;
+        sessionExpiredUserid.value = null;
+        return true;
+      });
 
   String? get token => _token;
   String? get userid => _userid;
@@ -1092,6 +1438,44 @@ class KugouApiClient {
     CancelToken? cancelToken,
     void Function(PlaybackUrlLocalFailure failure)? onLocalFailure,
   }) async {
+    Future<KugouPlayUrl?> request() => _getSongUrlOnce(
+      hash,
+      quality: quality,
+      albumId: albumId,
+      albumAudioId: albumAudioId,
+      downgrade: downgrade,
+      ppageId: ppageId,
+      cancelToken: cancelToken,
+      onLocalFailure: onLocalFailure,
+    );
+
+    final before = _currentCredential;
+    final url = await request();
+    if (url != null || before == null) return url;
+
+    // 取链失败可能因 token 失效：等进行中的检查，换到新 token 就重试一次。
+    final check = _sessionCheck;
+    if (check != null) {
+      await Future.any<void>([
+        check,
+        if (cancelToken != null) cancelToken.whenCancel,
+      ]);
+    }
+    if (cancelToken?.isCancelled ?? false) return null;
+    if (_userid != before.userid || _token == before.token) return null;
+    return request();
+  }
+
+  Future<KugouPlayUrl?> _getSongUrlOnce(
+    String hash, {
+    required String quality,
+    required bool downgrade,
+    String? albumId,
+    String? albumAudioId,
+    String? ppageId,
+    CancelToken? cancelToken,
+    void Function(PlaybackUrlLocalFailure failure)? onLocalFailure,
+  }) async {
     final params = <String, dynamic>{
       'hash': hash.toLowerCase(),
       'quality': quality,
@@ -1158,41 +1542,9 @@ class KugouApiClient {
 
     final status = data['status'];
     final errorCode = data['error_code'];
-    if (status == 2 &&
-        errorCode == 20018 &&
-        _token != null &&
-        _userid != null) {
-      final refreshed = await _tryRefreshToken();
-      if (refreshed) {
-        // refresh 后 vip_token 也会更新，重试 /song/url/new 一次
-        if (hasVipToken) {
-          final vipUrl = await _getSongUrlNew(
-            hash,
-            quality: quality,
-            albumId: albumId,
-            albumAudioId: albumAudioId,
-            cancelToken: cancelToken,
-            onLocalFailure: onLocalFailure,
-          );
-          if (vipUrl != null) return vipUrl;
-        }
-        json = await _get(
-          KugouEndpoints.songUrl,
-          queryParameters: params,
-          cancelToken: cancelToken,
-          onPlaybackLocalFailure: onLocalFailure,
-        );
-        if (json == null) return null;
-        data = _extractData(json['data'] ?? json);
-        if (data['url'] != null) {
-          final refreshedQuality = data['quality'];
-          return KugouPlayUrl.fromJson(
-            refreshedQuality is String && refreshedQuality.isNotEmpty
-                ? data
-                : {...data, 'quality': quality},
-          );
-        }
-      }
+    if (status == 2 && errorCode == 20018) {
+      // 登录态检查已由拦截器发起，[getSongUrl] 会等它完成并按需重试。
+      return null;
     }
 
     try {
@@ -4095,16 +4447,6 @@ class KugouApiClient {
     }
   }
 
-  Future<Map<String, dynamic>?> refreshLogin({
-    String? token,
-    String? userid,
-  }) async {
-    final params = <String, dynamic>{};
-    if (token != null) params['token'] = token;
-    if (userid != null) params['userid'] = userid;
-    return await _get(KugouEndpoints.loginToken, queryParameters: params);
-  }
-
   // 发送手机验证码
   Future<Map<String, dynamic>?> sendLoginCaptcha(String mobile) async {
     return await _get(
@@ -4161,30 +4503,6 @@ class KugouApiClient {
     );
   }
 
-  Future<bool> _tryRefreshToken() async {
-    if (_token == null || _userid == null) return false;
-    try {
-      final result = await refreshLogin(token: _token, userid: _userid);
-      if (result == null) {
-        return false;
-      }
-      final status = result['status'];
-      final data = result['data'] as Map<String, dynamic>?;
-      if (status == 1 && data != null) {
-        final newToken = data['token']?.toString();
-        final newUserid = data['userid']?.toString();
-        final newVipToken = data['vip_token']?.toString();
-        if (newToken != null && newUserid != null) {
-          await setLoginCookies(newToken, newUserid, vipToken: newVipToken);
-          return true;
-        }
-      }
-      return false;
-    } catch (e) {
-      return false;
-    }
-  }
-
   Future<Map<String, dynamic>?> sendCaptcha(String mobile) async {
     return await _get(
       KugouEndpoints.captchaSent,
@@ -4216,50 +4534,6 @@ class KugouApiClient {
       debugPrint('[USER_DETAIL] parse error: $e json=$json');
       return null;
     }
-  }
-
-  /// 校验当前登录 token 是否仍有效（复用 /user/detail，精确判断业务状态）。
-  /// 返回 true=有效；false=已过期/无效/请求失败（保守视为无效）。
-  Future<bool> checkTokenValid() async {
-    final json = await _getAllowNonOk(KugouEndpoints.userDetail, noCache: true);
-    if (json == null) return false;
-    if (!isBizOk(json)) return false;
-    final data = json['data'];
-    return data is Map && data.isNotEmpty;
-  }
-
-  /// 三态判定当前 token 是否「确定已过期」，供后台定时检查使用。
-  /// 返回 true=明确过期（error_code 20017/20018 或 status=2）；
-  /// false=有效；null=无网络或未知业务结果，一律不弹窗，避免误弹。
-  ///
-  /// 与普通 [checkTokenValid] 的区别：后者把请求失败也保守算作无效，
-  /// 无法满足「只有确定过期才提示一次」的要求。
-  Future<bool?> checkTokenExpired() async {
-    final json = await _getAllowNonOk(KugouEndpoints.userDetail, noCache: true);
-    return classifyTokenExpiry(json);
-  }
-
-  /// 纯逻辑：根据 /user/detail 响应判定是否「确定已过期」。
-  /// true=明确过期（20017/20018 或 status=2）；false=有效；
-  /// null=网络失败(json=null)或其它未知业务结果，不弹窗。
-  static bool? classifyTokenExpiry(Map<String, dynamic>? json) {
-    if (json == null) return null;
-
-    final errorCode = json['error_code'];
-    final code = errorCode is num
-        ? errorCode.toInt().toString()
-        : errorCode is String
-            ? errorCode
-            : null;
-    if (code == '20017' || code == '20018') return true;
-
-    final status = json['status'];
-    if ((status is num && status == 2) || status == '2') return true;
-
-    if (!isBizOk(json)) return null; // 其他业务错误：未知，不误弹
-    final data = json['data'];
-    if (data is Map && data.isNotEmpty) return false; // 有效
-    return null;
   }
 
   /// 判断用户态接口响应的业务状态是否成功。

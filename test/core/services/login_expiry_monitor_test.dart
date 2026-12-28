@@ -5,14 +5,15 @@ import 'package:kupod_musicdisk/core/services/login_expiry_monitor.dart';
 import 'package:kupod_musicdisk/data/models/kugou_account.dart';
 import 'package:kupod_musicdisk/main.dart' show appNavigatorKey;
 import 'package:kupod_musicdisk/providers/kugou_provider.dart';
+import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 后台登录态检查的行为约束：
-/// - 首帧 attach 后满 10 分钟才首次检查，刚打开 app 不检查（不误弹）；
+/// - 首帧 attach 后满 10 分钟才首次触发，刚打开 app 不触发（不误弹）；
 /// - 只有「确定已过期」才提示，且同一账号只弹一次；
 /// - 无网络/未知结果不弹窗；
-/// - 当天登录过的账号全天不弹窗。
+/// - 当天登录过的账号不例外。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -86,7 +87,7 @@ void main() {
     // t=20min：确定过期 → 弹窗一次
     kugou.expiredResult = true;
     await tester.pump(LoginExpiryMonitor.checkInterval);
-    // check() 是 async（await checkCurrentTokenExpired），需要多 pump 几帧让弹窗落地。
+    // check() 是 async（await renewSessionIfDue），需要多 pump 几帧让弹窗落地。
     for (var i = 0; i < 5; i++) {
       await tester.pump(Duration.zero);
     }
@@ -98,18 +99,19 @@ void main() {
     await tester.pump(LoginExpiryMonitor.checkInterval);
     await tester.pumpAndSettle();
     expect(find.text('登录已过期'), findsOneWidget);
+    // 关掉弹窗，释放全局防重入标记，避免影响后续用例。
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     LoginExpiryMonitor.instance.detach();
   });
 
-  testWidgets('当天重新登录过：即使之后检测到过期也不弹窗', (tester) async {
+  testWidgets('当天登录过的账号同样续期，确定过期照样提示', (tester) async {
     final kugou = _FakeKugouProvider();
     addTearDown(kugou.dispose);
     installToastMock();
-    // 模拟用户当天刚登录（epoch 秒），随后 token 失效。
-    final today = DateTime.now();
-    final loginTime = DateTime(today.year, today.month, today.day, 8)
-        .millisecondsSinceEpoch ~/ 1000;
-    kugou._accounts[0] = kugou._accounts[0].copyWith(loginTime: loginTime);
+    kugou._accounts[0] = kugou._accounts[0].copyWith(
+      loginTime: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    );
     await pumpApp(tester, kugou);
 
     LoginExpiryMonitor.instance.attach();
@@ -117,9 +119,39 @@ void main() {
     await tester.pump(LoginExpiryMonitor.checkInterval);
     await tester.pumpAndSettle();
 
-    // 当天登录过：不检查、不弹窗，避免刚登录后误打扰。
-    expect(kugou.checkCalls, 0);
+    expect(kugou.checkCalls, 1);
+    expect(find.text('登录已过期'), findsOneWidget);
+    // 关掉弹窗，释放全局防重入标记，避免影响后续用例。
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    LoginExpiryMonitor.instance.detach();
+  });
+
+  testWidgets('请求失败后确认失效：立即提示，当天登录过也不例外；后台则回前台再弹', (tester) async {
+    final kugou = _FakeKugouProvider();
+    addTearDown(kugou.dispose);
+    installToastMock();
+    final expiredUserid = KugouApiClient().sessionExpiredUserid;
+    addTearDown(() => expiredUserid.value = null);
+    kugou._accounts[0] = kugou._accounts[0].copyWith(
+      loginTime: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      expired: true,
+    );
+    await pumpApp(tester, kugou);
+    LoginExpiryMonitor.instance.attach();
+    final monitor = LoginExpiryMonitor.instance;
+
+    monitor.didChangeAppLifecycleState(AppLifecycleState.paused);
+    expiredUserid.value = 'u1';
+    await tester.pumpAndSettle();
     expect(find.text('登录已过期'), findsNothing);
+
+    monitor.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('登录已过期'), findsOneWidget);
+    // 关掉弹窗，释放全局防重入标记，避免影响后续用例。
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     LoginExpiryMonitor.instance.detach();
   });
 }
@@ -144,7 +176,7 @@ class _FakeKugouProvider extends KugouProvider {
   List<KugouAccount> get savedAccounts => _accounts;
 
   @override
-  Future<bool> checkCurrentTokenExpired() async {
+  Future<bool> renewSessionIfDue() async {
     checkCalls++;
     if (expiredResult == true) {
       _accounts[0] = _accounts[0].copyWith(expired: true);

@@ -487,9 +487,8 @@ Future<(bool, bool, bool, bool, ThemeMode?)> runBootstrap() async {
     kDesktopModeEnabled.value =
         prefs.getBool(SettingsRepository.desktopModeEnabledPreferenceKey) ??
         false;
-    // 双栏开关三端通用：非 Windows（含 TV）默认 true，宽屏双栏行为不回退；
-    // Windows 默认关（上游 2026-10-24 起的口径）。与 SettingsRepository
-    // .getWindowsTwoPaneEnabled 的回退值保持一致。
+    // 雙欄開關各平台預設都開：Windows 與平板用同一套寬螢幕版面。
+    // 與 SettingsRepository.getWindowsTwoPaneEnabled 的預設值保持一致。
     // TV 构建强制 true（不回写 prefs）：TV 焦点体系以双栏 master-detail 为
     // 前提，单栏下焦点无法进入列表；切回手机版不丢用户设置。
     kWindowsTwoPaneEnabled.value = kTvBuild
@@ -497,7 +496,7 @@ Future<(bool, bool, bool, bool, ThemeMode?)> runBootstrap() async {
         : prefs.getBool(
                 SettingsRepository.windowsTwoPaneEnabledPreferenceKey,
               ) ??
-              !Platform.isWindows;
+              true;
   } catch (_) {}
   markStartup('onboarding_state_ready');
 

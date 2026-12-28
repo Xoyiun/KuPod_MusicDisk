@@ -275,8 +275,8 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '还原设置'));
     await tester.pumpAndSettle();
     expect(theme.useBackgroundImage, isFalse);
-    expect(kWindowsTwoPaneEnabled.value, isFalse);
-    expect(find.byType(SettingsTwoPaneBody), findsNothing);
+    expect(kWindowsTwoPaneEnabled.value, isTrue);
+    expect(find.byType(SettingsTwoPaneBody), findsOneWidget);
     expect(device.deviceType, DeviceType.auto);
     expect(car.enabled, await repo.getCarModeEnabled());
     expect(car.panelRatio, await repo.getCarModePanelRatio());

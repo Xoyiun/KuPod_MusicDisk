@@ -10,12 +10,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Windows 双栏默认关闭，显式开启后可读回', () async {
+  test('雙欄預設開啟，手動關閉後可讀回', () async {
     SharedPreferences.setMockInitialValues({});
     final repo = SettingsRepository();
-    expect(await repo.getWindowsTwoPaneEnabled(), isFalse);
-    await repo.setWindowsTwoPaneEnabled(true);
     expect(await repo.getWindowsTwoPaneEnabled(), isTrue);
+    await repo.setWindowsTwoPaneEnabled(false);
+    expect(await repo.getWindowsTwoPaneEnabled(), isFalse);
   });
 
   group('resolvePaneGeometry.forceTwoPane（TV 恒双栏的纯函数契约）', () {
@@ -53,7 +53,7 @@ void main() {
   });
 
   for (final responsive in [false, true]) {
-    testWidgets('Windows responsive=$responsive 默认等分且关闭可保留详情栈',
+    testWidgets('Windows responsive=$responsive 與平板同比例且關閉可保留詳情棧',
         (tester) async {
       kWindowsTwoPaneEnabled.value = true;
       addTearDown(() => kWindowsTwoPaneEnabled.value = true);
@@ -69,9 +69,9 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byKey(const Key('windows-master'))).width, 792);
+      expect(tester.getSize(find.byKey(const Key('windows-master'))).width, 544);
       expect(tester.getSize(find.byKey(const ValueKey('responsive-detail'))).width,
-          792);
+          1040);
 
       detailKey.currentState!.push(MaterialPageRoute<void>(
         builder: (_) => const Center(child: Text('保留的详情')),
@@ -96,7 +96,7 @@ void main() {
 
       kWindowsTwoPaneEnabled.value = true;
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byKey(const Key('windows-master'))).width, 792);
+      expect(tester.getSize(find.byKey(const Key('windows-master'))).width, 544);
       expect(tester.takeException(), isNull);
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   }

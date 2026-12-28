@@ -65,7 +65,7 @@ void main() {
     expect(await secure.read(key: 'kugou_vip_token_123'), 'vip-token');
     expect(await secure.read(key: 'settings_mcp_token_secure'), isNull);
     expect(await repo.getDefaultQuality(), '128');
-    expect(await repo.getWindowsTwoPaneEnabled(), isFalse);
+    expect(await repo.getWindowsTwoPaneEnabled(), isTrue);
 
     // 空设置再次还原也不删除账号或其余数据。
     await repo.resetAllSettingsToDefaults();

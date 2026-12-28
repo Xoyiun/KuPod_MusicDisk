@@ -190,7 +190,7 @@ final ValueNotifier<bool> kDesktopModeEnabled = ValueNotifier<bool>(false);
 
 /// 内容双栏（master-detail）开关；关闭不影响侧栏导航。历史名
 /// [kWindowsTwoPaneEnabled] 保留：开关现已三端通用（设置页「启用双栏布局」），
-/// 非 Windows 由 main.dart 播种默认 true（宽屏双栏行为不回退），Windows 默认关。
+/// 由 main.dart 播種，各平台預設都開。
 final ValueNotifier<bool> kWindowsTwoPaneEnabled = ValueNotifier<bool>(false);
 
 /// 悬浮播放器的进度指示开关（沿胶囊内缘包边一圈；收起成圆盘时即为其外圈进度环）。

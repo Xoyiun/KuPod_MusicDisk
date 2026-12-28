@@ -232,7 +232,7 @@ class SettingsRepository {
 
   Future<bool> getWindowsTwoPaneEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(windowsTwoPaneEnabledPreferenceKey) ?? false;
+    return prefs.getBool(windowsTwoPaneEnabledPreferenceKey) ?? true;
   }
 
   Future<void> setWindowsTwoPaneEnabled(bool enabled) async {

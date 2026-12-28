@@ -57,7 +57,6 @@ class PersonalFmSection extends StatefulWidget {
     super.key,
     this.coverShape = DiscoverCardShape.rounded,
     this.coverRotation = 0,
-    this.horizontalInset = 16,
   });
 
   /// 歌曲封面外形（发现页「私人 FM → 歌曲封面外形」设置）；默认圆角。
@@ -66,10 +65,6 @@ class PersonalFmSection extends StatefulWidget {
 
   /// 歌曲封面外形的旋转角度（0/90/180/270，顺时针）；内容不旋转。
   final int coverRotation;
-
-  /// 区块自带左右内边距。独立使用保持 16；发现页整行槽位已带 16dp 页边距，
-  /// 安卓端传 0 让 FM 卡片与四个矩形网格总宽度对齐。
-  final double horizontalInset;
 
   @override
   State<PersonalFmSection> createState() => _PersonalFmSectionState();
@@ -386,59 +381,56 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
   }
 
   Widget _buildLoginPrompt(ColorScheme cs, TextTheme textTheme) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: widget.horizontalInset),
-      child: Material(
-        color: _containerColor(cs),
-        borderRadius: BorderRadius.circular(_kCardRadius),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Navigator.of(
-            context,
-            rootNavigator: true,
-          ).push(MaterialPageRoute(builder: (_) => const LoginPage())),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    color: cs.primaryContainer,
-                  ),
-                  child: Icon(
-                    Icons.radio,
-                    size: 22,
-                    color: cs.onPrimaryContainer,
-                  ),
+    return Material(
+      color: _containerColor(cs),
+      borderRadius: BorderRadius.circular(_kCardRadius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.of(
+          context,
+          rootNavigator: true,
+        ).push(MaterialPageRoute(builder: (_) => const LoginPage())),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: cs.primaryContainer,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '登录后开启你的专属电台',
-                        style: textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: cs.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '按你的口味不断续播',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                child: Icon(
+                  Icons.radio,
+                  size: 22,
+                  color: cs.onPrimaryContainer,
                 ),
-                Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-              ],
-            ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '登录后开启你的专属电台',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '按你的口味不断续播',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+            ],
           ),
         ),
       ),
@@ -455,36 +447,33 @@ class _PersonalFmSectionState extends State<PersonalFmSection> {
     List<KugouSongDetail> nextTracks,
     bool isPlaying,
   ) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: widget.horizontalInset),
-      child: Material(
-        color: _drawerColor(cs),
-        borderRadius: BorderRadius.circular(_kCardRadius),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Material(
-              color: _containerColor(cs),
-              // 别让 M3 的高度着色再往面板底色上叠一层。
-              surfaceTintColor: Colors.transparent,
-              elevation: 1,
-              borderRadius: BorderRadius.circular(_kCardRadius),
-              child: Padding(
-                padding: const EdgeInsets.all(_kPanelPadding),
-                child: _buildNowPlayingRow(
-                  cs,
-                  textTheme,
-                  currentTrack,
-                  nextTracks,
-                  isPlaying,
-                ),
+    return Material(
+      color: _drawerColor(cs),
+      borderRadius: BorderRadius.circular(_kCardRadius),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: _containerColor(cs),
+            // 别让 M3 的高度着色再往面板底色上叠一层。
+            surfaceTintColor: Colors.transparent,
+            elevation: 1,
+            borderRadius: BorderRadius.circular(_kCardRadius),
+            child: Padding(
+              padding: const EdgeInsets.all(_kPanelPadding),
+              child: _buildNowPlayingRow(
+                cs,
+                textTheme,
+                currentTrack,
+                nextTracks,
+                isPlaying,
               ),
             ),
-            _buildStationDrawer(cs, textTheme),
-          ],
-        ),
+          ),
+          _buildStationDrawer(cs, textTheme),
+        ],
       ),
     );
   }

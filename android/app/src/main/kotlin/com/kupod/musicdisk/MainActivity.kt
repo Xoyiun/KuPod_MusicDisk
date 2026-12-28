@@ -1379,6 +1379,14 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                     finishAndRemoveTask()
                 }
+                "showToast" -> {
+                    android.widget.Toast.makeText(
+                        applicationContext,
+                        call.argument<String>("message") ?: "",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

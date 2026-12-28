@@ -36,8 +36,22 @@ import java.nio.ByteBuffer;
  */
 public final class DirectPcmSink extends ForwardingAudioSink {
 
+    @Nullable private final EdgeSilenceAudioProcessor edgeSilence;
+
     public DirectPcmSink(AudioSink sink) {
+        this(sink, null);
+    }
+
+    /** [edgeSilence] 需要知道歌曲的边界；本层是最外层 sink，信号都会先经过这里。 */
+    public DirectPcmSink(AudioSink sink, @Nullable EdgeSilenceAudioProcessor edgeSilence) {
         super(sink);
+        this.edgeSilence = edgeSilence;
+    }
+
+    @Override
+    public void handleTrackBoundary() {
+        if (edgeSilence != null) edgeSilence.onTrackBoundary();
+        super.handleTrackBoundary();
     }
 
     /**

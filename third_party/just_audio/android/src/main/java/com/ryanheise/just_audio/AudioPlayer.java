@@ -106,6 +106,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private final BetterEventChannel dataEventChannel;
     // MD3Music fork: 音频焦点原始事件通道（Media3 AudioFocusManager 转发）
     private final BetterEventChannel focusEventChannel;
+    // MD3Music fork（无缝衔接）：换歌时实际跳过的静音长度（毫秒）。
+    private final BetterEventChannel gaplessEventChannel;
     // MD3Music fork: 焦点事件监听引用（dispose 时按同一引用注销）
     private AudioFocusManager.AudioFocusEventListener focusEventListener;
 
@@ -154,6 +156,11 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private final List<AutoMixEqProcessor> automixEqProcessors =
             new java.util.concurrent.CopyOnWriteArrayList<>();
     private volatile float[] pendingAutomixEqDb = new float[] {0f, 0f, 0f};
+
+    /// 无缝衔接：每个 sink 一份的首尾静音处理器，与尚未落地的开关。
+    private final List<EdgeSilenceAudioProcessor> edgeSilenceProcessors =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private volatile boolean edgeSilenceSkipEnabled = false;
 
     /// MD3Music fork（D4）：本实例是否配置了 handleAudioFocus（主播放器 true；
     /// aux / 伴唱 false）。owner 认领据此过滤 aux。
@@ -325,6 +332,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         // 供 Dart 层做三模式决策（保持音量 / 降音量恢复 / 暂停恢复）。
         focusEventChannel = new BetterEventChannel(
                 messenger, "com.ryanheise.just_audio.focus_events." + id);
+        gaplessEventChannel = new BetterEventChannel(
+                messenger, "com.ryanheise.just_audio.gapless_events." + id);
         focusEventListener = focusChange -> focusEventChannel.success(focusChange);
         AudioFocusManager.addAudioFocusEventListener(focusEventListener);
         processingState = ProcessingState.idle;
@@ -792,6 +801,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 result.success(new HashMap<String, Object>());
                 break;
             }
+            case "setEdgeSilenceSkip":
+                setEdgeSilenceSkip(Boolean.TRUE.equals(call.argument("enabled")));
+                result.success(new HashMap<String, Object>());
+                break;
             case "setAutomixEq": {
                 // MD3Music fork（AutoMix EQ）：三频段过渡 EQ（dB），逐播放器下发。
                 Object rawLow = call.argument("low");
@@ -1289,6 +1302,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         errorMessage = null;
         enqueuePlaybackEvent();
         int windowIndex = initialIndex != null ? initialIndex : 0;
+        requestEdgeSilenceStart(initialPosition == C.TIME_UNSET || initialPosition == 0);
         player.setMediaSources(mediaSources, windowIndex, initialPosition);
         player.setShuffleOrder(shuffleOrder);
         player.prepare();
@@ -1333,6 +1347,10 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                             pendingAutomixEqDb[1],
                             pendingAutomixEqDb[2]);
                     automixEqProcessors.add(automixEq);
+                    EdgeSilenceAudioProcessor edgeSilence = new EdgeSilenceAudioProcessor(
+                            AudioPlayer.this::onEdgeSilenceSkipped);
+                    edgeSilence.setEnabled(edgeSilenceSkipEnabled);
+                    edgeSilenceProcessors.add(edgeSilence);
                     AudioSink defaultSink = new DefaultAudioSink.Builder(ctx)
                             .setEnableFloatOutput(enableFloatOutput)
                             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
@@ -1342,7 +1360,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                             .setAudioTrackBufferSizeProvider(
                                     new AdaptiveAudioTrackBufferSizeProvider())
                             .setAudioProcessorChain(
-                                    new DefaultAudioSink.DefaultAudioProcessorChain(
+                                    new EdgeTrimAudioProcessorChain(
+                                            edgeSilence,
                                             // MD3Music fork: 端侧人声/伴奏分离放在链首。
                                             // 分离结果再进蝰蛇母带，音效作用于「伴奏」而不是原曲；
                                             // 未启用时逐字节透传，不影响 USB 独占的 bit-perfect。
@@ -1371,7 +1390,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                             UsbAudioSinkController.wrapUsbOnly(defaultSink, ctx));
                     normSink.setNormalizationGainDb(pendingNormalizationGainDb, 0);
                     normalizationSinks.add(normSink);
-                    return new DirectPcmSink(normSink);
+                    return new DirectPcmSink(normSink, edgeSilence);
                 }
 
                 /** 供扩展渲染器（libflac，P0-5）复用同一 USB 拦截 sink 构建逻辑。 */
@@ -3869,6 +3888,26 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         }
     }
 
+    /** 无缝衔接：开关首尾静音裁剪；sink 尚未创建时由 buildAudioSink 补上。 */
+    public void setEdgeSilenceSkip(final boolean enabled) {
+        edgeSilenceSkipEnabled = enabled;
+        for (EdgeSilenceAudioProcessor processor : edgeSilenceProcessors) {
+            processor.setEnabled(enabled);
+        }
+    }
+
+    /** 播放线程回调；事件通道必须在主线程发送。 */
+    private void onEdgeSilenceSkipped(final long skippedUs) {
+        handler.post(() -> gaplessEventChannel.success((int) (skippedUs / 1000)));
+    }
+
+    /** 告诉处理器接下来的音频是不是从歌的开头开始，只有开头才剪片头静音。 */
+    private void requestEdgeSilenceStart(final boolean fromStart) {
+        for (EdgeSilenceAudioProcessor processor : edgeSilenceProcessors) {
+            processor.requestStart(fromStart);
+        }
+    }
+
     /**
      * MD3Music fork（AutoMix EQ）：设置本播放器的三频段过渡 EQ 增益（dB）。
      *
@@ -3978,6 +4017,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         seekResult = result;
         try {
             int windowIndex = index != null ? index : player.getCurrentMediaItemIndex();
+            requestEdgeSilenceStart(position == C.TIME_UNSET || position == 0);
             player.seekTo(windowIndex, position);
         } catch (RuntimeException e) {
             seekResult = null;
@@ -4017,6 +4057,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         // 归属，避免残留指向已销毁实例。
         FocusRegistry.clearOwner(this);
         focusEventChannel.endOfStream();
+        gaplessEventChannel.endOfStream();
         // MD3Music fork: 释放 MediaSession（与 player 关联）
         if (mediaSession != null) {
             mediaSession.release();

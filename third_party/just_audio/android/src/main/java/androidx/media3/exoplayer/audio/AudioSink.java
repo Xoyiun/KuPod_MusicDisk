@@ -474,6 +474,13 @@ public interface AudioSink {
   void handleDiscontinuity();
 
   /**
+   * MD3Music fork: 原生队列换到下一首，之后的数据从那一首的开头开始。
+   *
+   * <p>{@link #handleDiscontinuity()} 在拖动进度、丢弃解码数据时也会触发，不能用来判断换歌。
+   */
+  default void handleTrackBoundary() {}
+
+  /**
    * Attempts to process data from a {@link ByteBuffer}, starting from its current position and
    * ending at its limit (exclusive). The position of the {@link ByteBuffer} is advanced by the
    * number of bytes that were handled. {@link Listener#onPositionDiscontinuity()} will be called if

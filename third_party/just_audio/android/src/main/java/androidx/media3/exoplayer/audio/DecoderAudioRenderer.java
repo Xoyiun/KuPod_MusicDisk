@@ -475,6 +475,7 @@ public abstract class DecoderAudioRenderer<
   private void processFirstSampleOfStream() {
     audioSink.handleDiscontinuity();
     if (pendingOutputStreamOffsetCount != 0) {
+      audioSink.handleTrackBoundary();
       setOutputStreamOffsetUs(pendingOutputStreamOffsetsUs[0]);
       pendingOutputStreamOffsetCount--;
       System.arraycopy(

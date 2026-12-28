@@ -283,6 +283,14 @@ class AudioService {
 
   Duration get preparedCrossfadeStart => Duration.zero;
 
+  bool get usesMultiSourcePlaylist => true;
+
+  Future<void> appendGaplessNext(String url, {dynamic tag}) async {}
+
+  Future<void> clearGaplessNext() async {}
+
+  Future<void> setEdgeSilenceSkipEnabled(bool enabled) async {}
+
   Future<bool> prepareCrossfade(
     String url, {
     double speed = 1.0,

@@ -583,6 +583,15 @@ class AudioPlayer {
     return _audioFocusSubject.stream;
   }
 
+  final _edgeSilenceSkippedSubject = StreamController<Duration>.broadcast();
+  StreamSubscription<dynamic>? _edgeSilenceSkippedSubscription;
+
+  /// MD3Music fork（无缝衔接）：换到下一首时实际跳过的首尾静音长度（仅 Android）。
+  Stream<Duration> get edgeSilenceSkippedStream {
+    _ensureAudioFocusSubscription();
+    return _edgeSilenceSkippedSubject.stream;
+  }
+
   void _ensureAudioFocusSubscription() {
     final id = _id;
     if (!_isAndroid() || id == null) return;
@@ -590,6 +599,16 @@ class AudioPlayer {
     // 播放器真正激活（native 创建）后再订阅/补发。
     if (_platformValue is _IdleAudioPlayer) return;
     if (_audioFocusSubscription != null) return;
+    _edgeSilenceSkippedSubscription =
+        EventChannel('com.ryanheise.just_audio.gapless_events.$id')
+            .receiveBroadcastStream()
+            .cast<int>()
+            .listen(
+              (ms) => _edgeSilenceSkippedSubject.add(
+                Duration(milliseconds: ms),
+              ),
+              onError: (Object _) {},
+            );
     _audioFocusSubscription =
         EventChannel('com.ryanheise.just_audio.focus_events.$id')
             .receiveBroadcastStream()
@@ -638,6 +657,14 @@ class AudioPlayer {
         'gainDb': pendingGain,
         'rampMs': 0,
       });
+    }
+    // MD3Music fork（无缝衔接）：补发缓存的首尾静音开关（同理）
+    final pendingEdgeSilenceSkip = _pendingEdgeSilenceSkip;
+    if (pendingEdgeSilenceSkip != null) {
+      _pendingEdgeSilenceSkip = null;
+      // ignore: discarded_futures
+      MethodChannel('com.ryanheise.just_audio.methods.$id').invokeMethod(
+          'setEdgeSilenceSkip', {'enabled': pendingEdgeSilenceSkip});
     }
     // MD3Music fork（AutoMix EQ）：补发缓存的三频段 EQ 目标（同理）
     final pendingEq = _pendingAutomixEqDb;
@@ -1560,6 +1587,31 @@ class AudioPlayer {
     }
   }
 
+  /// MD3Music fork（无缝衔接）：播放器未就绪时缓存的首尾静音开关。
+  bool? _pendingEdgeSilenceSkip;
+
+  /// MD3Music fork（无缝衔接）：是否剪掉每首歌首尾的静音。
+  ///
+  /// 仅 Android 有实现；其它平台静默返回。
+  Future<void> setEdgeSilenceSkip(bool enabled) async {
+    if (_disposed) return;
+    if (!_isAndroid()) return;
+    _pendingEdgeSilenceSkip = enabled;
+    if (_id == null ||
+        _platformValue == null ||
+        _platformValue is _IdleAudioPlayer) {
+      return;
+    }
+    try {
+      await MethodChannel('com.ryanheise.just_audio.methods.$_id')
+          .invokeMethod('setEdgeSilenceSkip', {'enabled': enabled});
+      _pendingEdgeSilenceSkip = null;
+    } catch (e) {
+      // ignore: avoid_print
+      print('[Gapless] setEdgeSilenceSkip failed: $e');
+    }
+  }
+
   /// MD3Music fork（AutoMix EQ）：设置本播放器的三频段过渡 EQ 增益（dB）。
   ///
   /// 只在 AutoMix 交叉淡化期间由 Dart 侧按进度下发（逐播放器：main / aux 各一份），
@@ -2211,6 +2263,7 @@ class AudioPlayer {
         _id = null;
         // MD3Music fork: 取消焦点事件订阅（id 失效）
         await _audioFocusSubscription?.cancel();
+        await _edgeSilenceSkippedSubscription?.cancel();
         _audioFocusSubscription = null;
       }
     }

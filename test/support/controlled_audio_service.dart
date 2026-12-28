@@ -33,8 +33,10 @@ class ControlledAudioService {
   Stream<Duration?> get durationStream => _durationState.stream;
   Stream<bool> get playingStream => _playingState.stream;
   Stream<just_audio.PlayerState> get playerStateStream => _playerState.stream;
+  final _sequenceState =
+      StreamController<just_audio.SequenceState?>.broadcast();
   Stream<just_audio.SequenceState?> get sequenceStateStream =>
-      const Stream.empty();
+      _sequenceState.stream;
   Stream<double> get speedStream => _speedState.stream;
   Stream<bool> get crossfadingStream => _crossfadingState.stream;
   just_audio.ProcessingState get processingState => _player.processingState;
@@ -169,6 +171,44 @@ class ControlledAudioService {
   }
 
   void abortCrossfade({bool keepVolume = false}) {}
+
+  // —— 无缝衔接 ——
+  bool? edgeSilenceSkipEnabled;
+  bool usesMultiSourcePlaylist = false;
+  final List<({String url, Map<String, dynamic> tag})> gaplessAppends = [];
+  int gaplessClears = 0;
+  Object? nextGaplessAppendError;
+
+  Future<void> setEdgeSilenceSkipEnabled(bool enabled) async =>
+      edgeSilenceSkipEnabled = enabled;
+
+  Future<void> appendGaplessNext(String url, {dynamic tag}) async {
+    final error = nextGaplessAppendError;
+    nextGaplessAppendError = null;
+    if (error != null) throw error;
+    gaplessAppends.add((url: url, tag: Map<String, dynamic>.from(tag as Map)));
+  }
+
+  Future<void> clearGaplessNext() async => gaplessClears++;
+
+  final List<({double? lufs, double? peakDb})> trackLoudness = [];
+  Future<void> setTrackLoudness({double? lufs, double? peakDb}) async =>
+      trackLoudness.add((lufs: lufs, peakDb: peakDb));
+
+  Duration get position => _player.position;
+
+  /// 播放器自己播到带 [tag] 的那一项。
+  void emitCurrentTag(Map<String, dynamic> tag) => _sequenceState.add(
+    just_audio.SequenceState(
+      sequence: [
+        just_audio.AudioSource.uri(Uri.parse('https://x.example'), tag: tag),
+      ],
+      currentIndex: 0,
+      shuffleIndices: const [0],
+      shuffleModeEnabled: false,
+      loopMode: just_audio.LoopMode.off,
+    ),
+  );
   void discardPreparedCrossfade() {}
   Future<void> resetAutomixRate(double _) async {}
 
@@ -289,6 +329,7 @@ class ControlledAudioService {
     await _speedState.close();
     await _crossfadingState.close();
     await _playerState.close();
+    await _sequenceState.close();
     await _player.dispose();
   }
 

@@ -8228,6 +8228,7 @@ class _SettingsPageState extends State<SettingsPage>
             title: const Text('设备能力与当前阈值'),
             subtitle: Text(
               '${MusicHapticsService.instance.nativeAvailable ? (MusicHapticsService.instance.hasAmplitudeControl ? '马达可用，支持振幅控制（平滑波形可用）' : '马达可用，不支持振幅控制（平滑波形置灰）') : '未检测到可用马达，本功能不会生效'}'
+              '\n动态触感 ${MusicHapticsService.instance.hasPrimitiveHaptics ? '支持（清脆档随力度变化）' : '不支持（清脆档用系统预定义触感，力度固定）'}'
               '\n低频阈值 ${MusicHapticsService.instance.kickThreshold.toStringAsFixed(4)}'
               ' / 高频阈值 ${MusicHapticsService.instance.snareThreshold.toStringAsFixed(4)}',
             ),

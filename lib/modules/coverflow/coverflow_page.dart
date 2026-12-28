@@ -13,7 +13,10 @@ import '../../core/glass/glass_mode.dart';
 import '../../core/layout/bottom_chrome_scope.dart';
 import '../../core/layout/glass_dock_raise.dart';
 import '../../core/layout/responsive_layout.dart';
+import '../../core/theme/app_dimens.dart';
+import '../../core/utils/app_haptics.dart';
 import '../../core/utils/song_detail_nav.dart';
+import '../../data/repositories/settings_repository.dart';
 import '../../providers/kugou_provider.dart';
 import '../../providers/player_provider.dart';
 import '../../services/kugou_api/kugou_models.dart';
@@ -22,6 +25,7 @@ import '../personal_fm/personal_fm_core.dart'
     show FmStation, PersonalFmWidgetActions, kFmStations;
 import '../player/full_player_route.dart';
 import '../../widgets/glass/glass_controls.dart';
+import '../../widgets/m3e_sort_sheet.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
 import 'coverflow_source.dart';
 
@@ -43,8 +47,8 @@ int kCoverFlowIndex = 0;
 
 /// 封面流 Tab 页：以 CoverFlow 3D 封面流展示歌单源内容。
 ///
-/// 歌单源由设置页「主页管理 → 封面流」选择（[kCoverFlowSource]，默认
-/// 每日推荐）；私人FM 细分档（红心/探索/小众）摊平为独立源值（口径同
+/// 歌单源可在设置页「主页管理 → 封面流」或本页右上角下拉选择
+/// （[kCoverFlowSource]，默认每日推荐）；私人FM 细分档（红心/探索/小众）摊平为独立源值（口径同
 /// StartupAutoPlaySource），档位映射见 [CoverFlowSource.fmStationIndex]。
 /// 数据复用 [KugouProvider] 既有列表与缓存，不新增 API。
 /// 私人FM / 刷歌推荐在接近列表末尾时自动补货（[_CoverFlowPageState._maybeLoadMore]）；
@@ -232,6 +236,12 @@ class _CoverFlowPageState extends State<CoverFlowPage> {
               title: '封面流',
               opaque: true,
               chrome: GlassAppBarChrome.always,
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                  child: _buildSourceButton(source, glass: glass),
+                ),
+              ],
             ),
       body: Stack(
         children: [
@@ -301,8 +311,49 @@ class _CoverFlowPageState extends State<CoverFlowPage> {
                       ),
               ),
             ),
+          // 横屏沉浸态没有顶栏：右上角同样浮一枚数据源图标钮（与竖屏顶栏
+          // actions 同一颗控件）；48dp 槽位与左上返回键对齐，玻璃态是正圆
+          // 玻璃钮、非玻璃态是淡色图标。
+          if (isLandscape)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                left: false,
+                child: _buildSourceButton(source, glass: glass),
+              ),
+            ),
         ],
       ),
+    );
+  }
+
+  /// 封面流右上角数据源按钮：图标钮，点击展开下拉菜单。
+  ///
+  /// 与设置页「主页管理 → 封面流 → 歌单源」共用同一条链路：选中后写
+  /// [SettingsRepository.setCoverFlowSourceRaw] 并更新全局 [kCoverFlowSource]，
+  /// 页面 [_CoverFlowPageState._onSourceChanged] 随即复位位置并按新源拉取。
+  /// 非玻璃触屏（M3E 面板）/ 液态玻璃（prism 锚定菜单）/ TV（底部弹层）三态
+  /// 由 [M3ESortButton] 统一承接。
+  Widget _buildSourceButton(CoverFlowSource source, {required bool glass}) {
+    return M3ESortButton<CoverFlowSource>(
+      key: const ValueKey('coverflow-source-dropdown'),
+      glass: glass,
+      tooltip: '切换歌单源',
+      icon: Icons.auto_awesome_motion,
+      current: source,
+      options: [
+        for (final item in CoverFlowSource.values)
+          (value: item, label: item.label),
+      ],
+      onPicked: (next) {
+        if (next == kCoverFlowSource.value) return;
+        AppHaptics.lightImpact(HapticCategory.control);
+        // ignore: discarded_futures
+        SettingsRepository().setCoverFlowSourceRaw(next.rawValue);
+        kCoverFlowSource.value = next;
+      },
     );
   }
 

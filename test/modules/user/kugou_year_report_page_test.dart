@@ -177,6 +177,63 @@ void main() {
     });
   });
 
+  testWidgets('比 9:16 宽的画面里网页置中成直式，旋转时不重新载入', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var created = 0;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+      call,
+    ) async {
+      if (call.method == 'create') return ++created;
+      if (call.method == 'resize') return call.arguments;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        null,
+      ),
+    );
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Future<Rect> show(int year, Size size) async {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: KugouYearReportPage(
+            key: ValueKey(year),
+            report: KugouYearReportDocument(
+              year: year,
+              url: report.url,
+              account: report.account,
+              dataPath: report.dataPath,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.getRect(find.byType(AndroidView));
+    }
+
+    for (final year in [2025, 2026]) {
+      created = 0;
+      // 平板横放、直放：中间 9:16 的直式区域。
+      for (final size in const [Size(1000, 624), Size(624, 1000)]) {
+        final rect = await show(year, size);
+        expect(rect.height, size.height);
+        expect(rect.width, closeTo(size.height * 9 / 16, 0.01));
+        expect(rect.center.dx, closeTo(size.width / 2, 0.01));
+      }
+      // 9:16 与更窄的手机照常铺满。
+      for (final size in const [Size(450, 800), Size(400, 870)]) {
+        expect(await show(year, size), Offset.zero & size);
+      }
+      expect(created, 1);
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('退到后台通知网页；返回先补存当前页；存图没回应时再按一次只退一层', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final messenger = tester.binding.defaultBinaryMessenger;

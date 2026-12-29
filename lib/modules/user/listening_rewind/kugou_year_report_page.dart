@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -17,6 +18,13 @@ import '../../../widgets/glass/glass_sheet.dart';
 import 'kugou_year_report.dart';
 
 const String _viewType = 'com.kupod.musicdisk/year_report';
+
+/// 网页在 [available] 里应占的大小；最宽到 9:16，再宽就置中留边。
+///
+/// 网页按直式手机设计，更宽时有的年份会错位，有的会把内容转 90 度。
+@visibleForTesting
+Size kugouYearReportPageSize(Size available) =>
+    Size(min(available.width, available.height * 9 / 16), available.height);
 
 /// 打开原版年报；网页由原生视图显示，返回与分享由这里处理。
 class KugouYearReportPage extends StatefulWidget {
@@ -129,21 +137,31 @@ class _KugouYearReportPageState extends State<KugouYearReportPage> {
       ),
       child: ColoredBox(
         color: Colors.black,
-        child: AndroidView(
-          viewType: _viewType,
-          layoutDirection: TextDirection.ltr,
-          creationParams: <String, Object>{
-            'url': widget.report.url,
-            'userId': widget.report.account,
-            'dataPath': widget.report.dataPath,
-            'archivePath': widget.report.archivePath,
-            'statusBarHeight': MediaQuery.viewPaddingOf(context).top,
-          },
-          creationParamsCodec: const StandardMessageCodec(),
-          gestureRecognizers: {
-            Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-          },
-          onPlatformViewCreated: _onViewCreated,
+        // 旋转时只改大小、不换结构，网页才不会重新载入。
+        child: LayoutBuilder(
+          builder: (context, constraints) => Center(
+            child: SizedBox.fromSize(
+              size: kugouYearReportPageSize(constraints.biggest),
+              child: AndroidView(
+                viewType: _viewType,
+                layoutDirection: TextDirection.ltr,
+                creationParams: <String, Object>{
+                  'url': widget.report.url,
+                  'userId': widget.report.account,
+                  'dataPath': widget.report.dataPath,
+                  'archivePath': widget.report.archivePath,
+                  'statusBarHeight': MediaQuery.viewPaddingOf(context).top,
+                },
+                creationParamsCodec: const StandardMessageCodec(),
+                gestureRecognizers: {
+                  Factory<OneSequenceGestureRecognizer>(
+                    EagerGestureRecognizer.new,
+                  ),
+                },
+                onPlatformViewCreated: _onViewCreated,
+              ),
+            ),
+          ),
         ),
       ),
     ),

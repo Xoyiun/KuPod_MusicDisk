@@ -14,35 +14,10 @@ String _formatNumber(num value) {
 
 String _shortDate(DateTime day) => '${day.month}月${day.day}日';
 
-String _monthName(int month) {
-  const names = [
-    '一月',
-    '二月',
-    '三月',
-    '四月',
-    '五月',
-    '六月',
-    '七月',
-    '八月',
-    '九月',
-    '十月',
-    '十一月',
-    '十二月',
-  ];
-  return names[(month - 1).clamp(0, 11)];
-}
-
 String _monthShort(int month) => '$month月';
-
-String _weekdayName(int weekday) {
-  const names = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
-  return names[(weekday - 1).clamp(0, 6)];
-}
 
 String _playsLabel(int plays) =>
     plays == 1 ? '1次播放' : '${_formatNumber(plays)} 次播放';
-
-String _streakLabel(int days) => days == 1 ? '1天' : '连续 $days 天';
 
 /// 幻灯片内容，按块依次上浮淡入。
 class _Column extends StatelessWidget {
@@ -379,86 +354,7 @@ class _StatGrid extends StatelessWidget {
   }
 }
 
-/// 十二个月的收听柱状图，[highlight] 以完整强调色突出。
-class _MonthChart extends StatelessWidget {
-  const _MonthChart({
-    required this.plays,
-    required this.highlight,
-    required this.accent,
-  });
-
-  final Map<int, int> plays;
-  final int highlight;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final peak = plays.values.fold(0, math.max);
-    final labelStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
-      fontWeight: FontWeight.w600,
-      color: accent.withValues(alpha: 0.8),
-    );
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final compact = _isCompactLandscape(context);
-    return ExcludeSemantics(
-      child: SizedBox(
-        height: compact ? 140 : 180,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (var month = 1; month <= 12; month++) ...[
-              if (month > 1) const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween(begin: reduced ? 1 : 0, end: 1),
-                          duration: reduced
-                              ? Duration.zero
-                              : Duration(milliseconds: 300 + month * 45),
-                          curve: Curves.easeOutCubic,
-                          builder: (context, t, _) => FractionallySizedBox(
-                            heightFactor:
-                                peak <= 0 || (plays[month] ?? 0) <= 0
-                                ? 0
-                                : math.max(
-                                        0.04,
-                                        (plays[month] ?? 0) / peak,
-                                      ) *
-                                      t,
-                            child: DecoratedBox(
-                              decoration: ShapeDecoration(
-                                color: month == highlight
-                                    ? accent
-                                    : accent.withValues(alpha: 0.3),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              child: const SizedBox(width: double.infinity),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text('$month', style: labelStyle),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 每个月份旁边显示当月播放最多的艺人，两列排列。
+/// 每个月份旁边显示当月播放最多的艺人，竖屏两列、矮横屏四列。
 class _MonthArtists extends StatelessWidget {
   const _MonthArtists({required this.months, required this.artwork});
 
@@ -470,6 +366,8 @@ class _MonthArtists extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final color = DefaultTextStyle.of(context).style.color;
+    // 矮横屏放不下六行，改为四列三行。
+    final compact = _isCompactLandscape(context);
     Widget row((String, String) entry) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -489,7 +387,7 @@ class _MonthArtists extends StatelessWidget {
                 ),
                 Text(
                   entry.$2,
-                  maxLines: 2,
+                  maxLines: compact ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
@@ -502,28 +400,33 @@ class _MonthArtists extends StatelessWidget {
         ],
       ),
     );
-    final half = (months.length / 2).ceil();
+    final columns = compact ? 4 : 2;
+    final perColumn = (months.length / columns).ceil();
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(children: [for (final e in months.take(half)) row(e)]),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(children: [for (final e in months.skip(half)) row(e)]),
-        ),
+        for (var column = 0; column < columns; column++) ...[
+          if (column > 0) const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              children: [
+                for (final entry
+                    in months.skip(column * perColumn).take(perColumn))
+                  row(entry),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
 class _Fact extends StatelessWidget {
-  const _Fact({required this.label, required this.value, this.detail});
+  const _Fact({required this.label, required this.value});
 
   final String label;
   final String value;
-  final String? detail;
 
   @override
   Widget build(BuildContext context) {
@@ -539,7 +442,7 @@ class _Fact extends StatelessWidget {
           ),
         ),
         Text(
-          detail == null ? value : '$value · $detail',
+          value,
           style: textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w700,
             color: color,

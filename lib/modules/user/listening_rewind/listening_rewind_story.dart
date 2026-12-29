@@ -4,47 +4,33 @@ enum _Slide {
   intro,
   total,
   yearNumbers,
-  months,
   topArtist,
   artists,
   monthlyArtists,
-  loyal,
   topTrack,
   tracks,
   album,
   firstSong,
-  discoveries,
-  rhythm,
   replay,
-  cloud,
   outro,
 }
 
-/// 自然年会在常规亮点之间插入年度专属页；数据不足的分项直接省略。
-List<_Slide> _slidesFor(
-  ListeningRewind rewind,
-  List<ListeningCloudTrack> cloudTracks,
-) {
-  final year = rewind.year;
+/// 年度报告会插入专属页；数据不足的分项直接省略。
+List<_Slide> _slidesFor(ListeningRewind rewind) {
+  final report = rewind.report;
   return [
     _Slide.intro,
-    _Slide.total,
-    if (year != null) _Slide.yearNumbers,
-    if (year != null && rewind.monthlyPlays.length >= 2) _Slide.months,
+    if (report != null || rewind.plays > 0) _Slide.total,
+    if (report != null) _Slide.yearNumbers,
     if (rewind.topArtists.isNotEmpty) _Slide.topArtist,
     if (rewind.topArtists.length >= 3) _Slide.artists,
-    if (year != null && year.monthlyTopArtists.length >= 2)
+    if (report != null && report.monthlyTopArtists.length >= 2)
       _Slide.monthlyArtists,
-    if (year != null && year.loyalArtist != null && year.loyalArtistDays > 1)
-      _Slide.loyal,
-    if (rewind.summary.tracks.isNotEmpty) _Slide.topTrack,
-    if (rewind.summary.tracks.length >= 3) _Slide.tracks,
+    if (rewind.tracks.isNotEmpty) _Slide.topTrack,
+    if (rewind.tracks.length >= 3) _Slide.tracks,
     if (rewind.topAlbums.isNotEmpty) _Slide.album,
-    if (year?.firstPlay != null) _Slide.firstSong,
-    if (rewind.newArtists.isNotEmpty) _Slide.discoveries,
-    if (rewind.peakDay != null) _Slide.rhythm,
-    if (rewind.replay != null) _Slide.replay,
-    if (cloudTracks.isNotEmpty) _Slide.cloud,
+    if (report?.firstPlay != null) _Slide.firstSong,
+    if (report?.replay != null) _Slide.replay,
     _Slide.outro,
   ];
 }
@@ -52,17 +38,9 @@ List<_Slide> _slidesFor(
 /// 全屏故事回顾：6 秒自动推进；减弱动效关闭自动推进并直接切页。
 /// 点击左右三分之一翻页、长按暂停、滑动翻页；保留 Windows 滚轮、键盘与 TV 焦点。
 class _RewindStory extends StatefulWidget {
-  const _RewindStory({
-    required this.rewind,
-    required this.cloudTracks,
-    required this.period,
-    required this.now,
-  });
+  const _RewindStory({required this.rewind});
 
   final ListeningRewind rewind;
-  final List<ListeningCloudTrack> cloudTracks;
-  final ListeningRewindPeriod period;
-  final DateTime now;
 
   @override
   State<_RewindStory> createState() => _RewindStoryState();
@@ -73,10 +51,7 @@ class _RewindStoryState extends State<_RewindStory>
   static const int _slideDurationMs = 6000;
   static const int _tickMs = 250;
 
-  late final List<_Slide> _slides = _slidesFor(
-    widget.rewind,
-    widget.cloudTracks,
-  );
+  late final List<_Slide> _slides = _slidesFor(widget.rewind);
   final PageController _pages = PageController();
   final FocusNode _storyFocus = FocusNode(debugLabel: 'rewind/story');
   final GlobalKey _captureKey = GlobalKey();
@@ -95,12 +70,6 @@ class _RewindStoryState extends State<_RewindStory>
   bool _tickerEnabled = true;
   bool _depsInitialized = false;
   AppLifecycleState _lifecycle = AppLifecycleState.resumed;
-
-  String get _rangeLabel => listeningRewindPeriodLabel(
-    widget.period,
-    year: widget.rewind.range.start.year,
-    now: widget.now,
-  );
 
   @override
   void initState() {
@@ -295,11 +264,7 @@ class _RewindStoryState extends State<_RewindStory>
       useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _RewindShareSheet(
-        rewind: widget.rewind,
-        period: widget.period,
-        now: widget.now,
-      ),
+      builder: (_) => _RewindShareSheet(rewind: widget.rewind),
     );
     if (!mounted) return;
     if (shareSlide == true) {
@@ -324,8 +289,8 @@ class _RewindStoryState extends State<_RewindStory>
       if (!mounted) return;
       final result = await ShareCardExporter.sharePng(
         bytes,
-        fileName: 'KuPod_MusicDisk_年度回顾_${_rangeLabel}_当前页',
-        text: '我的 $_rangeLabel 收听回顾',
+        fileName: 'KuPod_MusicDisk_回顾_${widget.rewind.label}_当前页',
+        text: '我的 ${widget.rewind.label} 收听回顾',
         sharePositionOrigin: _rectOf(_shareButtonKey.currentContext),
       );
       if (mounted) _showShareResult(result);
@@ -407,8 +372,6 @@ class _RewindStoryState extends State<_RewindStory>
                                 ),
                                 slide: _slides[index],
                                 rewind: widget.rewind,
-                                cloudTracks: widget.cloudTracks,
-                                period: widget.period,
                                 palette: palettes[index],
                               ),
                             ),

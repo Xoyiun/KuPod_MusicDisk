@@ -38,15 +38,11 @@ class _RewindSlide extends StatelessWidget {
     super.key,
     required this.slide,
     required this.rewind,
-    required this.cloudTracks,
-    required this.period,
     required this.palette,
   });
 
   final _Slide slide;
   final ListeningRewind rewind;
-  final List<ListeningCloudTrack> cloudTracks;
-  final ListeningRewindPeriod period;
   final _RewindPalette palette;
 
   @override
@@ -86,17 +82,10 @@ class _RewindSlide extends StatelessWidget {
 
   Widget _content(BuildContext context, {required bool compact}) {
     final report = rewind.report;
-    final tracks = rewind.summary.tracks;
-    final artwork = rewind.summary.artistArtwork;
-    final yearDetails = rewind.year;
-    final yearLabel = '${rewind.range.start.year}';
-    String tracksLabel(int count) => count == 1 ? '1首曲目' : '$count 首曲目';
-    String daysLabel(int count) => count == 1 ? '1天活跃' : '$count 天活跃';
+    final tracks = rewind.tracks;
+    final artwork = rewind.artistArtwork;
     String hoursLabel(int hours) =>
         hours == 1 ? '大约1小时的音乐' : '大约 $hours 小时的音乐';
-    String newArtistsBody(int count) =>
-        count == 1 ? '你发现了1位新艺术家' : '你发现了 $count 位新艺术家';
-    String loyalBody(int days) => days == 1 ? '有1天陪伴你' : '有 $days 天陪伴你';
 
     /// 单封面人物/歌曲页：竖屏保持居中上下排；矮横屏改为封面在左、
     /// 文案在右，避免大封面把内容顶出首屏。
@@ -153,27 +142,26 @@ class _RewindSlide extends StatelessWidget {
 
     switch (slide) {
       case _Slide.intro:
-        if (yearDetails != null) {
-          return _Column(
-            center: true,
-            children: [
-              const _Eyebrow('年度回顾'),
-              _Headline('你的 $yearLabel 音乐年鉴', size: _Size.huge),
-              const _Body('你今年播放的一切，从第一首歌到收听最多的月份。'),
-              if (report != null)
-                _Pill('数据来自酷狗概念版年度报告', color: palette.foreground),
-            ],
-          );
-        }
+        final updatedOn = rewind.updatedOn;
         return _Column(
           center: true,
           children: [
-            _Eyebrow(listeningRewindPeriodLabel(period)),
-            const _Headline('你的回顾', size: _Size.huge),
-            _Body(
-              '回顾从 ${_shortDate(rewind.range.start)} 到 '
-              '${_shortDate(rewind.range.lastDay)} 你播放的内容。',
+            _Eyebrow(report != null ? '年度回顾' : '听歌时光机'),
+            _Headline(
+              report != null
+                  ? '你的 ${report.year} 音乐年鉴'
+                  : '你的${rewind.label}',
+              size: _Size.huge,
             ),
+            _Body(
+              report != null
+                  ? '你这一年播放的一切，从第一首歌到每个月的最爱。'
+                  : '由时光机排行里的 ${tracks.length} 首歌整理而成。',
+            ),
+            if (report != null)
+              _Pill('数据来自酷狗概念版年度报告', color: palette.foreground)
+            else if (updatedOn != null)
+              _Pill('更新于 $updatedOn', color: palette.foreground),
           ],
         );
       case _Slide.yearNumbers:
@@ -182,71 +170,40 @@ class _RewindSlide extends StatelessWidget {
             const _Headline('你的年度数据'),
             _StatGrid(
               stats: [
-                (rewind.songCount, '歌曲'),
-                (rewind.artistCount, '艺术家'),
-                // 年报只给最爱的专辑，没有专辑总数。
-                if (report == null) (rewind.topAlbums.length, '专辑'),
-                (rewind.activeDays, '有音乐的天数'),
+                (report!.songs, '歌曲'),
+                // 2025 年的报告没有歌手总数。
+                if (report.artists > 0) (report.artists, '艺术家'),
+                (report.days, '有音乐的天数'),
               ],
               format: _formatNumber,
             ),
             // 占比不足 1% 会读成「0%」，不展示。
-            if (rewind.activeDayShare >= 1)
+            if (report.activeDayShare >= 1)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: _Pill(
-                  '你有 ${rewind.activeDayShare}% 的日子在听音乐',
+                  '你有 ${report.activeDayShare}% 的日子在听音乐',
                   color: palette.foreground,
                 ),
               ),
           ],
         );
-      case _Slide.months:
-        final biggest = rewind.biggestMonth!;
-        return _Column(
-          children: [
-            const _Headline('逐月回顾'),
-            _MonthChart(
-              plays: rewind.monthlyPlays,
-              highlight: biggest,
-              accent: palette.foreground,
-            ),
-            _Body('你播放最多的月份是 ${_monthName(biggest)}'),
-          ],
-        );
       case _Slide.monthlyArtists:
-        final months = yearDetails!.monthlyTopArtists.keys.toList()..sort();
+        final months = report!.monthlyTopArtists.keys.toList()..sort();
         return _Column(
           children: [
             const _Headline('月度艺术家'),
             _MonthArtists(
               months: [
                 for (final month in months)
-                  (_monthShort(month), yearDetails.monthlyTopArtists[month]!),
+                  (_monthShort(month), report.monthlyTopArtists[month]!),
               ],
               artwork: artwork,
             ),
           ],
         );
-      case _Slide.loyal:
-        final name = yearDetails!.loyalArtist!;
-        return feature(
-          eyebrow: const _Eyebrow('始终在你身边'),
-          artwork: _Artwork(
-            uri: artwork[name],
-            size: compact ? 132 : 200,
-            artist: true,
-          ),
-          details: [
-            _Headline(name, size: _Size.large),
-            _Pill(
-              loyalBody(yearDetails.loyalArtistDays),
-              color: palette.foreground,
-            ),
-          ],
-        );
       case _Slide.firstSong:
-        final first = yearDetails!.firstPlay!;
+        final first = report!.firstPlay!;
         return feature(
           eyebrow: const _Eyebrow('你的一年从这里开始'),
           artwork: _Artwork(
@@ -257,39 +214,40 @@ class _RewindSlide extends StatelessWidget {
             _Headline(first.track.title, size: _Size.large),
             _Body(first.track.artist),
             _Pill(
-              '你第一个收听日 ${_shortDate(first.day)} 播放最多的歌曲',
+              '${_shortDate(first.day)} 播放的第一首歌',
               color: palette.foreground,
             ),
           ],
         );
       case _Slide.total:
-        final change = rewind.changePercent;
-        final minutes = report?.minutes;
+        if (report == null) {
+          return _Column(
+            center: true,
+            children: [
+              const _Eyebrow('上榜的歌一共播放了'),
+              _CountUp(
+                value: rewind.plays,
+                format: _formatNumber,
+                fontSize: compact ? 56 : null,
+              ),
+              const _Headline('次'),
+              _Body('${tracks.length} 首歌 · ${rewind.topArtists.length} 位艺术家'),
+            ],
+          );
+        }
         return _Column(
           center: true,
           children: [
-            _Eyebrow(minutes == null ? '你播放了' : '你收听了'),
+            const _Eyebrow('你收听了'),
             _CountUp(
-              value: minutes ?? rewind.summary.plays,
+              value: report.minutes,
               format: _formatNumber,
               fontSize: compact ? 56 : null,
             ),
-            _Headline(minutes == null ? '次' : '分钟'),
-            if (minutes != null && minutes >= 60)
-              _Body(hoursLabel((minutes / 60).round())),
-            if (change != null)
-              _Pill(
-                change.abs() < 5
-                    ? '与上一时间段大致相同'
-                    : change > 0
-                    ? '比上一时间段多 $change%'
-                    : '比上一时间段少 ${change.abs()}%',
-                color: palette.foreground,
-              ),
-            _Body(
-              '${tracksLabel(rewind.songCount)} · '
-              '${daysLabel(rewind.activeDays)}',
-            ),
+            const _Headline('分钟'),
+            if (report.minutes >= 60)
+              _Body(hoursLabel((report.minutes / 60).round())),
+            _Body('${report.songs} 首曲目 · ${report.days} 天活跃'),
           ],
         );
       case _Slide.topArtist:
@@ -303,14 +261,7 @@ class _RewindSlide extends StatelessWidget {
           ),
           details: [
             _Headline(top.key, size: _Size.large),
-            if (top.value > 0)
-              _Body(
-                [
-                  _playsLabel(top.value),
-                  if (rewind.topArtistShare > 0)
-                    '占你播放次数的 ${rewind.topArtistShare}%',
-                ].join(' · '),
-              ),
+            if (top.value > 0) _Body(_playsLabel(top.value)),
           ],
         );
       case _Slide.artists:
@@ -379,87 +330,8 @@ class _RewindSlide extends StatelessWidget {
             ),
           ],
         );
-      case _Slide.discoveries:
-        final count = rewind.newArtists.length;
-        if (compact) {
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: _Column(
-                  center: false,
-                  children: [
-                    const _Eyebrow('新发现'),
-                    _CountUp(
-                      value: count,
-                      format: _formatNumber,
-                      fontSize: 64,
-                    ),
-                    _Body(newArtistsBody(count)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 32),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final name in rewind.newArtists.take(3))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _RankedRow(
-                          artwork: _Artwork(
-                            uri: artwork[name],
-                            size: 40,
-                            artist: true,
-                          ),
-                          title: name,
-                          subtitle: _playsLabel(
-                            rewind.summary.artists[name] ?? 0,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        }
-        return _Column(
-          center: true,
-          children: [
-            const _Eyebrow('新发现'),
-            _CountUp(value: count, format: _formatNumber),
-            _Body(newArtistsBody(count)),
-            for (final name in rewind.newArtists.take(3))
-              _RankedRow(
-                artwork: _Artwork(uri: artwork[name], size: 48, artist: true),
-                title: name,
-                subtitle: _playsLabel(rewind.summary.artists[name] ?? 0),
-              ),
-          ],
-        );
-      case _Slide.rhythm:
-        final weekday = rewind.favoriteWeekday;
-        return _Column(
-          children: [
-            const _Headline('你的收听节奏'),
-            _Fact(
-              label: '播放最多的一天',
-              value: _shortDate(rewind.peakDay!),
-              detail: _playsLabel(rewind.peakDayPlays),
-            ),
-            if (weekday != null)
-              _Fact(label: '最喜欢的日子', value: _weekdayName(weekday)),
-            _Fact(
-              label: '最长连续天数',
-              value: _streakLabel(rewind.longestStreak),
-            ),
-          ],
-        );
       case _Slide.replay:
-        final replay = rewind.replay!;
+        final replay = report!.replay!;
         return feature(
           eyebrow: const _Eyebrow('单曲循环'),
           artwork: _Artwork(
@@ -475,51 +347,25 @@ class _RewindSlide extends StatelessWidget {
             ),
           ],
         );
-      case _Slide.cloud:
-        return rankedColumns(
-          _Column(
-            children: [
-              const _Headline('云端历史里的其他歌曲'),
-              _Body(
-                '本机没有记录的 ${_formatNumber(cloudTracks.length)} 首，'
-                '不计入播放次数',
-              ),
-            ],
-          ),
-          [
-            for (final cloud in cloudTracks.take(5))
-              _RankedRow(
-                artwork: _Artwork(
-                  uri: cloud.track.artwork,
-                  size: compact ? 40 : 56,
-                ),
-                title: cloud.track.title,
-                subtitle: [
-                  if (cloud.track.artist.isNotEmpty) cloud.track.artist,
-                  if (cloud.totalPlays > 0)
-                    '云端累计 ${_formatNumber(cloud.totalPlays)} 次',
-                ].join(' · '),
-              ),
-          ],
-        );
       case _Slide.outro:
-        final biggestMonth = rewind.biggestMonth;
         final headline = _Headline(
-          yearDetails != null ? '这就是你的 $yearLabel' : '这就是你的回顾',
+          report != null ? '这就是你的 ${report.year}' : '这就是你的回顾',
           size: _Size.large,
         );
         final body = _Body(
-          yearDetails != null
-              ? '为又一年的好音乐干杯。'
-              : '继续收听。你的下一次回顾已经在形成中。',
+          report != null ? '为又一年的好音乐干杯。' : '继续收听，下一次打开会有新的变化。',
         );
         final facts = <Widget>[
-          _Fact(
-            label: report == null ? '你播放了' : '你收听了',
-            value: report == null
-                ? '${_formatNumber(rewind.summary.plays)} 次'
-                : '${_formatNumber(report.minutes)} 分钟',
-          ),
+          if (report != null)
+            _Fact(
+              label: '你收听了',
+              value: '${_formatNumber(report.minutes)} 分钟',
+            )
+          else if (rewind.plays > 0)
+            _Fact(
+              label: '上榜歌曲播放了',
+              value: '${_formatNumber(rewind.plays)} 次',
+            ),
           if (rewind.topArtists.isNotEmpty)
             _Fact(
               label: '你最爱的艺术家',
@@ -530,22 +376,11 @@ class _RewindSlide extends StatelessWidget {
               label: '你最爱的歌曲',
               value: tracks.first.track.title,
             ),
-          if (yearDetails != null && biggestMonth != null)
-            _Fact(
-              label: '最多的月份',
-              value: _monthName(biggestMonth),
-            ),
-          if (rewind.longestStreak > 1)
-            _Fact(
-              label: '最长连续天数',
-              value: _streakLabel(rewind.longestStreak),
-            ),
         ];
         if (!compact) {
           return _Column(children: [headline, body, ...facts]);
         }
-        // 5 项事实在矮横屏用三列（2/2/1），避免纵向超出首屏被裁断。
-        final columns = facts.length >= 5 ? 3 : 2;
+        const columns = 2;
         final perColumn = (facts.length / columns).ceil();
         Widget factsColumn(List<Widget> items) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,

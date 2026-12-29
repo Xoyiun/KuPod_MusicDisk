@@ -7,8 +7,9 @@
     return host.superCall(String(cmd), json === undefined ? '' : String(json));
   };
 
-  // 首次返回时页面会弹窗介绍在酷狗里怎么再找到年报，这里用不上；标成已看过，直接返回。
-  localStorage.setItem('backDialog', '1');
+  // 首次返回时页面会弹窗介绍在酷狗里怎么再找到年报，这里用不上；标成刚看过，直接返回。
+  // 2026 年只看有没有标记，2025 年看标记的时间，满一天会再弹，所以每次打开都重写。
+  localStorage.setItem('backDialog', String(Date.now()));
 
   // 页面按核心数与内存分三档画质，两项都到 8 才用最高档（分辨率与帧率上限最高）。
   ['hardwareConcurrency', 'deviceMemory'].forEach(function (name) {
@@ -18,7 +19,7 @@
   var open = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     var args = Array.prototype.slice.call(arguments);
-    if (String(url).indexOf('/v1/user_year/get_youth_data') >= 0) {
+    if (/\/v1\/user_year\/get_(youth_)?data/.test(String(url))) {
       args[1] = location.origin + '/__kupod/report';
     }
     return open.apply(this, args);
@@ -57,7 +58,6 @@
   }, true);
 
   // 当前页的标识（序号-页名-面）；加载页与翻页动画中返回空串。
-  // 画面宽大于高时网页会把内容转 90 度，标识后面再加上「 rotated」。
   window.__kupodPage = function () {
     try {
       var root = document.querySelector('[class*="Container_wrap"]');
@@ -71,8 +71,7 @@
         if (!page || page.name === 'loading' || window.animating) return '';
         var side = (state.readingCursorByPage || {})[page.name];
         var index = ('0' + state.animateIndex).slice(-2);
-        var rotated = document.querySelector('[data-yrs-rotated="1"]');
-        return index + '-' + page.name + (side ? '-' + side : '') + (rotated ? ' rotated' : '');
+        return index + '-' + page.name + (side ? '-' + side : '');
       }
     } catch (e) {}
     return '';

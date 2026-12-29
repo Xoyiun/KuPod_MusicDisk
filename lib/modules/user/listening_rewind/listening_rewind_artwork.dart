@@ -1,9 +1,7 @@
 /// 收听回顾封面补全。
 ///
-/// 统计库 `play_records.artwork_uri` 可能为空（旧库升级前的记录、或播放时歌曲
-/// 尚未带封面）或为旧的失效地址，导致回顾页里的歌曲/歌手/专辑图片全部落成
-/// 占位图。这里在读取回顾后在后台按 `song_id`/`mixsongid`/歌名歌手，从本地
-/// 播放历史与在线歌曲详情补全封面，并回写到 [ListeningRewind] 的各处引用。
+/// 酷狗的回顾数据可能缺少封面或带有失效地址。读取回顾后在后台按歌曲标识、
+/// 歌名歌手，从本地播放历史与在线歌曲详情补全，并回写到 [ListeningRewind]。
 library;
 
 import 'dart:async';
@@ -229,7 +227,7 @@ class ListeningRewindArtworkResolver {
       targets.putIfAbsent(_identity(track), () => track);
     }
 
-    final tracks = rewind.summary.tracks;
+    final tracks = rewind.tracks;
     for (final total in tracks.take(8)) {
       add(total.track);
     }
@@ -242,8 +240,8 @@ class ListeningRewindArtworkResolver {
         }
       }
     }
-    add(rewind.replay?.track);
-    add(rewind.year?.firstPlay?.track);
+    add(rewind.report?.replay?.track);
+    add(rewind.report?.firstPlay?.track);
     void addArtist(String? name) {
       if (name == null || name.isEmpty) return;
       for (final total in tracks) {
@@ -256,10 +254,6 @@ class ListeningRewindArtworkResolver {
 
     for (final artist in rewind.topArtists.take(8)) {
       addArtist(artist.key);
-    }
-    addArtist(rewind.year?.loyalArtist);
-    for (final artist in rewind.newArtists.take(3)) {
-      addArtist(artist);
     }
     return targets;
   }
@@ -384,9 +378,8 @@ class ListeningRewindArtworkResolver {
           : track.withArtwork(artwork);
     }
 
-    final summary = rewind.summary;
     final enrichedTracks = <ListeningTrackTotal>[
-      for (final total in summary.tracks)
+      for (final total in rewind.tracks)
         ListeningTrackTotal(
           track: apply(total.track),
           plays: total.plays,
@@ -398,10 +391,6 @@ class ListeningRewindArtworkResolver {
     if (_onlineEnabled()) {
       final artistNames = <String>{
         for (final artist in rewind.topArtists.take(8)) artist.key,
-        for (final artist in rewind.newArtists.take(3)) artist,
-        if (rewind.year?.loyalArtist != null &&
-            rewind.year!.loyalArtist!.isNotEmpty)
-          rewind.year!.loyalArtist!,
       }.toList();
       await _forEachLimited(artistNames, 4, (name) async {
         try {
@@ -416,8 +405,8 @@ class ListeningRewindArtworkResolver {
       });
     }
 
-    final artistArtwork = Map<String, String?>.of(summary.artistArtwork);
-    for (final artist in summary.artists.keys) {
+    final artistArtwork = Map<String, String?>.of(rewind.artistArtwork);
+    for (final MapEntry(key: artist) in rewind.topArtists) {
       final avatar = avatars[artist];
       if (avatar != null) {
         artistArtwork[artist] = avatar;
@@ -461,42 +450,35 @@ class ListeningRewindArtworkResolver {
         ),
     ];
 
-    final replay = rewind.replay;
-    final year = rewind.year;
-    final firstPlay = year?.firstPlay;
+    final report = rewind.report;
+    final replay = report?.replay;
+    final firstPlay = report?.firstPlay;
     return ListeningRewind(
-      range: rewind.range,
-      summary: ListeningSummary(
-        plays: summary.plays,
-        tracks: enrichedTracks,
-        artists: summary.artists,
-        artistArtwork: artistArtwork,
-        days: summary.days,
-      ),
-      previousPlays: rewind.previousPlays,
+      label: rewind.label,
+      tracks: enrichedTracks,
       topArtists: rewind.topArtists,
       topAlbums: enrichedAlbums,
-      newArtists: rewind.newArtists,
-      longestStreak: rewind.longestStreak,
-      peakDay: rewind.peakDay,
-      peakDayPlays: rewind.peakDayPlays,
-      favoriteWeekday: rewind.favoriteWeekday,
-      replay: replay == null
+      artistArtwork: artistArtwork,
+      plays: rewind.plays,
+      updatedOn: rewind.updatedOn,
+      report: report == null
           ? null
-          : ListeningReplay(apply(replay.track), replay.day, replay.plays),
-      monthlyPlays: rewind.monthlyPlays,
-      report: rewind.report,
-      year: year == null
-          ? null
-          : ListeningYearDetails(
-              monthlyTopArtists: year.monthlyTopArtists,
-              loyalArtist: year.loyalArtist,
-              loyalArtistDays: year.loyalArtistDays,
+          : ListeningYearReport(
+              year: report.year,
+              minutes: report.minutes,
+              songs: report.songs,
+              artists: report.artists,
+              days: report.days,
+              monthlyTopArtists: report.monthlyTopArtists,
               firstPlay: firstPlay == null
                   ? null
-                  : ListeningFirstPlay(
-                      apply(firstPlay.track),
-                      firstPlay.day,
+                  : ListeningFirstPlay(apply(firstPlay.track), firstPlay.day),
+              replay: replay == null
+                  ? null
+                  : ListeningReplay(
+                      apply(replay.track),
+                      replay.day,
+                      replay.plays,
                     ),
             ),
     );

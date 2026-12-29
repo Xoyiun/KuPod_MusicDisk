@@ -2407,6 +2407,14 @@ fn concept_year_report_query_is_web_signed() {
     );
 }
 
+/// 2025 年的年报接口与后来的年份不同，用错会读不到数据。
+#[test]
+fn concept_year_report_path_follows_the_year() {
+    let path = kugou_server::modules::youth::year_report_path;
+    assert!(path("v2025_young").ends_with("/user_year/get_data"));
+    assert!(path("v2026_young").ends_with("/user_year/get_youth_data"));
+}
+
 /// `u_info` 必须是 AES-256-CBC/PKCS7(`{"token":token}`) 的 hex，且能原样解回。
 /// 上游 `personal_fm.js::buildUInfo` 同一算法，key/iv 固定。
 #[test]

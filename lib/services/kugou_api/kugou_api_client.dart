@@ -5120,7 +5120,7 @@ class KugouApiClient {
   ///
   /// 与 [getUserHistory]（旧版 `/user/history`）是不同网关与协议，和
   /// [uploadYouthPlayHistory] 组成完整双向同步。登录态由 Rust 从 Cookie 取，
-  /// 概念版固定身份与签名在 Rust 侧完成；`type`（默认 31，概念版手机端）也由 Rust 补齐。
+  /// 概念版固定身份与签名在 Rust 侧完成；`type`（默认 1，概念版手机端）也由 Rust 补齐。
   ///
   /// [bp] 为断点游标：首次不传；之后传上一次响应 `data.bp` 原样回传。
   /// 读操作也带 `noCache`：无 `bp` 的第一页若不绕过缓存，刚上传的记录可能看不到。

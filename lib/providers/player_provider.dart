@@ -3377,6 +3377,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           'speed': platformPlayer.speed,
         },
       );
+      service.logPlaybackEnvironment('playing', onlyIfChanged: true);
     } catch (_) {
       // 诊断采样失败不得改变播放状态或中断播放器事件处理。
     }

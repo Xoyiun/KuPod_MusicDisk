@@ -955,6 +955,22 @@ class AudioService {
     _mainPlayer.setResumeExpected(false);
   }
 
+  String? _lastPlaybackEnvironment;
+
+  /// 记录前台、音量、焦点与输出设备，用于排查「显示播放中却没有声音」。
+  /// [onlyIfChanged]：状态与上次记录相同时不重复写。
+  Future<void> logPlaybackEnvironment(
+    String stage, {
+    bool onlyIfChanged = false,
+  }) async {
+    final environment = await _activePlayer.getPlaybackEnvironment();
+    if (environment == null) return;
+    final text = environment.toString();
+    if (onlyIfChanged && text == _lastPlaybackEnvironment) return;
+    _lastPlaybackEnvironment = text;
+    debugPrint('[PlaybackEnv] stage=$stage $text');
+  }
+
   /// Media3 焦点事件入口（Android AudioManager 原始 focusChange 值）：
   /// 1=GAIN, -1=LOSS, -2=LOSS_TRANSIENT, -3=LOSS_TRANSIENT_CAN_DUCK。
   ///
@@ -995,7 +1011,8 @@ class AudioService {
         // ignore: discarded_futures
         _mainPlayer.setResumeExpected(true);
         // ignore: discarded_futures
-        _pauseForFocus(clearFlags: false);
+        _pauseForFocus(clearFlags: false)
+            .then((_) => logPlaybackEnvironment('interrupted'));
         _pausedByInterruption = true;
         return;
       case FocusResume():
@@ -1124,6 +1141,13 @@ class AudioService {
   }
 
   Future<void> _resumeActiveAfterInterruption() async {
+    // ignore: discarded_futures
+    logPlaybackEnvironment('interruption_ended');
+    await _performAutoResume();
+    await logPlaybackEnvironment('auto_resumed');
+  }
+
+  Future<void> _performAutoResume() async {
     final handler = autoResumeRequest;
     if (handler != null) {
       try {

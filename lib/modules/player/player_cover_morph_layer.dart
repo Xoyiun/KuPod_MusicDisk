@@ -94,8 +94,8 @@ class PlayerCoverMorphLayer extends StatelessWidget {
     // 写进登记簿，比原 bug 更糟。收起的落点改由路由在**离开进度 1 之前**重测
     // （`DraggablePlayerRoute._remeasureBeforeCollapse`），那时条还是静止的。
     //
-    // `revision` 在 lib 侧无人监听（见 player_cover_morph.dart），所以这里在
-    // build 阶段写入不会触发同步重建。
+    // 這裡在 build 階段寫入：`revision` 的通知會排到幀後（見
+    // PlayerCoverMorphBus._bump），不會觸發同步重建。
     if (!bus.miniRemeasuredThisFlight) {
       bus.miniRemeasuredThisFlight = true;
       if (prevExpansion <= 0.0) bus.remeasureMiniSources();

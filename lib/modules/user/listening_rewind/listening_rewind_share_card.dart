@@ -5,38 +5,27 @@ const Size rewindShareCardSize = Size(360, 640);
 const double _shareCardPixelRatio = 3.0;
 const double _shareCardRowHeight = 40.0;
 
-/// 汇总卡片：播放次数（酷狗年报为全年分钟数）、Top 艺人和 Top 歌曲放在一张图上。
+/// 汇总卡片：全年分钟数（时光机为播放次数）、Top 艺人和 Top 歌曲放在一张图上。
 /// 布局忽略设备字号与像素密度，保证手机/桌面产出同一张卡片。
 class RewindShareCard extends StatelessWidget {
   const RewindShareCard({
     super.key,
     required this.rewind,
-    required this.period,
     this.coverColor,
-    this.now,
   });
 
   final ListeningRewind rewind;
-  final ListeningRewindPeriod period;
 
   /// 第一首歌封面的主色，用来给背景染色。
   final Color? coverColor;
 
-  /// 测试注入的当前时间，用于自然年「至今」标签。
-  final DateTime? now;
-
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final artwork = rewind.summary.artistArtwork;
+    final artwork = rewind.artistArtwork;
     final artists = rewind.topArtists.take(5).toList(growable: false);
-    final tracks = rewind.summary.tracks.take(5).toList(growable: false);
+    final tracks = rewind.tracks.take(5).toList(growable: false);
     final tint = coverColor ?? Theme.of(context).colorScheme.primary;
-    final label = listeningRewindPeriodLabel(
-      period,
-      year: rewind.range.start.year,
-      now: now,
-    );
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(
         devicePixelRatio: _shareCardPixelRatio,
@@ -72,7 +61,7 @@ class RewindShareCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '你的回顾 · $label',
+                    '你的回顾 · ${rewind.label}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelLarge?.copyWith(
@@ -87,7 +76,7 @@ class RewindShareCard extends StatelessWidget {
                         children: [
                           TextSpan(
                             text: _formatNumber(
-                              rewind.report?.minutes ?? rewind.summary.plays,
+                              rewind.report?.minutes ?? rewind.plays,
                             ),
                             style: textTheme.displaySmall?.copyWith(
                               fontWeight: FontWeight.w800,
@@ -241,15 +230,9 @@ class _ShareCardRow extends StatelessWidget {
 
 /// 预览汇总卡片并可分享；点「分享此页」时 pop(true)，由故事页自己捕获当前页。
 class _RewindShareSheet extends StatefulWidget {
-  const _RewindShareSheet({
-    required this.rewind,
-    required this.period,
-    required this.now,
-  });
+  const _RewindShareSheet({required this.rewind});
 
   final ListeningRewind rewind;
-  final ListeningRewindPeriod period;
-  final DateTime now;
 
   @override
   State<_RewindShareSheet> createState() => _RewindShareSheetState();
@@ -261,11 +244,7 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
   bool _busy = false;
   Color? _coverColor;
 
-  String get _label => listeningRewindPeriodLabel(
-    widget.period,
-    year: widget.rewind.range.start.year,
-    now: widget.now,
-  );
+  String get _label => widget.rewind.label;
 
   @override
   void initState() {
@@ -274,7 +253,7 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
   }
 
   Future<void> _extractCoverColor() async {
-    final tracks = widget.rewind.summary.tracks;
+    final tracks = widget.rewind.tracks;
     if (tracks.isEmpty) return;
     final color = await ArtworkColorExtractor.extract(
       tracks.first.track.artwork,
@@ -294,7 +273,7 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
       if (!mounted) return;
       final result = await ShareCardExporter.sharePng(
         bytes,
-        fileName: 'KuPod_MusicDisk_年度回顾_$_label',
+        fileName: 'KuPod_MusicDisk_回顾_$_label',
         text: '我的 $_label 收听回顾',
         sharePositionOrigin: _rectOf(_shareButtonKey.currentContext),
       );
@@ -328,9 +307,7 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
                     key: _cardKey,
                     child: RewindShareCard(
                       rewind: widget.rewind,
-                      period: widget.period,
                       coverColor: _coverColor,
-                      now: widget.now,
                     ),
                   ),
                 ),

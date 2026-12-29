@@ -3,8 +3,47 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
+import 'package:kupod_musicdisk/modules/player/player_cover_morph_layer.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('paint 內上報歌名時，監聽者排到幀後才重建', (tester) async {
+    final bus = PlayerCoverMorphBus.instance;
+    addTearDown(bus.reset);
+    final seen = <String?>[];
+    Widget app(String title) => MaterialApp(
+          home: Column(
+            children: [
+              // 與 CoverMorphPrewarmHost 相同：監聽 revision 並重建。
+              ValueListenableBuilder<int>(
+                valueListenable: bus.revision,
+                builder: (_, _, _) {
+                  seen.add(bus.miniTitleText);
+                  return const SizedBox.shrink();
+                },
+              ),
+              MiniPlayerTextSlot(
+                title: title,
+                subtitle: '',
+                titleStyle: null,
+                subtitleStyle: null,
+                child: Text(title),
+              ),
+            ],
+          ),
+        );
+
+    await tester.pumpWidget(app('第一首'));
+    await tester.pumpWidget(app('第二首歌'));
+    expect(tester.takeException(), isNull);
+    expect(bus.miniTitleText, '第二首歌');
+
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(seen.last, '第二首歌');
+  });
+
   test('coverSuppressed=true 时封面不画，文字判据不受影响', () {
     final bus = PlayerCoverMorphBus.instance;
     bus.coverSuppressed = false;

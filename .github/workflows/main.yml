@@ -24,6 +24,7 @@ on:
 # 默认 GITHUB_TOKEN 权限
 permissions:
   contents: write   # 创建/更新 release、上传 APK 需要
+  pull-requests: write   # 重編 .so 後自動開 PR
   actions: read
 
 # 取消相同 workflow 正在运行中、针对相同 ref 的旧执行
@@ -74,6 +75,23 @@ jobs:
             exit 1
           fi
           echo "公开树校验通过：无非公开目录/受限权限/本地配置"
+
+      # .so 是入庫檔，原始碼改了卻沒重編就會發布舊邏輯，所以過期時當場重編。
+      # 排在建立標籤之前：編譯失敗就停止，不留下沒有安裝檔的標籤。
+      - name: Ensure Rust library is up to date
+        id: rust_lib
+        uses: ./.github/actions/ensure-rust-lib
+
+      # 主分支不能直接推送，所以把重編的 .so 推成分支並開 PR。標籤還沒建立時，
+      # 後續會從含新 .so 的提交打標籤，不必等 PR 合併。失敗不影響發版。
+      - name: Open a PR for the rebuilt library
+        if: steps.rust_lib.outputs.rebuilt == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.create_tag && inputs.tag || '' }}
+          BASE_BRANCH: ${{ github.ref_type == 'branch' && github.ref_name || 'KuPod' }}
+        run: bash .github/scripts/push-rebuilt-rust-lib.sh
 
         # ============================================================
       # 1.2 手动触发时校验 tag 格式，不存在则自动创建并推送
@@ -220,14 +238,6 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-${{ runner.os }}-
-
-      # ============================================================
-      # 4.5 验证 jniLibs 存在（Rust .so 已入库）
-      # ============================================================
-      - name: Verify native libraries
-        run: |
-          echo "jniLibs/:"
-          ls -lh android/app/src/main/jniLibs/*/libkugou_server.so 2>/dev/null || echo "  WARNING: libkugou_server.so not found"
 
       # ============================================================
       # 5. 下载持久化 release keystore

@@ -837,6 +837,9 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 // 即认领活跃播放器/会话身份，见 claimRestoredSession()。
                 result.success(claimRestoredSession());
                 break;
+            case "getPlaybackEnvironment":
+                result.success(PlaybackEnvironment.read(context, player));
+                break;
             case "setResumeExpected":
                 setResumeExpected(Boolean.TRUE.equals(call.argument("expected")));
                 result.success(new HashMap<String, Object>());
@@ -3658,8 +3661,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
 
     public void play(Result result) {
         everPlayed = true;
-        sResumeExpected = false;
         if (player.getPlayWhenReady()) {
+            sResumeExpected = false;
             // MD3Music fork（CarWith·活跃实例认领，2026-11）：连车唤醒/冷恢复时
             // 播放器往往已经自行处于 playWhenReady=true，这里过去的 early return
             // 让 sActivePlayer 从未被赋值（spec §一 封面段第 4 点：注入全卡在
@@ -3774,7 +3777,11 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         playResult = result;
         player.setPlayWhenReady(true);
         updatePosition();
-        if (!player.getPlayWhenReady()) {
+        // 起播之后才能清除：上面收敛会话时可能同步刷新通知，提前清除会让前台在起播前掉线。
+        if (player.getPlayWhenReady()) {
+            sResumeExpected = false;
+        } else {
+            setResumeExpected(false);
             reportPlayRefused();
             return;
         }

@@ -269,21 +269,21 @@ jobs:
       # ============================================================
       - name: Flutter pub get
         run: flutter pub get
-      # 标准版恢复 Impeller 默认渲染；TV 单独保留 Skia。
-      - name: Flutter build APK (lite, arm64-v8a, Impeller)
+      # 标准版：一个 APK 同时含 arm64 与 armv7，手机、平板与电视通用。
+      - name: Flutter build APK (lite, universal, Impeller)
         run: |
-          flutter build apk --release --flavor lite --split-per-abi --target-platform android-arm64 \
+          flutter build apk --release --flavor lite --target-platform android-arm,android-arm64 \
             --android-project-arg=md3EnableImpeller=true \
             --dart-define=APP_VERSION=${{ steps.version.outputs.version }} \
             --build-name=${{ steps.version.outputs.version }} \
             --build-number=${{ steps.version.outputs.versionCode }} \
-            --obfuscate --split-debug-info=build/symbols/std-arm64
+            --obfuscate --split-debug-info=build/symbols/std
       - name: Flutter build Apple Music package APK (lite flavor, arm64-v8a, Impeller)
         run: |
           set -euo pipefail
           apk_dir="build/app/outputs/flutter-apk"
-          lite_apk="$apk_dir/app-arm64-v8a-lite-release.apk"
-          lite_backup="$RUNNER_TEMP/app-arm64-v8a-lite-release.apk"
+          lite_apk="$apk_dir/app-lite-release.apk"
+          lite_backup="$RUNNER_TEMP/app-lite-release.apk"
           cp "$lite_apk" "$lite_backup"
           flutter build apk --release --flavor lite --split-per-abi --target-platform android-arm64 \
             --android-project-arg=md3ApplicationId=com.apple.android.music \
@@ -292,30 +292,8 @@ jobs:
             --build-name=${{ steps.version.outputs.version }} \
             --build-number=${{ steps.version.outputs.versionCode }} \
             --obfuscate --split-debug-info=build/symbols/am-arm64
-          mv "$lite_apk" "$apk_dir/app-apple-music-arm64-v8a-release.apk"
+          mv "$apk_dir/app-arm64-v8a-lite-release.apk" "$apk_dir/app-apple-music-arm64-v8a-release.apk"
           mv "$lite_backup" "$lite_apk"
-
-      # TV 版：MD3_TV 旗标启用 dpad 遥控导航；不含 3D / USB 独占 / 歌词推送。
-      # TV 全部使用 Skia 渲染引擎，并产出 arm64 + armv7(32位) 两个 ABI。
-      - name: Flutter build TV APK (tv flavor, arm64-v8a, Skia)
-        run: |
-          flutter build apk --release --flavor tv --split-per-abi --target-platform android-arm64 \
-            --android-project-arg=md3EnableImpeller=false \
-            --dart-define=MD3_TV=true \
-            --dart-define=APP_VERSION=${{ steps.version.outputs.version }} \
-            --build-name=${{ steps.version.outputs.version }} \
-            --build-number=${{ steps.version.outputs.versionCode }} \
-            --obfuscate --split-debug-info=build/symbols/tv-arm64
-
-      - name: Flutter build TV APK (tv flavor, armeabi-v7a, Skia)
-        run: |
-          flutter build apk --release --flavor tv --split-per-abi --target-platform android-arm \
-            --android-project-arg=md3EnableImpeller=false \
-            --dart-define=MD3_TV=true \
-            --dart-define=APP_VERSION=${{ steps.version.outputs.version }} \
-            --build-name=${{ steps.version.outputs.version }} \
-            --build-number=${{ steps.version.outputs.versionCode }} \
-            --obfuscate --split-debug-info=build/symbols/tv-arm32
 
       # ============================================================
       # 6.5 产物改名为发布名（ASCII）
@@ -337,10 +315,8 @@ jobs:
             test -f "$src"
             mv "$src" "$apk_dir/KuPod_MusicDisk-${ver}-$2-$3.apk"
           }
-          rename_apk app-arm64-v8a-lite-release.apk       standard    arm64-v8a
+          rename_apk app-lite-release.apk                 standard    universal
           rename_apk app-apple-music-arm64-v8a-release.apk apple-music arm64-v8a
-          rename_apk app-arm64-v8a-tv-release.apk          tv          arm64-v8a
-          rename_apk app-armeabi-v7a-tv-release.apk        tv          armeabi-v7a
           echo "=== 重命名后的产物 ==="
           ls -lh "$apk_dir"/
 
@@ -355,7 +331,7 @@ jobs:
           #   warn（默认）—— 全部校验都跑、结果全部打进日志，但**不阻断发布**
           #   strict    —— 任一项失败即中止（发正式版时用）
           #
-          # 为什么默认 warn：校验本身有价值（TV 包名错会覆盖手机版、ABI 错装不上），
+          # 为什么默认 warn：校验本身有价值（包名错会装成另一个应用、ABI 错装不上），
           # 但过去用裸 `test` + `set -e`，失败时**不打印任何东西**，
           # 排查只能看到 "exit code 1"，2026-10-12 连续两次卡住发布。
           # 改成 warn 后既能拿到完整诊断信息，又不被它挡住。
@@ -381,18 +357,16 @@ jobs:
 
           # APK 数量校验（失败时打印实际数量）
           apk_count=$(find "$apk_dir" -maxdepth 1 -name '*.apk' | wc -l | tr -d ' ')
-          if [ "$apk_count" -ne 4 ]; then
-            note_fail "APK 数量应为 4，实际 $apk_count："
+          if [ "$apk_count" -ne 2 ]; then
+            note_fail "APK 数量应为 2，实际 $apk_count："
             ls -1 "$apk_dir"/*.apk 2>/dev/null || echo "  (未找到任何 APK)"
             if [ "$VERIFY_MODE" = "strict" ]; then exit 1; fi
           fi
 
           ver="${{ steps.version.outputs.version }}"
           # 产物已在上一步改为 ASCII 发布名（规则与本文件 Rename 步骤同步）
-          lite_apk="$apk_dir/KuPod_MusicDisk-${ver}-standard-arm64-v8a.apk"
+          lite_apk="$apk_dir/KuPod_MusicDisk-${ver}-standard-universal.apk"
           am_apk="$apk_dir/KuPod_MusicDisk-${ver}-apple-music-arm64-v8a.apk"
-          tv64_apk="$apk_dir/KuPod_MusicDisk-${ver}-tv-arm64-v8a.apk"
-          tv32_apk="$apk_dir/KuPod_MusicDisk-${ver}-tv-armeabi-v7a.apk"
 
           apk_id() { "$aapt2" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
           native_code() { "$aapt2" dump badging "$1" | sed -n "s/^native-code: //p"; }
@@ -446,61 +420,26 @@ jobs:
           done
           no_infer_assets "$lite_apk"
           no_infer_assets "$am_apk"
-          no_infer_assets "$tv64_apk"
-          no_infer_assets "$tv32_apk"
 
           # 包名校验
           assert_eq "$(apk_id "$lite_apk")" "com.kupod.musicdisk" "lite 包名"
           assert_eq "$(apk_id "$am_apk")" "com.apple.android.music" "apple-music 包名"
-          assert_eq "$(apk_id "$tv64_apk")" "com.kupod.musicdisk.tv" "tv-arm64 包名"
-          assert_eq "$(apk_id "$tv32_apk")" "com.kupod.musicdisk.tv" "tv-arm32 包名"
 
-          # ABI 校验：arm64 包只含 arm64-v8a，arm32 包只含 armeabi-v7a
+          # ABI 校验：标准版含 arm64 + armv7，随身听兼容版只含 arm64
           # aapt2 输出自带单引号（native-code: 'arm64-v8a'），故期望值含引号
-          assert_eq "$(native_code "$lite_apk")"  "'arm64-v8a'"     "lite ABI"
+          assert_eq "$(native_code "$lite_apk")"  "'arm64-v8a' 'armeabi-v7a'" "lite ABI"
           assert_eq "$(native_code "$am_apk")"     "'arm64-v8a'"     "apple-music ABI"
-          assert_eq "$(native_code "$tv64_apk")"   "'arm64-v8a'"     "tv-arm64 ABI"
-          assert_eq "$(native_code "$tv32_apk")"   "'armeabi-v7a'"   "tv-arm32 ABI"
 
-          # 引擎校验：lite / apple-music → Impeller（true），tv → Skia（false）
+          # 引擎校验：全部 Impeller（true）
           assert_eq "$(impeller_val "$lite_apk")" "true" "lite 引擎(Impeller)"
           assert_eq "$(impeller_val "$am_apk")"  "true"  "apple-music 引擎(Impeller)"
-          assert_eq "$(impeller_val "$tv64_apk")" "false" "tv-arm64 引擎(Skia)"
-          assert_eq "$(impeller_val "$tv32_apk")" "false" "tv-arm32 引擎(Skia)"
-          echo "引擎校验完成：lite/apple-music=Impeller, tv=Skia"
+          echo "引擎校验完成：全部 Impeller"
 
-          # TV 包专项校验（与 ci.yml 同口径）：不含 USB 独占驱动，且 MD3_TV 旗标生效
-          # 注意：函数内必须 return 而非 exit —— exit 只会退出子 shell，
-          # 父脚本会继续往下跑，导致"报了错但仍然上传 Release"。
-          # 开启 --obfuscate 后 libapp.so 内无明文 Dart 符号，MD3_TV 旗标校验
-          # 改查 --split-debug-info 产出的符号表（JSON，保留原始函数/类名，
-          # 与 APK 一一对应：tv-arm64/tv-arm32 目录即本次 TV 构建产物）。
-          check_tv() {
-            local f="$1" symbols="$2" name
-            name=$(basename "$f")
-            if unzip -l "$f" | grep -E 'libusb_audio_driver' > /dev/null; then
-              note_fail "TV 包混入 USB 独占驱动: $name"
-              return 1
-            fi
-            # 符号表内检索 Dart AOT 符号（等价于旧 libapp.so 明文检索）
-            if grep -aq DpadFocusable "$symbols"; then
-              echo "  ✓ TV dpad 焦点符号: $name"
-            else
-              note_fail "TV 包缺少 dpad 焦点符号（MD3_TV 旗标未生效）: $name"
-              return 1
-            fi
-          }
-          # ⚠️ 调用方式必须写成 `if ! check_tv ... && [ strict ]` 的显式 if，
-          # 不能用 `check_tv || [ ... ] && exit 1`。
-          # bash 的 `A || B && C` 是**左结合** = `(A || B) && C`：
-          # check_tv 成功(0) → `||` 短路 → `&& exit 1` **照样执行** ⇒
-          # 校验全部通过反而中止构建（2026-10-12 v6.0.0 连续失败的真凶）。
-          for tv_pair in "$tv64_apk:build/symbols/tv-arm64/app.android-arm64.symbols" "$tv32_apk:build/symbols/tv-arm32/app.android-arm.symbols"; do
-            f="${tv_pair%%:*}"; symbols="${tv_pair##*:}"
-            if ! check_tv "$f" "$symbols"; then
-              if [ "$VERIFY_MODE" = "strict" ]; then exit 1; fi
-            fi
-          done
+          # 电视桌面入口与横幅：缺任一项，电视桌面上就看不到这个应用
+          badging=$("$aapt2" dump badging "$lite_apk")
+          grep -q "leanback-launchable-activity" <<< "$badging" || note_fail "标准版缺少电视桌面入口"
+          grep -q "uses-feature-not-required: name='android.hardware.touchscreen'" <<< "$badging" || note_fail "标准版仍要求触屏，电视装不上"
+          if [ "$FAILED" -gt 0 ] && [ "$VERIFY_MODE" = "strict" ]; then exit 1; fi
 
           # ---- 校验汇总 ----
           echo ""
@@ -609,10 +548,8 @@ jobs:
             echo "_Built: $(date -u '+%Y-%m-%d %H:%M UTC')_"
             echo ""
             echo "### Downloads"
-            echo "- **KuPod_MusicDisk-${VERSION}-standard-arm64-v8a.apk** — （推荐）标准版-64位：大多数现代 Android 设备"
+            echo "- **KuPod_MusicDisk-${VERSION}-standard-universal.apk** — （推荐）标准版：手机、平板与 Android TV 通用（64 位与 32 位）。旧 TV 版（包名后缀 \`.tv\`）不会自动升级，请卸载后安装此包"
             echo "- **KuPod_MusicDisk-${VERSION}-apple-music-arm64-v8a.apk** — 随身听兼容版-64位：Vivo 原子随身听兼容包（包名 \`com.apple.android.music\`，不含 3D 封面）"
-            echo "- **KuPod_MusicDisk-${VERSION}-tv-arm64-v8a.apk** — TV版-64位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
-            echo "- **KuPod_MusicDisk-${VERSION}-tv-armeabi-v7a.apk** — TV版-32位：Android TV 专用包（D-pad 遥控导航，包名后缀 \`.tv\`，Skia）"
             echo "- **kupod_musicdisk-windows-${VERSION}.zip** — Windows 便携版：解压后运行 \`KuPod_MusicDisk.exe\` 即可（自带 VC++ 运行库）"
             echo "- **KuPod_MusicDisk-${VERSION}-symbols.zip** — （普通用户无需下载）混淆符号表：仅供开发者用 \`flutter symbolize\` 还原崩溃堆栈，需与同版本 APK 配套"
             echo ""

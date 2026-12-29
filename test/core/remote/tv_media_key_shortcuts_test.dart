@@ -5,7 +5,7 @@
 // 刷刷竖屏流/MV 的视频播放器不走 PlayerProvider，只有比根部更深的
 // CallbackShortcuts 先赢才能把键位改道给页内视频。
 //
-// 组件本身不带 kTvBuild 门控（与 TvMenuKeyShortcuts 同惯例），
+// 组件本身不带 isTvDevice 门控（与 TvMenuKeyShortcuts 同惯例），
 // 普通 flutter test 即可钉住行为。
 
 import 'package:flutter/material.dart';

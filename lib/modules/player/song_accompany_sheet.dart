@@ -402,7 +402,7 @@ class _SongAccompanyViewState extends State<SongAccompanyView> {
         ],
       ),
     );
-    return kTvBuild
+    return isTvDevice
         ? DpadFocusable(
             debugLabel: 'tv/song-accompany-play',
             onSelect: _playAccompany,

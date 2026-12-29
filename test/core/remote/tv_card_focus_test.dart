@@ -5,9 +5,6 @@
 // 上面的行能落焦点、带里的卡片完全选不中。修复口径是每个可点卡片一个
 // DpadFocusable 单停点（AGENTS §0.5）。
 //
-// kTvBuild 是编译期常量（普通 flutter test 里恒 false），两组用例用 skip 互斥：
-// TV 契约需单跑
-//   flutter test test/core/remote/tv_card_focus_test.dart --dart-define=MD3_TV=true
 
 import 'package:dpad/dpad.dart';
 import 'package:flutter/material.dart';
@@ -70,12 +67,13 @@ void main() {
     );
 
     expect(find.byType(TvCardFocus), findsNWidgets(2));
-    // kTvBuild 为 const false：DpadFocusable 不应进入元素树
     expect(find.byType(DpadFocusable), findsNothing);
     expect(find.byType(DpadRegion), findsNothing);
-  }, skip: kTvBuild);
+  });
 
-  group('TV 构建（MD3_TV=true）', () {
+  group('電視', () {
+    setUp(() => debugIsTvDevice = true);
+    tearDown(() => debugIsTvDevice = false);
     testWidgets('左右键在带内换卡，OK 触发 onSelect 恰好一次', (tester) async {
       final first = FocusNode(debugLabel: 'first');
       final second = FocusNode(debugLabel: 'second');
@@ -142,5 +140,5 @@ void main() {
         reason: '右键必须精确落在下一张卡的停点上（中间没有 InkWell 停点）',
       );
     });
-  }, skip: !kTvBuild);
+  });
 }

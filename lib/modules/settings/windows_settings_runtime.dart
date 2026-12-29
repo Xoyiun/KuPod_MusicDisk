@@ -18,7 +18,7 @@ import '../../providers/tab_config_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../utils/landscape_immersive.dart';
 import '../../services/depth_cover_service.dart';
-import '../player/mini_player.dart';
+import '../player/player_bar_widgets.dart';
 import '../../widgets/apple_lyrics/layout/lyric_preferences.dart';
 import '../../widgets/md3_lyric_preferences.dart';
 import '../../widgets/player_seek_bar.dart';

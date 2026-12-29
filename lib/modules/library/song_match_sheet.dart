@@ -412,7 +412,7 @@ class _SongMatchSheetState extends State<_SongMatchSheet> {
       onTap: () => _confirmMatch(ctx, candidate),
     );
     // tv: 单停点接遥控焦点线（OK=确认匹配，长按=试听）
-    if (kTvBuild) {
+    if (isTvDevice) {
       row = DpadFocusable(
         onSelect: () => _confirmMatch(ctx, candidate),
         onLongSelect: () => _preview(ctx, candidate),

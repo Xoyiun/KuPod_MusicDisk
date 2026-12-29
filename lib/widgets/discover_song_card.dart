@@ -1190,7 +1190,7 @@ class _DiscoverSongCarouselState extends State<DiscoverSongCarousel>
       ),
     );
 
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadRegion(
         memoryKey: widget.regionKey ?? 'discover-carousel',
         child: carousel,
@@ -1262,7 +1262,7 @@ class _DiscoverSongCarouselState extends State<DiscoverSongCarousel>
       ),
       child: content,
     );
-    if (kTvBuild) {
+    if (isTvDevice) {
       card = DpadFocusable(
         key: ValueKey('discover-carousel-card-$index'),
         onSelect: () {

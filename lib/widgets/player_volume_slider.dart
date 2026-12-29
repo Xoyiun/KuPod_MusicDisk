@@ -105,7 +105,7 @@ class _PlayerVolumeSliderState extends State<PlayerVolumeSlider> {
             if (state.interactive)
               // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 会吞四方向键。
               // 与长按音质徽章的弹窗同一门控，功能性参数不变。
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       value: value,
                       onChanged: (double v) {

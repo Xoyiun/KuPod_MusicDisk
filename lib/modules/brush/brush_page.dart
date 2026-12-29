@@ -189,7 +189,7 @@ class _BrushPageState extends State<BrushPage> {
       cards: List.of(_cards),
       fetchMore: _loadMoreForVertical,
     );
-    if (kTvBuild) {
+    if (isTvDevice) {
       navigator.push(MaterialPageRoute<void>(builder: (_) => page));
       return;
     }

@@ -29,7 +29,7 @@ import 'audio_offload_capability_view.dart';
 /// 3. 系统 offload 协商（[AudioOffloadCapabilityView]）—— 同样默认折叠：
 ///    它回答的是「系统肯不肯直通」，只在排查「为什么没硬解」时才需要看。
 /// 4. 操作行：重新探测（同时重跑解码器枚举 + HAL 协商）+ 复制诊断文本
-///    （TV 无剪贴板交互，故 `kTvBuild` 下隐藏）。
+///    （TV 无剪贴板交互，故 `isTvDevice` 下隐藏）。
 ///
 /// 刷新策略：1s 稀疏轮询 [AudioOffloadService.refresh]（AGENTS.md 帧率规则：这是
 /// 状态查询，不是动画，禁止改成 60fps 驱动），同时监听 ChangeNotifier —— 原生主动
@@ -252,8 +252,8 @@ class _AudioOffloadPageBodyState extends State<AudioOffloadPageBody> {
                     : const Icon(Icons.radar_outlined, size: 18),
                 label: Text(_probeBusy ? '探测中…' : '重新探测'),
               ),
-              // TV 上没有剪贴板交互（遥控器无法粘贴），按项目约定用 kTvBuild 门控隐藏。
-              if (!kTvBuild)
+              // TV 上没有剪贴板交互（遥控器无法粘贴），按项目约定用 isTvDevice 门控隐藏。
+              if (!isTvDevice)
                 OutlinedButton.icon(
                   onPressed: _copyDiagnostics,
                   icon: const Icon(Icons.copy_all_outlined, size: 18),
@@ -316,7 +316,7 @@ class _AudioOffloadPageBodyState extends State<AudioOffloadPageBody> {
       ),
     );
     // TV 构建必须显式接 DpadFocusable：遥控器 OK 走 onSelect，不靠 InkWell 点击。
-    return kTvBuild ? DpadFocusable(onSelect: toggle, child: header) : header;
+    return isTvDevice ? DpadFocusable(onSelect: toggle, child: header) : header;
   }
 
   // ── 实测状态卡 ─────────────────────────────────────────────────

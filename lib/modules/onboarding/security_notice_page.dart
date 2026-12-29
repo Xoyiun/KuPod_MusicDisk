@@ -238,7 +238,7 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
             width: double.infinity,
             child: FilledButton(
               // TV：主动作拿首焦点，避免首停点落在勾选框上
-              autofocus: kTvBuild,
+              autofocus: isTvDevice,
               // 始终可点：按下即自动勾选并继续
               onPressed: _onNext,
               style: FilledButton.styleFrom(

@@ -9,13 +9,13 @@
                 并覆盖 android/app/src/main/jniLibs/
     - 无改动  -> 跳过 Rust 编译（避免无意义的全量重编），直接打包
 
-  随后按 -BuildType / -Flavor / -Abi 组合调用 flutter 打包（默认 release + lite 标准版 + 全部 ABI）：
+  随后按 -BuildType / -Flavor / -Abi 组合调用 flutter 打包（默认 release + lite 标准版通用包）：
     - flavor lite：精简包（默认/对外公开口径）—— 无 3D 封面、无端侧分离，
-                   不含 onnxruntime so / tflite 运行时 / 深度模型 / 分离模型，v8a / v7a / x64
+                   不含 onnxruntime so / tflite 运行时 / 深度模型 / 分离模型；
+                   一个 APK 含 v8a + v7a，手机、平板与电视通用
     - flavor full：全功能包 —— 3D 深度封面（onnxruntime so + Depth Anything V2 模型）
                    + 端侧分离（tensorflow-lite 运行时 + MSS 模型），需 --dart-define=MD3_FULL=true，
                    仅 arm64-v8a（ORT AAR 只含该 ABI）
-    - flavor tv：TV 包（遥控导航 + 排除 3D/USB/歌词推送，仅 arm64-v8a）
     - Apple Music 兼容包（app-apple-music-arm64-v8a-*.apk）：Vivo 原子随身听按包名识别合作应用，
                    故基于 lite flavor 再出一份 applicationId=com.apple.android.music 的 arm64 包
                    （lite flavor 且 ABI 含 arm64 时自动产出，-NoAppleMusic 可跳过）
@@ -36,12 +36,11 @@
   release（默认）/ debug。debug 走真机调试快路径（保留符号、logcat 可抓），单 flavor 单 ABI 约 1~2 分钟。
 
 .PARAMETER Flavor
-  lite（默认）/ both / full / tv。日常 3D 或分离迭代用 -Flavor full 只出全功能包。
+  lite（默认）/ both / full。日常 3D 或分离迭代用 -Flavor full 只出全功能包。
   lite 为默认/对外公开口径：不含 3D 与端侧分离。
-  tv（TV 版独立包体：遥控导航 + 排除 3D/USB/歌词推送，仅 arm64-v8a）
 
 .PARAMETER Abi
-  all（默认：arm64-v8a + armeabi-v7a + x86_64）/ 单个 ABI。
+  all（默认：一个 APK 含 arm64-v8a + armeabi-v7a）/ 单个 ABI（x86_64 供模拟器使用）。
   full flavor 只有 arm64-v8a，不随本参数缩小（传非 arm64 时会提示）。
 
 .PARAMETER NoAppleMusic
@@ -70,7 +69,7 @@
   结束时不等待按键（CI/被其他脚本调用时使用）。
 
 .EXAMPLE
-  .\scripts\md3.ps1 android                                   # release：标准版 3 ABI + AM 兼容包（共 4 包）
+  .\scripts\md3.ps1 android                                   # release：标准版通用包 + AM 兼容包（共 2 包）
   .\scripts\md3.ps1 android -BuildType debug -Flavor full      # 全功能调试快路径（单包）
   .\scripts\md3.ps1 android -Flavor lite -Abi arm64-v8a        # 只出 lite arm64 + AM 兼容包
   .\scripts\md3.ps1 android -Flavor full -RequireStemModel     # 全功能包，缺模型直接失败（发版口径）
@@ -82,7 +81,7 @@ param(
     [switch]$SkipFlutter,
     [string]$NdkPath,
     [ValidateSet('release', 'debug')][string]$BuildType = 'release',
-    [ValidateSet('both', 'lite', 'full', 'tv')][string]$Flavor = 'lite',
+    [ValidateSet('both', 'lite', 'full')][string]$Flavor = 'lite',
     [ValidateSet('all', 'arm64-v8a', 'armeabi-v7a', 'x86_64')][string]$Abi = 'all',
     [switch]$NoAppleMusic,
     [string]$StemModelDir,
@@ -116,7 +115,7 @@ if (Test-Path $script:Md3CommonPath) {
     function Remove-ItemBypass([string]$Path) { if (Test-Path -LiteralPath $Path) { $item = Get-Item -LiteralPath $Path -Force; if ($item -is [System.IO.DirectoryInfo]) { [System.IO.Directory]::Delete($item.FullName, $true) } else { [System.IO.File]::Delete($item.FullName) } } }
     function Get-PubspecVersion { $pub = Get-Content (Join-Path (Get-RepoRoot) 'pubspec.yaml') | Select-String '^version:'; if ($pub) { ($pub.ToString() -replace '^version:\s*', '' -split '\+')[0] } else { '0.0.0' } }
     function Get-ApkDisplayName { param([Parameter(Mandatory)][string]$Abi, [Parameter(Mandatory)][string]$Flavor, [Parameter(Mandatory)][ValidateSet('release','debug')][string]$BuildType, [string]$Version) if (-not $Version) { $Version = Get-PubspecVersion }; $s = if ($BuildType -eq 'debug') { '-debug' } else { '' }; "MD3Music-$Version-$(if ($Flavor -eq 'lite') { 'standard' } else { $Flavor })-$Abi$s.apk" }
-    function Get-ApkDisplayPattern { '^MD3Music-[0-9A-Za-z.+-]+-(standard|lite|full|apple-music|tv)-(arm64-v8a|armeabi-v7a|x86_64|universal)(-debug)?\.apk$' }
+    function Get-ApkDisplayPattern { '^MD3Music-[0-9A-Za-z.+-]+-(standard|lite|full|apple-music)-(arm64-v8a|armeabi-v7a|x86_64|universal)(-debug)?\.apk$' }
     function Sync-SettingsSearchIndex { }   # 公开树无 scripts/tools，设置为搜索索引同步为空操作
 }
 
@@ -281,7 +280,7 @@ $typeFlag = if ($BuildType -eq 'debug') { '--debug' } else { '--release' }
 $suffix   = $BuildType   # flutter 产物名里的构建类型段：debug / release
 
 if ($SkipFlutter) {
-    Write-Host "`n完成（-SkipFlutter）。jniLibs 已就绪，可用 flutter build apk $typeFlag --flavor lite|full --split-per-abi --target-platform android-arm64,android-arm,android-x64 手动打包" -ForegroundColor Green
+    Write-Host "`n完成（-SkipFlutter）。jniLibs 已就绪，可用 flutter build apk $typeFlag --flavor lite --target-platform android-arm64,android-arm 手动打包" -ForegroundColor Green
     if (-not $NoPause) { Wait-Exit }
     exit 0
 }
@@ -291,20 +290,16 @@ $abiTargets = switch ($Abi) {
     'arm64-v8a'   { @('android-arm64') }
     'armeabi-v7a' { @('android-arm') }
     'x86_64'      { @('android-x64') }
-    default       { @('android-arm64', 'android-arm', 'android-x64') }
+    default       { @('android-arm64', 'android-arm') }
 }
 $wantLite = $Flavor -in @('both', 'lite')
 $wantFull = $Flavor -in @('both', 'full')
-$wantTv       = $Flavor -eq 'tv'
 # flutter --target-platform 目标名 -> APK 产物里的 ABI 段
 $abiOf = @{ 'android-arm64' = 'arm64-v8a'; 'android-arm' = 'armeabi-v7a'; 'android-x64' = 'x86_64' }
 # Apple Music 兼容包固定 lite flavor + arm64-v8a（与 CI 发布口径一致）
 $wantAppleMusic = (-not $NoAppleMusic) -and $wantLite -and ($abiTargets -contains 'android-arm64')
 if ($wantFull -and $Abi -notin @('all', 'arm64-v8a')) {
     Write-Warn "full flavor 只有 arm64-v8a（ORT AAR 仅含该 ABI）：-Abi $Abi 只影响 lite 包"
-}
-if ($wantTv) {
-    Write-Note 'tv 包恒为 arm64-v8a，与 -Abi 无关（TV 版仅此 ABI）'
 }
 if ($NoAppleMusic -and $wantLite -and ($abiTargets -contains 'android-arm64')) {
     Write-Note '已按要求跳过 Apple Music 兼容包（-NoAppleMusic）'
@@ -392,7 +387,7 @@ try {
     # lite flavor：精简包（默认/对外公开口径）—— 不含 3D 封面、不含端侧分离，
     # 因此不传任何 define：Dart 侧 kFullBuild 恒 false，两块功能整段树摇剔除。
     if ($wantLite) {
-        Invoke-Native { flutter build apk $typeFlag --flavor lite --split-per-abi --target-platform ($abiTargets -join ',') -t $target 2>&1 | Convert-NativeStream }
+        Invoke-Native { flutter build apk $typeFlag --flavor lite --target-platform ($abiTargets -join ',') -t $target 2>&1 | Convert-NativeStream }
     }
     # full flavor：3D 全量（onnxruntime so + 深度模型资产）+ 端侧分离（tflite 运行时 + 模型）。
     # MD3_FULL=true 同时打开 kDepthCoverAvailable 与 kStemSeparationAvailable；
@@ -415,17 +410,11 @@ try {
         }
         Invoke-Native { flutter build apk @fullArgs 2>&1 | Convert-NativeStream }
     }
-    # TV 版包体：MD3_TV 旗标启用 dpad 遥控导航；不传 MD3_FULL（无 3D、无分离）。
-    # Dart 侧由 kTvBuild（lib/core/build_flags.dart）树摇：正常包剔除 TV 代码，
-    # TV 包剔除 USB 独占/歌词推送。
-    if ($wantTv) {
-        Invoke-Native { flutter build apk $typeFlag --flavor tv --dart-define=MD3_TV=true --split-per-abi --target-platform android-arm64 -t $target 2>&1 | Convert-NativeStream }
-    }
     # Apple Music（Vivo 原子随身听）兼容包：只覆盖 applicationId，namespace / Kotlin 包路径
     # / MethodChannel 名均不变（见 build.gradle.kts 的 md3ApplicationId 读取）。
-    # flutter 会以「同名 lite 包」覆盖输出，故先备份 → 构建 → 改名为 AM 包 → 恢复备份。
+    # 两次构建共用输出目录，先备份标准版 → 构建 → 改名为 AM 包 → 恢复备份。
     if ($wantAppleMusic) {
-        $stdApk = Join-Path $outDir "app-arm64-v8a-lite-$suffix.apk"
+        $stdApk = Join-Path $outDir "app-lite-$suffix.apk"
         if (-not (Test-Path -LiteralPath $stdApk)) {
             Write-Warn "未找到 $(Split-Path -Leaf $stdApk)，跳过 Apple Music 兼容包"
         } else {
@@ -435,7 +424,7 @@ try {
             Write-Host '==> Apple Music 兼容包（lite / arm64-v8a / applicationId=com.apple.android.music）' -ForegroundColor Yellow
             try {
                 Invoke-Native { flutter build apk $typeFlag --flavor lite --split-per-abi --target-platform android-arm64 --android-project-arg=md3ApplicationId=com.apple.android.music -t $target 2>&1 | Convert-NativeStream }
-                Move-Item -LiteralPath $stdApk -Destination (Join-Path $outDir "app-apple-music-arm64-v8a-$suffix.apk") -Force
+                Move-Item -LiteralPath (Join-Path $outDir "app-arm64-v8a-lite-$suffix.apk") -Destination (Join-Path $outDir "app-apple-music-arm64-v8a-$suffix.apk") -Force
             }
             finally { Copy-Item -LiteralPath $backup -Destination $stdApk -Force }
         }
@@ -444,18 +433,17 @@ try {
 finally { Pop-Location }
 if (Test-Path -LiteralPath $amBackupDir) { Remove-ItemBypass $amBackupDir }
 
-# 无需重命名：flutter 产出 app-<abi>-<flavor>-<构建类型>.apk（实测 abi 在前）。
+# flutter 产出：标准版通用包为 app-lite-<构建类型>.apk，其余为 app-<abi>-<flavor>-<构建类型>.apk。
 # 本次期望产出清单：自检与「本次构建」标记都以它为准（而非目录里现存的任意包）
 $expectNames = @()
-if ($wantLite)       { foreach ($t in $abiTargets) { $expectNames += "app-$($abiOf[$t])-lite-$suffix.apk" } }
+if ($wantLite)       { $expectNames += "app-lite-$suffix.apk" }
 if ($wantFull)       { $expectNames += "app-arm64-v8a-full-$suffix.apk" }
-if ($wantTv)         { $expectNames += "app-arm64-v8a-tv-$suffix.apk" }
 if ($wantAppleMusic) { $expectNames += "app-apple-music-arm64-v8a-$suffix.apk" }
 
 # ---------- 6. 产物自检：flavor 与包内容必须匹配 ----------
 # 用 .NET 的 zip 读取（不依赖本机 unzip）逐个断言 jniLibs 与推理资产：
 # full 必须含 onnxruntime so + 两个深度模型 + tflite 运行时 + 分离模型；
-# lite/tv 必须一个都没有（flavor 隔离）。
+# lite 必须一个都没有（flavor 隔离）。
 # 另用 aapt2 校验包名（Apple Music 兼容包 = com.apple.android.music，其余 = 默认包名）；
 # 找不到 aapt2 时降级为「仅内容校验」并给出提示，不阻断打包。
 Write-Step '产物自检'
@@ -463,38 +451,6 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Get-ApkEntries([string]$Path) {
     $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
     try { @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
-}
-# 在 APK 的 lib/arm64-v8a/libapp.so 里找 Dart 符号名（AOT 快照保留 ASCII 标识符；
-# 未开 --obfuscate，类/函数名可检索）。用于校验 TV 代码双向不编入。
-# 注意：仅本地构建口径有效——CI release（main.yml/ci.yml）2026-11-12 起开
-# --obfuscate，那边同口径校验已改查 --split-debug-info 符号表，勿混淆。
-#
-# ⚠️ 判据必须用**只在某一侧存在**的符号，不能含有公共依赖的标识符。
-# 2026-12-03 实测（同版本 tv / lite 两包对拍）：
-#   DpadFocusable       tv=True  lite=True   ← 不能用于判别！
-#   _DpadFocusableState@ tv=True lite=True   ← 不能用于判别！
-#   TvMainShell         tv=True  lite=False  ← 可判别（TV 专属外壳）
-#   TvMenuKeyShortcuts  tv=True  lite=False  ← 可判别
-#   UsbExclusiveSection tv=False lite=True   ← 可判别（TV 已排除）
-#   _buildLyricPushSubpage tv=False lite=True ← 可判别（TV 已排除）
-# 历史教训：本函数原用 `DpadFocusable` 判「正常包不得含 TV 焦点符号」，但
-# `TvCardFocus`（lib/core/remote/tv_card_focus.dart）被 16 个页面无条件 import，
-# 其 build() 虽在 !kTvBuild 时直接 return child，AOT 仍保留类名与
-# `_DpadFocusableState@<hash>` 元数据，于是**每个正常的 lite/full 包都会误报**。
-# 且因 dpad 是普通依赖，该符号在 TV 包里同样存在，连 TV 侧正向判定也不成立。
-function Test-ApkDartSymbol {
-    param([Parameter(Mandatory)][string]$Apk, [Parameter(Mandatory)][string]$Symbol, [Parameter(Mandatory)][bool]$ExpectPresent)
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [System.IO.Compression.ZipFile]::OpenRead($Apk)
-    try {
-        $entry = $zip.GetEntry('lib/arm64-v8a/libapp.so')
-        if (-not $entry) { return (-not $ExpectPresent) }
-        $ms = New-Object System.IO.MemoryStream
-        $entry.Open().CopyTo($ms)
-        $text = [System.Text.Encoding]::ASCII.GetString($ms.ToArray())
-        $ms.Dispose()
-        return ($text.Contains($Symbol) -eq $ExpectPresent)
-    } finally { $zip.Dispose() }
 }
 function Find-Aapt2 {
     $cands = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, 'C:\Android\Sdk') | Where-Object { $_ }
@@ -521,12 +477,16 @@ if (-not $produced.Count) { throw "未找到本次打包产物（$outDir\app-*-$
 $checkFailed = $false
 foreach ($apk in $produced) {
     $names = Get-ApkEntries $apk.FullName
-    $abi = if ($apk.Name -match '-(arm64-v8a|armeabi-v7a|x86_64)-') { $Matches[1] } else { '' }
+    # 标准版通用包的文件名不带 ABI，按本次目标逐个检查
+    $abis = @(if ($apk.Name -match '-(arm64-v8a|armeabi-v7a|x86_64)-') { $Matches[1] } else { $abiTargets | ForEach-Object { $abiOf[$_] } })
+    $abi = $abis[0]
     $isFull = $apk.Name -like '*-full-*'
     $isAm = $apk.Name -like 'app-apple-music-*'
-    $isTv = $apk.Name -like 'app-*-tv-*'
     $problems = @()
-    if ($names -notcontains "lib/$abi/libkugou_server.so") { $problems += "缺 lib/$abi/libkugou_server.so" }
+    foreach ($a in $abis) {
+        if ($names -notcontains "lib/$a/libkugou_server.so") { $problems += "缺 lib/$a/libkugou_server.so" }
+        if ($names -notcontains "lib/$a/libflutter.so") { $problems += "缺 lib/$a/libflutter.so" }
+    }
     $hasOrt = $names -contains "lib/$abi/libonnxruntime.so"
     $hasModels = @($names | Where-Object { $_ -match '^assets/models/(depth_anything_v2_vits_q4f16|migan512_pipeline_int8)\.onnx$' }).Count -eq 2
     $hasTflite = @($names | Where-Object { $_ -match "^lib/$abi/libtensorflowlite[^/]*\.so$" }).Count -gt 0
@@ -544,7 +504,7 @@ foreach ($apk in $produced) {
         # 让 aapt2 提前终止并以非 0 收场，进而污染 $LASTEXITCODE（调用方会误判构建失败）。
         $badging = @(& $Aapt2 dump badging $apk.FullName 2>$null) | Select-Object -First 1
         if ($badging -match "^package: name='([^']+)'") {
-            $wantPkg = if ($isAm) { 'com.apple.android.music' } elseif ($isTv) { 'com.kupod.musicdisk.tv' } else { 'com.kupod.musicdisk' }
+            $wantPkg = if ($isAm) { 'com.apple.android.music' } else { 'com.kupod.musicdisk' }
             # 除錯版帶 .debug 後綴；Apple Music 相容包覆寫了 applicationId，不帶（見 build.gradle.kts）
             if ($BuildType -eq 'debug' -and -not $isAm) { $wantPkg += '.debug' }
             if ($Matches[1] -ne $wantPkg) { $problems += "包名 $($Matches[1])（应为 $wantPkg）" }
@@ -555,35 +515,6 @@ foreach ($apk in $produced) {
 }
 if (-not $Aapt2) { Write-Warn '未找到 aapt2：已跳过包名校验（内容校验仍已执行）' }
 
-# TV 包：无 USB 驱动 so、无 ONNX/tflite so、Dart 含 TV 焦点符号、不含被排除功能符号
-$problems = @()
-if ($wantTv) {
-    $tvApk = Get-ChildItem "$outDir\app-*-tv-$($BuildType).apk" -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($tvApk) {
-        $zip = [System.IO.Compression.ZipFile]::OpenRead($tvApk.FullName)
-        $names = $zip.Entries.FullName; $zip.Dispose()
-        if ($names -match 'libusb_audio_driver') { $problems += 'TV 包混入 libusb_audio_driver.so（USB 驱动未排除）' }
-        if ($names -match 'onnxruntime')         { $problems += 'TV 包混入 onnxruntime so（3D 未排除）' }
-        if ($names -match 'libtensorflowlite')   { $problems += 'TV 包混入 tflite so（端侧分离未排除）' }
-        if ($names -match '^assets/stem/')       { $problems += 'TV 包混入分离模型（端侧分离未排除）' }
-        if (-not (Test-ApkDartSymbol -Apk $tvApk.FullName -Symbol 'TvMainShell' -ExpectPresent $true))        { $problems += 'TV 包缺少 TV 专属外壳符号 TvMainShell（MD3_TV 旗标未生效）' }
-        if (-not (Test-ApkDartSymbol -Apk $tvApk.FullName -Symbol 'TvMenuKeyShortcuts' -ExpectPresent $true)) { $problems += 'TV 包缺少遥控菜单键符号 TvMenuKeyShortcuts（MD3_TV 旗标未生效）' }
-        if (-not (Test-ApkDartSymbol -Apk $tvApk.FullName -Symbol 'UsbExclusiveSection' -ExpectPresent $false)) { $problems += 'TV 包混入 USB 独占设置 UI（kTvBuild 门控缺失）' }
-        if (-not (Test-ApkDartSymbol -Apk $tvApk.FullName -Symbol '_buildLyricPushSubpage' -ExpectPresent $false)) { $problems += 'TV 包混入歌词推送设置子页（kTvBuild 门控缺失）' }
-    }
-}
-# 正常包：不得含 TV 专属符号。
-#
-# 判据是 TvMainShell / TvMenuKeyShortcuts 这类**只在 kTvBuild 分支被引用**的类，
-# 不能用 DpadFocusable —— 它是 dpad 依赖的公共类，任何包都会编入（见上方
-# Test-ApkDartSymbol 的实测表与历史教训）。
-if ($wantLite -or $wantFull) {
-    foreach ($apk in Get-ChildItem "$outDir\app-*-lite-$($BuildType).apk", "$outDir\app-*-full-$($BuildType).apk" -ErrorAction SilentlyContinue) {
-        if (-not (Test-ApkDartSymbol -Apk $apk.FullName -Symbol 'TvMainShell' -ExpectPresent $false)) { $problems += "正常包混入 TV 专属外壳 TvMainShell：$($apk.Name)" }
-        if (-not (Test-ApkDartSymbol -Apk $apk.FullName -Symbol 'TvMenuKeyShortcuts' -ExpectPresent $false)) { $problems += "正常包混入遥控菜单键 TvMenuKeyShortcuts：$($apk.Name)" }
-    }
-}
-if ($problems.Count) { $checkFailed = $true; Write-Fail "TV/符号自检：$($problems -join '；')" }
 if ($checkFailed) { throw '产物自检未通过（见上）' }
 
 # 残留护栏：模型注入路径本该只读仓库内已入库那份、绝不写仓库；这里兜底断言一次，
@@ -608,9 +539,8 @@ $displayNames = @()
 foreach ($apk in $produced) {
     $flavorKey = if ($apk.Name -like 'app-apple-music-*') { 'apple-music' }
                  elseif ($apk.Name -like '*-full-*') { 'full' }
-                 elseif ($apk.Name -like 'app-*-tv-*') { 'tv' }
                  else { 'lite' }
-    $abiKey = if ($apk.Name -match '-(arm64-v8a|armeabi-v7a|x86_64)-') { $Matches[1] } else { '' }
+    $abiKey = if ($apk.Name -match '-(arm64-v8a|armeabi-v7a|x86_64)-') { $Matches[1] } elseif ($Abi -eq 'all') { 'universal' } else { $Abi }
     $newName = Get-ApkDisplayName -Abi $abiKey -Flavor $flavorKey -BuildType $BuildType
     $dest = Join-Path $outDir $newName
     if (Test-Path -LiteralPath $dest) { Remove-ItemBypass $dest }

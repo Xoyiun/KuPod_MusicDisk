@@ -17,9 +17,9 @@ import 'package:kupod_musicdisk/widgets/resizable_splitter.dart';
 /// 绕过 DesktopTwoPane 改走中央栈整屏详情（见 tv_single_pane_bypass_test），
 /// 本文件覆盖的是 ≥812dp 的强制双栏不塌缩。
 ///
-/// 本用例在 `MD3_TV=true` 下运行（`kTvBuild` 为 const，强制分支整段树摇剔除）：
-/// `flutter test --dart-define=MD3_TV=true test/core/layout/tv_two_pane_force_test.dart`
 void main() {
+  setUp(() => debugIsTvDevice = true);
+  tearDown(() => debugIsTvDevice = false);
   // TV 播种恒 true（main.dart），这里再显式关掉开关验证「强制」优先于开关。
   setUp(() {
     kWindowsTwoPaneEnabled.value = false;
@@ -55,6 +55,6 @@ void main() {
         reason: 'master 列只占左侧，不是单栏整宽',
       );
       expect(tester.takeException(), isNull);
-    }, skip: !kTvBuild);
+    });
   }
 }

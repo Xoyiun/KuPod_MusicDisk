@@ -1578,7 +1578,7 @@ class _FavoritesPageState extends State<FavoritesPage>
       title: Text(label),
       onTap: run,
     );
-    if (!kTvBuild) return row;
+    if (!isTvDevice) return row;
     return DpadFocusable(onSelect: run, enabled: true, child: row);
   }
 
@@ -1779,7 +1779,7 @@ class _FavoritesPageState extends State<FavoritesPage>
               // 已按需求不再放编辑按钮。
               // tv: 不在此处提供——TV 整行是单个 DpadFocusable 停点
               // （excludeChildFocus），行内图标收不到焦点，故 TV 侧暂无入口。
-              else if (!kTvBuild && !_isManaging && _isCreated(playlist))
+              else if (!isTvDevice && !_isManaging && _isCreated(playlist))
                 IconButton(
                   icon: const Icon(Icons.edit_outlined, size: 20),
                   visualDensity: VisualDensity.compact,
@@ -1794,7 +1794,7 @@ class _FavoritesPageState extends State<FavoritesPage>
     // tv: TV 构建下歌单卡单停点（DpadFocusable 默认 excludeChildFocus，
     // 内层 InkWell 不再产生第二个停点）；OK=打开/切换选中，OK 长按=进管理模式并选中。
     // 排序模式（tapAction 为 null）时对遍历不可用，与触屏禁用语义一致。
-    if (kTvBuild) {
+    if (isTvDevice) {
       content = DpadFocusable(
         onSelect: tapAction,
         onLongSelect: longPressAction,
@@ -2375,7 +2375,7 @@ class _GroupSectionState extends State<_GroupSection>
                       color: Colors.transparent,
                       // tv: 同播放队列——TV 构建关掉 M3E 卡片自绘的焦点环，
                       // 只留全局 TvFocusHighlight 一层（详见 player_playlist_view.dart）。
-                      focusRingColor: kTvBuild ? Colors.transparent : null,
+                      focusRingColor: isTvDevice ? Colors.transparent : null,
                       direction: DismissDirection.none,
                     ),
                     itemBuilder: (context, index) {
@@ -2384,7 +2384,7 @@ class _GroupSectionState extends State<_GroupSection>
                       );
                       // tv: 整行单停点 + 排序方向键。排序模式禁用点击跳转
                       // （触屏语义），故不传 onSelect（拿起态 OK 仍收口到放下）。
-                      if (!kTvBuild) return row;
+                      if (!isTvDevice) return row;
                       return TvReorderItem(
                         index: index,
                         controller: _reorder,

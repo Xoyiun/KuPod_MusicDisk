@@ -9,6 +9,7 @@ import '../../core/glass/glass_style.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/motion_constants.dart';
 import '../../core/widgets/staggered_animations.dart';
+import '../../widgets/glass/glass_controls.dart';
 
 /// 云盘容量卡片：左侧环形百分比图（已用/总额度），中间具体大小，
 /// 右侧「播放全部」方形按钮。
@@ -203,8 +204,7 @@ class _PlayAllButton extends StatelessWidget {
             prism.ElasticPress(
               maxGrowth: 8,
               maxPull: 4,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: GlassTap(
                 onTap: onPressed,
                 child: SizedBox.square(
                   dimension: side,

@@ -25,30 +25,17 @@ android {
     //   full - 全功能包：3D 深度封面（ONNX Runtime so + Depth Anything V2 模型资产）
     //          + 端侧人声/伴奏分离（MSS tflite 运行时 + 模型资产）
     //   tv   - TV 版独立包体：dpad 遥控导航 + 排除 3D/USB 独占/歌词推送
-    // 三 flavor 共用同一 applicationId/签名（tv 除外，带 .tv 后缀），full 包可直接覆盖安装 lite 包。
+    // 两个 flavor 共用同一 applicationId/签名，full 包可直接覆盖安装 lite 包。
+    // 手机、平板与电视用同一个包，装置形态由 DeviceForm 在执行时判断。
     flavorDimensions += "feature"
     productFlavors {
         create("lite") {}
         create("full") {}
-        // TV 版独立包体：dpad 遥控导航 + 排除 3D/USB 独占/歌词推送。
-        // 后缀与手机版并存互不覆盖（TV 设备上只装 TV 版）。
-        create("tv") {
-            dimension = "feature"
-            applicationIdSuffix = ".tv"
-            buildConfigField("boolean", "FEATURE_TV", "true")
-            // 不编译 USB 独占输出 C++ 驱动（TV 包内无 libusb_audio_driver.so）
-            externalNativeBuild {
-                cmake {
-                    arguments += listOf("-DUSB_DRIVER=OFF")
-                }
-            }
-        }
     }
 
     // 能力源集归属（物理目录名保持 src/stemsep、src/depth3d，不随 flavor 改名）：
     //   lite - 不挂任何推理源集（无 3D、无分离）
     //   full - 同时挂 3D（src/depth3d）与端侧分离（src/stemsep）的 Kotlin + 资产
-    //   tv   - 不挂（tv 盒子算力普遍不足以跑实时分离，且 tv 包一向不放推理运行时）
     // Windows 侧 CMake（windows/CMakeLists.txt）按物理路径取深度模型，故目录名不改。
     //
     // 分离模型来源：默认取仓库内已入库的 src/stemsep/assets（完整仓库）；
@@ -103,13 +90,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // TV flavor 用 BuildConfig.FEATURE_TV 门控 USB 独占/Direct PCM 原生插件注册。
-    // AGP 9 默认不生成 BuildConfig，必须显式开启。
-    buildFeatures {
-        buildConfig = true
-    }
-
-
     defaultConfig {
         // CI 的原子随身听兼容包只覆盖 applicationId；namespace、Kotlin 包路径和
         // MethodChannel 名保持不变，避免复制或改写原生代码。
@@ -119,12 +99,25 @@ android {
         targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // TV 版 = tv flavor（true）；lite/full 为 false。
-        buildConfigField("boolean", "FEATURE_TV", "false")
         // 渲染引擎 manifest 静态开关，默认 Impeller（true）。Flutter 3.44 只认
         // manifest 静态值；构建 Skia 版用 -Pmd3EnableImpeller=false
         // （见 scripts/tasks/android_skia.ps1）。仅此一处、无 flavor，产物名不含引擎标识。
         manifestPlaceholders["enableImpeller"] = providers.gradleProperty("md3EnableImpeller").getOrElse("true")
+        // 通用包只留本次编译目标的 ABI：jniLibs 另有 x86/x86_64 的 so，混进来会让
+        // x86 装置装得上却缺 libflutter.so。分包时由 splits 处理，两者不能并用。
+        val flutterTargets = providers.gradleProperty("target-platform").orNull
+        val splitPerAbi = providers.gradleProperty("split-per-abi").orNull.toBoolean()
+        if (flutterTargets != null && !splitPerAbi) {
+            val abiOf = mapOf(
+                "android-arm" to "armeabi-v7a",
+                "android-arm64" to "arm64-v8a",
+                "android-x64" to "x86_64",
+            )
+            ndk {
+                abiFilters.clear()
+                abiFilters += flutterTargets.split(",").mapNotNull { abiOf[it.trim()] }
+            }
+        }
         // USB 独占输出 C++ 驱动：只编译与 jniLibs 相同的 4 个 ABI
         externalNativeBuild {
             cmake {
@@ -145,7 +138,7 @@ android {
 
     // 新 API 用在低于 minSdk 的设备 = 运行时 NoSuchMethodError 必崩。issue #130 的教训：
     // Vibrator.hasAmplitudeControl() 是 API 26 方法，曾无守卫写在 MusicHapticsPlugin 的
-    // 属性初始化器里，导致 Android 7.x TV 盒子（rk3128）装 .tv 包后冷启动必崩。
+    // 属性初始化器里，导致 Android 7.x TV 盒子（rk3128）冷启动必崩。
     // release 的 lintVital 只查 fatal severity，而 NewApi 默认为 error 不是 fatal，
     // 故被整条漏过；此处只把 NewApi 单独提为 fatal，其余既有 warning/info 不阻断。
     lint {
@@ -181,7 +174,7 @@ android {
             }
         }
         debug {
-            // 除錯版包名加 .debug，可與正式版並存安裝（tv 為 .tv.debug）。
+            // 除錯版包名加 .debug，可與正式版並存安裝。
             // 以 md3ApplicationId 換成其他包名時（隨身聽相容版）不加：該包依賴完整包名才能被系統識別。
             if (defaultConfig.applicationId == "com.kupod.musicdisk") {
                 applicationIdSuffix = ".debug"
@@ -231,7 +224,7 @@ dependencies {
     // 2×2 封面小部件：从专辑封面位图提取主色（vibrant/dominant swatch）
     implementation("androidx.palette:palette-ktx:1.0.0")
     // 端侧人声/伴奏分离：MSS 模型走 TFLite 标准运行时（含 XNNPACK，CPU 多线程）。
-    // 只给 full（lite 无分离、tv 不放推理运行时）。arm64 so ≈ 3.4MB / v7a ≈ 2.2MB。
+    // 只给 full（lite 无分离）。arm64 so ≈ 3.4MB / v7a ≈ 2.2MB。
     // 明确**不用** GPU delegate：实测该模型带 32 个 TRANSPOSE，GPU 上要额外 layout
     // 转换，性能反而倒退；旧 Java GpuDelegate 在部分驱动上直接 segfault。
     "fullImplementation"("org.tensorflow:tensorflow-lite:2.16.1")

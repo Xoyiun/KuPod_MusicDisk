@@ -1,6 +1,7 @@
 import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/build_flags.dart';
 import '../../core/glass/appearance_tier.dart';
 import '../../core/glass/glass_mode.dart';
 import '../../core/layout/bottom_chrome_frost.dart';
@@ -22,6 +23,12 @@ class AppearanceTierSelector extends StatelessWidget {
     AppearanceTier.liquidGlass => Icons.water_drop,
   };
 
+  /// 電視不使用毛玻璃（見 `bottomChromeBlurActive`），不列出沒有作用的選項。
+  static List<AppearanceTier> get _tiers => [
+    for (final tier in AppearanceTier.values)
+      if (!isTvDevice || tier != AppearanceTier.blur) tier,
+  ];
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -38,16 +45,18 @@ class AppearanceTierSelector extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: M3EToggleButtonGroup(
             actions: [
-              for (final option in AppearanceTier.values)
+              for (final option in _tiers)
                 M3EToggleButtonGroupAction(
                   label: Text(option.label),
                   icon: Icon(_iconOf(option)),
                 ),
             ],
-            selectedIndex: current.index,
+            selectedIndex: _tiers.contains(current)
+                ? _tiers.indexOf(current)
+                : 0,
             onSelectedIndexChanged: (index) async {
               if (index == null) return;
-              final next = AppearanceTier.values[index];
+              final next = _tiers[index];
               if (next == current) return;
               AppHaptics.lightImpact(HapticCategory.control);
               await applyAppearanceTier(next, repository);

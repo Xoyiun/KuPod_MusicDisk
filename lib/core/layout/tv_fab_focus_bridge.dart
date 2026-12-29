@@ -44,7 +44,8 @@ class TvFabFocusBridge {
   bool focusFab() {
     final node = _node;
     if (node == null || !node.canRequestFocus) return false;
-    if (node.hasFocus) return true;
+    // 已經在 FAB 上：交給呼叫端移往下一個落點（懸浮播放器）。
+    if (node.hasFocus) return false;
     node.requestFocus();
     return true;
   }

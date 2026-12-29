@@ -343,7 +343,7 @@ class _SheetTile extends StatelessWidget {
       ),
     );
 
-    final tile = kTvBuild
+    final tile = isTvDevice
         ? DpadFocusable(
             debugLabel: 'tv/song-sheet-${item.opernId}',
             onSelect: () => _open(context),
@@ -389,7 +389,7 @@ class _InstrumentsChip extends StatelessWidget {
               .labelLarge
               ?.copyWith(color: fg)),
     );
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'tv/song-sheet-chip-$label',
         onSelect: onTap,

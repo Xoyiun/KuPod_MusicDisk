@@ -1,5 +1,5 @@
-// TvMenuKeyShortcuts 行为契约测试（AGENTS §12 惯例：可测组件不带 kTvBuild
-// 门控，普通 flutter test 可钉住；调用侧的 kTvBuild 接线真机验收）。
+// TvMenuKeyShortcuts 行为契约测试（AGENTS §12 惯例：可测组件不带 isTvDevice
+// 门控，普通 flutter test 可钉住；调用侧的 isTvDevice 接线真机验收）。
 //
 // 传播机制依据：CallbackShortcuts 创建不可聚焦、不参与遍历的 Focus 节点，
 // 只在按键传播路径上拦 contextMenu；独立路由（bottom sheet）的焦点不在

@@ -14,8 +14,8 @@ import '../build_flags.dart';
 /// [NavigationMode.directional]：Slider 内置的 _directionalNavShortcutMap
 /// 只消费左右键（调值），上下键**放行**到焦点遍历，由 D-pad 自然移出滑块。
 ///
-/// **TV 构建（kTvBuild）下无视遥控模式三态开关、恒走 directional**：
-/// Dpad.wrap 在 `_tvContentScope` 里无条件安装（只看 kTvBuild），滑杆保护
+/// **TV 构建（isTvDevice）下无视遥控模式三态开关、恒走 directional**：
+/// Dpad.wrap 在 `_tvContentScope` 里无条件安装（只看 isTvDevice），滑杆保护
 /// 必须与遍历引擎同开关——否则设备形态判定失败/判非 TV（不少盒子/投影的
 /// uiModeManager 不报 TELEVISION）、启动异步初始化窗口期、或用户选
 /// always_off 时，滑杆退回 traditional（四方向键全调值），按上下键就困死
@@ -33,7 +33,7 @@ import '../build_flags.dart';
 /// （2026-10-04：TV 包设置页所有滑杆整片显示该占位）。
 ///
 /// 遥控模式关闭时**原样返回 Slider**（不注入 FocusNode），触屏行为零变化。
-/// （仅对非 TV 构建有意义：kTvBuild 下恒走 directional，见类注释。）
+/// （仅对非 TV 构建有意义：isTvDevice 下恒走 directional，见类注释。）
 class RemoteSlider extends StatelessWidget {
   final double value;
   final double min;
@@ -70,9 +70,9 @@ class RemoteSlider extends StatelessWidget {
     // tv: TV 构建下 Dpad.wrap 无条件安装，滑杆保护必须与遍历引擎同开关，
     // 不得按 RemoteControlProvider.enabled 门控（判非 TV/启动窗口/always_off
     // 时滑杆退回 traditional，上下键困死焦点——见类注释）。
-    // kTvBuild 为 const：非 TV 构建里 RemoteSlider 只出现在 kTvBuild 死分支，
+    // isTvDevice 为 const：非 TV 构建里 RemoteSlider 只出现在 isTvDevice 死分支，
     // 下方 watch 才会执行（provider 门控兜底，触屏行为零变化）。
-    final remoteOn = kTvBuild || context.watch<RemoteControlProvider>().enabled;
+    final remoteOn = isTvDevice || context.watch<RemoteControlProvider>().enabled;
 
     // 透明 Material 只提供祖先语义（Slider 的 debugCheckHasMaterial 断言），
     // 不铺色、不裁切、不接墨迹——滑杆自身的绘制完全不受影响。

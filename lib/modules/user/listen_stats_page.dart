@@ -705,7 +705,7 @@ class _ListenStatsPageState extends State<ListenStatsPage> {
         ),
       ),
     );
-    if (kTvBuild && artist.artistId != null) {
+    if (isTvDevice && artist.artistId != null) {
       return DpadFocusable(
         debugLabel: 'listen-stats/artist-${artist.name}',
         onSelect: () {

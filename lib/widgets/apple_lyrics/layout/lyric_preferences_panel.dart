@@ -57,7 +57,7 @@ class LyricPreferencesPanel extends StatelessWidget {
               Text('字号：${prefs.fontSize.round()} px'),
               // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 会吞四方向键
               // （上下左右全部调值），D-pad 落上去焦点无法移出；触屏原样。
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       min: LyricPreferences.minFontSizeForCurrentPlatform,
                       max: LyricPreferences.maxFontSizeForCurrentPlatform,
@@ -75,7 +75,7 @@ class LyricPreferencesPanel extends StatelessWidget {
               // 整体字号偏移（P2-8）：只缩放副行 / 间奏点等派生字号，主行不变
               Text('整体字号偏移：${_textSizeOffsetLabel(prefs.textSizeOffset)}'),
               // tv: 同上（P-C 滑杆替换）
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       min: LyricPreferences.minTextSizeOffset,
                       max: LyricPreferences.maxTextSizeOffset,
@@ -92,7 +92,7 @@ class LyricPreferencesPanel extends StatelessWidget {
               // 字重滑块
               Text('字重：${_fontWeightLabel(prefs.fontWeightValue)}'),
               // tv: 同上（P-C 滑杆替换）
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       min: LyricPreferences.minFontWeightForCurrentPlatform.toDouble(),
                       max: LyricPreferences.maxFontWeightForCurrentPlatform.toDouble(),
@@ -116,7 +116,7 @@ class LyricPreferencesPanel extends StatelessWidget {
               // 行间距滑块
               Text('行间距：${prefs.lineSpacing.toStringAsFixed(1)} ×'),
               // tv: 同上（P-C 滑杆替换）
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       min: LyricPreferences.minLineSpacingForCurrentPlatform,
                       max: LyricPreferences.maxLineSpacingForCurrentPlatform,

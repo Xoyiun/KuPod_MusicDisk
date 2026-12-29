@@ -403,7 +403,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     // tv: 切歌/时长归零/chrome 淡出/被设为只读 —— 立即收摊但**不 seek**：
     // 拿旧歌曲的比例去落点会 seek 到新歌的错误位置；淡出后留个不可见的调节态
     // 也是「看不见但状态还在」的漏电。
-    if (kTvBuild &&
+    if (isTvDevice &&
         (oldWidget.duration != widget.duration ||
             oldWidget.visible != widget.visible ||
             oldWidget.enabled != widget.enabled)) {
@@ -906,7 +906,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     // 这里给它一个停点：左右 ±5s（按住连发）、OK/失焦即落定、600ms 静默合并成一次 seek；
     // 上/下键放行，焦点能正常移出（AGENTS §12.4）。自绘形态（波浪/高潮区间/两侧时间数字）
     // 一律保留，不换成 RemoteSlider。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'tv/player-seek-bar',
         // 只读态（一起听听众端 enabled=false）不设停点：TV 也绝不允许它 seek

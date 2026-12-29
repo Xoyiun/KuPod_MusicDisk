@@ -173,7 +173,7 @@ class _AudioDecoderCapabilityViewState
       ),
     );
     // TV 构建必须显式接 DpadFocusable：遥控器 OK 走 onSelect，不靠 InkWell 点击。
-    return kTvBuild ? DpadFocusable(onSelect: toggle, child: header) : header;
+    return isTvDevice ? DpadFocusable(onSelect: toggle, child: header) : header;
   }
 
   // ── 每个编码一张卡 ─────────────────────────────────────────────
@@ -506,7 +506,7 @@ class _AudioDecoderCapabilityViewState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         // TV 构建必须显式接 DpadFocusable：遥控器 OK 走 onSelect，不靠 InkWell 点击。
-        if (kTvBuild) DpadFocusable(onSelect: toggle, child: header) else header,
+        if (isTvDevice) DpadFocusable(onSelect: toggle, child: header) else header,
         if (_listExpanded)
           for (final AudioDecoderCapability entry in snap.entries)
             Padding(

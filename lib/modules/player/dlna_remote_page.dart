@@ -137,7 +137,7 @@ class _DlnaRemotePageState extends State<DlnaRemotePage> {
                     if (dlna.canSeek)
                       // tv: TV 构建换 RemoteSlider（原生 Slider 吞四方向键、
                       // 焦点困死）；参数原样透传，触屏路径不变。
-                      kTvBuild
+                      isTvDevice
                           ? RemoteSlider(
                               value: positionSeconds.toDouble(),
                               max: totalSeconds.toDouble(),
@@ -223,7 +223,7 @@ class _DlnaRemotePageState extends State<DlnaRemotePage> {
                       const Icon(Icons.volume_down),
                       Expanded(
                         // tv: TV 构建换 RemoteSlider（P-C 滑杆替换）；触屏原样。
-                        child: kTvBuild
+                        child: isTvDevice
                             ? RemoteSlider(
                                 value: dlna.volume.toDouble(),
                                 max: 100,

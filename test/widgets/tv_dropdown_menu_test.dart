@@ -5,8 +5,6 @@
 // OverlayPortal（另一个 FocusScope）里、条目是纯点击的 InkWell ——
 // dpad 既走不进面板也选不中任何一项，所以 TV 下必须换成路由型底部弹层。
 //
-// TV 分支是 kTvBuild 常量门控，需单跑：
-//   flutter test test/widgets/tv_dropdown_menu_test.dart --dart-define=MD3_TV=true
 
 import 'package:dpad/dpad.dart';
 import 'package:flutter/material.dart';
@@ -65,9 +63,11 @@ void main() {
 
     expect(find.byType(M3EDropdownMenu<int>), findsOneWidget);
     expect(find.byType(DpadFocusable), findsNothing);
-  }, skip: kTvBuild);
+  });
 
-  group('TV 构建（MD3_TV=true）', () {
+  group('電視', () {
+    setUp(() => debugIsTvDevice = true);
+    tearDown(() => debugIsTvDevice = false);
     Future<void> pumpField(
       WidgetTester tester, {
       required ValueChanged<List<M3EDropdownItem<int>>> onChanged,
@@ -192,5 +192,5 @@ void main() {
       expect(find.byType(DpadFocusable), findsNWidgets(2),
           reason: '字段 + 唯一可用行各一个停点，禁用行不接焦点');
     });
-  }, skip: !kTvBuild);
+  });
 }

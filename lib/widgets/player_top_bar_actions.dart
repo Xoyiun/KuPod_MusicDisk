@@ -466,7 +466,7 @@ class _TopBarTrailingCapsuleState extends State<TopBarTrailingCapsule>
     // 音符。全树都没有可收的格子时整颗胶囊回到常显形态，避免出现「只有图标、点开也
     // 没别的」的空壳。
     // 邻居按 [_rendered] 数：离场格还占着位置，此时把音质就地放开会当场跳宽。
-    final mayCollapse = widget.collapsible && !kTvBuild;
+    final mayCollapse = widget.collapsible && !isTvDevice;
     bool hasPeer(TopBarTrailingSegment s) => cells.any((o) => !identical(o, s));
     bool canCollapse(TopBarTrailingSegment s) =>
         mayCollapse &&
@@ -894,7 +894,7 @@ class _IconCell extends StatelessWidget {
     // TV 恒为常显一步（见 _buildBody 的 mayCollapse），文案本来就在屏幕上，
     // 所以本地歌曲那格在 TV 上确实是 inert，靠长按开音量面板。
     // 触屏构建原样返回，零变化。
-    if (!kTvBuild) return stop;
+    if (!isTvDevice) return stop;
     return DpadFocusable(
       debugLabel: 'player_top_bar_$semanticsLabel',
       enabled: onTap != null || onLongPress != null,

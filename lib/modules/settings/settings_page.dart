@@ -111,7 +111,7 @@ import '../../widgets/seed_color_picker.dart';
 import '../../widgets/settings_preview/shell_layout_preview.dart';
 import '../../widgets/usb_exclusive_section.dart';
 import '../../widgets/audio_offload_page_body.dart';
-import '../player/mini_player.dart';
+import '../player/player_bar_widgets.dart';
 import '../player/car_mode_layout.dart';
 import '../player/car_mode_panel.dart';
 import '../player/player_cover_shadow.dart';
@@ -170,7 +170,7 @@ const M3ESliderDecoration kFreeSliderDecoration = M3ESliderDecoration(
 /// 只在支持小米 CarWith 的平台（`supportsCarWith` = Android）才存在的搜索条目。
 ///
 /// **为什么不进生成器**：`scripts/tools/gen_settings_search_index.dart` 是开发期
-/// 静态工具，只认 `kTvBuild` 一类编译期 const 旗标，看不穿运行时平台判定，
+/// 静态工具，只认 `isTvDevice` 一类编译期 const 旗标，看不穿运行时平台判定，
 /// 产物（索引）因此是全构建共用的编译期常量 —— CarWith 两条必须始终留在索引里
 /// 供 Android 用，只能由消费端 `_searchResults` 在非 CarWith 平台过滤掉，
 /// 否则桌面端搜「CarWith」会跳到一个根本不渲染的设置项。
@@ -182,13 +182,11 @@ const Set<String> kCarWithOnlySearchLabels = {
 
 /// 车机两项 UI 入口（主题第二排那枚芯片 + 设备歌词开关）是否渲染。
 ///
-/// **为什么在 `supportsCarWith` 之外还要 `!kTvBuild`**：TV 也是 Android，
+/// **为什么在 `supportsCarWith` 之外还要 `!isTvDevice`**：TV 也是 Android，
 /// 只判平台会让电视上露出一个永远不生效的开关 —— `lib/main.dart` 的
-/// `CarWithService.start()` 本身就带 `!kTvBuild` 门控（电视没有手机投屏场景），
+/// `CarWithService.start()` 本身就带 `!isTvDevice` 门控（电视没有手机投屏场景），
 /// 服务在 TV 上从没启动过，既没有心跳也没回填过持久化，开关点了不会有任何后果。
-/// `kTvBuild` 是编译期 const，非 TV 包里本表达式折叠为 `supportsCarWith`，
-/// 手机侧行为与树摇语义都和改动前一致（同 `main.dart` 的歌词通道口径）。
-bool get _carWithUiSupported => !kTvBuild && supportsCarWith;
+bool get _carWithUiSupported => !isTvDevice && supportsCarWith;
 
 /// 一条索引在当前平台是否应进搜索结果。
 ///
@@ -634,11 +632,11 @@ class _SettingsPageState extends State<SettingsPage>
     _loadSettings();
     _loadVersion();
     unawaited(_loadRecentEntries());
-    if (!kTvBuild) _loadLyricPushSettings();
+    if (!isTvDevice) _loadLyricPushSettings();
     _loadAndroidSdkVersion();
     _loadFlymeStatusBarLyric();
     _initEnable32bit();
-    if (!kTvBuild) {
+    if (!isTvDevice) {
       LyriconProviderService.instance.addListener(_onLyriconStateChanged);
     }
     // 桌面歌词状态变化（设置页开关 / 播放器长按 / 通知栏按钮）→ 刷新 UI
@@ -691,7 +689,7 @@ class _SettingsPageState extends State<SettingsPage>
     _sectionTransition.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
-    if (!kTvBuild) {
+    if (!isTvDevice) {
       LyriconProviderService.instance.removeListener(_onLyriconStateChanged);
     }
     DesktopLyricService.instance.removeListener(_onDesktopLyricChanged);
@@ -1519,7 +1517,7 @@ class _SettingsPageState extends State<SettingsPage>
       onPressed: _openPlayerPreview,
     );
     return [
-      kTvBuild
+      isTvDevice
           ? DpadFocusable(onSelect: _openPlayerPreview, child: action)
           : action,
     ];
@@ -1684,7 +1682,7 @@ class _SettingsPageState extends State<SettingsPage>
           // 桌面外壳仍隐藏（左栏分类树已足够）；TV 无文本输入也隐藏。
           // 玻璃态与返回键/预览按钮同一套正圆玻璃（AppIconButton），非玻璃态
           // 回落普通 IconButton，逐像素不变。
-          if (!kDesktopModeEnabled.value && !kTvBuild && level != SettingsLevel.overview)
+          if (!kDesktopModeEnabled.value && !isTvDevice && level != SettingsLevel.overview)
             AppIconButton(
               icon: const Icon(Icons.search),
               tooltip: '搜索设置',
@@ -1758,7 +1756,7 @@ class _SettingsPageState extends State<SettingsPage>
   ) {
     final bool showSearch =
         !kDesktopModeEnabled.value &&
-        !kTvBuild &&
+        !isTvDevice &&
         level == SettingsLevel.overview;
     final Widget list = _transitioned(
       level == SettingsLevel.overview
@@ -1766,12 +1764,12 @@ class _SettingsPageState extends State<SettingsPage>
               key: _sectionListKey(level),
               children: [
                 if (!kDesktopModeEnabled.value &&
-                    !kTvBuild &&
+                    !isTvDevice &&
                     _searchQuery.trim().isNotEmpty)
                   ..._buildSearchResults(colorScheme)
                 else ...[
                   if (!kDesktopModeEnabled.value &&
-                      !kTvBuild &&
+                      !isTvDevice &&
                       _recentEntries.isNotEmpty)
                     _buildRecentEntriesRow(colorScheme),
                   ..._buildCategoryEntries(colorScheme),
@@ -1903,7 +1901,7 @@ class _SettingsPageState extends State<SettingsPage>
   ) {
     final bool showSearch =
         !kDesktopModeEnabled.value &&
-        !kTvBuild &&
+        !isTvDevice &&
         level == SettingsLevel.overview;
     return SettingsTwoPaneBody(
       master: _buildTwoPaneMaster(colorScheme, showSearch: showSearch),
@@ -1925,7 +1923,7 @@ class _SettingsPageState extends State<SettingsPage>
   ) {
     final bool showSearch =
         !kDesktopModeEnabled.value &&
-        !kTvBuild &&
+        !isTvDevice &&
         level == SettingsLevel.overview;
     // 右栏内容本身没有底色（共用外层 Scaffold 的）：跟手层必须自带不透明
     // 底色并铺满整个右栏，否则会与下层预览的文字、开关叠在一起。
@@ -2334,7 +2332,7 @@ class _SettingsPageState extends State<SettingsPage>
       group: SettingsGroup.interface,
       subpages: [
         // search-sub: 歌词推送 推送 协议 Lyricon SuperLyric LyricInfo ColorOS 翻译 罗马音
-        if (!kTvBuild && !Platform.isWindows) ...[
+        if (!isTvDevice && !Platform.isWindows) ...[
           SettingsSubpage(
             title: '歌词推送',
             icon: Icons.push_pin_outlined,
@@ -2422,7 +2420,7 @@ class _SettingsPageState extends State<SettingsPage>
           builder: _buildListeningDataSubpage,
         ),
         // search-sub: 后台 保活 电池优化 通知权限 自启动 后台限制 冻结 省电 杀进程 不被清理
-        if (!kTvBuild && Platform.isAndroid)
+        if (!isTvDevice && Platform.isAndroid)
           SettingsSubpage(
             title: '后台播放可靠性',
             icon: Icons.security_outlined,
@@ -2453,8 +2451,8 @@ class _SettingsPageState extends State<SettingsPage>
       ],
     ),
     // 「设备」「应用」不再作为收纳容器：子项直接平铺到一级，少一次点击。
-    // TV 构建：遥控器模式（正常构建不编入）
-    if (kTvBuild)
+    // 有些盒子不回報自己是電視，讓使用者能手動開啟，故所有 Android 裝置都顯示。
+    if (isAndroidPlatform)
       SettingsCategory(
         title: '遥控器',
         icon: Icons.settings_remote_outlined,
@@ -2626,7 +2624,7 @@ class _SettingsPageState extends State<SettingsPage>
   /// 分类总览条目列表。
   ///
   /// 按 [SettingsCategory.group] 声明渲染，不再用 take/skip 按下标切片：
-  /// `_categories` 含平台条件元素（kTvBuild / supportsXxx），下标会随构建
+  /// `_categories` 含平台条件元素（isTvDevice / supportsXxx），下标会随构建
   /// 变化，旧写法在 TV 下把「遥控器」塞进「播放与音频」、Windows 下把
   /// 「关于」挤进只有一行的「更多设置」。空分组不渲染标题。
   List<Widget> _buildCategoryEntries(ColorScheme colorScheme) {
@@ -2810,6 +2808,7 @@ class _SettingsPageState extends State<SettingsPage>
       return false;
     }
     if (Platform.isWindows && e.label == '歌词推送') return false;
+    if (!isAndroidPlatform && e.category == '遥控器') return false;
     return true;
   }
 
@@ -3012,13 +3011,13 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「遥控器」分类体：三态模式选择（仅 TV 构建存在）。
+  /// 「遥控器」分类体：自動判斷或強制開啟。
   Widget _buildRemoteControlSection(ColorScheme colorScheme) {
     final provider = context.watch<RemoteControlProvider>();
     return Column(
       children: [
         RadioListTile<String>(
-          title: const Text('自动（TV 设备开启）'),
+          title: const Text('自动（电视上开启）'),
           value: 'auto',
           groupValue: provider.mode,
           onChanged: (v) {
@@ -3030,18 +3029,8 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         RadioListTile<String>(
           title: const Text('始终开启'),
+          subtitle: const Text('电视盒子无法用遥控器操作时开启，重启应用后生效'),
           value: 'always_on',
-          groupValue: provider.mode,
-          onChanged: (v) {
-            if (v != null) {
-              // ignore: discarded_futures
-              provider.setMode(v);
-            }
-          },
-        ),
-        RadioListTile<String>(
-          title: const Text('始终关闭'),
-          value: 'always_off',
           groupValue: provider.mode,
           onChanged: (v) {
             if (v != null) {
@@ -3342,21 +3331,21 @@ class _SettingsPageState extends State<SettingsPage>
         if (_hideLyricCredits)
           ListTile(
             title: const Text('过滤正则'),
-            trailing: kTvBuild
+            trailing: isTvDevice
                 ? null
                 : Icon(
                     Icons.chevron_right,
                     color: colorScheme.onSurfaceVariant,
                   ),
             subtitle: Text(
-              kTvBuild
+              isTvDevice
                   ? 'TV 端使用默认规则'
                   : (_lyricCreditPattern.isEmpty
                         ? '默认规则'
                         : _lyricCreditPattern),
             ),
-            enabled: !kTvBuild,
-            onTap: kTvBuild ? null : _showLyricCreditPatternSheet,
+            enabled: !isTvDevice,
+            onTap: isTvDevice ? null : _showLyricCreditPatternSheet,
           ),
         _buildGroupLabel('歌词同步', colorScheme),
         const _LyricTimeOffsetTile(),
@@ -3619,7 +3608,7 @@ class _SettingsPageState extends State<SettingsPage>
               // 滑条始终显示（两布局共用），拖动只改内存，松手落盘。
               // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 吞四方向键；
               // TV 分支丢 M3ESliderDecoration 触觉参数（P-C，下同）
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       value:
                           carMode.panelRatio.clamp(
@@ -3697,7 +3686,7 @@ class _SettingsPageState extends State<SettingsPage>
                   children: [
                     // tv: TV 构建换 RemoteSlider（P-C）
                     Expanded(
-                      child: kTvBuild
+                      child: isTvDevice
                           ? RemoteSlider(
                               value: carMode.dockClearanceDp,
                               min: 0,
@@ -4046,8 +4035,8 @@ class _SettingsPageState extends State<SettingsPage>
             ),
           ),
         ),
-        // 外观三档：经典 / 模糊 / 液态玻璃（Android 手机版与 Windows 桌面版，
-        // TV 不出现）。取代原来的液态玻璃 UI 与底栏模糊两个开关。
+        // 外观三档：经典 / 模糊 / 液态玻璃（Android 与 Windows 桌面版）。
+        // 取代原来的液态玻璃 UI 与底栏模糊两个开关。
         if (kLiquidGlassSupported) ...[
           _buildGroupLabel('界面质感', colorScheme),
           // search-item: 界面质感 | 外观 质感 经典 模糊 毛玻璃 液态玻璃 玻璃 UI liquid glass blur
@@ -4520,7 +4509,7 @@ class _SettingsPageState extends State<SettingsPage>
               subtitle: Text(
                 selected == null
                     ? '跟随主题'
-                    : kTvBuild
+                    : isTvDevice
                     ? '长按确定可恢复跟随主题'
                     : '同时作用于主要文字与同色图标',
               ),
@@ -4536,7 +4525,7 @@ class _SettingsPageState extends State<SettingsPage>
                       border: Border.all(color: colorScheme.outline),
                     ),
                   ),
-                  if (selected != null && !kTvBuild)
+                  if (selected != null && !isTvDevice)
                     AppIconButton(
                       tooltip: '跟随主题',
                       icon: const Icon(Icons.restart_alt),
@@ -4554,7 +4543,7 @@ class _SettingsPageState extends State<SettingsPage>
                   await themeProvider.setCustomTextColor(picked);
               },
             );
-            return kTvBuild
+            return isTvDevice
                 ? DpadFocusable(
                     onSelect: () => tile.onTap?.call(),
                     onLongSelect: selected == null
@@ -4736,11 +4725,11 @@ class _SettingsPageState extends State<SettingsPage>
           valueListenable: kWindowsTwoPaneEnabled,
           builder: (context, enabled, _) => AppSwitchTile(
             title: const Text('启用双栏布局'),
-            subtitle: kTvBuild
+            subtitle: isTvDevice
                 ? const Text('TV 宽屏恒为双栏')
                 : const Text('宽窗口左右各占一半'),
             value: enabled,
-            onChanged: kTvBuild
+            onChanged: isTvDevice
                 ? null
                 : (value) async {
                     await _settingsRepository.setWindowsTwoPaneEnabled(value);
@@ -4753,7 +4742,7 @@ class _SettingsPageState extends State<SettingsPage>
         AppSwitchTile(
           title: const Text('显示播放进度'),
           value: _secondaryPlayerProgress,
-            onChanged: !kTvBuild
+            onChanged: !isTvDevice
               ? (value) {
                   setState(() => _secondaryPlayerProgress = value);
                   _settingsRepository.setSecondaryPlayerProgress(value);
@@ -4776,14 +4765,14 @@ class _SettingsPageState extends State<SettingsPage>
               Text('透明度', style: Theme.of(context).textTheme.bodyMedium),
               const Gap(AppSpacing.sm),
               Expanded(
-                child: kTvBuild
+                child: isTvDevice
                     ? RemoteSlider(
                         value: _secondaryPlayerOpacity,
                         min: 0.2,
                         max: 1.0,
                         label:
                             '${(_secondaryPlayerOpacity * 100).round()}%',
-                        onChanged: !kTvBuild
+                        onChanged: !isTvDevice
                             ? _setSecondaryPlayerOpacity
                             : null,
                       )
@@ -4794,7 +4783,7 @@ class _SettingsPageState extends State<SettingsPage>
                         max: 1.0,
                         label:
                             '${(_secondaryPlayerOpacity * 100).round()}%',
-                        onChanged: !kTvBuild
+                        onChanged: !isTvDevice
                             ? _setSecondaryPlayerOpacity
                             : null,
                       ),
@@ -4959,7 +4948,7 @@ class _SettingsPageState extends State<SettingsPage>
               const Gap(AppSpacing.md),
               Expanded(
                 // tv: TV 构建换 RemoteSlider（P-C）
-                child: kTvBuild
+                child: isTvDevice
                     ? RemoteSlider(
                         value: _backgroundBlur,
                         min: 0,
@@ -5008,7 +4997,7 @@ class _SettingsPageState extends State<SettingsPage>
               const Gap(AppSpacing.md),
               Expanded(
                 // tv: TV 构建换 RemoteSlider（P-C）
-                child: kTvBuild
+                child: isTvDevice
                     ? RemoteSlider(
                         value: _backgroundOpacity,
                         min: 0.2,
@@ -5098,7 +5087,7 @@ class _SettingsPageState extends State<SettingsPage>
                 // tv: TV 构建换 RemoteSlider——置灰态（M3ESlider.enabled=false
                 // 不参与焦点）仍走 M3ESlider，可调态才换 RemoteSlider（P-C）
                 child: (backgroundActive && _useTextShadow)
-                    ? (kTvBuild
+                    ? (isTvDevice
                           ? RemoteSlider(
                               value: _textShadowBlur,
                               min: AppTheme.minTextShadowBlur,
@@ -5218,8 +5207,8 @@ class _SettingsPageState extends State<SettingsPage>
         // tv: 两张风格卡是 GestureDetector 手写卡片，不自带焦点停点，遥控器
         // 落不上去（真机反馈「这里遥控器点不到」）。TV 构建在卡片下方补一个
         // 普通开关作为唯一可达入口：关 = MD3Music、开 = Apple Music。
-        // 只在 TV 包编译（kTvBuild 为 const，其它构建零改动）。
-        if (kTvBuild)
+        // 只在 TV 包编译（isTvDevice 为 const，其它构建零改动）。
+        if (isTvDevice)
           AppSwitchTile(
             title: const Text('Apple Music 播放页'),
             subtitle: const Text('关闭使用酷播音碟播放页，开启使用 Apple Music 播放页'),
@@ -5379,7 +5368,7 @@ class _SettingsPageState extends State<SettingsPage>
                     // 无 divisions 时每按一次跳量程 1/10 ≈ 4.8dp，太粗，故 TV
                     // 保留 divisions: 96（0.5dp 一档）的离散步进；触屏走无极。
                     Expanded(
-                      child: kTvBuild
+                      child: isTvDevice
                           ? RemoteSlider(
                               value: _widePaneMargin,
                               min: 0,
@@ -5428,7 +5417,7 @@ class _SettingsPageState extends State<SettingsPage>
                       width: 80,
                       // key 供进入编辑态后 ensureVisible 定位（软键盘遮挡保障）
                       key: _widePaneMarginValueKey,
-                      child: !kTvBuild && _widePaneMarginEditing
+                      child: !isTvDevice && _widePaneMarginEditing
                           ? TextField(
                               controller: _widePaneMarginController,
                               autofocus: true,
@@ -5461,7 +5450,7 @@ class _SettingsPageState extends State<SettingsPage>
                               onTapOutside: (_) => _commitWidePaneMarginEdit(),
                             )
                           : InkWell(
-                              onTap: kTvBuild ? null : _startWidePaneMarginEdit,
+                              onTap: isTvDevice ? null : _startWidePaneMarginEdit,
                               // 热区保底：文字行高不足 44dp 时点击面积太小。
                               // material_ui 的 InkWell 内部 GestureDetector 固定
                               // HitTestBehavior.opaque，撑满 child 边界，故 44dp
@@ -5611,7 +5600,7 @@ class _SettingsPageState extends State<SettingsPage>
         ListTile(
           title: const Text('封面阴影强度'),
           // tv: TV 构建换 RemoteSlider（P-C）
-          subtitle: kTvBuild
+          subtitle: isTvDevice
               ? RemoteSlider(
                   value: _coverShadowStrength,
                   min: 0,
@@ -5662,7 +5651,7 @@ class _SettingsPageState extends State<SettingsPage>
             ListTile(
               title: const Text('3D 封面强度'),
               // tv: TV 构建换 RemoteSlider（P-C）
-              subtitle: kTvBuild
+              subtitle: isTvDevice
                   ? RemoteSlider(
                       value: _depthCoverStrength,
                       min: 0,
@@ -6239,7 +6228,7 @@ class _SettingsPageState extends State<SettingsPage>
           ListTile(
             title: const Text('播放页背景模糊'),
             // tv: TV 构建换 RemoteSlider（P-C）
-            subtitle: kTvBuild
+            subtitle: isTvDevice
                 ? RemoteSlider(
                     value: _amPlayerBlur,
                     min: 0,
@@ -6365,7 +6354,7 @@ class _SettingsPageState extends State<SettingsPage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // tv: TV 构建换 RemoteSlider（P-C）
-                kTvBuild
+                isTvDevice
                     ? RemoteSlider(
                         value: _musicHapticsOffset.toDouble(),
                         min: 0,
@@ -7429,7 +7418,7 @@ class _SettingsPageState extends State<SettingsPage>
         // stopWithTask 任务移除监听与 onTaskRemoved 双路径执行，不依赖 ROM
         // 的杀进程时机）；播放中由原生闸门兜底，不会被杀进程。关闭后走现状逻辑（划掉不停播）。
         // search: 划掉 后台 清后台 上滑 退出 进程 三星 小米 OneUI MIUI 原生 关闭应用
-        if (!kTvBuild && Platform.isAndroid)
+        if (!isTvDevice && Platform.isAndroid)
           AppSwitchTile(
             title: const Text('划掉后台自动退出'),
             subtitle: const Text(
@@ -7443,7 +7432,7 @@ class _SettingsPageState extends State<SettingsPage>
             },
           ),
         // search: 保活 通知 后台 被杀 留存 1002
-        if (!kTvBuild && Platform.isAndroid)
+        if (!isTvDevice && Platform.isAndroid)
           AppSwitchTile(
             title: const Text('常驻保活通知'),
             subtitle: const Text(
@@ -7458,7 +7447,7 @@ class _SettingsPageState extends State<SettingsPage>
           ),
         // search: 暂停 保活 后台 耗电 省电 停止通知 恢复播放
         // 仅在启用「常驻保活通知」时才显示并生效，避免关闭保活时出现无意义的设置项。
-        if (!kTvBuild && Platform.isAndroid && _keepaliveNotificationEnabled)
+        if (!isTvDevice && Platform.isAndroid && _keepaliveNotificationEnabled)
           ListTile(
           title: const Text('暂停后自动停止保活'),
           subtitle: Column(
@@ -7891,10 +7880,14 @@ class _SettingsPageState extends State<SettingsPage>
         _buildGroupLabel('列表交互', colorScheme),
         // search: miniplayer 迷你播放条 滑动切歌 切歌
         AppSwitchTile(
-                    title: const Text('MiniPlayer 滑动切歌'),
-          subtitle: const Text('浮动迷你播放器暂不支持滑动切歌'),
+          title: const Text('MiniPlayer 滑动切歌'),
+          subtitle: Text(
+            isTvDevice
+                ? '遥控器请使用播放器上的上一首、下一首按钮'
+                : '在悬浮播放器上左右滑动，切换上一首、下一首',
+          ),
           value: _miniPlayerSwipeSwitch,
-          onChanged: (value) {
+          onChanged: isTvDevice ? null : (value) {
             setState(() {
               _miniPlayerSwipeSwitch = value;
             });
@@ -8234,7 +8227,7 @@ class _SettingsPageState extends State<SettingsPage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // tv: TV 构建换 RemoteSlider（P-C）
-                kTvBuild
+                isTvDevice
                     ? RemoteSlider(
                         value: _musicHapticsOffset.toDouble(),
                         min: 0,
@@ -8707,7 +8700,7 @@ class _SettingsPageState extends State<SettingsPage>
         : null;
     try {
       // 桌面图标由系统保存，不能只删除偏好；先切回默认图标再清理设置。
-      if (!kTvBuild &&
+      if (!isTvDevice &&
           Platform.isAndroid &&
           _appIcon != AppIconService.defaultMode) {
         await AppIconService.instance.apply(AppIconService.defaultMode);
@@ -8737,7 +8730,7 @@ class _SettingsPageState extends State<SettingsPage>
       enabled: !_isResettingSettings,
       onTap: _isResettingSettings ? null : _confirmResetAllSettings,
     );
-    if (!kTvBuild) return tile;
+    if (!isTvDevice) return tile;
     return DpadFocusable(
       onSelect: () {
         if (!_isResettingSettings) _confirmResetAllSettings();
@@ -9336,7 +9329,7 @@ class _DesktopShortcutPanel extends StatelessWidget {
             shortcutConfig.reorderShortcuts(oldIndex, newIndex);
           },
           // 置零卡片自身样式 + 关掉滑动（本列表只有显示/隐藏，没有删除）
-          style: const M3EDismissibleCardStyle(
+          style: M3EDismissibleCardStyle(
             outerRadius: 0,
             innerRadius: 0,
             gap: 0,
@@ -9344,7 +9337,7 @@ class _DesktopShortcutPanel extends StatelessWidget {
             color: Colors.transparent,
             // tv: TV 构建关掉 M3E 卡片自绘的焦点环，只留全局 TvFocusHighlight
             // 一层（详见 player_playlist_view.dart 的说明）。
-            focusRingColor: kTvBuild ? Colors.transparent : null,
+            focusRingColor: isTvDevice ? Colors.transparent : null,
             direction: DismissDirection.none,
           ),
           itemBuilder: (context, index) {
@@ -9833,7 +9826,7 @@ class _LyricTimeOffsetTileState extends State<_LyricTimeOffsetTile> {
             ],
           ),
           // tv: TV 构建换 RemoteSlider（P-C）
-          kTvBuild
+          isTvDevice
               ? RemoteSlider(
                   value: _offset.clamp(_sliderMin, _sliderMax).toDouble(),
                   min: _sliderMin.toDouble(),
@@ -9999,7 +9992,7 @@ class _GlassSliderRowState extends State<_GlassSliderRow> {
   Widget build(BuildContext context) {
     final text = _formatGlassValue(_value);
     final colorScheme = Theme.of(context).colorScheme;
-    final slider = kTvBuild
+    final slider = isTvDevice
         ? RemoteSlider(
             value: _value,
             min: widget.min,
@@ -10159,7 +10152,7 @@ class _DisplayScaleTileState extends State<_DisplayScaleTile> {
                   onPointerDown: (_) => _pointerDown = true,
                   onPointerUp: (_) => _commit(),
                   onPointerCancel: (_) => _commit(),
-                  child: kTvBuild
+                  child: isTvDevice
                       ? RemoteSlider(
                           value: value,
                           min: kMinDisplayScale,
@@ -10393,7 +10386,7 @@ class _FlymeLyricAdvanceTileState extends State<_FlymeLyricAdvanceTile> {
             ],
           ),
           // tv: TV 构建换 RemoteSlider（P-C）
-          kTvBuild
+          isTvDevice
               ? RemoteSlider(
                   value: _advance.clamp(0, _sliderMax).toDouble(),
                   min: 0,

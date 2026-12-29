@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:dpad/dpad.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:provider/provider.dart';
@@ -23,11 +24,12 @@ import '../../core/layout/floating_chrome_drop.dart'
 import '../../core/layout/glass_dock_raise.dart';
 import '../../core/layout/glass_sink_row.dart';
 import '../../core/layout/glass_wide_row.dart';
-import '../../core/layout/display_space.dart';
 import '../../core/layout/ime_collapse.dart';
 import '../../core/layout/page_title_alignment.dart';
 import '../../core/layout/responsive_layout.dart';
+import '../../core/layout/tv_player_bar_focus_bridge.dart';
 import '../../core/layout/ui_density.dart';
+import '../../core/remote/tv_player_bar_scope.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../core/utils/swipe_trigger_haptic.dart';
 import '../../core/widgets/page_reveal_backdrop.dart' show pageRevealRestingRect;
@@ -45,6 +47,7 @@ import 'cover_morph_prewarm.dart';
 import 'player_cover_morph.dart';
 import 'player_morph_scene.dart';
 import 'player_panel_frame.dart';
+import 'player_pull_session.dart';
 
 /// 二级页面悬浮播放器宿主（改版计划五；现已扩展到一级页面，见下）。
 ///
@@ -195,9 +198,6 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
 
   @override
   Widget build(BuildContext context) {
-    // tv: MiniPlayer 已移入顶栏第一层（tv_shell.dart），页面级的悬浮条退场，
-    // 与桌面布局的透传同语义。
-    if (kTvBuild) return widget.child;
     // 用 ListenableBuilder 订阅外观开关，切换后各页宿主即时生效，不依赖上层重建。
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -244,7 +244,9 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
     // 而用户看到的明明是"带返回键、标题居中"的详情式页面，该照常收缩。
     // 实现上只是**不给这一层接 NotificationListener**：[_collapsed] 唯一的写入口是
     // [_onScroll]，不接线即恒为 false（= 展开），无需再在 build 期间改写通知器。
-    final bool autoCollapse = !isPrimaryNavPage(context, widget.tabId);
+    // 電視不收合：收成圓盤後，遙控器選不到上面的播放控制。
+    final bool autoCollapse =
+        !isTvDevice && !isPrimaryNavPage(context, widget.tabId);
 
     // 悬浮播放器覆盖在内容之上（Stack），需给内容底部预留其高度，
     // 否则列表最后几项会被悬浮栏遮挡（见改版计划补充四）。
@@ -794,6 +796,13 @@ const Duration _kProgressInterval = Duration(milliseconds: 500);
 /// 取值住在 [BottomChromeDimens.discTrackMaxWidth]（跨文件底栏几何收口）。
 const double kSecondaryPlayerPadMaxWidth = BottomChromeDimens.discTrackMaxWidth;
 
+/// 滑動切歌：甩動速度門檻（px/s）、位移門檻與新歌名滑入起點（占播放器寬度）、
+/// 文字完全淡出所需的位移（dp）。
+const double _kSwipeVelocity = 400;
+const double _kSwipeDistanceRatio = 0.25;
+const double _kSwipeEnterRatio = 0.35;
+const double _kSwipeFadeDistance = 200;
+
 /// 悬浮播放器拖拽会话的来源。
 ///
 /// 同一根手指只会有一条识别器路径存活：越过 slop 归拖动识别器，原地按住满 500ms
@@ -897,7 +906,6 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   /// 拖动中圆盘此刻最近的停靠位（松手会吸附到它），变化时震一次刻度。
   SecondaryPlayerDockSide? _dragNearestDock;
 
-  final SwipeTriggerHaptic _expandHaptic = SwipeTriggerHaptic(HapticCategory.gesture);
   /// 长按拾起路径上，上一次手指上报的本机 x，用于差分出移动增量
   /// （见 [_onLongPressMoveUpdate]）。
   double? _longPressLastLocalX;
@@ -917,35 +925,18 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   /// 进度变化，两者共用一个 AnimatedBuilder —— 只重挂稳定子树、不重建内容。
   late final Listenable _morphAndExpansion;
 
-  // —— 上拉展开 FullPlayer（与常驻条 MiniPlayer 同一套手势语义）——
-  //
-  // 为什么手势用 Listener 而不是 GestureDetector 的 vertical drag：
-  // 1. 卡片上已有「横向拖动圆盘 + 长按拾起 + 点击」三条识别器，再加一条垂直
-  //    识别器会让竞技场判定变复杂（斜向滑动谁赢、长按是否被抢）；
-  // 2. 常驻条 MiniPlayer 已用 Listener + 自己算 slop/主导轴，两处保持同一套
-  //    判据，手感才一致（尤其「斜着滑不该误触发」这一条）。
-  // 关键约束同常驻条：**手势期间绝不 push 路由**（push 会切断事件流），
-  // 跟手显示由 Navigator 之上的覆盖层承担；松手后再 push 并让路由从当前进度续展开。
+  /// 上拉展開播放頁的手勢（本次或上一次），見 [PlayerPullSession]。
+  ///
+  /// 放開後仍留著：同一次手勢隨後派發的點擊／橫滑回呼要靠 [_pullActivated] 讓位。
+  PlayerPullSession? _pull;
+  bool get _pullActivated => _pull?.activated ?? false;
 
-  /// 当前跟踪的 pointer（null = 无上拉会话）。
-  int? _pullPointer;
-  /// 起手位置（设计像素）与累计上拉距离。
-  double _pullDownX = 0;
-  double _pullDownY = 0;
-  double _pullDistance = 0;
-  /// 是否已确认「垂直上拉」手势。up 之后到下一次 down 之前保持 true，
-  /// 用来屏蔽同一次手势里后续派发的 tap / 横向拖动回调。
-  bool _pullActivated = false;
-  /// 起手那一刻胶囊**可见本体**的矩形（设计像素、锚点空间）。
-  Rect _pullBodyRect = Rect.zero;
-  /// 速度/加速度估计（向上为正，按事件时间戳差分）。
-  double? _pullLastVelocity;
-  double? _pullLastY;
-  Duration? _pullLastSampleTime;
-  double _pullAcceleration = 0;
-
-  /// 松手未达阈值时的回弹（一次性，见 [DragReleaseAnimator]）。
-  late final DragReleaseAnimator _pullRelease;
+  /// 展開態左右滑動切歌：文字列的水平位移（像素）。
+  late final AnimationController _swipeX;
+  bool _swiping = false;
+  final SwipeTriggerHaptic _swipeHaptic = SwipeTriggerHaptic(
+    HapticCategory.gesture,
+  );
 
   /// 胶囊**可见本体**的 key：上拉起点 / 形态快照都从这里量矩形。
   ///
@@ -972,9 +963,13 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   bool _progressPaintOn = false;
   PlayerProvider? _progressPlayer;
 
+  /// tv: 內容區下邊緣經 [TvPlayerBarFocusBridge] 把焦點交到這裡。
+  final FocusNode _tvFocusNode = FocusNode(debugLabel: 'tv/player-bar');
+
   @override
   void initState() {
     super.initState();
+    if (isTvDevice) TvPlayerBarFocusBridge.instance.register(_tvFocusNode);
     // duration 仅是兜底标称值（实际形变走 SpringSimulation 驱动，见
     // _onCollapsedChanged）；与 chrome 动效同档，避免出现第二个时长口径。
     _morph = AnimationController(
@@ -1023,8 +1018,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
       // 毛玻璃時不透明度由膠囊自己套用，拖動設定滑塊要即時跟上。
       kSecondaryPlayerOpacity,
     ]);
-    // 上拉松手未达阈值时的回弹（一次性 forward，不常驻）。
-    _pullRelease = DragReleaseAnimator(this);
+    _swipeX = AnimationController.unbounded(vsync: this);
   }
 
   /// 共享 `Timer` 不受 `TickerMode` 约束（§10.3），必须自行同步挂起。
@@ -1182,11 +1176,13 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
 
   @override
   void dispose() {
+    TvPlayerBarFocusBridge.instance.unregister(_tvFocusNode);
+    _tvFocusNode.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.collapsed.removeListener(_onCollapsedChanged);
     widget.cover?.removeListener(_onCover);
     kSecondaryPlayerProgressEnabled.removeListener(_onProgressSwitchChanged);
-    _pullRelease.dispose();
+    _swipeX.dispose();
     _snap.dispose();
     _lift.dispose();
     _dragOffset.dispose();
@@ -1235,7 +1231,8 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
         _syncProgress();
         return IgnorePointer(ignoring: exp > 0.5, child: child);
       },
-      child: SafeArea(
+      child: TvPlayerBarScope(
+        child: SafeArea(
         top: false,
         child: Padding(
           // 宽屏同排（玻璃 + 宽 > 高）：横向位置与底距已由宿主的槽位
@@ -1303,6 +1300,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
               );
             },
           ),
+        ),
         ),
       ),
     );
@@ -1440,24 +1438,99 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   ///
   /// 上拉展开已识别（[_pullActivated]）时整条链路让位：同一次手势里竞技场
   /// 仍会 sweep 到这些回调，不挡住就会「上拉到一半圆盘突然横向吸附」。
-  void _onDiscHorizontalDragStart(DragStartDetails details) {
-    if (_pullActivated) return;
+  void _onDiscHorizontalDragStart(DragStartDetails details) =>
+      _beginHorizontalDrag();
+
+  /// 方向確認為橫向才開始切歌／拖圓盤；識別器勝出時方向可能還沒定，故每次移動再看。
+  void _beginHorizontalDrag() {
+    if (_pullActivated || _swiping || _dragSource != null) return;
+    if (!(_pull?.horizontal ?? true)) return;
+    if (_morph.value < 0.5) {
+      if (!miniPlayerSwipeSwitchEnabled.value) return;
+      _swipeX.stop();
+      _swipeHaptic.reset();
+      _swiping = true;
+      return;
+    }
     _beginDiscDrag(_DiscDragSource.pointerDrag);
   }
 
   void _onDiscHorizontalDragUpdate(DragUpdateDetails details, double trackW) {
     if (_pullActivated) return;
+    _beginHorizontalDrag();
+    if (_swiping) {
+      _swipeX.value = (_swipeX.value + details.delta.dx).clamp(-trackW, trackW);
+      _swipeHaptic.update(_swipeSide(0, trackW));
+      return;
+    }
     _moveDiscDrag(details.delta.dx, trackW);
   }
 
   void _onDiscHorizontalDragEnd(DragEndDetails details, double trackW) {
     if (_pullActivated) return;
+    if (_swiping) {
+      _endSwipe(_swipeSide(details.primaryVelocity ?? 0, trackW), trackW);
+      return;
+    }
     _endDiscDrag(_DiscDragSource.pointerDrag, trackW);
   }
 
   void _onDiscHorizontalDragCancel(double trackW) {
     if (_pullActivated) return;
+    if (_swiping) {
+      _endSwipe(0, trackW);
+      return;
+    }
     _endDiscDrag(_DiscDragSource.pointerDrag, trackW);
+  }
+
+  /// 此刻放開會切到哪首：1 = 下一首（向左滑）、-1 = 上一首、0 = 不切。
+  int _swipeSide(double velocity, double trackW) {
+    if (velocity.abs() > _kSwipeVelocity) return velocity < 0 ? 1 : -1;
+    final double x = _swipeX.value;
+    if (x.abs() > trackW * _kSwipeDistanceRatio) return x < 0 ? 1 : -1;
+    return 0;
+  }
+
+  /// 切歌後新歌名從另一側滑入；沒切則原地彈回。
+  void _endSwipe(int side, double trackW) {
+    _swiping = false;
+    _swipeHaptic.commit(side);
+    if (side != 0) {
+      final player = context.read<PlayerProvider>();
+      if (side > 0) {
+        player.next();
+      } else {
+        player.previous();
+      }
+      _swipeX.value = side * trackW * _kSwipeEnterRatio;
+    }
+    if (_reduceMotion) {
+      _swipeX.value = 0;
+      return;
+    }
+    _swipeX.animateTo(
+      0,
+      duration: const Duration(milliseconds: 250),
+      curve: M3ExpressiveMotion.expressiveEasing,
+    );
+  }
+
+  /// 跟著滑動平移並淡出的文字列；裁在自己的範圍內，不壓到封面與按鈕。
+  Widget _swipeText(Widget child) {
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: _swipeX,
+        builder: (context, child) {
+          final double x = _swipeX.value;
+          return Opacity(
+            opacity: (1 - x.abs() / _kSwipeFadeDistance).clamp(0.0, 1.0),
+            child: Transform.translate(offset: Offset(x, 0), child: child),
+          );
+        },
+        child: child,
+      ),
+    );
   }
 
   /// 长按识别成功（按住满 500ms 且未越过 slop）= 原地拾起圆盘。
@@ -1731,8 +1804,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
             ),
           );
         },
-        child: _pullGesture(
-          GestureDetector(
+        child: GestureDetector(
             behavior: HitTestBehavior.opaque,
           onHorizontalDragStart: _onDiscHorizontalDragStart,
           onHorizontalDragUpdate: (d) => _onDiscHorizontalDragUpdate(d, trackW),
@@ -1759,27 +1831,14 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
             if (_morph.value > 0.5) {
               widget.onRequestExpand(); // 收起态：点击只展开
             } else {
-              // 展开态：点击进完整播放页 —— 采集此刻的真实几何作为展开起点。
-              // 悬浮胶囊**从不写**全局锚点（只有常驻条写），不传场景的话
-              // panelGeometryFor 只能读到常驻条留下的陈旧矩形或合成兜底，
-              // 面板起点就会与用户点的这个控件对不上。
-              //
-              // 滚动收起 navbar 只改底栏收起进度、不改视口高度，胶囊几何随之
-              // 变化后 _syncAnchorToViewport（门控是视口高度差）不会重测，
-              // 封面/文字起点（由探针 paint 写入）也停在旧位置。点击路径不
-              // 像上拉那样有 publishPlayerDragOrigin 顺带刷新，故这里主动
-              // 重测一次：先刷封面/文字起点，再登锚点，最后采集场景快照
-              // ——三者同取当前结算布局，起点才贴合用户点的这个胶囊。
-              // 必须拖过一次才恢复的 bug 即由此而来（拖拽路径会顺带刷新）。
-              PlayerCoverMorphBus.instance.remeasureMiniSources();
-              _publishAnchorRect();
-              openFullPlayer(context, scene: _captureMorphScene());
+              _openFromCapsule();
             }
           },
           // 玻璃开启：表面交给 prism 玻璃（胶囊形），`_pillKey` 仍挂最外层，
           // `panelGeometryFor` 量到的矩形与 Material 分支等价（同为 w×_disc）。
           // 玻璃面板自身不裁剪内容（RenderProxyBox），这里用 ClipRRect 保圆角。
-          child: glassSurface
+          child: _pullGesture(
+          glassSurface
               // 展开交接：玻璃面必须与不透明底走同一条 chrome 淡出曲线，
               // 否则打开播放页后胶囊玻璃仍挂在半空（文字/底色已淡出）。
               // 用 prism 的 [LiquidGlassFade] 而非普通 Opacity：玻璃面板需要
@@ -1837,21 +1896,48 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     );
   }
 
-  /// 上拉展开的手势外壳（`Listener`，`!kTvBuild` 才挂）。
+  void _openFromCapsule() {
+    // 展开态：点击进完整播放页 —— 采集此刻的真实几何作为展开起点。
+    // 悬浮胶囊**从不写**全局锚点（只有常驻条写），不传场景的话
+    // panelGeometryFor 只能读到常驻条留下的陈旧矩形或合成兜底，
+    // 面板起点就会与用户点的这个控件对不上。
+    //
+    // 滚动收起 navbar 只改底栏收起进度、不改视口高度，胶囊几何随之
+    // 变化后 _syncAnchorToViewport（门控是视口高度差）不会重测，
+    // 封面/文字起点（由探针 paint 写入）也停在旧位置。点击路径不
+    // 像上拉那样有 publishPlayerDragOrigin 顺带刷新，故这里主动
+    // 重测一次：先刷封面/文字起点，再登锚点，最后采集场景快照
+    // ——三者同取当前结算布局，起点才贴合用户点的这个胶囊。
+    // 必须拖过一次才恢复的 bug 即由此而来（拖拽路径会顺带刷新）。
+    PlayerPullSession.finishSettling();
+    PlayerCoverMorphBus.instance.remeasureMiniSources();
+    _publishAnchorRect();
+    openFullPlayer(context, scene: _captureMorphScene());
+  }
+
+  /// tv: 歌曲資訊是一個焦點停點，OK 開啟播放頁；右側按鈕沿用自己的焦點。
+  Widget _tvFocusable(Widget child) {
+    if (!isTvDevice) return child;
+    return DpadFocusable(
+      focusNode: _tvFocusNode,
+      debugLabel: 'player-bar',
+      tapToSelect: false,
+      onSelect: _openFromCapsule,
+      child: child,
+    );
+  }
+
+  /// 上拉展開的手勢入口。只負責按下，之後由 [PlayerPullSession] 自行追蹤手指。
   ///
-  /// 用 `Listener` 而非再加一条垂直拖动识别器：卡片上已有横向拖动 / 长按 / 点击
-  /// 三条识别器，垂直拖动一旦进场会让竞技场判定复杂化（斜向谁赢、长按是否被抢）；
-  /// 常驻条 MiniPlayer 也是 Listener + 自己算 slop/主导轴，两处同一套判据。
+  /// 用 `Listener` 而非垂直拖動識別器：卡片上已有橫滑、長按、點擊三條識別器，
+  /// 再加一條會讓斜向滑動與長按的勝負變複雜。
   ///
-  /// 命中区域 = 卡片本体（`Listener` 是 proxy，不改变布局盒），不会扩到胶囊之外。
+  /// 必須放在 GestureDetector **裡面**：內層先收到按下、先向路由登記，識別器處理
+  /// 每次移動時方向才已經判定好。
   Widget _pullGesture(Widget child) {
-    if (kTvBuild) return child;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _onPullDown,
-      onPointerMove: _onPullMove,
-      onPointerUp: _onPullUp,
-      onPointerCancel: _onPullCancel,
       child: child,
     );
   }
@@ -1885,7 +1971,8 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
             // 形变层接管后立即让位（判据与封面同源，同一时刻一起交棒）——
             // 这正是此前悬浮胶囊点开后"文字另起一拍"的直接原因。
             // 文字块与常驻条共用 [PlayerBarText]。
-            child: PlayerBarText(
+            child: _tvFocusable(
+              _swipeText(PlayerBarText(
               song: song,
               titleStyle: styles.title,
               subtitleStyle: styles.subtitle,
@@ -1894,6 +1981,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
               // 飞行起点行对齐 = 胶囊真身的逐行居中。缺省 centerLeft 是常驻条
               // 口径，胶囊不传的话交棒瞬间文字整体跳左（真机报障 ①）。
               miniLineAlign: Alignment.center,
+            )),
             ),
           ),
           // 桌面歌词 + 播放控制：上划下沉过阈值后收成「只留播放按钮」（见
@@ -1920,7 +2008,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
         // 点击走 toggleDesktopLyricFromBar（同步通知栏状态）。
         const PlayerBarLyricButton(),
         // 播放控制与常驻条共用 [PlayerBarTransport]。
-        PlayerBarTransport(player: player),
+        PlayerBarTransport(player: player, showPrevious: isTvDevice),
       ],
     );
     final ValueListenable<double>? scroll =
@@ -2044,173 +2132,32 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     );
   }
 
-  // ── 上拉展开：Listener 原始指针事件 ──
-  //
-  // 与常驻条 `mini_player.dart` 同一套语义（那里有完整的原因说明）：
-  // - 原始指针是**窗口坐标**，必须先经 [toDisplaySpace] 换算成设计像素，
-  //   否则非 1.0 显示档下累计距离与阈值不在同一坐标系；
-  // - 手势期间绝不 push 路由，跟手显示交给 Navigator 之上的覆盖层；
-  // - 确认垂直上拉（超 slop 且垂直占主导）后才置 `playerDragActive`，
-  //   斜向滑动留给横向切歌 / 圆盘拖动。
-
   void _onPullDown(PointerDownEvent e) {
-    if (_pullPointer != null) return; // 已在跟踪其他手指
-    // 手指刚落到悬浮条：立刻催一次封面纹理预热（与常驻条同一入口）。
+    // 手指剛落到懸浮條：立刻催一次封面紋理預熱。
     CoverMorphPrewarmController.instance.nudge();
-    // 用户重新按住 = 接管上一次回弹
-    _pullRelease.stop();
-    _pullPointer = e.pointer;
-    final down = toDisplaySpace(context, e.position);
-    _pullDownX = down.dx;
-    _pullDownY = down.dy;
-    _pullDistance = 0.0;
-    _pullActivated = false;
-    _expandHaptic.reset();
-    _pullLastVelocity = null;
-    _pullLastY = down.dy;
-    _pullLastSampleTime = e.timeStamp;
-    _pullAcceleration = 0.0;
-    _pullBodyRect = _captureBodyRect();
-  }
-
-  void _onPullMove(PointerMoveEvent e) {
-    if (e.pointer != _pullPointer) return;
-    final p = toDisplaySpace(context, e.position);
-    final deltaY = _pullDownY - p.dy; // 向上为正（设计像素）
-    final deltaX = (p.dx - _pullDownX).abs();
-    if (!_pullActivated) {
-      // 圆盘正在被拖动 / 已拾起时不吃上拉：那是另一条会话
-      if (_dragSource != null) return;
-      if (deltaY < kTouchSlop || deltaY <= deltaX) return;
-      _pullActivated = true;
-      // 起点矩形成组登记：矩形 + 外轮廓圆角 + 发布者身份 + 当前视口。
-      // 覆盖层与路由都读这一份（视口高度用于事后判定它是否已过期）。
-      publishPlayerDragOrigin(
-        top: _pullBodyRect.top,
-        bottom: _pullBodyRect.bottom,
-        left: _pullBodyRect.left,
-        width: _pullBodyRect.width,
-        radius: kCapsuleOutlineRadius,
-        owner: _anchorToken,
-        viewportHeight: MediaQuery.sizeOf(context).height,
-      );
-      playerDragActive.value = true;
-    }
-    _pullDistance = deltaY.clamp(0.0, double.infinity);
-    // 速度/加速度按事件时间戳差分（向上为正）
-    final ts = e.timeStamp;
-    if (_pullLastSampleTime != null && _pullLastY != null) {
-      final dt = (ts - _pullLastSampleTime!).inMicroseconds / 1e6;
-      if (dt > 0) {
-        final v = (_pullLastY! - p.dy) / dt;
-        if (_pullLastVelocity != null) {
-          _pullAcceleration = (v - _pullLastVelocity!) / dt;
-        }
-        _pullLastVelocity = v;
-      }
-    }
-    _pullLastY = p.dy;
-    _pullLastSampleTime = ts;
-    // 进度 = 上滑距离 / 完整展开距离（胶囊顶端 = 面板上沿起点）
-    if (_pullBodyRect.top > 0) {
-      playerExpansion.value = (_pullDistance / _pullBodyRect.top).clamp(
-        0.0,
-        1.0,
-      );
-      final threshold =
-          MediaQuery.sizeOf(context).height * kPlayerExpandDistanceRatio;
-      _expandHaptic.update(
-        activePlayerRoute == null && _pullDistance >= threshold ? 1 : 0,
-      );
-    }
-  }
-
-  void _onPullUp(PointerUpEvent e) {
-    if (e.pointer != _pullPointer) return;
-    _pullPointer = null;
-    // 不在此重置 _pullActivated：up 之后竞技场 sweep 仍会派发 tap /
-    // onHorizontalDragEnd，必须保持守卫直到下一次 down（与常驻条同款）。
-    if (!_pullActivated) return;
-    final expand = shouldExpandPlayer(
-      dragDistance: _pullDistance,
-      screenHeight: MediaQuery.sizeOf(context).height,
-      velocity: _pullLastVelocity ?? 0.0,
-      acceleration: _pullAcceleration,
-    );
-    if (expand) {
-      _expandFromPull();
-    } else {
-      _settleBackFromPull();
-    }
-  }
-
-  void _onPullCancel(PointerCancelEvent e) {
-    if (e.pointer != _pullPointer) return;
-    _pullPointer = null;
-    if (!_pullActivated) return;
-    // 系统打断（来电 / 手势被抢）：用户没有期待动画，瞬时归零。
-    _pullRelease.stop();
-    playerDragActive.value = false;
-    playerExpansion.value = 0.0;
-  }
-
-  /// 松手判定展开：push 路由并让路由从当前进度续展开。
-  ///
-  /// 交接细节见 [handOffDragToRoute]（覆盖层让位与路由续播同帧完成）。
-  /// **必须走 rootNavigator**：胶囊可能挂在某个 tab 的内层 Navigator 里，
-  /// 用最近的 Navigator 会把播放页 push 进 tab 内部（盖不住导航栏与侧栏）。
-  void _expandFromPull() {
-    final double progress = playerExpansion.value;
-    // 防重复入栈（与 openFullPlayer 同语义）：栈里已有播放页就放弃本次上拉。
-    if (activePlayerRoute != null) {
-      _pullRelease.stop();
-      playerDragActive.value = false;
-      playerExpansion.value = 0.0;
-      return;
-    }
-    if (_pullBodyRect.top <= 0.0 || progress <= 0.0) {
-      _pullRelease.stop();
-      playerDragActive.value = false;
-      playerExpansion.value = 0.0;
-      return;
-    }
-    _expandHaptic.commit(1);
-    final scene = capsuleMorphScene(
-      panelRect: _pullBodyRect,
-      screenHeight: MediaQuery.sizeOf(context).height,
-      collapsed: _morph.value > 0.5,
-      cornerRadius: kCapsuleOutlineRadius,
-    );
-    final route = fullPlayerRoute(
-      context,
-      scene: scene,
-      dragOriginTop: _pullBodyRect.top,
-      dragOriginBottom: _pullBodyRect.bottom,
-      screenHeight: MediaQuery.sizeOf(context).height,
-    );
-    handOffDragToRoute(
-      navigator: Navigator.of(context, rootNavigator: true),
-      route: route,
-      progress: progress,
-      onOverlayRelease: () {
-        if (!mounted) return;
-        playerDragActive.value = false;
-      },
-    );
-  }
-
-  /// 松手未达阈值：把面板动画回弹到 0（不再单帧硬归零）。
-  ///
-  /// 回弹期间保持 `playerDragActive`（覆盖层继续画），结束后再让位给真身 ——
-  /// 否则面板消失的那一帧会露出「什么都还没回来」的空档。
-  void _settleBackFromPull() {
-    _pullRelease.settleBack(
-      reduceMotion: _reduceMotion,
-      onDone: () {
-        if (!mounted) return;
-        playerDragActive.value = false;
-      },
-    );
+    final PlayerMorphScene scene = _captureMorphScene();
+    final Rect body = scene.panelRect;
+    final double viewportHeight = MediaQuery.sizeOf(context).height;
+    _pull = PlayerPullSession.start(
+          context,
+          e,
+          scene: scene,
+          reduceMotion: _reduceMotion,
+          isOwnerAlive: () => mounted,
+          // 圓盤已被長按拾起時，不吃上拉。
+          canActivate: () => _dragSource == null,
+          // 起點矩形成組登記，覆蓋層與路由都讀這一份。
+          onActivated: () => publishPlayerDragOrigin(
+            top: body.top,
+            bottom: body.bottom,
+            left: body.left,
+            width: body.width,
+            radius: kCapsuleOutlineRadius,
+            owner: _anchorToken,
+            viewportHeight: viewportHeight,
+          ),
+        ) ??
+        _pull;
   }
 
   /// 封面的稳定内核：只随歌曲变化，形变逐帧都不重建它（见 [_buildMorph]

@@ -14,8 +14,6 @@
 // 在 onEdge 的第一步先找「别的区域里、该方向上最近」的候选并移交。
 // 下面 C/D 两组即钉这条链路（E 组钉住：确实没有候选时，原有的播放条桥接不能被抢掉）。
 //
-// 跑法（kTvBuild 为编译期常量）：
-//   flutter test test/core/remote/tv_band_below_fold_focus_test.dart --dart-define=MD3_TV=true
 
 import 'package:dpad/dpad.dart';
 import 'package:flutter/material.dart';
@@ -155,7 +153,9 @@ Future<void> pressDown(WidgetTester tester, {int times = 6}) async {
 }
 
 void main() {
-  group('TV 构建（MD3_TV=true）：横向卡片带必须能被方向键进入', () {
+  group('電視：横向卡片带必须能被方向键进入', () {
+    setUp(() => debugIsTvDevice = true);
+    tearDown(() => debugIsTvDevice = false);
   testWidgets('C 带在首屏外（tab 区域 stop + 移交）：按「下」应滚出来并进带',
       (tester) async {
     final handoffs = <TraversalDirection>[];
@@ -223,5 +223,5 @@ void main() {
     expect(_focusLabel(), 'row-2', reason: '没有跨区域移交 → 按键被 stop 吃掉');
     expect(handoffs, contains(TraversalDirection.down));
   });
-  }, skip: !kTvBuild);
+  });
 }

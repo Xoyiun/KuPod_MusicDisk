@@ -47,7 +47,7 @@ class _BrushVerticalPageState extends State<BrushVerticalPage> {
   String? _currentVideoUrl;
   String _currentTitle = '';
 
-  // ─── tv: 遥控状态（仅 kTvBuild 使用，非 TV 构建不分配） ───
+  // ─── tv: 遥控状态（仅 isTvDevice 使用，非 TV 构建不分配） ───
 
   /// 当前活动格的播放器与焦点节点：本路的视频**不走 PlayerProvider**
   /// （每格一个 VideoPlayerController），所以 app.dart 的根部媒体键兜底
@@ -65,7 +65,7 @@ class _BrushVerticalPageState extends State<BrushVerticalPage> {
   @override
   void initState() {
     super.initState();
-    if (kTvBuild) {
+    if (isTvDevice) {
       _tvBackNode = FocusNode(debugLabel: 'brush-tv-back');
       _tvCastNode = FocusNode(debugLabel: 'brush-tv-cast');
     }
@@ -174,7 +174,7 @@ class _BrushVerticalPageState extends State<BrushVerticalPage> {
   }
 
   // ---------------------------------------------------------------------
-  // tv: 遥控键位（仅 kTvBuild 生效）
+  // tv: 遥控键位（仅 isTvDevice 生效）
   // ---------------------------------------------------------------------
 
   /// tv: 活动格登记：controller 为 null 表示「注销」（只在格子销毁时发生）。
@@ -265,7 +265,7 @@ class _BrushVerticalPageState extends State<BrushVerticalPage> {
     required VoidCallback onSelect,
     required Widget child,
   }) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return DpadFocusable(
       debugLabel: debugLabel,
       focusNode: focusNode,
@@ -320,7 +320,7 @@ class _BrushVerticalPageState extends State<BrushVerticalPage> {
 
   /// tv: 页级媒体键 + 菜单键。放在最外层，保证焦点落在页面任何位置都收得到。
   Widget _tvWrapRemote(Widget body) {
-    if (!kTvBuild) return body;
+    if (!isTvDevice) return body;
     return TvMediaKeyShortcuts(
       onPlayPause: _tvTogglePlay,
       onPlay: _tvTogglePlay,
@@ -352,13 +352,13 @@ class _BrushVerticalPageState extends State<BrushVerticalPage> {
               active: i == _currentIndex,
               fullScreen: isLandscape && i == _currentIndex,
               // tv: 活动格把它的播放器与焦点节点登记上来，媒体键据此操作
-              onActiveReport: kTvBuild ? _tvOnTileActive : null,
+              onActiveReport: isTvDevice ? _tvOnTileActive : null,
               // tv: 上下键 = 上一个 / 下一个视频
-              onPageDelta: kTvBuild ? _tvPageDelta : null,
+              onPageDelta: isTvDevice ? _tvPageDelta : null,
             ),
           ),
           // tv: 菜单键唤出的可聚焦顶栏（TV 恒横屏，走不到下面那条竖屏顶栏分支）
-          if (kTvBuild && _tvChromeVisible) _tvChrome(),
+          if (isTvDevice && _tvChromeVisible) _tvChrome(),
           // 顶栏：竖屏或画中画时不显示（横屏全屏/画中画只保留视频本身）
           if (!isLandscape && !_inPip)
             Positioned(
@@ -507,7 +507,7 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
     _inPip = PipService.instance.isPipMode.value;
     PipService.instance.isPipMode.addListener(_onPipChanged);
     _init();
-    if (kTvBuild) {
+    if (isTvDevice) {
       _tvFocus = FocusNode(debugLabel: 'brush-tv-tile');
       // 首帧就是活动格（进页第一屏）：登记自己，autofocus 由 _tvWrapSurface 承担。
       if (widget.active) _tvReportActive();
@@ -550,7 +550,7 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
     if (oldWidget.active == widget.active) return;
     // tv: 成为活动格时先登记自己并把焦点交还本格的视频面——上下键切页后
     // 焦点不能悬空（刻意不依赖异步数据到达来抢焦，这里由 active 翻转驱动）。
-    if (kTvBuild && widget.active) {
+    if (isTvDevice && widget.active) {
       _tvReportActive();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _tvFocus?.requestFocus();
@@ -614,7 +614,7 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
   void _scheduleHide() {
     // tv: 控制条不自动隐藏——遥控下它是「按 OK 后给用户的反馈」，
     // 3 秒后消失会让进度条连同 RemoteSlider 一起下线。
-    if (kTvBuild) return;
+    if (isTvDevice) return;
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(seconds: 3), () {
       if (mounted) setState(() => _showControls = false);
@@ -622,13 +622,13 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
   }
 
   // ---------------------------------------------------------------------
-  // tv: 本格遥控键位（仅 kTvBuild 生效）
+  // tv: 本格遥控键位（仅 isTvDevice 生效）
   // ---------------------------------------------------------------------
 
   /// tv: 视频面 = 本格唯一停点。OK 播放/暂停（与触屏点按同一条
   /// [_onTapVideo] 链路），左右 ±10s，上下交给页面切视频。
   Widget _tvWrapSurface(Widget surface) {
-    if (!kTvBuild) return surface;
+    if (!isTvDevice) return surface;
     return DpadFocusable(
       debugLabel: 'brush-tv-video-surface',
       focusNode: _tvFocus,
@@ -786,7 +786,7 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
                       Expanded(
                         // tv: TV 构建换 RemoteSlider——原生 Slider 吞四方向键
                         //（P-C；SliderTheme 装饰参数无法透传，TV 分支走默认样式）
-                        child: kTvBuild
+                        child: isTvDevice
                             ? RemoteSlider(
                                 value: max > 0 ? value : 0,
                                 max: max > 0 ? max : 1,

@@ -33,8 +33,8 @@ import '../../widgets/scroll_aware_app_bar.dart';
 /// FLAC/WAV 文件头可补充原始位深，不把系统混音器格式当作歌曲属性。
 ///
 /// 平台可见性：USB 独占相关内容（页尾开关区块 + 解码输出/USB 输出两行遥测）只在
-/// [supportsUsbExclusive] 为真时渲染 —— 即仅 Android 手机；桌面端与 TV 构建没有
-/// USB Host 原生插件（TV 的 `FEATURE_TV` 不注册 UsbAudioPlugin），整块隐藏，
+/// [supportsUsbExclusive] 为真时渲染 —— 即仅 Android 手机；桌面端与电视没有
+/// USB Host 原生插件（电视不注册 UsbAudioPlugin），整块隐藏，
 /// 避免出现点不动、也永远没有数据的死 UI。
 class SongInfoPage extends StatefulWidget {
   const SongInfoPage({super.key});
@@ -495,7 +495,7 @@ class _SongInfoPageState extends State<SongInfoPage> {
           _buildFormatRow('采样频率', hasData ? _formatRate(rate) : '—'),
           _buildFormatRow('位深', hasData && bits > 0 ? '$bits-bit' : '—'),
           // USB 遥测行（解码输出 / USB 输出）：数据源是原生 UsbAudioSinkController
-          // 经 UsbAudioPlugin 上报，桌面端与 TV 构建没有该通道，永远只会显示「—」，
+          // 经 UsbAudioPlugin 上报，桌面端与电视没有该通道，永远只会显示「—」，
           // 故按能力隐藏（仅 Android 手机显示）。
           if (supportsUsbExclusive && !exclusiveEnabled)
             _buildFormatRow(

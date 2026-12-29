@@ -87,7 +87,7 @@ class TvDropdownMenu<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget child;
-    if (kTvBuild) {
+    if (isTvDevice) {
       child = _TvDropdownField<T>(
         items: items,
         fieldStyle: fieldStyle,

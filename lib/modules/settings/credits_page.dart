@@ -86,7 +86,7 @@ class _RepoGroupState extends State<_RepoGroup> {
           ? _repoRow(context, repo)
           : _personRow(context, repo.people[index - 1]),
     );
-    if (!kTvBuild) return list;
+    if (!isTvDevice) return list;
     // tv: 分段元件只認 Enter / Space，遙控器 OK 走 ActivateIntent，需自行接上。
     return Actions(
       actions: <Type, Action<Intent>>{

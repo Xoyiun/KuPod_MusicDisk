@@ -62,7 +62,7 @@ class SettingsSliderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final slider = kTvBuild
+    final slider = isTvDevice
         ? RemoteSlider(
             value: value,
             min: min,
@@ -150,6 +150,6 @@ class SettingsSliderRow extends StatelessWidget {
         ],
       ),
     );
-    return kTvBuild ? DpadFocusable(child: row) : row;
+    return isTvDevice ? DpadFocusable(child: row) : row;
   }
 }

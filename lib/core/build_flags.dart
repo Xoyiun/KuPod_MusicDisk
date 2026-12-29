@@ -1,12 +1,37 @@
-/// 编译期构建旗标（--dart-define）。全部为 const，false 分支会被 AOT 树摇剔除，
-/// 因此"正常版不编入 TV 代码 / TV 版不编入手机专属功能"由这些旗标保证。
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// 編譯期旗標（--dart-define）與啟動時偵測的裝置形態。
 ///
-/// - MD3_TV：TV 版包体（--flavor tv）。TV 版启用 dpad 遥控导航，
-///   排除 3D 封面 / USB 独占输出 / 实时歌词推送。正常版不定义此旗标（默认 false）。
-/// - MD3_FULL：全功能包（--flavor full）。同时启用 3D 封面与端侧分离，
-///   两类推理运行时（ORT / tflite）与模型资产都随包；lite 包不定义（默认 false）。
-/// 与既有的 ENABLE_DEPTH_3D（lib/core/services/depth_cover_feature.dart）同一模式。
-const bool kTvBuild = bool.fromEnvironment('MD3_TV');
+/// - MD3_FULL：全功能包（--flavor full）。同時啟用 3D 封面與端側分離，
+///   推理執行環境與模型都隨包；lite 包不定義（預設 false）。
+/// - [isTvDevice]：同一個安裝包裝在電視上時為 true，由 [detectTvDevice] 在
+///   runApp 之前寫入，之後不再改變。
+///
+/// 電視沿用平板版面，[isTvDevice] 只決定遙控器焦點、按鍵與電視硬體的差異，
+/// 不要用它另開一套版面。
+bool get isTvDevice => _isTvDevice;
+bool _isTvDevice = false;
+
+const MethodChannel _deviceFormChannel = MethodChannel(
+  'com.kupod.musicdisk/device_form',
+);
+
+/// 向原生端查詢是否為電視；查不到時當作一般裝置。
+Future<void> detectTvDevice() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  try {
+    _isTvDevice =
+        await _deviceFormChannel.invokeMethod<bool>('isTv') ?? false;
+  } on MissingPluginException {
+    // 沒有 Activity 的背景引擎不註冊此通道，也不會畫介面。
+  } on PlatformException catch (error) {
+    debugPrint('[DeviceForm] 電視偵測失敗：$error');
+  }
+}
+
+@visibleForTesting
+set debugIsTvDevice(bool value) => _isTvDevice = value;
 
 /// 全功能包（lite 包恒 false）。
 ///
@@ -44,10 +69,10 @@ const double kTvMinTextScale = 1.15;
 
 /// TV 弱 GPU 设备的模糊上限（sigma）。全屏高斯模糊在低端 Mali 上是主要
 /// 掉帧源，TV 构建把各处 [ImageFilter.blur] 的 sigma 钳制到该值以内；
-/// 非 TV 构建 [tvBlurSigma] 恒等返回原值（kTvBuild 为 const，分支折叠零开销）。
+/// 非電視上 [tvBlurSigma] 恒等返回原值（執行時判斷）。
 const double kTvMaxBlurSigma = 12.0;
 
 double tvBlurSigma(double sigma) {
-  if (!kTvBuild) return sigma;
+  if (!isTvDevice) return sigma;
   return sigma > kTvMaxBlurSigma ? kTvMaxBlurSigma : sigma;
 }

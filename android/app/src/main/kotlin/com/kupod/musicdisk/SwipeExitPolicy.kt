@@ -2,7 +2,6 @@ package com.kupod.musicdisk
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.SystemClock
 
 /**
@@ -28,13 +27,6 @@ object SwipeExitPolicy {
     /** Dart 侧对应 `SettingsRepository._keySwipeExitOnTaskRemoved`（默认 false），
      *  Flutter 插件写入时自动加 `flutter.` 前缀。 */
     private const val PREF_SWIPE_EXIT = "flutter.settings_swipe_exit_on_task_removed"
-
-    /** TV 无"划掉后台"语义，一律排除。 */
-    private fun isTv(context: Context): Boolean = try {
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-    } catch (_: Exception) {
-        false
-    }
 
     /** 开关现读：默认 **false**（读不到、类型不符、取 SP 异常一律按关闭处理）。 */
     fun isSwitchEnabled(context: Context): Boolean = try {
@@ -71,7 +63,7 @@ object SwipeExitPolicy {
      */
     fun shouldSwipeExit(context: Context): Boolean =
         !isPlaybackActive() &&
-            isSwitchEnabled(context) && !isTv(context) &&
+            isSwitchEnabled(context) && !DeviceForm.isTv(context) &&
             !systemTaskRemovalFromLockLayer() && !isPickerInFlight()
 
     /// 是否有系统选择器（SAF 目录 / 字体 / 背景图）在途（未回到本 Activity）。
@@ -146,7 +138,7 @@ object SwipeExitPolicy {
      */
     fun startTaskRemovalService(context: Context) {
         val app = context.applicationContext
-        if (isTv(app)) return
+        if (DeviceForm.isTv(app)) return
         try {
             app.startService(Intent(app, TaskRemovalService::class.java))
         } catch (t: Throwable) {

@@ -7,11 +7,8 @@ import 'package:flutter/widgets.dart';
 ///
 /// ## 为什么单独成一个类
 ///
-/// `kTvBuild` 在普通构建里是 `const false`，`if (kTvBuild)` 内的接线会被 AOT
-/// 树摇剔除，`flutter test` 根本执行不到那段代码（仓内先例：
-/// `test/core/remote/tv_scroll_region_test.dart` 就是在断言这件事）。把「步进、
-/// 夹取、debounce 合并成一次 seek」这些**与 widget 无关的判断**放在普通构建同样
-/// 编译的类里，才能被单测钉住（`test/core/remote/tv_seek_stepper_test.dart`）；
+/// 把「步进、夹取、debounce 合并成一次 seek」这些**与 widget 无关的判断**单独成类，
+/// 才能被单测钉住（`test/core/remote/tv_seek_stepper_test.dart`）；
 /// 控件侧（`lib/widgets/player_seek_bar.dart`）只留按键接线，不写第二套判断。
 ///
 /// ## 交互口径

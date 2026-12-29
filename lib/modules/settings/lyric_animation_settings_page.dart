@@ -835,7 +835,7 @@ class _DragLabelSliderTileState extends State<_DragLabelSliderTile> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 吞四方向键；
           // TV 分支丢 M3ESliderDecoration 触觉参数（P-C）
-          child: kTvBuild
+          child: isTvDevice
               ? ValueListenableBuilder<double>(
                   valueListenable: _dragValue,
                   builder: (context, dragValue, _) => RemoteSlider(

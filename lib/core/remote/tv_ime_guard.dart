@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../layout/ime_collapse.dart';
 
-/// tv: TV 输入法保活守卫（TV 构建专用；组件本身不门控，调用方按 kTvBuild 接线）。
+/// tv: TV 输入法保活守卫（TV 构建专用；组件本身不门控，调用方按 isTvDevice 接线）。
 ///
 /// ## 修什么
 ///

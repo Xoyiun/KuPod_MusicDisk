@@ -119,6 +119,6 @@ class SettingsRelatedCard extends StatelessWidget {
         ),
       ),
     );
-    return kTvBuild ? DpadFocusable(onSelect: () => onTap(row.target), child: content) : content;
+    return isTvDevice ? DpadFocusable(onSelect: () => onTap(row.target), child: content) : content;
   }
 }

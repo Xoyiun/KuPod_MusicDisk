@@ -22,9 +22,9 @@ import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 /// 先例）：无 DetailPaneScope → openDetail 落中央栈，焦点由
 /// _TabRouteDepthObserver → _ensureFocusNotStuck 既有链路校正。
 ///
-/// 本文件在 `MD3_TV=true` 下运行（`kTvBuild` 为 const，绕过分支整段树摇剔除）：
-/// `flutter test --dart-define=MD3_TV=true test/core/layout/tv_single_pane_bypass_test.dart`
 void main() {
+  setUp(() => debugIsTvDevice = true);
+  tearDown(() => debugIsTvDevice = false);
   // 复现真机症状的关键前置：双栏开关即使在 TV 下也强制 true（main.dart 播种），
   // 绕过分支只看宽度不看开关——宽视口的 forceTwoPane 才压过开关。
   setUp(() {
@@ -63,7 +63,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(navNode.hasFocus, isTrue, reason: '前提：焦点在顶栏导航项上');
 
-    // 顶栏按下方向键 → 壳层 focusActiveTabContent → 页面内首个可聚焦项
+    // 导航项按下方向键 → 页面内首个可聚焦项
     await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     final primary = FocusManager.instance.primaryFocus;
@@ -79,10 +79,7 @@ void main() {
           '首行选择由 handoff 候选遍历决定，核心是"进得来"',
     );
 
-    // 上键：探针 host 的顶栏没有挂 DpadRegion onEdge 移交（真实 TvMainShell
-    // 在 tv_shell.dart 第二层 onEdge(up) 移交），dpad 默认 stop 行为焦点留在
-    // 行内不算失败——上边缘移交链路由 tv_shell_test / tv_player_edge_action
-    // 测试覆盖。
+    // 上键：探针 host 的导航项没有挂边缘移交，焦点留在行内不算失败。
     await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
     await tester.pumpAndSettle();
@@ -90,7 +87,7 @@ void main() {
     expect(
       FocusManager.instance.primaryFocus?.debugLabel,
       anyOf('fav-row-0', 'fav-row-1'),
-      reason: '上键后焦点仍在列表行（探针 host 无顶栏移交；真机由 tv_shell 移交）',
+      reason: '上键后焦点仍在列表行（探针 host 没有移交）',
     );
 
     // 方向键行间移动：row-0 下到 row-1（row-1 落位时改验上移）
@@ -136,7 +133,7 @@ void main() {
       reason: '返回后焦点应回到列表行，不得丢失',
     );
     expect(tester.takeException(), isNull);
-  }, skip: !kTvBuild);
+  });
 
   testWidgets('宽视口（1280dp）：双栏结构原样（forceTwoPane 不回归）',
       (tester) async {
@@ -157,11 +154,13 @@ void main() {
       findsOneWidget,
       reason: '宽视口仍是双栏（TV 强制双栏不因本次绕过而回退）',
     );
+    // 走完壳层的焦点补查计时器。
+    await tester.pump(const Duration(milliseconds: 500));
     expect(tester.takeException(), isNull);
-  }, skip: !kTvBuild);
+  });
 }
 
-/// 模拟 TvMainShell 拓扑：顶栏 DpadFocusable + ResponsiveShell 内容。
+/// 最小外壳：一排 DpadFocusable + ResponsiveShell 内容。
 /// 页面给两行「歌单行」（复刻收藏页 _buildPlaylistTile 的 TV 单停点形态：
 /// DpadFocusable 包行，onSelect → AdaptiveNav.openDetail）。
 class _TvShellHost extends StatefulWidget {

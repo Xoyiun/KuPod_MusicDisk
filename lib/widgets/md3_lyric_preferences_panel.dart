@@ -57,7 +57,7 @@ class Md3LyricPreferencesPanel extends StatelessWidget {
               Text('字号：${prefs.fontSize.round()} px'),
               // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 会吞四方向键
               // （上下左右全部调值），D-pad 落上去焦点无法移出；触屏原样。
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       min: Md3LyricPreferences.minFontSize,
                       max: Md3LyricPreferences.maxFontSize,
@@ -75,7 +75,7 @@ class Md3LyricPreferencesPanel extends StatelessWidget {
               // 字重滑块
               Text('字重：${_fontWeightLabel(prefs.fontWeightValue)}'),
               // tv: 同上（P-C 滑杆替换）
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       min: Md3LyricPreferences.minFontWeight.toDouble(),
                       max: Md3LyricPreferences.maxFontWeight.toDouble(),
@@ -99,7 +99,7 @@ class Md3LyricPreferencesPanel extends StatelessWidget {
               // 行间距滑块
               Text('行间距：${prefs.lineSpacing.toStringAsFixed(1)} ×'),
               // tv: 同上（P-C 滑杆替换）
-              kTvBuild
+              isTvDevice
                   ? RemoteSlider(
                       min: Md3LyricPreferences.minLineSpacing,
                       max: Md3LyricPreferences.maxLineSpacing,

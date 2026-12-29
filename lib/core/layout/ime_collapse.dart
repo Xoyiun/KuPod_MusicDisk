@@ -43,7 +43,7 @@ class TextInputFocusTracker with WidgetsBindingObserver {
 
   static void attach() {
     if (_refs++ > 0) return;
-    if (!kTvBuild) WidgetsBinding.instance.addObserver(_observer);
+    if (!isTvDevice) WidgetsBinding.instance.addObserver(_observer);
     WidgetsBinding.instance.focusManager.addListener(_onChange);
     // 首次挂同步也必须延后一帧：attach 的调用点在 _ImeCollapseState.initState，
     // 即元素挂载（build 阶段）内；_sync → hasFocusedTextInput →
@@ -245,7 +245,7 @@ class _ImeCollapseState extends State<ImeCollapse>
 
   @override
   Widget build(BuildContext context) {
-    if (kTvBuild) return widget.child;
+    if (isTvDevice) return widget.child;
     // 焦点翻转（kTextInputFocused）与 insets 变化（MediaQuery 依赖）都要能驱动
     // 本层重建：前者靠下面的 ListenableBuilder，后者靠 build 里这次全量读数。
     return ListenableBuilder(

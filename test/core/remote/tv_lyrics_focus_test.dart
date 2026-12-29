@@ -1,4 +1,4 @@
-// TvLyricsFocus 行为契约测试（纯逻辑，不依赖 kTvBuild / Flutter 绑定）。
+// TvLyricsFocus 行为契约测试（纯逻辑，不依赖 isTvDevice / Flutter 绑定）。
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

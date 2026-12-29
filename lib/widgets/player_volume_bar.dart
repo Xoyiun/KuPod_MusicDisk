@@ -28,7 +28,7 @@ import 'theme_transition_scope.dart';
 /// 落点：横屏「控制」独立页 + 「播放与输出」面板（`playback_center_sheet.dart`）。
 /// 常驻控制带**不放音量**——带高要让给进度尺与传输簇，封面也要留够尺寸。
 ///
-/// tv: TV 构建（[kTvBuild]）下这一行是一个焦点停点：左右 ±5% 调值（按住连发）、
+/// tv: TV 构建（[isTvDevice]）下这一行是一个焦点停点：左右 ±5% 调值（按住连发）、
 /// OK 切静音、静默 400ms 合并成一次写盘，上/下键放行让焦点出得去。触屏路径零变化。
 ///
 /// 性能约定（AGENTS §10.4）：
@@ -79,7 +79,7 @@ class _PlayerVolumeBarState extends State<PlayerVolumeBar> {
     // tv: 会话还没落定就被拆掉（菜单被 pop、页面被切走）时补一次写盘。
     // 不能直接调 _onDragEnd：它会 setState，而本方法之后节点已脱树；
     // 也不能只 _tvStepper?.dispose()：那只清 Timer，用户按出来的音量就丢了。
-    if (kTvBuild && (_tvStepper?.isAdjusting ?? false)) {
+    if (isTvDevice && (_tvStepper?.isAdjusting ?? false)) {
       final PlayerProvider? player = _player;
       if (player != null) {
         unawaited(_state.value.apply(player, _display.value, persist: true));
@@ -274,7 +274,7 @@ class _PlayerVolumeBarState extends State<PlayerVolumeBar> {
     // 静默 400ms 合并成一次写盘；上/下键放行，焦点能正常移出（AGENTS §12.4）。
     // 形态照抄 player_seek_bar.dart，**不换成 RemoteSlider**：那条路只认真 Slider，
     // 套在自绘 GestureDetector 轨道上不起作用。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'tv/player-volume-bar',
         // unity 锁定态不可调 → 不设停点（dpad 会把 canRequestFocus:false 的项

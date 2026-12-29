@@ -852,9 +852,9 @@ class _SongRecognitionPageState extends State<SongRecognitionPage> {
     return Center(
       // tv: TV 构建下识别大圆钮单停点（GestureDetector 不可聚焦，D-pad 原生
       // 遍历到不了；OK=开始/停止识别），并作为本页主操作抢占初始焦点
-      child: kTvBuild
+      child: isTvDevice
           ? DpadFocusable(
-              autofocus: kTvBuild,
+              autofocus: isTvDevice,
               onSelect: _toggleRecording,
               child: _buildPulseCircleBody(colorScheme),
             )

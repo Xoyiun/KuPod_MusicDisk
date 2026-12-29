@@ -134,7 +134,7 @@ class _SlidingSegmentedControlState extends State<SlidingSegmentedControl> {
       ),
     );
 
-    if (kTvBuild) {
+    if (isTvDevice) {
       // TV：分段控件原本纯手势无焦点节点，遥控不可达。包成单停点：
       // 左右方向键在控件内换段（边界返回 false 放行焦点移出），OK 循环切下一段。
       control = DpadFocusable(

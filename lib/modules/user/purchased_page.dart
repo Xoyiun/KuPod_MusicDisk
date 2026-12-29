@@ -194,7 +194,7 @@ class _PurchasedPageState extends State<PurchasedPage> {
           // 播放全部上提到右上角（与发现页二级页同款）：原先它住在列表上方
           // 那一行里，玻璃态下那行正好落在浮顶栏矩形内，内容永远滚不到栏后。
           // 仅单曲 Tab 有整列表播放语义，专辑 Tab 不提供。
-          if (!kTvBuild && _currentTab == _tabSongs && _songs.items.isNotEmpty)
+          if (!isTvDevice && _currentTab == _tabSongs && _songs.items.isNotEmpty)
             AppIconButton(
               icon: const Icon(Icons.play_arrow),
               tooltip: '播放全部',
@@ -411,7 +411,7 @@ class _PurchasedPageState extends State<PurchasedPage> {
           const Spacer(),
           // 手机/桌面玻璃态下「播放全部」已上提到顶栏右上角，行内不再重复；
           // 非玻璃态与 TV 构建保持行内原样（TV 的遥控焦点语义不变）。
-          if (_songs.items.isNotEmpty && (kTvBuild || !appBarFloats(context)))
+          if (_songs.items.isNotEmpty && (isTvDevice || !appBarFloats(context)))
             TextButton.icon(
               onPressed: () => _playAt(0),
               icon: const Icon(Icons.play_arrow),

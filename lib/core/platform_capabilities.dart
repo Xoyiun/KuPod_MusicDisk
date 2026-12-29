@@ -6,7 +6,7 @@ import 'build_flags.dart';
 
 /// 平台能力门控：区分「Android 专属」与「桌面端也有」的 UI 入口。
 ///
-/// **为什么不用 `kTvBuild`**（`lib/core/build_flags.dart`）：那组是编译期 const
+/// **为什么不用 `isTvDevice`**（`lib/core/build_flags.dart`）：那组是编译期 const
 /// （`--dart-define`），AOT 可树摇；本文件判断的是**运行时**平台，
 /// 同一份 Windows 包里既要走桌面分支、又要能识别 Android 分支，
 /// 因此必须是普通 getter。
@@ -57,12 +57,10 @@ bool get isWindowsDesktop {
 
 /// USB 独占输出（UAC1 DAC 直写 usbdevfs，需 Android USB Host + native cpp）。
 ///
-/// **TV 构建同样视为不支持**：tv flavor 置 `FEATURE_TV=true`，既不编译 USB 独占
-/// C++ 驱动，也在 `MainActivity.registerPlaybackPlugins` 里跳过
-/// `UsbAudioPlugin` / `DirectPcmPlugin` 注册（见 android/app/build.gradle.kts）。
+/// **电视同样视为不支持**：`MainActivity.registerPlaybackPlugins` 在电视上跳过
+/// `UsbAudioPlugin` / `DirectPcmPlugin` 注册。
 /// 若只判平台，TV 会露出一个点不动的「USB 独占」分类与歌曲信息页死区块。
-/// `kTvBuild` 是 const，TV 包内本表达式可被树摇折叠。
-bool get supportsUsbExclusive => isAndroidPlatform && !kTvBuild;
+bool get supportsUsbExclusive => isAndroidPlatform && !isTvDevice;
 
 /// 听歌识曲：Android 走 `record` 的 unprocessed 采集，
 /// Windows 走 `record_windows`（MediaFoundation）+ 本地 Rust PCM 前处理；
@@ -133,7 +131,7 @@ bool get supportsLoudnessNormalization => isAndroidPlatform;
 /// 会抛 MissingPluginException，整块 UI 被全局 ErrorWidget（"此处内容加载出错"）
 /// 替换 —— 曲谱详情页（酷狗 H5 谱面渲染）已踩坑。桌面端调用方必须降级
 /// （如用 url_launcher 打开系统浏览器），TV 构建同样视为不支持。
-bool get supportsInAppWebView => isAndroidPlatform && !kTvBuild;
+bool get supportsInAppWebView => isAndroidPlatform && !isTvDevice;
 
 /// 小米 CarWith（车机互联）：连接判据（CarWith 虚拟屏 + `ucar_night_mode`）
 /// 全部来自小米/MIUI 原生接口，只有 Android 存在该通道。

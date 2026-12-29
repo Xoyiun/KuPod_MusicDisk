@@ -5,10 +5,6 @@
 //   - 左右键翻页、OK 下一页（裸 Focus.onKeyEvent）；
 //   - 新 UI 不再有顶部时段/年份胶囊，页面在元素树中不引入额外 TV 停点。
 //
-// kTvBuild 是编译期常量（普通 flutter test 里恒 false），两组用例用 skip 互斥
-// （同 test/core/remote/tv_card_focus_test.dart 先例），TV 契约需单跑：
-//   flutter test test/modules/user/listening_rewind_page_tv_test.dart \
-//     --dart-define=MD3_TV=true
 
 import 'dart:io';
 
@@ -138,7 +134,6 @@ void main() {
         find.byKey(const ValueKey<String>('rewind_slide_intro')),
       );
 
-      // kTvBuild 为 const false：TV 停点/区域不得进入元素树
       expect(find.byType(DpadFocusable), findsNothing);
       expect(find.byType(DpadRegion), findsNothing);
 
@@ -152,10 +147,12 @@ void main() {
       // 左边界：夹取不回绕（线性叙事，非轮播）
       await pressKey(tester, LogicalKeyboardKey.arrowLeft);
       expect(currentPage(tester), closeTo(0, 0.001));
-    }, skip: kTvBuild);
+    });
   });
 
-  group('TV 构建（MD3_TV=true）', () {
+  group('電視', () {
+    setUp(() => debugIsTvDevice = true);
+    tearDown(() => debugIsTvDevice = false);
     testWidgets('autofocus 落故事区（无焦点死区），左右键翻页', (tester) async {
       await tester.runAsync(seedCurrentYear);
       await pumpWidgetPage(tester);
@@ -186,5 +183,5 @@ void main() {
       expect(currentPage(tester), closeTo(1, 0.001));
       expect(find.text('你播放了'), findsOneWidget);
     });
-  }, skip: !kTvBuild);
+  });
 }

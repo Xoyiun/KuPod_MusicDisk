@@ -353,7 +353,7 @@ class _SongDanmakuHostState extends State<SongDanmakuHost> {
   ///
   /// 条件不满足必须**解绑**而不是在回调里早退：早退省不掉帧提交，只省掉了计算。
   void _syncDriver() {
-    if (kTvBuild) return;
+    if (isTvDevice) return;
     final player = _player;
     final shouldRun = _enabled &&
         _tickerVisible &&
@@ -441,7 +441,7 @@ class _SongDanmakuHostState extends State<SongDanmakuHost> {
   Widget build(BuildContext context) {
     // 关闭态原样返回封面：零额外层级、零额外功耗。
     // tv: 弹幕正文输入依赖软键盘，遥控不可用 —— 整层（渲染 + 入口）不挂载。
-    if (kTvBuild || !_enabled || _hash == null) return widget.cover;
+    if (isTvDevice || !_enabled || _hash == null) return widget.cover;
 
     final colorScheme = Theme.of(context).colorScheme;
     return Stack(

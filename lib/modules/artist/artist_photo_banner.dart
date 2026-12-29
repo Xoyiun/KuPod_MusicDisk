@@ -426,7 +426,7 @@ class ArtistPhotoBannerState extends State<ArtistPhotoBanner> {
         // 该字段不参与 build 输出，重建只会把 LayoutBuilder/Stack/各层 ShaderMask
         // 在轮播动画最敏感的时段重跑一遍。
         void onPageChanged(int index) => _currentIndex = index;
-        Widget photos = kTvBuild
+        Widget photos = isTvDevice
             // TV：左右方向键在轮播内翻写真页（遥控无手势翻页路径）。
             //
             // `skipTraversal: true` 是必需的（2026-10-05 真机取证）：本节点包住

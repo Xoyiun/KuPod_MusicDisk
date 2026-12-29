@@ -52,6 +52,7 @@ import 'modules/update/update_check_service.dart';
 import 'modules/onboarding/onboarding_content.dart' show kOnboardingCompletedKey;
 import 'modules/onboarding/security_notice_page.dart';
 import 'modules/onboarding/user_agreement_page.dart';
+import 'modules/player/player_bar_widgets.dart';
 import 'services/kugou_server.dart';
 import 'utils/landscape_immersive.dart';
 import 'widgets/apple_lyrics/layout/lyric_preferences.dart';
@@ -248,6 +249,8 @@ void _configureOfflineCache() {
 /// 主题模式为 null 时表示从未持久化，由 ThemeProvider 保持初值 ThemeMode.system。
 Future<(bool, bool, bool, bool, ThemeMode?)> runBootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 後面的啟動分支與首幀都要讀 [isTvDevice]，必須最先確定。
+  await detectTvDevice();
   final windowsFontFuture = WindowsDefaultFont.load();
   if (Platform.isWindows) {
     _windowsTrayChannel.setMethodCallHandler((call) async {
@@ -365,7 +368,7 @@ Future<(bool, bool, bool, bool, ThemeMode?)> runBootstrap() async {
   FloatingRecognitionService.instance.registerNativeCallbacks();
   // 注册 Lyricon 反向回调（连接状态变更 → UI 刷新）
   // TV 版不编入：无蓝牙歌词屏场景
-  if (!kTvBuild) {
+  if (!isTvDevice) {
     LyriconProviderService.instance.initialize();
   } else {
     // TV：安装焦点诊断日志（仅 debug 构建实际生效，release 随 kDebugMode 树摇剔除）。
@@ -470,7 +473,7 @@ Future<(bool, bool, bool, bool, ThemeMode?)> runBootstrap() async {
     kNavBarScrollCollapseEnabled.value = navBarScrollCollapse;
     // 毛玻璃外观（默认关）：首帧前播种，避免冷启动先画不透明栏再跳变。
     kBottomChromeBlurEnabled.value =
-        !kTvBuild &&
+        !isTvDevice &&
         (prefs.getBool(SettingsRepository.bottomChromeBlurPreferenceKey) ??
             false);
     // 滚动时播放条下沉为胶囊：默认开。与上一项**互斥** —— 两项都为真只可能来自
@@ -491,7 +494,7 @@ Future<(bool, bool, bool, bool, ThemeMode?)> runBootstrap() async {
     // 與 SettingsRepository.getWindowsTwoPaneEnabled 的預設值保持一致。
     // TV 构建强制 true（不回写 prefs）：TV 焦点体系以双栏 master-detail 为
     // 前提，单栏下焦点无法进入列表；切回手机版不丢用户设置。
-    kWindowsTwoPaneEnabled.value = kTvBuild
+    kWindowsTwoPaneEnabled.value = isTvDevice
         ? true
         : prefs.getBool(
                 SettingsRepository.windowsTwoPaneEnabledPreferenceKey,
@@ -580,15 +583,14 @@ Future<void> _restoreLyricPushPref() async {
     // settings_carwith_lyric_enabled），这里不另开一份 prefs 读取，避免双份真值；
     // 反过来若不 await 就取值，读到的会是尚未回灌的默认 false（开关静默失效）。
     // 故本文件只在这一个调用点启动它，不重复 start。
-    // TV 构建不编入（`kTvBuild` 为 const，与下方歌词推送协议段同一树摇口径：
-    // 电视没有 CarWith 手机投屏场景）；桌面端由 `supportsCarWith` 运行时挡住。
+    // 电视没有 CarWith 手机投屏场景，不启动；桌面端由 `supportsCarWith` 挡住。
     // 门控与设置页那两项入口必须一致（那边的同名表达式见
     // `settings_page.dart` 顶层 `_carWithUiSupported`）：服务不在这里启动，
     // 设置页就不该把开关渲染出来。
     // 自带 try/catch：外层那个 catch 会一并吞掉异常，但**也会跳过后面的歌词
     // 推送协议恢复**——CarWith 的原生通道在旧 ROM 上取不到属正常，不该连累
     // 无关通道。
-    if (!kTvBuild && supportsCarWith) {
+    if (!isTvDevice && supportsCarWith) {
       try {
         await CarWithService.instance.start();
         // ignore: discarded_futures
@@ -605,7 +607,7 @@ Future<void> _restoreLyricPushPref() async {
     }
 
     // 实时歌词推送协议（TV 版不编入：无蓝牙歌词屏/系统歌词桥/车机歌词场景）
-    if (!kTvBuild) {
+    if (!isTvDevice) {
       final protocol = await settings.getLyricPushProtocol();
       final translation = await settings.getLyricPushTranslation();
       final roma = await settings.getLyricPushRoma();
@@ -673,13 +675,15 @@ Future<void> _restoreSpectrumCoverPref() async {
   } catch (_) {}
 }
 
-/// 回填「播放页封面滑动切歌」镜像。
+/// 回填「播放页封面」與「MiniPlayer」兩個滑動切歌鏡像。
 ///
 /// 两个播放页直读 [SettingsRepository.coverSwipeSwitchEnabled]，进程重启后镜像
 /// 停在默认值——不回填则用户关掉的开关会静默回到开启（与歌曲弹幕镜像同源问题）。
 Future<void> _restoreCoverSwipePref() async {
   try {
     await SettingsRepository().getCoverSwipeSwitchEnabled();
+    miniPlayerSwipeSwitchEnabled.value = await SettingsRepository()
+        .getMiniPlayerSwipeSwitchEnabled();
   } catch (_) {}
 }
 

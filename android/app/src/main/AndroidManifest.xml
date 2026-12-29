@@ -39,7 +39,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- USB 独占输出：声明 USB Host 能力（非必需，无 USB 口的设备也可安装） -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <!-- 同一個安裝包也裝在電視上：電視沒有觸控螢幕，多半也沒有麥克風。 -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
     <application
+        android:banner="@drawable/tv_banner"
         android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
@@ -86,6 +91,11 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.APP_MUSIC" />
+            </intent-filter>
+            <!-- 電視桌面只認這個入口；手機桌面不會因此多出圖示。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- 語音助理／系統例行程序搜尋並播放音樂入口 -->
             <intent-filter>

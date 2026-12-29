@@ -115,7 +115,7 @@ class TvReorderController extends ChangeNotifier {
 /// tv: 可排序列表行的遥控包装：单停点（excludeChildFocus 默认 true，内层
 /// ListTile/InkWell 不再产生第二个停点）+ 排序方向键接线 + 拿起态高亮。
 ///
-/// 非 TV 构建由调用方门控（`kTvBuild ? TvReorderItem(...) : 原行`），本组件
+/// 非 TV 构建由调用方门控（`isTvDevice ? TvReorderItem(...) : 原行`），本组件
 /// 自身不依赖编译期旗标，普通 flutter test 可钉住行为。
 class TvReorderItem extends StatelessWidget {
   const TvReorderItem({

@@ -504,7 +504,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
       );
     }
 
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'user-center/avatar',
         onSelect: openProfileEdit,
@@ -800,7 +800,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
 
     // TV：ListTile 在遥控焦点系统里可达性不稳，按项目约定包 DpadFocusable
     // 单停点；OK 经 onSelect 走同一 open。正常构建走裸 ListTile，触屏零变化。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'user-center/account-device-manage',
         onSelect: open,
@@ -837,7 +837,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
       onTap: open,
     );
 
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'user-center/account-blacklist',
         onSelect: open,
@@ -874,7 +874,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
       onTap: open,
     );
 
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'user-center/account-preference',
         onSelect: open,
@@ -1330,7 +1330,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
     // 改用 Material + InkWell（自带可聚焦的 InkResponse）+ DpadFocusable
     // 单停点；OK 经 onSelect 走同一 onTap。正常构建走原 GestureDetector，
     // 触屏路径零变化。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'user-center/action-$label',
         onSelect: onTap,

@@ -54,7 +54,7 @@ import 'tv_focus_frame_animation.dart';
 /// 每帧不 `setState`（§10.4.2）：滑行每帧只更新 [ValueNotifier] 的姿态，
 /// 由 [ValueListenableBuilder] 只重建最内层 [CustomPaint]，widget 树零重建。
 ///
-/// 显隐：**始终画**（本组件只在 kTvBuild 分支被挂载，见 app.dart 的
+/// 显隐：**始终画**（本组件只在 isTvDevice 分支被挂载，见 app.dart 的
 /// `_tvContentScope`）。不要按 [RemoteControlProvider.enabled] 开关——那是
 /// 「设备是否为 TV」的三态运行时开关，在平板/手机上判定为 false，而 TV 包
 /// 装在这些设备上调试时仍需要焦点框（2026-10-04 实测踩过：绑 enabled 导致

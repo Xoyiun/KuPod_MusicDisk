@@ -13,8 +13,8 @@ import 'package:flutter/material.dart';
 /// `onFocusChange` 在 rebuild 之外写入，值为纯字符串、变化频率与焦点同步，
 /// 单一订阅点即可（同 `kDesktopModeEnabled` 的「值型订阅」模式）。
 ///
-/// 本组件不带 `kTvBuild` 门控（可测，AGENTS §12 惯例）；是否挂载由调用方决定
-/// （本仓为 `kTvBuild` 分支下的播放页/列表页）。
+/// 本组件不带 `isTvDevice` 门控（可测，AGENTS §12 惯例）；是否挂载由调用方决定
+/// （本仓为 `isTvDevice` 分支下的播放页/列表页）。
 class TvHintBarScope {
   TvHintBarScope._();
 

@@ -30,7 +30,6 @@ import 'core/layout/desktop_shell.dart';
 import 'core/layout/page_layout.dart';
 import 'core/layout/responsive_layout.dart';
 import 'core/layout/responsive_shell.dart';
-import 'core/layout/tv_shell.dart';
 import 'core/layout/ui_density.dart';
 import 'core/navigation/back_coordinator.dart';
 import 'core/navigation/back_intent.dart';
@@ -104,7 +103,6 @@ import 'modules/update/windows_update_service.dart';
 import 'modules/player/full_player.dart';
 import 'modules/player/full_player_route.dart';
 import 'modules/player/player_zen_bridge.dart';
-import 'modules/player/mini_player.dart';
 import 'modules/player/player_drag_overlay.dart';
 import 'widgets/playlist_cover_hero.dart';
 import 'widgets/player_seek_bar.dart';
@@ -197,10 +195,7 @@ class MyApp extends StatelessWidget {
           ),
         ),
         ChangeNotifierProvider(create: (_) => DeviceProvider()),
-        // TV 构建：遥控器模式总开关。正常构建不编入（kTvBuild=false 时整段树摇剔除）。
-        if (kTvBuild) ...[
-          ChangeNotifierProvider(create: (_) => RemoteControlProvider()),
-        ],
+        ChangeNotifierProvider(create: (_) => RemoteControlProvider()),
         ChangeNotifierProvider(create: (_) => GridColumnsProvider()),
         ChangeNotifierProvider(create: (_) {
           final player = PlayerProvider();
@@ -376,7 +371,7 @@ class _AppViewState extends State<_AppView> {
   bool _predictiveBackRuntimeEnabled() {
     return !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android &&
-        !kTvBuild;
+        !isTvDevice;
   }
 
   @override
@@ -645,7 +640,7 @@ class _AppViewState extends State<_AppView> {
     return false;
   }
 
-  /// tv: TV 构建下的内容子树作用域（仅 kTvBuild 分支调用，正常构建树摇剔除）。
+  /// tv: TV 构建下的内容子树作用域（仅 isTvDevice 时调用）。
   ///
   /// 由外到内两层：
   /// 1. [MediaQuery]：正文缩放下限 [kTvMinTextScale]。上游 [DisplayScaleScope]
@@ -707,7 +702,8 @@ class _AppViewState extends State<_AppView> {
                     // 遮住相邻的细边框/分割线，且滚动时阴影与描边不同步。
                     // 传空列表而非依赖默认值（默认含 scale + border 两项）。
                     effects: <DpadEffect>[],
-                    scrollPadding: 64,
+                    // 捲動後讓焦點項停在懸浮播放器之上，不被它蓋住。
+                    scrollPadding: 88,
                   ),
                   onBack: _handleTvBack,
                 )(
@@ -933,7 +929,7 @@ class _AppViewState extends State<_AppView> {
                               // tv: TV 构建再叠加 10-foot 内容作用域（overscan 安全边距
                               // + 正文缩放下限，见 [_tvContentScope]），Dpad 引擎包在
                               // 最内层。正常构建仍走 child! 原分支，树与改动前一致。
-                              child: kTvBuild
+                              child: isTvDevice
                                   ? _tvMediaKeyFallback(
                                       _tvContentScope(context, child),
                                     )
@@ -2146,7 +2142,7 @@ class _MainLayoutState extends State<_MainLayout>
 
   /// 启动时从持久化载入液态玻璃总开关、档位与自定义覆盖，写入全局 notifier。
   ///
-  /// Android 手机版与 Windows 桌面版读取（TV 不支持玻璃，不显示设置项）。
+  /// Android（含电视）与 Windows 桌面版读取。
   /// 玻璃开关会改变 `MaterialApp.builder` 外层包装，赋值即触发重建。
   /// 写入顺序固定：档位 → 自定义覆盖 → 总开关 —— 开启那一帧的重建就带着
   /// 用户上次的档位与参数，不会先按默认画一帧再跳。
@@ -2471,8 +2467,8 @@ class _MainLayoutState extends State<_MainLayout>
   ///   内层宿主检测到外层作用域后自动退化透传，不会双份；
   /// - 设置页除外：不挂播放栏，保持纯设置界面。
   ///
-  /// 一级 tab 形态由 [_MainLayout] 底部常驻 [MiniPlayer] 承载（见 [_buildBody]）；
-  /// 悬浮 vs 常驻的判定复用标题对齐同一路由栈判据（见
+  /// 一级 tab 的悬浮播放器由各页面自己的宿主承载；
+  /// 一级与二级的判定复用标题对齐同一路由栈判据（见
   /// `page_title_alignment.dart` 的 `isSecondaryRoutePage`）。
   Widget _pageForTabAsRoute(String tabId) {
     final Widget page;
@@ -2779,7 +2775,7 @@ class _MainLayoutState extends State<_MainLayout>
     );
     final compactPhoneRail = shouldUseCompactPhoneRail(
       isAndroid: isAndroidPlatform,
-      isTv: kTvBuild,
+      isTv: isTvDevice,
       isLandscape: isLandscape,
       isPad: isPadLayout(context),
       deviceType: deviceType,
@@ -2847,24 +2843,6 @@ class _MainLayoutState extends State<_MainLayout>
                     });
                   },
                 )
-              : kTvBuild
-              // tv: TV 版主壳层——顶部双层导航（见 tv_shell.dart）。沉浸
-              // （封面流横屏全屏）时整条顶栏让位；二级页面不再收起顶栏
-              // （MiniPlayer 在顶栏，收起会丢掉当前播放信息）。
-              ? TvMainShell(
-                  visibleTabs: visibleTabs,
-                  selectedIndex: _selectedIndex,
-                  railDestinations: railDestinations,
-                  onDestinationSelected: (index) {
-                    if (isFullPlayerOnTop) return;
-                    setState(() {
-                      _selectedIndex = index;
-                    });
-                  },
-                  shellKey: _responsiveShellKey,
-                  body: _buildBody(context, visibleTabs, immersive),
-                  hidden: immersive,
-                )
               : ResponsiveScaffold(
                   destinations: destinations,
                   railDestinations: railDestinations,
@@ -2931,7 +2909,7 @@ class _MainLayoutState extends State<_MainLayout>
   ///
   /// 只在 Android 手机/平板成立：TV 根级返回要弹退出确认，其余平台没有系统返回。
   bool _canSystemHandleBack() {
-    if (defaultTargetPlatform != TargetPlatform.android || kTvBuild) {
+    if (defaultTargetPlatform != TargetPlatform.android || isTvDevice) {
       return false;
     }
     if (_selectedIndex != 0 || playerDragActive.value) return false;
@@ -3206,13 +3184,13 @@ class _MainLayoutState extends State<_MainLayout>
   /// 玻璃宽屏同排：当前是否真的会渲染悬浮胶囊（决定 Dock 要不要让出左侧一段）。
   ///
   /// 三项与宿主的渲染条件同源（`SecondaryMiniPlayerHost._buildHost`）：
-  /// 非 TV、有正在播放的歌、非车机模式。[immersive]（封面流横屏沉浸）
+  /// 有正在播放的歌、非车机模式。[immersive]（封面流横屏沉浸）
   /// 时宿主透传内容、不画胶囊，故一并排除。
   ///
   /// 用 `context.select` 建一个**布尔**依赖：只有「有歌 ↔ 无歌」翻转时才重建
   /// 本布局，播放进度 / 歌名变化不触发（AGENTS §10.4.4 的窄依赖口径）。
   bool _glassRowCapsulePresent(bool immersive) {
-    if (kTvBuild || immersive) return false;
+    if (immersive) return false;
     final bool hasSong = context.select<PlayerProvider, bool>(
       (p) => p.currentSong != null,
     );
@@ -3227,23 +3205,6 @@ class _MainLayoutState extends State<_MainLayout>
     List<TabItem> visibleTabs,
     bool immersive,
   ) {
-    // tv: 迷你播放器已移入顶部第一层（tv_shell.dart），悬浮宿主退场；本地 API 故障只写后台诊断日志并自动重试。
-    if (kTvBuild) {
-      return Column(
-        children: [
-          // 本地 API 异常只记后台日志，由服务层自动重试。
-          Expanded(
-            child: ResponsiveShell(
-              key: _responsiveShellKey,
-              visibleTabs: visibleTabs,
-              selectedIndex: _selectedIndex,
-              pageBuilder: _buildPageForTab,
-              onSecondaryRouteChanged: _onSecondaryRouteChanged,
-            ),
-          ),
-        ],
-      );
-    }
     // 一级与二级页面统一由悬浮播放器承载。沉浸态（封面流全屏浏览）透传
     // immersive，宿主不渲染悬浮条，保持全屏无遮挡。
     return SecondaryMiniPlayerHost(
@@ -3267,7 +3228,7 @@ class _MainLayoutState extends State<_MainLayout>
   /// 返回退出：TV 弹出确认菜单，其余平台直接回到桌面挂后台。
   void _onBackPressedForExit() {
     if (_isExiting) return;
-    if (kTvBuild) {
+    if (isTvDevice) {
       unawaited(_confirmTvExit());
       return;
     }

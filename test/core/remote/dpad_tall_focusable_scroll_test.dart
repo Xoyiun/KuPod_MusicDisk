@@ -1,6 +1,6 @@
 // 机制级回归钉：一个「比视口还高」的 DpadFocusable 停点会把列表整页滚走。
 //
-// 本文件**不依赖 kTvBuild**（直接手搓 dpad 控件），因为要钉的是 dpad 自己的
+// 本文件**不依赖 isTvDevice**（直接手搓 dpad 控件），因为要钉的是 dpad 自己的
 // 几何滚动行为，普通构建同样能跑（对照 test/core/remote/dpad_first_enter_focus_test.dart
 // 的 harness 口径：MaterialApp(builder: Dpad.wrap(theme: DpadThemeData()))）。
 //

@@ -304,7 +304,7 @@ class _UserAgreementPageState extends State<UserAgreementPage>
                             width: double.infinity,
                             child: FilledButton(
                               // TV：主动作拿首焦点，避免首停点落在勾选框上
-                              autofocus: kTvBuild,
+                              autofocus: isTvDevice,
                               // 始终可点：按下即自动勾选并同意协议
                               onPressed: _onAgree,
                               style: FilledButton.styleFrom(

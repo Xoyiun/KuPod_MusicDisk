@@ -13,8 +13,7 @@ import 'package:kupod_musicdisk/core/services/depth_cover_feature.dart';
 
 void main() {
   group('lite（默认构建，不带任何 define）', () {
-    test('kTvBuild / kFullBuild 均为 false', () {
-      expect(kTvBuild, isFalse, reason: '默认构建不是 TV 包');
+    test('kFullBuild 为 false', () {
       expect(kFullBuild, isFalse, reason: '默认构建是精简包');
     });
 
@@ -34,12 +33,11 @@ void main() {
       );
       expect(kDepthDartFfi, isFalse, reason: 'FFI 后端是 kDepthCoverAvailable 的子集');
     });
-  }, skip: kFullBuild || kTvBuild);
+  }, skip: kFullBuild);
 
   group('full（--dart-define=MD3_FULL=true）', () {
-    test('kFullBuild 为 true 且非 TV', () {
+    test('kFullBuild 为 true', () {
       expect(kFullBuild, isTrue);
-      expect(kTvBuild, isFalse, reason: 'full 与 tv 是互斥的两档（tv 不带推理运行时）');
     });
 
     test('端侧分离与 3D 封面同时可用', () {

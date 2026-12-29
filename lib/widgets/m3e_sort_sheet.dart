@@ -233,7 +233,7 @@ class _M3ESortButtonState<T> extends State<M3ESortButton<T>> {
   Widget build(BuildContext context) {
     // tv: 触屏的下拉在遥控下会吞掉方向键（见 [_openTvSortPicker] 的说明），
     // 这里换成同外观的图标按钮 + 可聚焦弹层。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'sort_button',
         onSelect: _openTvSortPicker,

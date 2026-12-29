@@ -174,7 +174,7 @@ class _LyricsPreviewPageState extends State<LyricsPreviewPage>
                     Text('${(_currentTimeMs / 1000).toStringAsFixed(1)}s'),
                     Expanded(
                       // tv: TV 构建换 RemoteSlider——原生 Slider 吞四方向键（P-C）
-                      child: kTvBuild
+                      child: isTvDevice
                           ? RemoteSlider(
                               value: _currentTimeMs.toDouble(),
                               min: 0,

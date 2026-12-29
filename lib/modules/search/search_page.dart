@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import '../../core/build_flags.dart';
 import '../../core/glass/glass_mode.dart';
 import '../../core/glass/glass_style.dart';
 import '../../core/glass/glass_search_glyphs.dart';
@@ -337,9 +336,7 @@ class _SearchPageState extends State<SearchPage>
                     // 归位、拖动跟手、松手吸附、悬浮高亮与透镜浮起全部由库提供，
                     // 与底部导航 Dock 完全同款实现。LayoutBuilder 钳宽：Dock
                     // 根 SizedBox 声明全宽，头槽位只有视口宽。
-                    // tv: 玻璃与 TV 并存时回落 TabBar——Dock 无遥控焦点语义，
-                    // 保持既有页签单停点（search-tab-$label）。
-                    child: (glass && !kTvBuild)
+                    child: glass
                         ? LayoutBuilder(
                             builder: (context, c) {
                               final w =
@@ -376,6 +373,11 @@ class _SearchPageState extends State<SearchPage>
                                       selectedIndex: _tabController.index,
                                       onSelected: (index) =>
                                           _tabController.animateTo(index),
+                                      itemWrapper: glassTabItemWrapper(
+                                        _tabController.animateTo,
+                                        debugLabelOf: (i) =>
+                                            'search-tab-${kSearchTabs[i].$2}',
+                                      ),
                                       style: glassPillStyleOf(context),
                                     ),
                                   ),

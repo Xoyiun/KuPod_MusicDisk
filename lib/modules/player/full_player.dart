@@ -693,7 +693,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
 
   /// 长按标题区：复制「歌名 歌手-专辑」完整信息（如 `晴天 周杰伦-叶惠美`）。
   ///
-  /// TV 端无长按语义（接线处已用 kTvBuild 门控为 null），这里不再判平台。
+  /// TV 端无长按语义（接线处已用 isTvDevice 门控为 null），这里不再判平台。
   /// 本地/云盘歌曲命中匹配记忆时用在线元数据，与专辑跳转同口径
   /// （本地文件的 artist/album 常是「未知艺术家/未知专辑」占位）。
   void _copySongInfoToClipboard(Song song) {
@@ -901,7 +901,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
   @override
   void initState() {
     super.initState();
-    if (kTvBuild) {
+    if (isTvDevice) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _tvAutofocusDone = true;
       });
@@ -1448,7 +1448,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
 
   @override
   void dispose() {
-    if (kTvBuild && !widget.dockMode) {
+    if (isTvDevice && !widget.dockMode) {
       TvPlayerBackFallback.instance.unregister(_tvHandleBackFallback);
     }
     PlayerZenBridge.instance.unregister(_zenToggleHandler);
@@ -1664,7 +1664,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
     _zenController.forward();
     // tv: 控件随 _ZenFade 淡出（P-F），先释放焦点避免遥控焦点残留在
     // 已隐藏的 TabBar/控件上。
-    if (kTvBuild) FocusManager.instance.primaryFocus?.unfocus();
+    if (isTvDevice) FocusManager.instance.primaryFocus?.unfocus();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // Windows 桌面：immersiveSticky 无实现，真全屏要靠原生窗口样式
     // （否则任务栏与边框照旧可见 = 「Zen 不能完全全屏」）。
@@ -2417,7 +2417,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
   ///
   /// 其余按键（方向 / OK）原样穿透给 dpad 引擎。
   Widget _tvMenuKeyScope(BuildContext context, Widget child) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return TvPlayerBackInterceptor(
       child: TvMenuKeyShortcuts(
         onMenu: () => _showMoreMenu(context),
@@ -2491,7 +2491,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
           // 返回（用户 2026-10-20 口径）。这里是真机上的实际收口点：dpad 的
           // `onBack` 与页内 `TvPlayerBackInterceptor` 都不一定被走到（后者只在
           // 焦点节点是它的后代时才收得到按键），而 `PopScope` 覆盖全部返回路径。
-          if (kTvBuild && tvPlayerTryFocusPlay()) return;
+          if (isTvDevice && tvPlayerTryFocusPlay()) return;
           _collapseByButton();
         },
         child: Scaffold(
@@ -2550,7 +2550,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
               ),
               // tv: 键位提示条——焦点落在带遥控语义的控件上时，于画面下沿提示按键。
               // TvHintBar 自身是 Align(bottomCenter)+SafeArea，只需放在 Stack 最后一位。
-              if (kTvBuild) const TvHintBar(),
+              if (isTvDevice) const TvHintBar(),
               // Windows 窗口模式 Zen：顶栏折叠后唯一拖动区消失，贴顶补一条
               // 透明 startDrag 带（不参与布局，不影响 ZenFade 折叠后的居中）。
               if (_zenWindowDragStripVisible)
@@ -3805,7 +3805,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
 
     // tv: 音质药丸 D-pad 单停点（P-A）：OK=音质选择（本地歌曲禁用），
     // OK 长按=音量面板（与触屏 onLongPress 同语义）。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'full_player_quality_pill',
         enabled: !isLocal,
@@ -4296,7 +4296,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
           InkWell(
             onTap: () => _navigateToAlbum(currentSong as Song),
             // 长按任意一行 = 复制完整歌曲信息（TV 端无长按语义，不接线）
-            onLongPress: kTvBuild
+            onLongPress: isTvDevice
                 ? null
                 : () => _copySongInfoToClipboard(currentSong as Song),
             borderRadius: BorderRadius.circular(4),
@@ -4310,7 +4310,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
           const SizedBox(height: 2),
           InkWell(
             onTap: () => _navigateToAlbum(currentSong as Song),
-            onLongPress: kTvBuild
+            onLongPress: isTvDevice
                 ? null
                 : () => _copySongInfoToClipboard(currentSong as Song),
             borderRadius: BorderRadius.circular(4),
@@ -4333,7 +4333,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
   /// 正是返回键要救的对象，包了它焦点停在 tab 栏段时返回键又会被放行成 pop 页面。
   /// 非 TV 构建原样返回，触屏路径零变化。
   Widget _tvWrapChromeScope(Widget child) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return TvPlayerChromeScope(child: child);
   }
 
@@ -4697,7 +4697,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
                   AppHaptics.tick(HapticCategory.transport);
                   playerProvider.cyclePlayMode();
                 },
-                onLongPress: kTvBuild ? openMenu : null,
+                onLongPress: isTvDevice ? openMenu : null,
               ),
             ),
           ),
@@ -4709,7 +4709,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
           playButtonSize: isExpanded ? 60.0 : 76.0,
           spacing: isExpanded ? 8.0 : 12.0,
           // tv: 首焦点锚点落在中央播放键（只首帧一次，见 _tvAutofocusDone）。
-          autofocusPlay: kTvBuild && !_tvAutofocusDone,
+          autofocusPlay: isTvDevice && !_tvAutofocusDone,
           onPrevious: () {
             AppHaptics.click(HapticCategory.transport);
             playerProvider.previous();
@@ -4784,7 +4784,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
       height: 48,
       child: Center(child: Icon(icon, size: 24, color: color)),
     );
-    if (kTvBuild) {
+    if (isTvDevice) {
       return TvPlayerEdgeAction(
         icon: icon,
         color: color,
@@ -4843,7 +4843,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
     // 聚焦后 OK 键经 TabController.animateTo 切页（PlayerTabPager 监听
     // controller 跟随）。三处布局（竖屏/横屏/展开）共用本方法，一处分支全覆盖。
     // 圆点 / icon 两种形态在 TV 下不存在，故 variant 参数在这条分支上不被读取。
-    if (kTvBuild) return _buildRemoteTabBar(colorScheme);
+    if (isTvDevice) return _buildRemoteTabBar(colorScheme);
     final song = context.read<PlayerProvider>().currentSong;
     final isOnline = song is Song && song.isOnline;
     return PlayerTabStrip(
@@ -5064,7 +5064,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
                             // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 吞四方向键；
                             // TV 分支丢 M3ESliderDecoration（触觉/装饰参数无法透传），只保功能性
                             // 参数（P-C）。三态下发仍走 PlayerVolumeState.apply，与触屏同一份判据。
-                            kTvBuild
+                            isTvDevice
                                 ? RemoteSlider(
                                     value: volume,
                                     onChanged: (value) {
@@ -5556,7 +5556,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
                   // 读静态镜像 ValueNotifier —— setter 写盘前就更新它，所以弹层
                   // 与封面区弹幕层同时生效，不需要 setState/setSheetState。
                   // tv: 弹幕正文输入依赖软键盘，TV 包不挂载弹幕层，故此处也不显示。
-                  if (!kTvBuild)
+                  if (!isTvDevice)
                     ValueListenableBuilder<bool>(
                       valueListenable: SettingsRepository.songDanmakuEnabled,
                       builder: (context, enabled, _) => AppSwitchTile(
@@ -5709,7 +5709,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
                     ),
                     // min 12：正文可读下限，低于它选不出不可读的字号
                     // tv: TV 构建换 RemoteSlider（P-C，同上）
-                    kTvBuild
+                    isTvDevice
                         ? RemoteSlider(
                             value: display.commentFontSize,
                             min: 12.0,

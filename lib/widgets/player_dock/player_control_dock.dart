@@ -322,7 +322,7 @@ class _PlayerControlDockState extends State<PlayerControlDock> {
           // 已是 TV 焦点停点（player_volume_bar.dart 的 'tv/player-volume-bar'），
           // 直接复用，不新建控件。只在 S/M 档补：L 档（极窄横屏/大字号）带高
           // 本就紧张，补行会挤掉歌词行数（见 _buildSingleRowBand 的注释）。
-          if (kTvBuild) ...[
+          if (isTvDevice) ...[
             const SizedBox(height: _bandGap),
             PlayerVolumeBar(amStyle: widget.skin.amStyle),
           ],

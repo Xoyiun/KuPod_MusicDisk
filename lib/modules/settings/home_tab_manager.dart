@@ -127,7 +127,7 @@ class _HomeTabManagerListState extends State<HomeTabManagerList> {
         color: Colors.transparent,
         // tv: 同播放队列——TV 构建关掉 M3E 卡片自绘的焦点环，只留全局
         // TvFocusHighlight 一层（详见 player_playlist_view.dart 的说明）。
-        focusRingColor: kTvBuild ? Colors.transparent : null,
+        focusRingColor: isTvDevice ? Colors.transparent : null,
         direction: DismissDirection.none,
       ),
       itemBuilder: (context, index) {
@@ -171,7 +171,7 @@ class _HomeTabManagerListState extends State<HomeTabManagerList> {
         );
         // tv: 整行单停点 + 排序方向键。OK = 切换显示开关（与触屏点 Switch 同效）；
         // 不可移除的行 onSelect 传 null（DpadFocusable 允许 onSelect 为空）。
-        if (!kTvBuild) return row;
+        if (!isTvDevice) return row;
         return TvReorderItem(
           index: index,
           controller: _reorder,

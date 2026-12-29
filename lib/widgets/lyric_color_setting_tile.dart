@@ -36,7 +36,7 @@ class LyricColorSettingTile extends StatelessWidget {
         children: [
           if (color != null) ...[
             CircleAvatar(backgroundColor: color, radius: 12),
-            if (!kTvBuild)
+            if (!isTvDevice)
               IconButton(
                 tooltip: '恢复默认歌词配色',
                 icon: const Icon(Icons.restart_alt),
@@ -48,7 +48,7 @@ class LyricColorSettingTile extends StatelessWidget {
       ),
       onTap: choose,
     );
-    return kTvBuild
+    return isTvDevice
         ? DpadFocusable(
             onSelect: choose,
             onLongSelect: color == null ? null : () => onChanged(null),

@@ -1,6 +1,6 @@
 // TvReorderItem 行为契约测试：单停点 + 排序方向键接线。
 //
-// 组件自身不依赖 kTvBuild（AGENTS §12 惯例），调用方门控；测试按 Dpad 拓扑
+// 组件自身不依赖 isTvDevice（AGENTS §12 惯例），调用方门控；测试按 Dpad 拓扑
 // 搭建，OK 键用 LogicalKeyboardKey.select（dpad DpadKeySet.select 默认含它）。
 
 import 'package:dpad/dpad.dart';

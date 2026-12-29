@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/platform_capabilities.dart';
-import '../core/build_flags.dart';
 import '../data/repositories/settings_repository.dart';
 
 /// 主页 Tab 配置项。
@@ -79,8 +78,7 @@ const List<TabItem> kOptionalTabs = [
   TabItem(id: 'sheet', label: '曲谱'),
   TabItem(id: 'brush', label: '刷刷'),
   TabItem(id: 'listen_together', label: '一起听'),
-  // 标准版设置只从“我的”进入，避免作为主页 Tab 破坏车机面板生命周期。
-  if (kTvBuild) TabItem(id: 'settings', label: '设置', pinnedTitle: true),
+  // 设置只从“我的”进入，避免作为主页 Tab 破坏车机面板生命周期。
 ];
 
 /// 所有可用 Tab（默认显示 + 可选）。

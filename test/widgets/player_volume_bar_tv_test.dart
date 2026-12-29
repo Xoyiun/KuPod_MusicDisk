@@ -1,8 +1,8 @@
 // PlayerVolumeBar 的 TV 接线约定与触屏回归（AGENTS §12.4）。
 //
 // 两件事分开钉：
-// 1. **TV 接线不参与手机包**：`kTvBuild` 在普通构建是 `const false`，
-//    `if (kTvBuild) return DpadFocusable(...)` 整段被 AOT 树摇剔除，普通
+// 1. **TV 接线不参与手机包**：`isTvDevice` 在普通构建是 `const false`，
+//    `if (isTvDevice) return DpadFocusable(...)` 整段被 AOT 树摇剔除，普通
 //    `flutter test` 的树上根本不该出现 DpadFocusable（与
 //    test/widgets/player_seek_bar_tv_test.dart、
 //    test/core/remote/tv_scroll_region_test.dart 同一约定）。方向键的步进/夹取
@@ -104,7 +104,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('TV 接线不进入手机包', () {
-    testWidgets('普通构建（kTvBuild=false）树里没有 DpadFocusable', (tester) async {
+    testWidgets('普通构建（isTvDevice=false）树里没有 DpadFocusable', (tester) async {
       await _withPlayer(tester, (player, audio) async {
         expect(find.byType(PlayerVolumeBar), findsOneWidget);
         // 钉住「音量行的 TV 接线不参与手机包构建」这条约定

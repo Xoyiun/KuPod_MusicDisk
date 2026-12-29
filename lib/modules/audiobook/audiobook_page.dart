@@ -241,7 +241,7 @@ class _FreeLibraryEntryCard extends StatelessWidget {
       ),
     );
     // tv: TV 构建下入口卡单停点（OK=进入免费听书库）
-    if (kTvBuild) {
+    if (isTvDevice) {
       card = DpadFocusable(
         onSelect: () {
           AdaptiveNav.openDetail(context,
@@ -298,7 +298,7 @@ class _AlbumSection extends StatelessWidget {
           height: cardWidth + 58,
           // tv: TV 构建下横向封面轮播收进 DpadRegion——左右在区带内移动、
           // 到边缘回绕（wrap），上下可离开；memoryKey 保住回到本分区时的焦点位置。
-          child: kTvBuild
+          child: isTvDevice
               ? DpadRegion(
                   memoryKey: 'tv/audiobook/${title.hashCode}',
                   horizontalEdge: DpadEdgeBehavior.wrap,
@@ -411,7 +411,7 @@ class _AlbumSection extends StatelessWidget {
       ),
     );
     // tv: TV 构建下封面卡单停点（OK=进入专辑详情）
-    if (kTvBuild) {
+    if (isTvDevice) {
       card = DpadFocusable(
         onSelect: () {
           AdaptiveNav.openDetail(context,

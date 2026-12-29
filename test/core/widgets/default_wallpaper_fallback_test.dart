@@ -131,7 +131,6 @@ void main() {
       'lib/modules/album/album_detail_page.dart': '专辑页头',
       'lib/modules/audiobook/audiobook_album_detail_page.dart': '有声书页头',
       'lib/modules/onboarding/user_agreement_page.dart': '用户协议页',
-      'lib/modules/player/mini_player.dart': '迷你播放器',
       'lib/modules/player/secondary_mini_player.dart': '悬浮播放器',
       'lib/modules/player/player_panel_frame.dart': '播放面板底',
     };

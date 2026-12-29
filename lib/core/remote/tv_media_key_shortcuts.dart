@@ -9,7 +9,7 @@ import 'package:flutter/widgets.dart';
 /// 视频页自己的播放器（刷刷竖屏流、MV 每格都是独立的 `VideoPlayerController`，
 /// 不走 `PlayerProvider`）。
 ///
-/// 与 [TvMenuKeyShortcuts] 同一惯例：组件本身**不带** `kTvBuild` 门控，
+/// 与 [TvMenuKeyShortcuts] 同一惯例：组件本身**不带** `isTvDevice` 门控，
 /// 由调用方在 TV 分支里使用，普通 `flutter test` 即可钉住按键行为。
 ///
 /// 传 null 的键不登记绑定，原样穿透给上层（根部兜底/系统媒体会话）。

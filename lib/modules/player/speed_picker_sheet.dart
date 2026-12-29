@@ -86,7 +86,7 @@ void showSpeedPickerDialog({
                     const SizedBox(height: 16),
                     // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 吞
                     // 四方向键，D-pad 落上去无法移出（P-C）
-                    kTvBuild
+                    isTvDevice
                         ? RemoteSlider(
                             value: index.toDouble(),
                             min: 0,

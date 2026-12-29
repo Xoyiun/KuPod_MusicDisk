@@ -628,7 +628,7 @@ class _CoverFlowViewState extends State<_CoverFlowView>
     final colorScheme = Theme.of(context).colorScheme;
     return Focus(
       // TV：封面流单焦点停点（autofocus 仅 TV 构建开启，进页即可方向键翻页）
-      autofocus: kTvBuild,
+      autofocus: isTvDevice,
       onKeyEvent: _handleTvKey,
       child: Stack(
         children: [

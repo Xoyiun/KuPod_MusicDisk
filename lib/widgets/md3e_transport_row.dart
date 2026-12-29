@@ -62,7 +62,7 @@ class MD3ETransportRow extends StatefulWidget {
   /// tv: 是否给**中央播放键**自动聚焦（TV 首焦点锚点，AGENTS §12.4 规则 1
   /// 「一屏只给一个 autofocus，给主动作」）。
   ///
-  /// 只在 `kTvBuild` 分支的 `DpadFocusable` 上生效；默认 false，既有调用点
+  /// 只在 `isTvDevice` 分支的 `DpadFocusable` 上生效；默认 false，既有调用点
   /// （车机窄面板、非 TV 构建）零变化。**一次性门控由调用方负责**——本组件
   /// 只在收到 true 的这一帧把焦点拉过来，之后的页面重建由调用方传 false，
   /// 否则每次重建都会把焦点从用户手上抢回播放键。
@@ -259,7 +259,7 @@ class _MD3ETransportRowState extends State<MD3ETransportRow>
   /// 「登记」放在取用处而不是 `initState`：本组件可能在动画中被重建，
   /// 登记必须跟着构建走（同 `TvNavFocusBridge.register` 的处置）。
   FocusNode? get _tvPlayFocusNode {
-    if (!kTvBuild) return null;
+    if (!isTvDevice) return null;
     final FocusNode node =
         _tvPlayFocus ??= FocusNode(debugLabel: 'transport_播放/暂停');
     TvPlayerPlayFocusBridge.instance.register(node);
@@ -544,7 +544,7 @@ class _MD3ETransportRowState extends State<MD3ETransportRow>
         // tv: 槽位显隐/形变切换会让几何遍历在动画中跨组乱跳（P-F），TV 构建
         // 下把三按钮收进同一遍历组，左右键按视觉位置在组内排序；触屏构建
         // 不包，widget 树与改动前完全一致。
-        if (kTvBuild) {
+        if (isTvDevice) {
           return FocusTraversalGroup(child: bounded);
         }
         return bounded;
@@ -1193,7 +1193,7 @@ class _MD3ETransportRowState extends State<MD3ETransportRow>
     // 不可用，避免焦点落在看不见的按钮上。DpadFocusable 默认
     // excludeChildFocus，内层 GestureDetector 不产生第二个停点。
     // 非 TV 构建原样返回 body，触屏路径零变化。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'transport_$label',
         enabled: enabled && opacity > 0.01,

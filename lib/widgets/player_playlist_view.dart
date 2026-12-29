@@ -706,7 +706,7 @@ class PlayerPlaylistViewState extends State<PlayerPlaylistView> {
         colors: colors,
       );
       // tv: 整行单停点 + 排序方向键（左键拿起/上下移动/OK 或左键放下）。
-      if (!kTvBuild) return item;
+      if (!isTvDevice) return item;
       return TvReorderItem(
         index: index,
         controller: _reorder,
@@ -738,7 +738,7 @@ class PlayerPlaylistViewState extends State<PlayerPlaylistView> {
     // 左键无法拿起歌曲、OK 无法切歌（真机 logcat 的 primaryFocus 就是
     // `M3EDismissibleSlot`）。TV 上滑动删除本来也做不出来（遥控无横滑），
     // 因此退回普通 ListView，让 `TvReorderItem` 成为整行唯一停点。
-    final Widget list = kTvBuild
+    final Widget list = isTvDevice
         ? (playlist.isEmpty
               ? empty
               : ListView.builder(

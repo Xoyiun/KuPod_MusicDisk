@@ -9,7 +9,7 @@ import '../build_flags.dart';
 /// 焦点仍有效、动画结束后才变 null）都只能实测。本类在每次 `primaryFocus`
 /// 变化时打一行日志，供 `adb logcat` 取证（判定以日志为准，AGENTS.md §0.1）。
 ///
-/// 只在 `kTvBuild && kDebugMode` 时安装：release 包里 `kDebugMode` 为 const
+/// 只在 `isTvDevice && kDebugMode` 时安装：release 包里 `kDebugMode` 为 const
 /// false，整段随树摇剔除，用户侧零影响。
 class TvFocusDebug {
   TvFocusDebug._();
@@ -18,7 +18,7 @@ class TvFocusDebug {
 
   /// 安装监听（幂等：重复调用直接返回）。
   static void install() {
-    if (!kTvBuild || !kDebugMode) return;
+    if (!isTvDevice || !kDebugMode) return;
     FocusManager.instance.addListener(_onFocusChanged);
     _onFocusChanged();
   }
@@ -49,7 +49,7 @@ class TvFocusDebug {
 
   /// 打一条校正决策日志（仅 debug 构建实际输出）。
   static void logHandoff(String stage, String detail) {
-    if (!kTvBuild || !kDebugMode) return;
+    if (!isTvDevice || !kDebugMode) return;
     // ignore: avoid_print
     print('[TvFocusHandoff] $stage $detail');
   }

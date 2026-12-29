@@ -96,7 +96,7 @@ class _AMTransportControlsState extends State<AMTransportControls>
 
   /// tv: 取播放键节点并登记到移交桥（登记幂等）。
   FocusNode? get _tvPlayFocusNode {
-    if (!kTvBuild) return null;
+    if (!isTvDevice) return null;
     final FocusNode node = _tvPlayFocus ??= FocusNode(
       debugLabel: 'am_transport_play',
     );

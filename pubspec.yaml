@@ -18,7 +18,7 @@ dependencies:
     path: third_party/just_audio
   audio_session: ^0.1.18
   http: ^1.2.1
-  # TV 构建焦点遍历引擎（fluttercandies/dpad），仅 --dart-define=MD3_TV=true 时生效，正常构建树摇剔除
+  # 电视遥控器焦点遍历引擎（fluttercandies/dpad），仅在电视上启用
   dpad: ^3.0.0
   provider: ^6.1.2
   cached_network_image: ^3.3.1

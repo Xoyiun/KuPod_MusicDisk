@@ -15,8 +15,8 @@ enum TvExitAction {
 /// TV 构建的返回确认菜单（防遥控器误触）：焦点默认落在「取消」上，
 /// OK 键 = 取消；方向键右移 + OK = 后台播放；再右移 + OK = 退出 App。
 ///
-/// 独立于 kTvBuild（纯组件），TV 分支在 `app.dart._onBackPressedForExit`
-/// 内按 `kTvBuild` 调用；widget 测试直接 pump 本组件。
+/// 独立于 isTvDevice（纯组件），TV 分支在 `app.dart._onBackPressedForExit`
+/// 内按 `isTvDevice` 调用；widget 测试直接 pump 本组件。
 ///
 /// 三种结果的落地方向见 [TvExitAction]：`background` 走 `moveTaskToBack`
 /// 挂后台（音乐与本地服务保持运行）；`exitApp` 停止播放、移除媒体通知并

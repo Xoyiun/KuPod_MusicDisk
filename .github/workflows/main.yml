@@ -24,6 +24,7 @@ on:
 # 默认 GITHUB_TOKEN 权限
 permissions:
   contents: write   # 创建/更新 release、上传 APK 需要
+  pull-requests: write   # 重編 .so 後自動開 PR
   actions: read
 
 # 取消相同 workflow 正在运行中、针对相同 ref 的旧执行
@@ -81,11 +82,15 @@ jobs:
         id: rust_lib
         uses: ./.github/actions/ensure-rust-lib
 
-      # 主分支不能直接推送，所以把重編的 .so 推成分支，等人開 PR 合併。
-      # 推送失敗不影響發版。
-      - name: Push rebuilt library to a branch
+      # 主分支不能直接推送，所以把重編的 .so 推成分支並開 PR。標籤還沒建立時，
+      # 後續會從含新 .so 的提交打標籤，不必等 PR 合併。失敗不影響發版。
+      - name: Open a PR for the rebuilt library
         if: steps.rust_lib.outputs.rebuilt == 'true'
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.create_tag && inputs.tag || '' }}
+          BASE_BRANCH: ${{ github.ref_type == 'branch' && github.ref_name || 'KuPod' }}
         run: bash .github/scripts/push-rebuilt-rust-lib.sh
 
         # ============================================================

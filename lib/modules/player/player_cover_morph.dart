@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show kDebugMode, kProfileMode, visibleForTesting;
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart' show FrameTiming, SchedulerBinding;
+import 'package:flutter/scheduler.dart' show FrameTiming, SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/ui_density.dart';
@@ -516,7 +516,24 @@ class PlayerCoverMorphBus {
   /// 登记内容或资格变化时通知形变层重建（形变层平时只监听 `playerExpansion`，
   final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
-  void _bump() => revision.value++;
+  bool _bumpScheduled = false;
+
+  /// 端點由探針在 **paint** 內上報，形變層也會在 build 階段觸發重測；此時同步通知
+  /// 會讓監聽者（[CoverMorphPrewarmHost]）在幀內 setState。登記簿欄位已即時寫入，
+  /// 只把通知排到幀後，同一幀的多次上報合併成一次。
+  void _bump() {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      revision.value++;
+      return;
+    }
+    if (_bumpScheduled) return;
+    _bumpScheduled = true;
+    scheduler.addPostFrameCallback((_) {
+      _bumpScheduled = false;
+      revision.value++;
+    });
+  }
 
   /// 形变层**本帧是否真的会画**。
   ///

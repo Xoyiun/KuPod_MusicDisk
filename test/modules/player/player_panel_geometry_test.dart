@@ -11,6 +11,8 @@ import 'package:kupod_musicdisk/modules/player/player_panel_frame.dart';
 /// 面板语义：p=0 时可视区域恰好等于迷你条矩形（导航栏完整可见），
 /// 随手指上滑，上沿 1:1 上移、下沿同时向下扫过导航栏，p=1 铺满全屏。
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   // 典型手机竖屏：屏高 869，迷你条顶端 709、条高 80（底端 789），下方 80 是导航栏。
   const h = 869.0;
   const origin = 709.0;

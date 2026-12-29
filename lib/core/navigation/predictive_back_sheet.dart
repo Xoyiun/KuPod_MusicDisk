@@ -131,7 +131,7 @@ NavigatorState sheetNavigatorOf(
   bool useRootNavigator = false,
 }) => Navigator.of(
   context,
-  rootNavigator: useRootNavigator || !(kTvBuild || isDesktopLayout(context)),
+  rootNavigator: useRootNavigator || !(isTvDevice || isDesktopLayout(context)),
 );
 
 /// 與 [showModalBottomSheet] 相同，另支援預測返回；Navigator 見 [sheetNavigatorOf]。

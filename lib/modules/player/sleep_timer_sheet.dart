@@ -194,7 +194,7 @@ void showSleepTimerSheet({
                         // 设定关闭时长：material_ui 原生钟面时间选择器（24 小时制
                         // 解释为时长），换算成 Duration 后走既有倒计时链路。
                         // tv: 遥控器经 DpadFocusable.onSelect 触发。
-                        kTvBuild
+                        isTvDevice
                             ? DpadFocusable(
                                 onSelect: () =>
                                     _pickDurationAndStart(sheetCtx, player),

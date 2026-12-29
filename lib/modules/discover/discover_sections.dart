@@ -778,7 +778,7 @@ class _DiscoverSectionManagerState extends State<DiscoverSectionManager> {
         style: M3EDismissibleCardStyle(
           outerRadius: 0, innerRadius: 0, gap: 0, padding: EdgeInsets.zero,
           color: Colors.transparent, direction: DismissDirection.none,
-          focusRingColor: kTvBuild ? Colors.transparent : null,
+          focusRingColor: isTvDevice ? Colors.transparent : null,
         ),
         itemBuilder: (context, index) {
           final section = _config.order[index];
@@ -826,7 +826,7 @@ class _DiscoverSectionManagerState extends State<DiscoverSectionManager> {
                 ),
             ],
           );
-          return kTvBuild
+          return isTvDevice
               ? TvReorderItem(index: index, controller: _reorder, onSelect: toggle, child: row)
               : row;
         },

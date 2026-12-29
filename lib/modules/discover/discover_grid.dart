@@ -229,7 +229,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
   // ---------------------------------------------------------------------------
 
   bool get _canDrag =>
-      widget.editing && !kTvBuild && widget.onConfigChanged != null;
+      widget.editing && !isTvDevice && widget.onConfigChanged != null;
 
   /// 滚动锁定：排序拖动与外形把手会话共用同一个 onDragActiveChanged 通道。
   /// 开始/结束都发一次；页面侧在 `_dragging` 变化时即时锁/解锁根本动力。
@@ -1385,7 +1385,7 @@ class DiscoverSectionsSliverState extends State<DiscoverSectionsSliver>
                   children: [
                     // 旧底部管理弹层仅 TV 保留（遥控器不适合页面拖拽）；
                     // 手机端排序/显隐/档位/外形全部走编辑态 ⋯ 菜单，不再出现此按钮。
-                    if (editing && kTvBuild && widget.onManage != null)
+                    if (editing && isTvDevice && widget.onManage != null)
                       TvCardFocus(
                         onSelect: widget.onManage!,
                         debugLabel: 'discover-manage',

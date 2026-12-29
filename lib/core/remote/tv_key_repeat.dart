@@ -4,7 +4,7 @@ import 'package:dpad/dpad.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// tv: 方向键连发层（TV 构建专用，由 `app.dart` 在 kTvBuild 分支接线）。
+/// tv: 方向键连发层（TV 构建专用，由 `app.dart` 在 isTvDevice 分支接线）。
 ///
 /// ## 为什么需要它
 ///

@@ -172,7 +172,7 @@ class _CreateRoomSheetState extends State<CreateRoomSheet> {
                       // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 的
                       // _handleKeyEvent 把上下左右全部消费为调值（与
                       // navigationMode 无关），D-pad 落上去焦点无法移出（P-C）
-                      child: kTvBuild
+                      child: isTvDevice
                           ? RemoteSlider(
                               value: _capacity.toDouble(),
                               min: 2,

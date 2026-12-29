@@ -1,4 +1,4 @@
-// TvReorderController 行为契约测试（纯逻辑，不依赖 kTvBuild / Flutter 绑定，
+// TvReorderController 行为契约测试（纯逻辑，不依赖 isTvDevice / Flutter 绑定，
 // AGENTS §12 惯例同 tv_volume_stepper_test.dart：状态机必须落在普通构建同样
 // 编译得到的类里才能被单测钉住）。
 

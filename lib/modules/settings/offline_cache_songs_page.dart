@@ -270,7 +270,7 @@ class _OfflineCacheSongsPageState extends State<OfflineCacheSongsPage> {
       key: ValueKey<String>(item.songId),
       song: song,
       // 電視版整行只有一個焦點，刪除鍵選不到，改為按確認鍵刪除。
-      onTap: kTvBuild ? delete : null,
+      onTap: isTvDevice ? delete : null,
       onContextMenuOverride: delete,
       // 只為關掉「更多」選單；行尾實際顯示的是下面的刪除鍵。
       trailingActions: SongTrailingActions.favoriteOnly,

@@ -325,7 +325,7 @@ class _SongRankingViewState extends State<SongRankingView> {
       ),
     );
 
-    final Widget headStop = kTvBuild
+    final Widget headStop = isTvDevice
         ? DpadFocusable(
             debugLabel: 'tv/song-ranking-card-$index',
             onSelect: () => _toggleCard(index),

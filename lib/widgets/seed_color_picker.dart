@@ -254,7 +254,7 @@ class _CustomColorPickerDialogState extends State<_CustomColorPickerDialog> {
                 Expanded(
                   // tv: TV 构建换 RemoteSlider（原生 Slider 吞四方向键、
                   // 焦点困死）；参数原样透传，触屏路径不变。
-                  child: kTvBuild
+                  child: isTvDevice
                       ? RemoteSlider(
                           value: _hsv.value,
                           onChanged: (v) => _setHsv(_hsv.withValue(v)),

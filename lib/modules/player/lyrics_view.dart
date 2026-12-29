@@ -238,7 +238,7 @@ class LyricsViewState extends State<LyricsView>
 
   // tv: 歌词页遥控焦点状态机与逐行 FocusNode 登记表。
   //
-  // 只在 `kTvBuild` 分支创建/登记：触屏构建既不创建状态机，也不把行包成
+  // 只在 `isTvDevice` 分支创建/登记：触屏构建既不创建状态机，也不把行包成
   // 遥控停点，路径逐像素不变（AGENTS §12 惯例：可测状态机不带编译期旗标，
   // 由调用方门控）。状态机本身在 `tv_lyrics_focus.dart`，`flutter test` 可钉。
   TvLyricsFocus? _tvFocus;
@@ -418,7 +418,7 @@ class LyricsViewState extends State<LyricsView>
 
   bool get _wantsBackgroundSampling {
     final LyricPreferences prefs = LyricPreferences.instance;
-    return !kTvBuild &&
+    return !isTvDevice &&
         widget.isPlaying &&
         widget.backgroundSamplerKey != null &&
         widget.accentColor != null &&
@@ -1520,7 +1520,7 @@ class LyricsViewState extends State<LyricsView>
                 // （见下方 AnimatedDefaultTextStyle 的 isCurrent 分支），
                 // 不新增第二套视觉。
                 final int? tvFocusedIndex =
-                    kTvBuild ? _tvFocus?.focusedIndex : null;
+                    isTvDevice ? _tvFocus?.focusedIndex : null;
                 final isCurrent =
                     index == _currentLineIndex || index == tvFocusedIndex;
                 // 「上方行使用已播颜色」：唱过的行沿用高亮色，字号字重仍按非当前行
@@ -1654,7 +1654,7 @@ class LyricsViewState extends State<LyricsView>
                   onDoubleTap: widget.doubleTapToJump
                       ? () => _onLineTap(index)
                       : null,
-                  onLongPress: kTvBuild ? null : () => _onLineLongPress(index),
+                  onLongPress: isTvDevice ? null : () => _onLineLongPress(index),
                   child: Container(
                     // 行高随换行自适应（1 行或 2 行），不再裁切长歌词
                     height: _lineHeights[index],
@@ -1695,7 +1695,7 @@ class LyricsViewState extends State<LyricsView>
                     child: child,
                   ),
                 );
-                if (!kTvBuild) return shifted;
+                if (!isTvDevice) return shifted;
                 return _TvLyricLineRow(
                   key: ValueKey<int>(index),
                   index: index,
@@ -1749,7 +1749,7 @@ class _LyricLine {
 ///
 /// ## 与触屏路径的关系
 ///
-/// 只有调用方在 `kTvBuild` 分支才会构造本组件（见 itemBuilder 里的门控），
+/// 只有调用方在 `isTvDevice` 分支才会构造本组件（见 itemBuilder 里的门控），
 /// 非 TV 构建 `ListView` 的行仍是原 `GestureDetector`，逐像素不变。
 /// `DpadFocusable` 的 `excludeChildFocus` 保持默认 true：内层
 /// `GestureDetector` 不产生第二个停点（AGENTS §12.4 规则 3）。

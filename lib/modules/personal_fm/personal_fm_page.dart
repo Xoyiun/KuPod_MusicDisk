@@ -1080,7 +1080,7 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
     required KugouSongDetail? currentTrack,
     required bool isPlaying,
   }) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return Focus(
       onKeyEvent: (node, event) {
         if (event is! KeyDownEvent) return KeyEventResult.ignored;
@@ -1207,7 +1207,7 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
   /// 故用列表自己的 onFocusChange 记住当前行，再把 ActivateIntent 接到 onActivate 上。
   /// 触屏 onTap 原样保留、零变化。非 TV 构建直接返回 child。
   Widget _tvActivateWrap(Widget child, ValueChanged<int> onActivate) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return Actions(
       actions: <Type, Action<Intent>>{
         ActivateIntent: CallbackAction<ActivateIntent>(

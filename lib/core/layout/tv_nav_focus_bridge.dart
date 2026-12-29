@@ -21,7 +21,7 @@ import 'package:flutter/widgets.dart';
 /// 把各导航项的焦点节点登记到这里，内容区检测到横向边缘事件时直接
 /// `requestFocus` 把焦点交给目标节点，绕过 dpad 的候选收集。
 ///
-/// 仅 TV 构建使用（`kTvBuild` 为 false 时相关接线整段树摇剔除）。
+/// 仅在 `isTvDevice` 为 true 时接线。
 class TvNavFocusBridge {
   TvNavFocusBridge._();
 
@@ -30,6 +30,12 @@ class TvNavFocusBridge {
   /// 索引 → 导航项焦点节点。索引是 tab 序号，两种布局（NavigationBar /
   /// NavigationRail）共用同一套语义。
   final Map<int, FocusNode> _nodes = {};
+
+  /// 導航在畫面底部（玻璃 Dock／底欄）；內容到底且沒有播放器時由下鍵移交過去。
+  bool atBottom = false;
+
+  /// 登记过的全部节点。侧栏切换选中项会换节点，焦点此刻还停在旧节点上。
+  final Expando<bool> _known = Expando<bool>();
 
   /// 登记导航项 [index] 的焦点节点。同索引重复登记会覆盖旧值。
   ///
@@ -42,6 +48,7 @@ class TvNavFocusBridge {
   /// 选中态切换次数计（每次切换一个节点、几十字节），换稳定性是划算的。
   void register(int index, FocusNode node) {
     _nodes[index] = node;
+    _known[node] = true;
   }
 
   /// 把焦点移交给第 [index] 个导航项。返回是否成功发出移交请求。
@@ -51,7 +58,10 @@ class TvNavFocusBridge {
   /// 应在下一帧检查 [FocusManager.instance.primaryFocus]。
   bool focusNavItem(int index) {
     final node = _nodes[index];
-    if (node == null || !node.canRequestFocus) return false;
+    // 底欄收起後節點仍登記著，但已不在樹上。
+    if (node == null || node.parent == null || !node.canRequestFocus) {
+      return false;
+    }
     if (node.hasFocus) return true;
     node.requestFocus();
     return true;
@@ -62,6 +72,7 @@ class TvNavFocusBridge {
   /// 用途：焦点校正（`ResponsiveShell._ensureFocusNotStuck`）判断"焦点在导航栏上"
   /// 属合法落点，不能把它抢回内容区——用户在导航栏上按上下键换 tab 时会被打断。
   bool isNavNode(FocusNode node) {
+    if (_known[node] ?? false) return true;
     for (final nav in _nodes.values) {
       if (identical(nav, node)) return true;
       if (node.ancestors.contains(nav)) return true;

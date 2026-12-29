@@ -54,7 +54,7 @@ class _TvSheetFocusState extends State<TvSheetFocus> {
   Animation<double>? _routeAnimation;
 
   void _ensure() {
-    if (!kTvBuild || _settled) return;
+    if (!isTvDevice || _settled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _attempt());
   }
 

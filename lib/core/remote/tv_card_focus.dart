@@ -22,7 +22,7 @@ import '../build_flags.dart';
 /// `_focusInitial`（取 scope 内的初始候选）。只有「画面里本就只有一个活动项」
 /// 的场景（如刷刷竖屏流的当前视频格）才传 `autofocus: isActive`。
 ///
-/// 非 TV 构建（`kTvBuild` 为 const false，AOT 树摇）原样返回 child，零开销；
+/// 非电视原样返回 child，零开销；
 /// `onSelect`/`onLongSelect` 全为 null 时同样原样返回（不制造死停点）。
 class TvCardFocus extends StatelessWidget {
   final VoidCallback? onSelect;
@@ -51,7 +51,7 @@ class TvCardFocus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     // 两个动作都没有时不制造「死停点」：遥控焦点落上去却什么都做不了，
     // 比根本没有这个停点更难排查（调用方常见于 onTap 可空的卡片）。
     if (onSelect == null && onLongSelect == null) return child;

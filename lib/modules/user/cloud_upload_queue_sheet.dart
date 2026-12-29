@@ -153,7 +153,7 @@ class _TaskList extends StatelessWidget {
       itemBuilder: (context, index) => _TaskRow(task: tasks[index]),
     );
     // tv: 分区容器保焦点（memoryKey 记住回到面板时的位置）
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadRegion(
         memoryKey: 'tv/cloud_upload_queue',
         child: list,
@@ -258,7 +258,7 @@ class _TaskRow extends StatelessWidget {
     );
 
     // tv: 行单停点，OK = 重试（仅失败行有动作）
-    if (kTvBuild && task.status == CloudUploadStatus.failed) {
+    if (isTvDevice && task.status == CloudUploadStatus.failed) {
       return DpadFocusable(
         onSelect: () {
           context.read<CloudUploadProvider>().retryTask(task.id);
@@ -275,7 +275,7 @@ Widget _buildFooterActions(BuildContext context, CloudUploadProvider up) {
   Widget action(String label, VoidCallback? onPressed) {
     final button = TextButton(onPressed: onPressed, child: Text(label));
     // tv: 文本按钮单停点
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         onSelect: onPressed,
         child: button,
@@ -397,7 +397,7 @@ class CloudUploadBanner extends StatelessWidget {
           color: cs.surfaceContainerLow,
           borderRadius: AppRadius.mdAll,
           clipBehavior: Clip.antiAlias,
-          child: kTvBuild
+          child: isTvDevice
               ? DpadFocusable(
                   onSelect: () => showCloudUploadQueueSheet(context),
                   child: content,

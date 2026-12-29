@@ -1,7 +1,7 @@
 // TvPlayerBackInterceptor / TvPlayerChromeScope 行为契约测试。
 //
-// AGENTS §12 惯例：可测组件不带 kTvBuild 门控，普通 flutter test 可钉住行为；
-// 调用侧（full_player.dart / full_player_am.dart）的 kTvBuild 接线由真机验收。
+// AGENTS §12 惯例：可测组件不带 isTvDevice 门控，普通 flutter test 可钉住行为；
+// 调用侧（full_player.dart / full_player_am.dart）的 isTvDevice 接线由真机验收。
 //
 // 传播机制依据：拦截器是 `Focus(canRequestFocus:false, skipTraversal:true)`，
 // 只挂在按键传播路径上（FocusManager 从 primaryFocus 逐级向上调 onKeyEvent），

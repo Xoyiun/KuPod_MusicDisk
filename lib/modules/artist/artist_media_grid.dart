@@ -54,14 +54,14 @@ class ArtistAlbumGridSliver extends StatelessWidget {
         );
         // tv: 卡片是网格里的唯一停点（excludeChildFocus 默认 true，AlbumCard 内的
         // InkWell 不再单独进遍历），手机版保持触屏 onTap 不包。
-        if (!kTvBuild) return card;
+        if (!isTvDevice) return card;
         return DpadFocusable(
           onSelect: () => onTap?.call(i),
           child: card,
         );
       },
     );
-    if (kTvBuild) {
+    if (isTvDevice) {
       grid = TvScrollRegion(
         memoryKey: 'tv/artist-albums',
         horizontalEdge: DpadEdgeBehavior.leave,
@@ -95,14 +95,14 @@ class ArtistMvGridSliver extends StatelessWidget {
       itemBuilder: (context, i) {
         final card = _ArtistMvCard(mv: mvs[i], onTap: () => onTap?.call(i));
         // tv: 同专辑网格，MV 卡自带 InkWell，TV 下由 DpadFocusable 单停点接管。
-        if (!kTvBuild) return card;
+        if (!isTvDevice) return card;
         return DpadFocusable(
           onSelect: () => onTap?.call(i),
           child: card,
         );
       },
     );
-    if (kTvBuild) {
+    if (isTvDevice) {
       grid = TvScrollRegion(
         memoryKey: 'tv/artist-mv',
         horizontalEdge: DpadEdgeBehavior.leave,

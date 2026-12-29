@@ -1,6 +1,6 @@
 // TvVolumeStepper 的行为契约测试（AGENTS §12.4：TV 音量方向键调节）。
 //
-// 这个类**不带** kTvBuild 门控（理由见 lib/core/remote/tv_volume_stepper.dart 的
+// 这个类**不带** isTvDevice 门控（理由见 lib/core/remote/tv_volume_stepper.dart 的
 // 类注释），普通构建树同样编译得到，所以步进/夹取/debounce 能被普通 flutter test
 // 钉住；控件侧的 DpadFocusable 接线在普通构建里会被树摇剔除，不在本文件覆盖范围
 // （那条约定由 test/widgets/player_volume_bar_tv_test.dart 钉）。

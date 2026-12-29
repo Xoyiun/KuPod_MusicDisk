@@ -846,7 +846,7 @@ class _LyricSourceSheetState extends State<_LyricSourceSheet> {
     );
 
     // tv: 单停点接遥控焦点线（OK = 选中该版本）
-    if (kTvBuild) {
+    if (isTvDevice) {
       row = DpadFocusable(
         onSelect: () => _select(candidate),
         child: row,

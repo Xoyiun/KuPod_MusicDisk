@@ -117,7 +117,7 @@ class SongListItem extends StatelessWidget {
   final VoidCallback? onSelectToggle;
 
   /// tv: 遥控「菜单键」回调覆盖。默认回退整行长按 / 更多菜单；
-  /// 歌单/收藏/云音乐等页面可重定向为进入多选/管理模式（仅 kTvBuild 使用）。
+  /// 歌单/收藏/云音乐等页面可重定向为进入多选/管理模式（仅 isTvDevice 使用）。
   final VoidCallback? onContextMenuOverride;
 
   const SongListItem({
@@ -488,7 +488,7 @@ class SongListItem extends StatelessWidget {
           ],
           <Widget>[
             // 复制歌名与歌手：仅手机与桌面端展示（TV 端无剪贴板粘贴场景）
-            if (!kTvBuild)
+            if (!isTvDevice)
               MenuActionCell(
                 icon: Icons.copy_outlined,
                 label: '复制',
@@ -866,7 +866,7 @@ class SongListItem extends StatelessWidget {
     // 内层 InkWell 不再产生第二个停点，无需 canRequestFocus=false 手法）；
     // OK=播放/切换选中/当前播放行进 FullPlayer，OK 长按=上下文菜单
     // （页面可经 onContextMenuOverride 重定向）。
-    if (kTvBuild) {
+    if (isTvDevice) {
       // tv: 遥控菜单键=直接开本行「更多菜单」（与行尾三个点同源
       // [_showMoreMenu]），不走 _tvContextAction 优先级链——那是 OK 长按的
       // 语义（歌单/云盘页重定向进多选）。没有更多菜单的行（每日推荐/
@@ -907,7 +907,7 @@ class SongListItem extends StatelessWidget {
     // 3) InkWell 的 TapGestureRecognizer 按 event.buttons 过滤（次键直接拒绝），
     //    所以右键不会误触 onTap / onLongPress，多选模式的选中切换同样免疫。
     // 显式 opaque：只读行（onTap 为 null）也要能右键，别把命中判定托付给子级。
-    if (!kTvBuild && isWindowsDesktop && _hasMoreMenu) {
+    if (!isTvDevice && isWindowsDesktop && _hasMoreMenu) {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onSecondaryTap: () => _showMoreMenu(context),

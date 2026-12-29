@@ -5,16 +5,12 @@ import 'package:flutter/widgets.dart';
 
 import '../data/repositories/settings_repository.dart';
 
-/// 遥控器模式：TV 版（kTvBuild）D-pad 导航总开关。
+/// 遙控器模式設定。
 ///
-/// 三态：
-/// - auto（默认）：按设备形态自动（TV 设备开、手机/平板关）
-/// - always_on   ：强制开启（带键盘的手机/平板也可用）
-/// - always_off  ：强制关闭
+/// - auto（預設）：電視上開啟
+/// - always_on   ：強制開啟，給不回報自己是電視的盒子用，重啟後生效
 ///
-/// 仅 TV 构建注册本 Provider（app.dart 按 kTvBuild 挂载）并安装 Dpad.wrap，
-/// 正常构建整体不编入。dpad 的遍历/区域/视觉由 Task 3.3 的 Dpad.wrap 承担，
-/// 本 Provider 只负责"要不要启用"。
+/// 是否真的以電視方式操作由 `isTvDevice` 決定（原生端會一併讀取本設定）。
 class RemoteControlProvider extends ChangeNotifier {
   RemoteControlProvider() {
     // 触发异步初始化；UI 侧无需等待，完成后 notifyListeners 驱动刷新。

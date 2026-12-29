@@ -114,9 +114,9 @@ class _LibraryPageState extends State<LibraryPage>
       // 真机遥控器焦点被吸进搜索框后出不去）。这里在事件到达 Shortcuts
       // 之前拦截：上下键直接移出（单行无纵向光标），左右键光标到边才移出，
       // 其余（含 IME 组合中）照常交给输入编辑。
-      onKeyEvent: kTvBuild ? _onSearchKeyEvent : null,
+      onKeyEvent: isTvDevice ? _onSearchKeyEvent : null,
     );
-    if (kTvBuild) {
+    if (isTvDevice) {
       TvFabFocusBridge.instance.register(_tvFabNode);
       // tv: 焦点离开搜索框即收起为图标（见 [_onSearchFocusChanged]）。
       _searchFocusNode.addListener(_onSearchFocusChanged);
@@ -155,7 +155,7 @@ class _LibraryPageState extends State<LibraryPage>
   }
 
   void _resetEntrySearchFocus() {
-    if (kTvBuild) {
+    if (isTvDevice) {
       _searchFocusNode.unfocus();
       return;
     }
@@ -175,7 +175,7 @@ class _LibraryPageState extends State<LibraryPage>
   @override
   void dispose() {
     playerExpansion.removeListener(_onPlayerExpansionChanged);
-    if (kTvBuild) TvFabFocusBridge.instance.unregister(_tvFabNode);
+    if (isTvDevice) TvFabFocusBridge.instance.unregister(_tvFabNode);
     _tabController.removeListener(_onTabChangedForToolbar);
     _tabController.dispose();
     _songsToolbar.dispose();
@@ -245,7 +245,7 @@ class _LibraryPageState extends State<LibraryPage>
           // 非 TV 点击展开搜索框并请求焦点；TV 下复用分类行首的图标，避免重复。
           if (_headerCollapsed &&
               headerVisible &&
-              (!kTvBuild || _searchInputEnabled))
+              (!isTvDevice || _searchInputEnabled))
             _buildCollapsedSearchIcon(colorScheme),
           // 曲目页的随机播放 / 定位 / 排序上提到顶栏同一行（仅「曲目」页显示，
           // 其余页签没有这些操作）。玻璃开时三枚按钮是正圆玻璃。
@@ -578,7 +578,7 @@ class _LibraryPageState extends State<LibraryPage>
   /// tv: 收起态只画搜索图标——搜索框一旦进入焦点路径，遥控器路过（焦点落到
   /// TextField）就会立刻弹输入法，用户并没打算搜索。故 TV 下必须先按 OK
   /// 展开成输入框，键盘才出现。
-  bool get _tvSearchCollapsed => kTvBuild && !_searchInputEnabled;
+  bool get _tvSearchCollapsed => isTvDevice && !_searchInputEnabled;
 
   /// tv: 展开搜索输入框并移入焦点（触发输入法）。已展开时只把焦点要回来。
   void _expandTvSearch() {
@@ -609,7 +609,7 @@ class _LibraryPageState extends State<LibraryPage>
   }
 
   void _activateSearchFocus() {
-    if (kTvBuild) {
+    if (isTvDevice) {
       _expandTvSearch();
       return;
     }
@@ -767,7 +767,7 @@ class _LibraryPageState extends State<LibraryPage>
       },
     ),
     );
-    final Widget body = kTvBuild
+    final Widget body = isTvDevice
         ? field
         : Focus(descendantsAreFocusable: _searchInputEnabled, child: field);
     if (!(kLiquidGlassSupported && kLiquidGlassEnabled.value)) return body;
@@ -883,7 +883,7 @@ class _LibraryPageState extends State<LibraryPage>
     // tv: TV 分支仍用单 FAB + 扫描弹层：弹层行有完整的 DpadFocusable 焦点
     // 接线，而 FAB 菜单项挂在 Overlay 里无法按 TV 焦点约定接线（菜单非路由，
     // 遥控语义残缺）。非 TV 才换成 FAB 菜单。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return Padding(
         padding: EdgeInsets.only(bottom: playerInset + 12 + glassRaise),
         child: _tvSheetRow(
@@ -981,7 +981,7 @@ class _LibraryPageState extends State<LibraryPage>
     FocusNode? focusNode,
     ValueChanged<bool>? onFocusChange,
   }) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return DpadFocusable(
       autofocus: autofocus,
       debugLabel: debugLabel,
@@ -1013,7 +1013,7 @@ class _LibraryPageState extends State<LibraryPage>
     required bool Function() hasRun,
     required void Function() markRun,
   }) {
-    if (!kTvBuild || target == null || hasRun()) return;
+    if (!isTvDevice || target == null || hasRun()) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (hasRun()) return;
       markRun();

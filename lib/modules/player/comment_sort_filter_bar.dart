@@ -95,7 +95,7 @@ class CommentSortFilterBar extends StatelessWidget {
     // 与全局 `TvFocusHighlight` 叠成两层框（用户 2026-10-18 真机实测）。
     // 自有控件由 `DpadFocusable` 单停点驱动：聚焦只有全局一层框，OK = 选中
     // （不是「聚焦即切换」——排序切换会触发评论重载，不能跟着焦点走）。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return _TvSortSegments(sortMode: sortMode, isAmStyle: isAmStyle, onChanged: onSortModeChanged);
     }
     // AM 皮肤下选中段更亮、未选中段更淡；MD3 走默认分组底色。
@@ -185,7 +185,7 @@ class CommentSortFilterBar extends StatelessWidget {
   Widget _buildComposeButton(BuildContext context) {
     // tv: 同分段控件——`M3EFilledButton` 聚焦时同样由 M3E 的 FocusRing 绘制焦点环，
     // 与全局 `TvFocusHighlight` 叠成两层。TV 构建换自有按钮（单停点 + 自绘容器）。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return _TvComposeButton(isAmStyle: isAmStyle, onCompose: onCompose);
     }
     return M3EFilledButton(

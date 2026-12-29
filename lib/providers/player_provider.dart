@@ -170,10 +170,6 @@ String? safePlaybackErrorMessage(String? error) {
   };
 }
 
-/// 冷启动恢复播放状态时置 true：让 MiniPlayer 首次出现「直接满显示、不播放入场动画」，
-/// 避免启动期入场动画偶发未完整淡出、背景色遮罩残留导致内容偏灰。由 MiniPlayer 消费后清零。
-bool kMiniPlayerSkipNextEntrance = false;
-
 class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   static int _nextDiagnosticSessionId = 0;
   final String _diagnosticSessionId = (++_nextDiagnosticSessionId)
@@ -2695,8 +2691,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
 
       _currentSong = state.currentSong;
-      // 冷启动恢复出上次播放的歌：标记让 MiniPlayer 首次出现直接满显示、不弹入场动画
-      if (_currentSong != null) kMiniPlayerSkipNextEntrance = true;
       _playlist = List.from(state.playlist);
       _originalPlaylist = List.from(state.playlist);
       _currentIndex = state.currentIndex;

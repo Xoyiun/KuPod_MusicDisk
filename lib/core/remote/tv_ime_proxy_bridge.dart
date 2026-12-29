@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../layout/ime_collapse.dart';
 
 /// tv: 把「输入框是否持焦」转发给原生 IME 代理 View 的桥（组件本身不门控，
-/// 调用方按 kTvBuild 接线；非 TV 设备上原生未注册 channel，调用静默失败）。
+/// 调用方按 isTvDevice 接线；非 TV 设备上原生未注册 channel，调用静默失败）。
 ///
 /// ## 为什么需要
 ///

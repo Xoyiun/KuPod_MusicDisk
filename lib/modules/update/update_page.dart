@@ -55,7 +55,6 @@ class _UpdatePageState extends State<UpdatePage> {
 
   String _currentVersion = '';
   String _packageName = '';
-  List<String> _supportedAbis = const [];
 
   _CheckState _checkState = _CheckState.checking;
   String? _loadError;
@@ -107,10 +106,6 @@ class _UpdatePageState extends State<UpdatePage> {
         debugPrint('[UpdatePage] 讀取本地版本/套件名失敗：$e');
       }
 
-      if (!kIsWeb && Platform.isAndroid && _supportedAbis.isEmpty) {
-        _supportedAbis = await _androidService.getSupportedAbis();
-      }
-
       final latest =
           await _client.fetchLatestDetails() ?? await _client.fetchLatest();
 
@@ -135,7 +130,6 @@ class _UpdatePageState extends State<UpdatePage> {
         matchedApk = _androidService.matchAssetForCurrentBuild(
           latest,
           packageName: _packageName,
-          supportedAbis: _supportedAbis,
         );
       }
 
@@ -158,10 +152,7 @@ class _UpdatePageState extends State<UpdatePage> {
   String get _currentVariantLabel {
     if (!kIsWeb && Platform.isWindows) return 'Windows 便攜版';
     if (!kIsWeb && Platform.isAndroid) {
-      return _androidService.variantLabelForPackage(
-        _packageName,
-        supportedAbis: _supportedAbis,
-      );
+      return _androidService.variantLabelForPackage(_packageName);
     }
     return '目前版本';
   }

@@ -267,7 +267,7 @@ class _NowPlayingControls extends StatelessWidget {
                   // 最小行高 48dp（m3e_slider.dart:492-497，thumbRippleRadius*2，
                   // M3ESliderDecoration 无字段可调），本栏 72dp 减去传输行 48dp 仅剩
                   // 24dp 槽位，替换必现 RenderFlex 溢出；保持 SliderTheme+Slider，需人决策。
-                  child: kTvBuild
+                  child: isTvDevice
                       ? RemoteSlider(
                           value: maxMs > 0 ? value : 0.0,
                           max: maxMs > 0 ? maxMs : 1.0,

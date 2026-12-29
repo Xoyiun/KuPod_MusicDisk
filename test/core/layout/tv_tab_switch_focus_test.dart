@@ -20,9 +20,9 @@ import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 /// `restoreFocus` 兜底随即把焦点落到该 scope 的首个候选（即页面内首个
 /// `DpadFocusable`）。于是「切 tab」被误当成「push 了一个新路由」而抢焦点。
 ///
-/// 本用例在 `MD3_TV=true` 下运行（`kTvBuild` 为 const，焦点接线整段树摇剔除）：
-/// `flutter test --dart-define=MD3_TV=true test/core/layout/tv_tab_switch_focus_test.dart`
 void main() {
+  setUp(() => debugIsTvDevice = true);
+  tearDown(() => debugIsTvDevice = false);
   // 双栏开关三端通用后，「双栏 tab 首挂详情面板 Navigator」这条抢焦点路径
   // 需显式开启开关（TV 上 main.dart 同样播种默认 true）。
   setUp(() {
@@ -108,17 +108,17 @@ void main() {
   testWidgets('切到首次加载的 tab：焦点留在顶栏，不被页面内容抢走', (tester) async {
     final hostKey = await pumpHost(tester, tabs: plainTabs);
     await assertSwitchKeepsNavFocus(tester, hostKey);
-  }, skip: !kTvBuild);
+  });
 
   testWidgets('切到首次加载的双栏 tab（详情面板 Navigator 挂载）：焦点留在顶栏', (
     tester,
   ) async {
     final hostKey = await pumpHost(tester, tabs: twoPaneTabs);
     await assertSwitchKeepsNavFocus(tester, hostKey);
-  }, skip: !kTvBuild);
+  });
 }
 
-/// 模拟 TvMainShell：顶栏一排 DpadFocusable + 下方 ResponsiveShell 内容。
+/// 最小外壳：一排 DpadFocusable + 下方 ResponsiveShell 内容。
 class _TvShellHost extends StatefulWidget {
   const _TvShellHost({super.key, required this.tabs});
 

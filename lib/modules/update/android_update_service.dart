@@ -16,10 +16,9 @@ enum ApkInstallLaunchResult {
 
 /// Android 應用內 APK 下載、校驗與手動跳轉安裝介面服務。
 ///
-/// 變體自動鎖定當前安裝套件（`packageName` + 裝置 ABI）：
+/// 變體自動鎖定當前安裝套件（`packageName`）：
 /// - `com.apple.android.music` -> `apple-music-arm64-v8a.apk`
-/// - `com.kupod.musicdisk.tv`  -> `tv-arm64-v8a.apk` / `tv-armeabi-v7a.apk`
-/// - 其他（預設 `com.kupod.musicdisk`）-> `standard-arm64-v8a.apk`
+/// - 其他（預設 `com.kupod.musicdisk`）-> `standard-universal.apk`
 class AndroidUpdateService {
   AndroidUpdateService({Dio? dio}) : _dio = dio ?? Dio();
 
@@ -31,17 +30,6 @@ class AndroidUpdateService {
 
   final Dio _dio;
 
-  Future<List<String>> getSupportedAbis() async {
-    if (kIsWeb || !Platform.isAndroid) return const [];
-    try {
-      final raw = await _channel.invokeListMethod<String>('getSupportedAbis');
-      return raw ?? const [];
-    } catch (e) {
-      debugPrint('[AndroidUpdate] 讀取裝置 ABI 失敗：$e');
-      return const [];
-    }
-  }
-
   /// 正規化包名並去掉除錯版的 `.debug` 後綴，讓除錯版沿用同變體的判斷。
   static String _basePackageName(String packageName) {
     final pkg = packageName.trim().toLowerCase();
@@ -51,11 +39,10 @@ class AndroidUpdateService {
         : pkg;
   }
 
-  /// 依目前安裝包 `packageName` 與裝置支援 ABI 選出唯一對應的 APK 資產。
+  /// 依目前安裝包 `packageName` 選出唯一對應的 APK 資產。
   ReleaseAsset? matchAssetForCurrentBuild(
     ReleaseInfo release, {
     required String packageName,
-    required List<String> supportedAbis,
   }) {
     final apks = release.assets.where((a) => a.isApk).toList();
     if (apks.isEmpty) return null;
@@ -67,36 +54,16 @@ class AndroidUpdateService {
           _findFirst(apks, 'apple-music');
     }
 
-    if (pkg.endsWith('.tv')) {
-      final preferArm64 =
-          supportedAbis.isEmpty || supportedAbis.contains('arm64-v8a');
-      if (preferArm64) {
-        return _findFirst(apks, 'tv-arm64-v8a') ??
-            _findFirst(apks, 'tv-armeabi-v7a');
-      }
-      return _findFirst(apks, 'tv-armeabi-v7a') ??
-          _findFirst(apks, 'tv-arm64-v8a');
-    }
-
-    return _findFirst(apks, 'standard-arm64-v8a') ??
-        _findFirst(apks, 'standard');
+    return _findFirst(apks, 'standard');
   }
 
   /// 取得目前安裝包的顯示標籤。
-  String variantLabelForPackage(
-    String packageName, {
-    List<String> supportedAbis = const [],
-  }) {
+  String variantLabelForPackage(String packageName) {
     final pkg = _basePackageName(packageName);
     if (pkg == 'com.apple.android.music') {
       return '隨身聽相容版（arm64-v8a）';
     }
-    if (pkg.endsWith('.tv')) {
-      final isArm64 =
-          supportedAbis.isEmpty || supportedAbis.contains('arm64-v8a');
-      return isArm64 ? 'TV 版（arm64-v8a）' : 'TV 版（armeabi-v7a）';
-    }
-    return '標準版（arm64-v8a）';
+    return '標準版（手機、平板與電視通用）';
   }
 
   ReleaseAsset? _findFirst(List<ReleaseAsset> apks, String needle) {

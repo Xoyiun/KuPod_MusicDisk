@@ -6,7 +6,7 @@
 //            → D-pad 能自然移出滑块（否则「返回不了」）。
 //   遥控关闭（仅非 TV 构建语义）→ 原样返回 Slider（traditional 导航模式）
 //            → 四个方向键全部调值，焦点锁在滑块上（触屏行为零变化）。
-//   TV 构建（kTvBuild）→ **无视三态开关、恒走 directional**：Dpad.wrap 在
+//   TV 构建（isTvDevice）→ **无视三态开关、恒走 directional**：Dpad.wrap 在
 //            _tvContentScope 无条件安装，滑杆保护必须与遍历引擎同开关，
 //            否则判非 TV/启动窗口/always_off 时上下键困死焦点
 //            （2026-10-07 修复，与 TvFocusHighlight 同一教训）。
@@ -18,9 +18,6 @@
 // 滑块上（此时断言 hasFocus == false 断言的是遍历失败而非契约生效）。
 // 因此测试骨架在滑块上下各放一个裸 Focus 节点作为遍历落点。
 //
-// kTvBuild 是编译期常量（普通 flutter test 里恒 false），TV 契约用例与
-// 非 TV 契约用例用 skip 互斥：TV 契约需单跑
-//   flutter test test/core/remote/remote_slider_test.dart --dart-define=MD3_TV=true
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -259,7 +256,7 @@ void main() {
     expect(changed, isNotNull, reason: 'traditional 导航下四方向键全部调值');
     expect(changed!, greaterThan(0.5));
     expect(sliderNode.hasFocus, isTrue, reason: '原生行为：焦点锁在滑块上');
-  }, skip: kTvBuild);
+  });
 
   // 回归：2026-10-07「TV 版滑杆按上下键变成调值、焦点无法逃逸」。
   //
@@ -267,11 +264,12 @@ void main() {
   // 构建的 Dpad.wrap 无条件安装：设备形态判定失败（uiModeManager 不报
   // TELEVISION 的盒子/投影）、启动异步初始化窗口期、或用户选 always_off
   // 时，滑杆退回 traditional（四方向键全调值），上下键把焦点困死在滑块上。
-  // 修复后 kTvBuild 下恒走 directional，provider 判什么都一样。
+  // 修复后 isTvDevice 下恒走 directional，provider 判什么都一样。
   //
-  // 仅在 --dart-define=MD3_TV=true 单跑本文件时执行（kTvBuild 为编译期常量）。
   testWidgets('TV 构建：provider 判非 TV（enabled=false）时上下键仍放行',
       (tester) async {
+    debugIsTvDevice = true;
+    addTearDown(() => debugIsTvDevice = false);
     // 判非 TV：通道抛 MissingPluginException → enabled == false。
     // 修复前这会让滑杆退回 traditional、上下键困死焦点；修复后不受影响。
     final RemoteControlProvider provider = await makeProvider(isTv: false);
@@ -311,5 +309,5 @@ void main() {
       isTrue,
       reason: '焦点应落在遍历落点上（而非无处可去地留在滑块上）',
     );
-  }, skip: !kTvBuild);
+  });
 }

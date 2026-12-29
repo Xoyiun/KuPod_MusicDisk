@@ -81,7 +81,7 @@ bool usesTwoPane(double width) => width >= twoPaneBreakpoint;
 ///
 /// 平板與橫向仍走外層 Scaffold：那裡是側欄或雙欄，二級頁不會蓋滿整個畫面。
 bool usesCoveredNavigation(BuildContext context) {
-  if (kTvBuild) return false;
+  if (isTvDevice) return false;
   if (!kHideNavBarOnSecondaryPages.value &&
       kLiquidGlassSupported &&
       kLiquidGlassEnabled.value) {
@@ -145,7 +145,9 @@ ScreenType getScreenType(double width) {
 bool isPadLayout(BuildContext context) {
   switch (context.read<DeviceProvider>().deviceType) {
     case DeviceType.auto:
-      return MediaQuery.sizeOf(context).shortestSide >= compactBreakpoint;
+      // 1080p 電視的短邊通常只有 540dp，會被誤判成手機，故電視直接採用平板版面。
+      return isTvDevice ||
+          MediaQuery.sizeOf(context).shortestSide >= compactBreakpoint;
     case DeviceType.phone:
       return false;
     case DeviceType.pad:
@@ -586,7 +588,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   bool get _scrollCollapseActive =>
       widget.scrollCollapseEnabled &&
       !widget.hideNavigation &&
-      !kTvBuild &&
+      !isTvDevice &&
       MediaQuery.orientationOf(context) != Orientation.landscape;
 
   /// 横屏侧栏的滑出动画控制器/曲线（与竖屏底栏同规格、独立驱动，理由见
@@ -632,7 +634,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// `child.widget == newWidget` 短路，整棵底栏子树不重建；变化时（切 tab、
   /// 设置页改标签档位、tab 配置变更）照常重建，胶囊回弹 / 选中态动画不受影响。
   ///
-  /// 隐藏 [kTvBuild]：TV 的导航项每次 build 都要向 [TvNavFocusBridge] 重新登记
+  /// 隐藏 [isTvDevice]：TV 的导航项每次 build 都要向 [TvNavFocusBridge] 重新登记
   /// 焦点节点（见 [_tvWrapNavItem]），缓存会跳过登记。TV 本就不参与滚动跟手，
   /// 这里直接不缓存，行为与改动前逐字节一致。
   Widget? _cachedNavBar;
@@ -729,7 +731,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     // tv: 首帧结束即关闭 TV 首屏 autofocus 锚点——autofocus 在首帧焦点结算
     // 时已生效（dpad 的 Dpad.restoreFocus 明确让位给 autofocus 项），后续
     // 重建读到 true 不再抢焦点。仅 TV 构建需要。
-    if (kTvBuild) {
+    if (isTvDevice) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _tvNavAutofocusDone = true;
       });
@@ -754,9 +756,8 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   Animation<double>? _coverShrink;
   Animation<double>? get _playerShrink => _kept ? _scrollOnly : _coverShrink;
 
-  /// 手機直向改用 M3E 懸浮底欄；液態玻璃有自己的 Dock，TV 有自己的頂欄。
+  /// 手機直向改用 M3E 懸浮底欄；液態玻璃有自己的 Dock。
   bool get _floatingNav =>
-      !kTvBuild &&
       widget.secondaryCover != null &&
       !(kLiquidGlassSupported && kLiquidGlassEnabled.value);
 
@@ -859,7 +860,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     final bool oldHideRail =
         oldWidget.hideRailNavigation ?? oldWidget.hideNavigation;
     if (hideRail != oldHideRail) {
-      if (_reduceMotion || kTvBuild) {
+      if (_reduceMotion) {
         _railHide.value = hideRail ? 1.0 : 0.0;
       } else if (hideRail) {
         _railHide.forward();
@@ -1022,13 +1023,17 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// tv: 主导航（竖屏 NavigationBar / 横屏 NavigationRail）的 DpadRegion。
   ///
   /// memoryKey 让导航焦点位跨重建记忆（DpadEnterBehavior.restore：从内容区
-  /// 回到导航时回到上次的项）。正常构建不包，触屏路径零变化
-  /// （kTvBuild=false 整段树摇剔除）。
-  Widget _tvWrapNavRegion(Widget child) {
-    if (!kTvBuild) return child;
+  /// 回到导航时回到上次的项）。非电视不包，触屏路径零变化。
+  ///
+  /// [horizontal]：項目橫排（玻璃 Dock）時，上下鍵要能離開導航回到內容。
+  Widget _tvWrapNavRegion(Widget child, {bool horizontal = false}) {
+    if (!isTvDevice) return child;
     return DpadRegion(
       memoryKey: 'tv/main-nav',
       debugLabel: 'main-nav',
+      verticalEdge: horizontal
+          ? DpadEdgeBehavior.leave
+          : DpadEdgeBehavior.stop,
       child: child,
     );
   }
@@ -1053,7 +1058,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// 每项的焦点节点登记到 [TvNavFocusBridge]，供内容区在焦点到达 scope 边缘时
   /// 显式移交（见该类的说明——dpad 不跨 FocusScope 收集候选）。
   Widget _tvWrapNavIcon(int index, Widget icon) {
-    if (!kTvBuild) return icon;
+    if (!isTvDevice) return icon;
     // 每个导航项持有**两个稳定节点**（icon 变体 / selectedIcon 变体各一），
     // 由 State 缓存、随本 State 生命周期 dispose——不能每次 build 新建（导航会
     // 随 setState 频繁重建，持续泄漏），也不能两个变体复用同一个（NavigationRail
@@ -1088,7 +1093,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     required int index,
     required Widget child,
   }) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     // 节点复用禁忌同 [_tvWrapNavIcon]：本层由 AnimatedBuilder(_collapse)
     // 逐帧重建，每次 build 新建 FocusNode 会逐帧泄漏且节点身份每帧变化
     // （收起动画期间焦点丢失）。竖屏整项只有一个变体，按项池化进
@@ -1133,6 +1138,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
                     ? MediaQuery.sizeOf(context).width
                     : constraints.maxWidth;
             final bool rail = !glass && usesNavigationRail(breakpointWidth);
+            TvNavFocusBridge.instance.atBottom = !rail;
             // 先建布局（Dock 分支会回填 [glassDockSlotHeight]），再算圆钮几何。
             final Widget layout = rail
                 ? _buildRailLayout(getScreenType(breakpointWidth))
@@ -1284,7 +1290,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// 底部安全区只由 Dock 按 MediaQuery 补一次：`BottomChromeSlot` 不再叠加
   /// SafeArea，外层也不包，避免重复扣净空。
   ///
-  /// TV 已被 [kLiquidGlassSupported] 排除，故这里不接 TV 焦点包装。
+  /// tv: 每一項經 [_tvWrapNavItem] 接上遙控器焦點，左右移動、OK 切換。
   Widget _buildGlassDock(double collapse) {
     // 宿主 SecondaryMiniPlayerHost 为了给悬浮胶囊预留内容空间，会在整棵子树
     // （含本 Scaffold）注入 `padding.bottom + 76`（见 _buildHost 的 Positioned.fill
@@ -1358,6 +1364,9 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
           ],
           selectedIndex: widget.selectedIndex,
           onSelected: _handleDestinationSelected,
+          itemWrapper: isTvDevice
+              ? (index, child) => _tvWrapNavItem(index: index, child: child)
+              : null,
           style: glassPillStyleOf(context),
         ),
       ),
@@ -1390,7 +1399,10 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
         keepGap: true,
         // 只给 Dock 局部套 prism 主题：包住整页会改掉全站 Material 图标颜色。
         // 内层 MediaQuery 把 padding.bottom 剥回系统真实值，Dock 与槽位同口径。
-        child: MediaQuery(data: dockData, child: positionedDock),
+        child: MediaQuery(
+          data: dockData,
+          child: _tvWrapNavRegion(positionedDock, horizontal: true),
+        ),
       ),
     );
   }
@@ -1641,7 +1653,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// （见 [_tvWrapNavItem]），跳过登记会让方向键移交失效。
   Widget _buildCachedNavBar(double barHeight) {
     final bool cacheable =
-        !kTvBuild && (widget.scrollCollapseEnabled || _covered);
+        !isTvDevice && (widget.scrollCollapseEnabled || _covered);
     if (cacheable &&
         _cachedNavBar != null &&
         _cachedNavSelectedIndex == widget.selectedIndex &&
@@ -1840,16 +1852,13 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
             // 放开约束——rail 内部的 flex Column 会在无界方向崩（真机/测试复现）。
             //
             // rail **恒挂载**：Visibility 只在滑出完成后切 Offstage 省绘制
-            // （maintainState 语义不变，body 不会因换型卸载重建）。TV 构建不接
-            // 动画（_railHide 在 didUpdateWidget 里瞬时落端点），行为等价硬切。
+            // （maintainState 语义不变，body 不会因换型卸载重建）。
             AnimatedBuilder(
               animation: _railHideCurve,
               builder: (context, _) {
                 final hideRail =
                     widget.hideRailNavigation ?? widget.hideNavigation;
-                final double c = kTvBuild
-                    ? (hideRail ? 1.0 : 0.0)
-                    : _railHideCurve.value.clamp(0.0, 1.0);
+                final double c = _railHideCurve.value.clamp(0.0, 1.0);
                 return Visibility(
                   // 滑出完成才 Offstage（收起方向 + 进度到 1，与竖屏底栏同口径）；
                   // 反向恢复的起步帧进度仍是 1.0，hideRail 已翻 false → 立即回树。
@@ -1948,9 +1957,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
               builder: (context, _) {
                 final hideRail =
                     widget.hideRailNavigation ?? widget.hideNavigation;
-                final double c = kTvBuild
-                    ? (hideRail ? 1.0 : 0.0)
-                    : _railHideCurve.value.clamp(0.0, 1.0);
+                final double c = _railHideCurve.value.clamp(0.0, 1.0);
                 return Visibility(
                   visible: !(hideRail && c >= 1.0),
                   maintainState: true,

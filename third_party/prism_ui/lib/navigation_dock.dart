@@ -315,11 +315,15 @@ class NavigationDock extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.style,
+    this.itemWrapper,
   });
 
   final List<NavigationDockDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+
+  /// MD3Music fork: 逐項包裝（電視用來接上遙控器焦點）；null = 不包。
+  final Widget Function(int index, Widget child)? itemWrapper;
 
   /// MD3Music fork: 条体玻璃样式覆盖。null = 沿用 `LiquidGlassStyle.pill`
   /// 预设（与接入前逐像素一致）；应用侧传入自定义档参数即可让底栏跟随。
@@ -369,6 +373,7 @@ class NavigationDock extends StatelessWidget {
                       selectedIndex: selectedIndex,
                       onSelected: onSelected,
                       style: style,
+                      itemWrapper: itemWrapper,
                     ),
                   ),
                 ),
@@ -884,11 +889,15 @@ class FloatingNavigationBar extends StatefulWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.style,
+    this.itemWrapper,
   });
 
   final List<NavigationDockDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+
+  /// MD3Music fork: 见 [NavigationDock.itemWrapper]。
+  final Widget Function(int index, Widget child)? itemWrapper;
 
   /// MD3Music fork: 见 [NavigationDock.style]，透传给条体玻璃面板。
   final LiquidGlassStyle? style;
@@ -1323,6 +1332,11 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                       height: constraints.maxHeight,
                       lift: _lift.value,
                     ).shift(Offset(layout.inset, 0));
+                    // The copy under the lens takes no focus, so it stays bare.
+                    Widget wrapItem(_LensPart part, int index, Widget child) =>
+                        part == _LensPart.inside || widget.itemWrapper == null
+                        ? child
+                        : widget.itemWrapper!(index, child);
                     Widget items(_LensPart part) => Padding(
                       padding: EdgeInsets.symmetric(horizontal: layout.inset),
                       child: Row(
@@ -1330,7 +1344,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                           for (final (index, destination)
                               in widget.destinations.indexed)
                             Expanded(
-                              child: _FloatingBarItem(
+                              child: wrapItem(part, index, _FloatingBarItem(
                                 destination: destination,
                                 selected: index == _selectedIndex,
                                 index: index,
@@ -1347,7 +1361,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                                 labelOverflows:
                                     labels[index].width * labelScale > room,
                                 onActivate: () => widget.onSelected(index),
-                              ),
+                              )),
                             ),
                         ],
                       ),

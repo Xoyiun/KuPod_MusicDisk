@@ -107,7 +107,7 @@ class _SettingsCollapsibleSectionState
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            kTvBuild
+            isTvDevice
                 ? DpadFocusable(onSelect: () {
                     if (revealAll) {
                       kSettingsRevealAllSections.value = false;

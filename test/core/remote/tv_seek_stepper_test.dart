@@ -1,6 +1,6 @@
 // TvSeekStepper 的行为契约测试（AGENTS §12.4：TV 进度条方向键调节）。
 //
-// 这个类**不带** kTvBuild 门控（见 lib/core/remote/tv_seek_stepper.dart 的类
+// 这个类**不带** isTvDevice 门控（见 lib/core/remote/tv_seek_stepper.dart 的类
 // 注释），普通构建树同样编译得到，所以步进/夹取/debounce 能被普通 flutter test
 // 钉住；控件侧的 DpadFocusable 接线在普通构建里会被树摇剔除（另见
 // test/core/remote/tv_scroll_region_test.dart 那条约定），不在本文件覆盖范围。

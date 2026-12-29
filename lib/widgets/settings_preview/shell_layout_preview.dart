@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/floating_nav_bar.dart';
 import '../../../core/layout/responsive_layout.dart';
-import '../../../core/build_flags.dart';
 import 'settings_preview_frame.dart';
 
 /// 「导航与窗口布局」三级子页的演示卡。
@@ -299,7 +298,7 @@ class _PlayerBarForm extends StatelessWidget {
         kSecondaryPlayerProgressEnabled,
       ]),
       builder: (context, _) =>
-          kTvBuild || kDesktopModeEnabled.value
+          kDesktopModeEnabled.value
           ? _PersistentBar(
               key: _kPreviewPersistentBar,
               colorScheme: colorScheme,

@@ -89,7 +89,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
           ),
           // 播放全部上提到右上角（与发现页二级页同款）：原先它住在列表上方
           // 那一行里，玻璃态下那行正好落在浮顶栏矩形内，内容永远滚不到栏后。
-          if (!kTvBuild)
+          if (!isTvDevice)
             Selector<ListenStatsProvider, int>(
               selector: (_, stats) => stats.rankingSongs(_currentType).length,
               builder: (context, count, _) {
@@ -243,7 +243,7 @@ class _ListenRankingPageState extends State<ListenRankingPage> {
           const Spacer(),
           // 手机/桌面玻璃态下「播放全部」已上提到顶栏右上角，行内不再重复；
           // 非玻璃态与 TV 构建保持行内原样（TV 的遥控焦点语义不变）。
-          if (songs.isNotEmpty && (kTvBuild || !appBarFloats(context)))
+          if (songs.isNotEmpty && (isTvDevice || !appBarFloats(context)))
             TextButton.icon(
               onPressed: () {
                 final list = songs.map((r) => r.song).toList();

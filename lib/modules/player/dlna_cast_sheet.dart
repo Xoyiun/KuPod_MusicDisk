@@ -296,7 +296,7 @@ class _DlnaCastViewState extends State<DlnaCastView> {
                 if (dlna.canSeek)
                   // tv: TV 构建换 RemoteSlider——原生 Slider 在传统导航模式
                   // 下吞四方向键，D-pad 落上去焦点无法移出；参数原样透传。
-                  kTvBuild
+                  isTvDevice
                       ? RemoteSlider(
                           value: positionSeconds
                               .toDouble()

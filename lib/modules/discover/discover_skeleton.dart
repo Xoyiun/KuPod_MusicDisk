@@ -48,7 +48,7 @@ class DiscoverSectionPanel extends StatelessWidget {
             BorderRadius.circular(discoverTileRadius(DiscoverSectionSize.full)),
         // 行的按压底色贴齐外框，末行会碰到底部圆角，裁掉多出来的角。
         // TV 不裁：焦点框会画到行外，裁了会缺边。
-        clipBehavior: kTvBuild ? Clip.none : Clip.antiAlias,
+        clipBehavior: isTvDevice ? Clip.none : Clip.antiAlias,
         child: Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.md),
           child: child,

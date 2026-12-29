@@ -361,8 +361,8 @@ class _CloudMusicPageState extends State<CloudMusicPage> {
                                   // tv: 遥控 OK 长按 = 长按语义（选中该行进多选），
                                   // 与 onLongPress 同一动作；SongListItem 的整行
                                   // DpadFocusable 接线由 widgets/song_list_item.dart
-                                  // 承担（仅 kTvBuild 编入）。
-                                  onContextMenuOverride: kTvBuild
+                                  // 承担（仅 isTvDevice 编入）。
+                                  onContextMenuOverride: isTvDevice
                                       ? (inSelectMode
                                             ? null
                                             : () {

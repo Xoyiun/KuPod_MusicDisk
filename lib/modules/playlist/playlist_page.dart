@@ -600,9 +600,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
         isSelected: isSelected,
         onMoreTap: () {},
         // tv: 仅 TV 构建挂整行手势；触屏构建保持 null（列表级手势接管，原样）。
-        onTap: kTvBuild ? () => _activateSongRow(index) : null,
-        onLongPress: kTvBuild ? () => _enterMultiSelectMode(song.id) : null,
-        onContextMenuOverride: kTvBuild
+        onTap: isTvDevice ? () => _activateSongRow(index) : null,
+        onLongPress: isTvDevice ? () => _enterMultiSelectMode(song.id) : null,
+        onContextMenuOverride: isTvDevice
             ? () => _enterMultiSelectMode(song.id)
             : null,
       ),
@@ -1566,7 +1566,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                               _orderSongs.insert(to, _orderSongs.removeAt(from));
                             }),
                           )
-                        else if (kTvBuild)
+                        else if (isTvDevice)
                           SliverList(
                             delegate: SliverChildBuilderDelegate(
                               _buildSongRow,
@@ -1669,7 +1669,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                         !_isSearching &&
                         !_isMultiSelectMode &&
                         _trackOrder == null &&
-                        !kTvBuild)
+                        !isTvDevice)
                       Positioned(
                         right: 1,
                         top: kToolbarHeight + 8,

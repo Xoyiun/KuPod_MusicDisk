@@ -366,7 +366,7 @@ class _LoginDevicesPageState extends State<LoginDevicesPage> {
           );
     if (isKicking) return visual;
 
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'login-devices/kick-${device.mid}',
         onSelect: onRequest,

@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 /// tv: 播放页「tab 内容区」作用域标记（列表 / 歌词 / 评论三个 tab 的内容）。
 ///
-/// 由 `player_tab_pager.dart` 在 `kTvBuild` 分支包一层；非 TV 构建不挂。
+/// 由 `player_tab_pager.dart` 在 `isTvDevice` 分支包一层；非 TV 构建不挂。
 ///
 /// **注意**：播放页返回键的裁决**不再单独依赖本作用域**——判据已改为「焦点不在
 /// [TvPlayerChromeScope] 内即交还焦点」（见 [TvPlayerBackInterceptor]），因为
@@ -41,7 +41,7 @@ class TvPlayerTabContentScope extends InheritedWidget {
 /// 它正是返回键要救的对象（2026-10-20 真机：焦点停在 tab 栏段时按返回键直接
 /// pop 页面，因为 tab 栏在 pager 之外、不在内容区作用域内）。
 ///
-/// 由 `full_player.dart` / `full_player_am.dart` 在 `kTvBuild` 分支包一层；
+/// 由 `full_player.dart` / `full_player_am.dart` 在 `isTvDevice` 分支包一层；
 /// 非 TV 构建不挂。
 class TvPlayerChromeScope extends InheritedWidget {
   const TvPlayerChromeScope({super.key, required super.child});
@@ -73,7 +73,7 @@ class TvPlayerChromeScope extends InheritedWidget {
 /// 祖先 → 按键直接冒到 `Dpad.wrap(onBack: _handleTvBack)` → 播放页当场 pop，
 /// 用户看到的就是「焦点在列表上按返回键，播放页直接关了」。
 ///
-/// 本处理器由播放页在 `kTvBuild` 分支注册，`app.dart` 的 `_handleTvBack` 在
+/// 本处理器由播放页在 `isTvDevice` 分支注册，`app.dart` 的 `_handleTvBack` 在
 /// pop 之前**先咨询**它：能救焦点就消费这次返回，救不了（没有播放页 / 焦点已在
 /// 控制 chrome 区 / 桥里没有可用播放键）才真正 pop。
 ///
@@ -127,7 +127,7 @@ class TvPlayerBackFallback {
 /// 节点由各传输控件（`MD3ETransportRow` / `AMTransportControls`）**自持**并随
 /// 其 State 销毁，本桥只存引用、不做 dispose（误 dispose 会崩在焦点系统里）。
 ///
-/// 仅 TV 构建使用（调用点均在 `kTvBuild` 分支内）。
+/// 仅 TV 构建使用（调用点均在 `isTvDevice` 分支内）。
 class TvPlayerPlayFocusBridge {
   TvPlayerPlayFocusBridge._();
 

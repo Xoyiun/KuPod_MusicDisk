@@ -26,7 +26,7 @@ final ValueNotifier<bool> kBottomChromeBlurEnabled = ValueNotifier<bool>(false);
 /// 毛玻璃当前是否生效（全局口径）。
 bool get bottomChromeBlurActive =>
     kBottomChromeBlurEnabled.value &&
-    !kTvBuild &&
+    !isTvDevice &&
     !kDesktopModeEnabled.value &&
     !(kLiquidGlassSupported && kLiquidGlassEnabled.value);
 

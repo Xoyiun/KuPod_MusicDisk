@@ -649,7 +649,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
         // TV：画面中央的三个按钮（replay_10 / 播放暂停 / forward_10）一律
         // 不显示 —— 仅靠这一项只是 opacity 0，按钮仍留在树里且 IconButton
         // 自带 FocusNode，'不落焦点' 还须排除焦点（见 _buildVideoSurface）。
-        showPlayButton: !kTvBuild,
+        showPlayButton: !isTvDevice,
         showOptions: false,
         // 关闭 Chewie 内置全屏：它会把播放器 push 进**独立路由**，
         // 而弹幕层是页面 Stack 的兄弟节点、不会跟进去 → 全屏看不到弹幕。
@@ -658,7 +658,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
         // 视频控件条液态玻璃适配：玻璃开走玻璃控件条，玻璃关组件内部回落
         // chewie 默认 AdaptiveControls（同一组件，逐像素一致）。显隐仍走
         // chewie 的 hideStuff，下方按钮组的桥接不受影响。
-        customControls: MvGlassVideoControls(showPlayButton: !kTvBuild),
+        customControls: MvGlassVideoControls(showPlayButton: !isTvDevice),
         // 显隐桥接：把 Chewie 内部 hideStuff 传出给页面按钮组（见 _buildControlsBridge）
         overlay: _buildControlsBridge(),
       );
@@ -724,7 +724,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
         looping: false,
         showControls: true,
         // 同 _initVideoController：TV 隐藏中央三按钮（焦点排除见 _buildVideoSurface）
-        showPlayButton: !kTvBuild,
+        showPlayButton: !isTvDevice,
         showOptions: false,
         // 同 _initVideoController：全屏改由页面自建（弹幕层需在同一棵子树内）
         allowFullScreen: false,
@@ -836,7 +836,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
           },
           // TV:菜单键唤出/收起右上角按钮组并把焦点自动移过去。
           // 仅全屏需要 —— 非全屏按钮组恒显(见 _buildVideoStack)。
-          child: kTvBuild
+          child: isTvDevice
               ? TvMenuKeyShortcuts(
                   onMenu: _tvOnMenuKey,
                   child: _buildFullscreenBody(),
@@ -1098,7 +1098,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
                 // TV：非全屏恒显；全屏由菜单键唤出（[_tvButtonsVisible]），
                 // 未唤出时整组**不挂载** —— 只做 opacity 的话不可见停点会留在
                 // 焦点遍历里（遥控会落到看不见的按钮上）。
-                if (kTvBuild) {
+                if (isTvDevice) {
                   if (_isFullscreen.value && !_tvButtonsVisible) {
                     return const SizedBox.shrink();
                   }
@@ -1183,7 +1183,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
         : const Center(
             child: M3ECircularProgressIndicator(color: Colors.white),
           );
-    if (!kTvBuild) return surface;
+    if (!isTvDevice) return surface;
     if (!_isFullscreen.value) return ExcludeFocus(child: surface);
     return DpadFocusable(
       debugLabel: 'tv/mv-video-surface',
@@ -1231,7 +1231,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
     required Widget child,
     bool autofocus = false,
   }) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return DpadFocusable(
       debugLabel: debugLabel,
       focusNode: focusNode,
@@ -1310,7 +1310,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
     // tv: 全屏后焦点必须落在视频面（唯一停点，OK/左右键才有去处）。
     // DpadFocusable 已有 autofocus，这里补一发帧末兜底（重建与 autofocus
     // 存在竞态时以显式请求为准）。
-    if (kTvBuild) {
+    if (isTvDevice) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _isFullscreen.value) _tvVideoFocus.requestFocus();
       });
@@ -1336,7 +1336,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
     debugPrint('[MvDanmaku] 全屏=false${fromBack ? '（返回键）' : ''}');
     // tv: 退出全屏后焦点的落点 —— 非全屏按钮组在重建，落在「全屏」按钮
     // （同 _buildFullscreenButton 的 autofocus，此处显式兜底保证时序）。
-    if (kTvBuild) {
+    if (isTvDevice) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_isFullscreen.value) {
           _tvFullscreenBtnFocus.requestFocus();
@@ -1346,7 +1346,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
   }
 
   // ---------------------------------------------------------------------
-  // tv: 遥控键位（仅 kTvBuild 生效）
+  // tv: 遥控键位（仅 isTvDevice 生效）
   // ---------------------------------------------------------------------
 
   /// tv: 页级媒体键拦截。MV 打开期间后台音频已被暂停，媒体键若落到 app.dart
@@ -1355,7 +1355,7 @@ class _MvPlayerPageState extends State<MvPlayerPage> {
   /// 被哪一层消费（AGENTS §0.1）。注意：若媒体键在原生层就被音频 media3
   /// 会话消费，事件到不了 Flutter，本条不覆盖（真机日志可判定）。
   Widget _withTvMediaKeys(Widget child) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return TvMediaKeyShortcuts(
       onPlayPause: () {
         debugPrint('[MvTvKey] mediaPlayPause');

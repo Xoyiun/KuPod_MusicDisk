@@ -668,7 +668,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   /// 故这里用列表自己的 `onFocusChange` 记住当前行，再把 ActivateIntent
   /// 接到 [onActivate] 上。触屏的 `onTap` 原样保留、零变化。
   Widget _tvActivateWrap(Widget child, ValueChanged<int> onActivate) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return Actions(
       actions: <Type, Action<Intent>>{
         ActivateIntent: CallbackAction<ActivateIntent>(
@@ -761,7 +761,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
 /// tv: [DpadFocusable] 包装器（非 TV 构建原样返回，触屏路径零变化）。
 Widget _tvFocusableButton(VoidCallback? action, Widget child) {
-  if (!kTvBuild) return child;
+  if (!isTvDevice) return child;
   return DpadFocusable(
     onSelect: action,
     enabled: action != null,

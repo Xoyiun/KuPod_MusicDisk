@@ -5147,7 +5147,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
             LyricFillStyle.backgroundBloom &&
         LyricPreferences.instance.customTextColor == null &&
         widget.backgroundSamplerKey != null &&
-        !kTvBuild;
+        !isTvDevice;
   }
 
   /// 启动取样定时器（调用方保证 [_bgSamplingWanted]）。已有表不重建；
@@ -5506,7 +5506,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
                 onDoubleTapDown: widget.doubleTapToJump ? _onTapDown : null,
                 onDoubleTap:
                     widget.doubleTapToJump ? _triggerDoubleTapSeek : null,
-                onLongPressStart: kTvBuild ? null : _onLongPressStart,
+                onLongPressStart: isTvDevice ? null : _onLongPressStart,
                 onVerticalDragUpdate: _onVerticalDragUpdate,
                 onVerticalDragEnd: _onVerticalDragEnd,
                 // 上下 24px 渐隐改为绘制期按行做离屏遮罩（见 _LyricsPainter 与

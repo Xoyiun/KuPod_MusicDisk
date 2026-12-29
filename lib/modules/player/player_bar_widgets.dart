@@ -15,6 +15,9 @@ import '../../providers/favorites_provider.dart';
 import '../../providers/player_provider.dart';
 import 'player_cover_morph_layer.dart';
 
+/// 「滑動切歌」設定的記憶體鏡像。
+final ValueNotifier<bool> miniPlayerSwipeSwitchEnabled = ValueNotifier<bool>(true);
+
 /// 底栏「歌名 + 歌手」文字块（三方共用）。
 class PlayerBarText extends StatelessWidget {
   const PlayerBarText({
@@ -76,16 +79,21 @@ class PlayerBarText extends StatelessWidget {
   }
 }
 
-/// 底栏播放控制（播放/暂停 + 下一首），三方共用。
+/// 底栏播放控制（播放/暂停 + 下一首）。
 ///
-/// [showNext] 为 false 时只渲染播放/暂停——TV 顶栏迷你条的下一首入口移出
-/// （完整播放页与通知栏均有等价入口，需求口径）。默认 true，既有调用点
-/// 逐像素不变。
+/// [showNext] 为 false 时只渲染播放/暂停（Dock 收起後的窄膠囊）。
+/// [showPrevious] 供電視使用：遙控器不能滑動切歌，改放一顆上一首按鈕。
 class PlayerBarTransport extends StatelessWidget {
-  const PlayerBarTransport({super.key, required this.player, this.showNext = true});
+  const PlayerBarTransport({
+    super.key,
+    required this.player,
+    this.showNext = true,
+    this.showPrevious = false,
+  });
 
   final PlayerProvider player;
   final bool showNext;
+  final bool showPrevious;
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +104,17 @@ class PlayerBarTransport extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // a11y: 两颗都是裸 IconButton，没有 tooltip 时 TalkBack 只念「按钮」。
+          if (showPrevious)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: '上一首',
+              icon: const Icon(Icons.skip_previous),
+              onPressed: () {
+                AppHaptics.click(HapticCategory.transport);
+                player.previous();
+              },
+            ),
+          // a11y: 几颗都是裸 IconButton，没有 tooltip 时 TalkBack 只念「按钮」。
           // tooltip 是零成本拿到语义 label 的正路（IconButton 内部
           // Tooltip.semanticsTooltip 会进语义树，无需另包 Semantics）。
           IconButton(

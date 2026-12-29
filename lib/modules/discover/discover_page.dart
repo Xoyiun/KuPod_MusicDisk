@@ -205,7 +205,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   /// 瞬时盖住，没这么显眼）。改走内层后与区块「›」详情同一联动链路，底栏
   /// 收起动画与胶囊下移照常触发。
   void _openRecognition(BuildContext context) {
-    if (kTvBuild) {
+    if (isTvDevice) {
       Navigator.of(context, rootNavigator: true).push(
         MaterialPageRoute(builder: (_) => const SongRecognitionPage()),
       );
@@ -313,7 +313,6 @@ class _DiscoverPageState extends State<DiscoverPage>
       final size = _sectionConfig.sizeOf(section);
       return _buildConceptCardSlot(section, size);
     }
-    if (kTvBuild) return _buildSectionFull(section);
     final size = _sectionConfig.sizeOf(section);
     if (size == DiscoverSectionSize.full) return _buildSectionFull(section);
     return _buildSectionMini(section, size);
@@ -776,7 +775,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   /// 旧底部管理弹层已移除。TV 端遥控器不适合页面拖拽：仍打开 TV 专用
   /// 管理弹层（见 [_showSectionEditor]）。
   void _enterEditing() {
-    if (kTvBuild) {
+    if (isTvDevice) {
       _showSectionEditor();
       return;
     }
@@ -1856,7 +1855,6 @@ class _DailyRecommendDetailPageState extends State<DailyRecommendDetailPage> {
                             BottomChromeScope.playerContentBottomInsetOf(
                           context,
                           hasPlayer: hasCurrentSong &&
-                              !kTvBuild &&
                               !isDesktopLayout(context),
                         );
                         return TvScrollRegion(
@@ -2172,7 +2170,6 @@ class _HomeDiscoverDetailPageState extends State<HomeDiscoverDetailPage> {
                             BottomChromeScope.playerContentBottomInsetOf(
                           context,
                           hasPlayer: hasCurrentSong &&
-                              !kTvBuild &&
                               !isDesktopLayout(context),
                         );
                         final listBottomPadding =
@@ -2465,7 +2462,6 @@ class _NewSongDetailPageState extends State<NewSongDetailPage> {
                         BottomChromeScope.playerContentBottomInsetOf(
                           context,
                           hasPlayer: hasCurrentSong &&
-                              !kTvBuild &&
                               !isDesktopLayout(context),
                         );
                     return Column(
@@ -2713,7 +2709,6 @@ class _ConceptNewSongDetailPageState extends State<ConceptNewSongDetailPage> {
                             BottomChromeScope.playerContentBottomInsetOf(
                           context,
                           hasPlayer: hasCurrentSong &&
-                              !kTvBuild &&
                               !isDesktopLayout(context),
                         );
                         return Column(
@@ -2867,7 +2862,6 @@ class _DiscoverCardDetailPageState extends State<DiscoverCardDetailPage> {
                       BottomChromeScope.playerContentBottomInsetOf(
                     context,
                     hasPlayer: hasCurrentSong &&
-                        !kTvBuild &&
                         !isDesktopLayout(context),
                   );
                   return Column(

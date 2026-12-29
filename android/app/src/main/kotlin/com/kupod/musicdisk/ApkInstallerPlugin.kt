@@ -13,7 +13,6 @@ import java.io.File
 
 /**
  * Android 應用內更新安裝輔助插件：
- * - getSupportedAbis：回傳裝置支援的 ABI 清單，供 Dart 鎖定 TV 32/64 位元 APK。
  * - canRequestPackageInstalls：檢查 Android 8.0+ 未知來源安裝權限。
  * - openUnknownSourcesSettings：跳轉系統「允許安裝未知應用程式」設定頁。
  * - installApk：經由 FileProvider 產生 content:// URI，手動拉起系統安裝介面。
@@ -32,7 +31,6 @@ class ApkInstallerPlugin(private val context: Context) {
         )
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "getSupportedAbis" -> result.success(Build.SUPPORTED_ABIS.toList())
                 "canRequestPackageInstalls" -> result.success(canRequestPackageInstalls())
                 "openUnknownSourcesSettings" -> {
                     openUnknownSourcesSettings()

@@ -43,8 +43,8 @@ class Sidebar extends StatelessWidget {
     // tv: 侧栏分区 DpadRegion —— 纵向 stop（焦点不许掉出屏幕），横向 leave
     // （焦点能横移进内容区）；memoryKey 让侧栏焦点位跨重建记忆。
     // 侧栏项之间保持 Flutter 默认遍历（dpad 束流遍历会接管）。
-    // 正常构建不包，触屏路径零变化（kTvBuild=false 整段树摇剔除）。
-    if (kTvBuild) {
+    // 非电视不包，触屏路径零变化。
+    if (isTvDevice) {
       sidebar = DpadRegion(
         memoryKey: 'tv/main-sidebar',
         verticalEdge: DpadEdgeBehavior.stop,
@@ -256,7 +256,7 @@ class Sidebar extends StatelessWidget {
                 // 包成 DpadFocusable（excludeChildFocus 默认 true → 单停点，
                 // 内层 InkWell 不再参与遍历；OK 键 = 原 onTap）。
                 // 正常构建不包，触屏路径零变化。
-                if (kTvBuild && identical(item, firstNavItem)) {
+                if (isTvDevice && identical(item, firstNavItem)) {
                   navItem = DpadFocusable(
                     autofocus: true,
                     onSelect: selectItem,

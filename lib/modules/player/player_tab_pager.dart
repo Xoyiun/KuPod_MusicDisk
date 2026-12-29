@@ -277,7 +277,7 @@ class PlayerTabPagerState extends State<PlayerTabPager>
       // tv: 每个 tab 页包一个带 memoryKey 的 DpadRegion（铁律 3）：PageView
       // 离屏页会被销毁，region 记忆按 key 静态持久化，焦点切回某页时恢复到
       // 该页上次聚焦的位置，而不是回落到页首。触屏构建原样返回，零变化。
-      children: kTvBuild
+      children: isTvDevice
           ? [
               for (var i = 0; i < widget.children.length; i++)
                 DpadRegion(
@@ -297,7 +297,7 @@ class PlayerTabPagerState extends State<PlayerTabPager>
             child: RepaintBoundary(child: pageView),
           )
         : pageView;
-    if (!kTvBuild) return content;
+    if (!isTvDevice) return content;
     return TvPlayerTabContentScope(child: content);
   }
 }

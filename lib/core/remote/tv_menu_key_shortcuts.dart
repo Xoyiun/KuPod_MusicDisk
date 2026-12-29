@@ -5,8 +5,8 @@ import 'package:flutter/widgets.dart';
 /// [LogicalKeyboardKey.contextMenu]）→ 上下文动作的通用包装。
 /// 仓内先例：coverflow_page.dart 用同一逻辑键接「菜单键切沉浸模式」。
 ///
-/// 本组件**不带** kTvBuild 门控（AGENTS §12 惯例：可测组件不依赖编译期旗标，
-/// 参考 tv_exit_confirm_dialog.dart）——由调用方在 kTvBuild 分支里使用；普通
+/// 本组件**不带** isTvDevice 门控（AGENTS §12 惯例：可测组件不依赖编译期旗标，
+/// 参考 tv_exit_confirm_dialog.dart）——由调用方在 isTvDevice 分支里使用；普通
 /// 构建树同样编译得到，普通 flutter test 可钉住行为。
 ///
 /// 实现为 [CallbackShortcuts]：其 Focus 不可聚焦、不参与遍历，只挂在按键

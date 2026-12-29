@@ -7,7 +7,7 @@ import 'package:kupod_musicdisk/core/layout/bottom_chrome_sink.dart';
 import 'package:kupod_musicdisk/core/services/desktop_lyric_service.dart';
 import 'package:kupod_musicdisk/data/models/song.dart';
 import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
-import 'package:kupod_musicdisk/modules/player/mini_player.dart';
+import 'package:kupod_musicdisk/modules/player/secondary_mini_player.dart';
 import 'package:kupod_musicdisk/providers/car_mode_provider.dart';
 import 'package:kupod_musicdisk/providers/device_provider.dart';
 import 'package:kupod_musicdisk/providers/player_provider.dart';
@@ -87,6 +87,8 @@ void main() {
     PlayerPanelSignal.anchorViewportHeight = 0.0;
   });
 
+  final collapsed = ValueNotifier<bool>(false);
+
   Widget host() {
     return MultiProvider(
       providers: [
@@ -95,7 +97,7 @@ void main() {
         ChangeNotifierProvider<DeviceProvider>(create: (_) => DeviceProvider()),
         ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
       ],
-      child: const MaterialApp(
+      child: MaterialApp(
         home: Scaffold(
           body: Stack(
             children: <Widget>[
@@ -103,7 +105,10 @@ void main() {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: MiniPlayer(),
+                child: SecondaryMiniPlayer(
+                  collapsed: collapsed,
+                  onRequestExpand: () {},
+                ),
               ),
             ],
           ),
@@ -117,10 +122,17 @@ void main() {
     tester.view.physicalSize = logical;
   }
 
+  final Finder pill = find.descendant(
+    of: find.byType(SecondaryMiniPlayer),
+    matching: find.byWidgetPredicate(
+      (w) => w is Material && w.borderRadius == BorderRadius.circular(32),
+    ),
+  );
+
   /// 上滑越过 slop 触发锚点登记，随即松手（位移不足阈值 → 回弹，不 push 路由）。
   Future<void> publishAnchorBySwipe(WidgetTester tester) async {
     final gesture = await tester.startGesture(
-      tester.getCenter(find.byType(MiniPlayer)),
+      tester.getCenter(pill),
     );
     await gesture.moveBy(const Offset(0, -40));
     await tester.pump();
@@ -140,7 +152,7 @@ void main() {
     await publishAnchorBySwipe(tester);
 
     final double landscapeTop =
-        tester.getTopLeft(find.byType(MiniPlayer)).dy;
+        tester.getTopLeft(pill).dy;
     expect(
       playerDragOriginTop,
       closeTo(landscapeTop, 0.5),
@@ -163,7 +175,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump();
-    final double portraitTop = tester.getTopLeft(find.byType(MiniPlayer)).dy;
+    final double portraitTop = tester.getTopLeft(pill).dy;
     expect(
       PlayerPanelSignal.anchorViewportHeight,
       closeTo(kPortrait.height, 0.5),
@@ -211,12 +223,12 @@ void main() {
 
     // 收起落点（面板 p=0 时的窗口上沿）= 锚点顶端；它必须与真迷你条重合。
     final Rect anchored = playerPanelAnchorRect(kPortrait);
-    final double miniTop = tester.getTopLeft(find.byType(MiniPlayer)).dy;
+    final double miniTop = tester.getTopLeft(pill).dy;
     expect(
       anchored.top,
       closeTo(miniTop, 1.0),
       reason: '收起落点必须落在真迷你条上（旧值 $staleTop 在竖屏里是屏幕中间）',
     );
-    expect(anchored.bottom, closeTo(kPortrait.height, 1.0));
+    expect(anchored.bottom, closeTo(tester.getBottomLeft(pill).dy, 1.0));
   });
 }

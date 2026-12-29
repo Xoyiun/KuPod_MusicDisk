@@ -499,7 +499,7 @@ class _BandSlider extends StatelessWidget {
               // enabled 参数，直接换会破坏逐频段的纵向布局；TV 分支用
               // ExcludeFocus 把 M3ESlider 移出焦点遍历，防其自带 Focus
               // 吞四方向键困死 D-pad，调值改走预设）
-              child: kTvBuild
+              child: isTvDevice
                   ? ExcludeFocus(
                       child: A11ySlider(
                         semanticLabel: '均衡器频段增益',

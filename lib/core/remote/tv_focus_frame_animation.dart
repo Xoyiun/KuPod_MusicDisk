@@ -7,15 +7,13 @@ import 'package:flutter/animation.dart' show Curve, Curves;
 ///
 /// ## 为什么单独一个文件
 ///
-/// `kTvBuild` 在普通构建里是 `const false`，`if (kTvBuild)` 内的接线会被 AOT 树摇剔除，
-/// `flutter test` 根本执行不到那段代码（仓内先例：`test/core/remote/tv_scroll_region_test.dart`
-/// 就是在断言这件事；同一口径见 `tv_seek_stepper.dart` 的文件头注释）。把「时长怎么算、
-/// 何时插值何时贴合、半径怎么变」这些**与 widget 无关的判断**放在普通构建同样编译的类里，
+/// 把「时长怎么算、
+/// 何时插值何时贴合、半径怎么变」这些**与 widget 无关的判断**单独成类，
 /// 才能被单测钉住；控件侧（`tv_focus_highlight.dart`）只留接线，不写第二套判断。
 ///
 /// 本文件**刻意不 import material_ui / m3e_core**：纯 Dart 让单测零依赖、秒开；
 /// 缓动曲线在本地常量化（不从 `core/theme/motion_constants.dart` 引——那会把整套主题
-/// 依赖拖进来，而这里的判断必须在普通构建下可测）。
+/// 依赖拖进来，而这里的判断要能独立测试）。
 ///
 /// ## 模型要点
 ///

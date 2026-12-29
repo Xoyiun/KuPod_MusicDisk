@@ -9,6 +9,7 @@ import '../../core/glass/glass_style.dart';
 import '../../core/navigation/back_intent.dart';
 import '../../core/navigation/predictive_back_sheet.dart' show sheetNavigatorOf;
 import '../../core/theme/app_dimens.dart';
+import 'glass_controls.dart';
 
 /// 液态玻璃下拉：字段是 prism 玻璃胶囊，展开是 prism 锚定玻璃菜单。
 ///
@@ -291,8 +292,7 @@ class _GlassDropdownMenuState<T> extends State<GlassDropdownMenu<T>> {
     return RepaintBoundary(
       key: _anchorKey,
       child: needsTap
-          ? GestureDetector(
-              behavior: HitTestBehavior.opaque,
+          ? GlassTap(
               onTap: widget.enabled ? _openMenu : null,
               child: trigger,
             )

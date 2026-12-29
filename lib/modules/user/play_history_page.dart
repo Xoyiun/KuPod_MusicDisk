@@ -291,7 +291,7 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
                     //
                     // 玻璃态与 TV 由 [SplitPlayAllEntry] 内部退回原图标钮形态
                     // （玻璃顶栏是 prism 正圆玻璃，TV 的库菜单不画焦点框）。
-                    if (!kTvBuild && displaySongs.isNotEmpty)
+                    if (!isTvDevice && displaySongs.isNotEmpty)
                       SplitPlayAllEntry(
                         onPlayAll: () {
                           context.read<PlayerProvider>().playOnlinePlaylist(
@@ -623,9 +623,9 @@ class _PlayHistoryPageState extends State<PlayHistoryPage> {
           const Spacer(),
           // 「播放全部」只在 **TV** 构建下留在行内：触屏/桌面顶栏右上角已有
           // [SplitPlayAllEntry]（见 build 的 actions），这里再放一颗就是同一页
-          // 两个播放入口（本轮修掉的重复）。TV 顶栏那条被 `!kTvBuild` 门控掉，
+          // 两个播放入口（本轮修掉的重复）。TV 顶栏那条被 `!isTvDevice` 门控掉，
           // 行内这颗是遥控下唯一的整表播放入口，故保留 —— 遥控焦点语义不变。
-          if (kTvBuild && displaySongs.isNotEmpty)
+          if (isTvDevice && displaySongs.isNotEmpty)
             TextButton.icon(
               onPressed: () {
                 context.read<PlayerProvider>().playOnlinePlaylist(

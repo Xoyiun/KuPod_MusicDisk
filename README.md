@@ -92,19 +92,17 @@
 - **嵌入式 Rust 服务器** — App 启动时通过 `libkugou_server.so`（JNI/MethodChannel）启动本地 tiny\_http 服务器（`127.0.0.1`），所有酷狗 API 请求在本地处理
 - **高性能低资源** — Rust 实现取代旧 Node.js 方案，内存占用更低，启动更快
 - **无需外部服务器** — 用户无需自行搭建 API 服务器
-- **多架构支持** — 当前本地打包覆盖 armeabi-v7a、arm64-v8a 与 x86\_64；TV 正式包提供 arm64-v8a / armeabi-v7a，x86 仅保留历史原生库，不在常规发布范围内
+- **多架构支持** — 标准版一个 APK 同时包含 arm64-v8a 与 armeabi-v7a，手机、平板与电视通用；x86\_64 可在本地单独打包供模拟器使用，x86 仅保留历史原生库，不在常规发布范围内
 - **本地投屏支持** — 内置局域网 HTTP 服务器（支持 Range 请求），本地音乐也能投屏到 DLNA 设备
 
 ***
 
 ## 🔄 CI/CD
 
-项目配置了 GitHub Actions，推送 `v*` 标签会自动构建并创建 GitHub Release。当前正式发布包含 **4 个 APK、1 个 Windows 便携版 ZIP**，另附仅供开发者还原崩溃堆栈的 symbols 符号包：
+项目配置了 GitHub Actions，推送 `v*` 标签会自动构建并创建 GitHub Release。当前正式发布包含 **2 个 APK、1 个 Windows 便携版 ZIP**，另附仅供开发者还原崩溃堆栈的 symbols 符号包：
 
-- `酷播音碟-<版本>-standard-arm64-v8a.apk`：Android 标准版（64 位）
+- `酷播音碟-<版本>-standard-universal.apk`：Android 标准版，手机、平板与 Android TV 通用（64 位与 32 位）
 - `酷播音碟-<版本>-apple-music-arm64-v8a.apk`：Vivo 原子随身听兼容版（64 位）
-- `酷播音碟-<版本>-tv-arm64-v8a.apk`：Android TV（64 位）
-- `酷播音碟-<版本>-tv-armeabi-v7a.apk`：Android TV（32 位）
 - `kupod_musicdisk-windows-<版本>.zip`：Windows 便携版
 - `酷播音碟-<版本>-symbols.zip`：对应 APK 的 Flutter 混淆符号表，普通用户无需下载
 
@@ -212,11 +210,11 @@ flutter run
 powershell -ExecutionPolicy Bypass -File .\scripts\tasks\android.ps1
 ```
 
-该脚本默认构建标准版（内部 flavor `lite`，arm64-v8a、armeabi-v7a、x86_64）及随身听兼容版（arm64-v8a），共 4 个本地 APK，输出到 `build\app\outputs\flutter-apk\`；默认不构建 3D 封面和端侧分离版本。
+该脚本默认构建标准版（内部 flavor `lite`，arm64-v8a 与 armeabi-v7a 合为一个 APK）及随身听兼容版（arm64-v8a），共 2 个本地 APK，输出到 `build\app\outputs\flutter-apk\`；默认不构建 3D 封面和端侧分离版本。
 
-正式发布 CI 固定提供 4 个 Android APK（标准版、随身听兼容版、TV 版 64/32 位）和 1 个 Windows ZIP，共 5 个下载文件，文件名保持本页「下载」列表中的格式。请前往 [GitHub Releases](https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest) 获取正式发布版本。
+正式发布 CI 固定提供 2 个 Android APK（标准版、随身听兼容版）和 1 个 Windows ZIP，共 3 个下载文件，文件名保持本页「下载」列表中的格式。请前往 [GitHub Releases](https://github.com/Xoyiun/KuPod_MusicDisk/releases/latest) 获取正式发布版本。
 
-> 标准版使用内部 flavor `lite`，发布文件名仍为 `酷播音碟-<版本>-standard-arm64-v8a.apk`。全功能 flavor `full` 仅保留手动构建能力，不进入 CI 默认构建和正式发布产物。
+> 标准版使用内部 flavor `lite`，发布文件名为 `酷播音碟-<版本>-standard-universal.apk`。全功能 flavor `full` 仅保留手动构建能力，不进入 CI 默认构建和正式发布产物。
 
 > 公开仓库仅包含 `scripts/tasks/android.ps1`、`scripts/tasks/windows.ps1`、`scripts/tools/mcp_stdio_bridge.py` 三个脚本文件；构建 Windows 便携版请使用 `scripts/tasks/windows.ps1`，而不是上游仓库的 `scripts/md3.ps1`。
 

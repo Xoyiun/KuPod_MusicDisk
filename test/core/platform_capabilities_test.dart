@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kupod_musicdisk/core/build_flags.dart';
 import 'package:kupod_musicdisk/core/platform_capabilities.dart';
 import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 import 'package:kupod_musicdisk/modules/settings/settings_search_index.g.dart';
@@ -115,21 +116,15 @@ void main() {
       expect(supportsLoudnessNormalization, isA<bool>());
     });
 
-    test('supportsUsbExclusive 排除 TV 构建（源码扫描）', () {
-      // kTvBuild 是编译期 const，测试进程无法覆盖；TV 包内该条件会被树摇折叠。
-      // 这里锁住定义本身，防止有人改回只看 isAndroidPlatform —— TV 构建既不编译
-      // USB 独占 C++ 驱动，也不注册 UsbAudioPlugin/DirectPcmPlugin（FEATURE_TV），
-      // 只判平台会让设置页与歌曲信息页露出点不动的死 UI。
-      final source = File(
-        'lib/core/platform_capabilities.dart',
-      ).readAsStringSync();
-      expect(
-        RegExp(
-          r'supportsUsbExclusive\s*=>\s*isAndroidPlatform\s*&&\s*!kTvBuild',
-        ).hasMatch(source),
-        isTrue,
-        reason: 'USB 独占在 TV 构建没有原生能力，必须与桌面端同口径隐藏',
-      );
+    test('supportsUsbExclusive 在電視上關閉', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        debugIsTvDevice = false;
+      });
+      expect(supportsUsbExclusive, isTrue);
+      debugIsTvDevice = true;
+      expect(supportsUsbExclusive, isFalse);
     });
 
     test('频谱启动门控按平台能力而非 Platform.isAndroid（源码扫描）', () {
@@ -246,8 +241,7 @@ void main() {
   });
 
   group('设置搜索索引不含已隐藏的分类', () {
-    // 索引是**编译期**常量（生成器只认 kTvBuild 这类 const 旗标，
-    // 看不穿运行时平台判定），故由 `_searchResults` 在运行时按能力过滤。
+    // 索引是**编译期**常量（看不穿运行时平台判定），故由 `_searchResults` 在运行时按能力过滤。
     // 若桌面端不搜「USB」，结果里就不该再有 'USB 独占' 分类的条目——
     // 否则用户搜「USB / 采样率 / 抖动」会跳到一个根本不存在的分类。
     test('桌面端搜索结果不含 USB 独占条目', () {

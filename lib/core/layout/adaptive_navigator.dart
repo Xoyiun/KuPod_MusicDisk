@@ -369,7 +369,7 @@ class _TwoPanePageState extends State<TwoPanePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (kTvBuild) return widget.child;
+    if (isTvDevice) return widget.child;
     return PopScope(
       // 详情栈为空时允许路由本身参与预测性返回；详情栈非空时由全局协调器
       // 优先驱动详情栈顶，普通返回仍由 [_handlePop] 先弹详情。
@@ -457,7 +457,7 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
     // 由 main.dart 播種，各平台預設都開；关掉后宽屏退单栏。
     // TV 下开关被强制 true 且设置页置灰（见 main.dart 播种），不参与判定。
     twoPaneEnabled: kWindowsTwoPaneEnabled.value,
-    forceTwoPane: kTvBuild && width >= kTwoPaneForcedMinWidth,
+    forceTwoPane: isTvDevice && width >= kTwoPaneForcedMinWidth,
     verticalObstructions: obstructions,
   );
   static const double _kMinMaster = 280.0;
@@ -782,7 +782,7 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
                               // 切换被打断。只关栈底路由：AdaptiveNav 推出的详情
                               // 页（settings.name 不是 '/'）保留默认，仍有初始焦点。
                               requestFocus:
-                                  !(kTvBuild &&
+                                  !(isTvDevice &&
                                       s.name == Navigator.defaultRouteName),
                               builder: (_) => _ResponsiveDetailBase(
                                 emptyState: widget.emptyState ??
@@ -821,7 +821,7 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
                     // tv: 同响应式分支（见上方 onGenerateRoute 的说明）——
                     // 栈底空态路由不得在 TV 下抢顶栏焦点。
                     requestFocus:
-                        !(kTvBuild && s.name == Navigator.defaultRouteName),
+                        !(isTvDevice && s.name == Navigator.defaultRouteName),
                     builder: (_) => widget.emptyState ?? const DetailEmptyState(),
                   ),
                 ),

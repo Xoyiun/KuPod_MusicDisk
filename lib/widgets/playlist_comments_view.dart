@@ -953,7 +953,7 @@ class _PlaylistCommentsViewState extends State<PlaylistCommentsView> {
     // （「加载更多回复」不可达）。
     // 拆分后：头部一个停点 + 每条回复一个停点 + 加载更多回复停点，尺寸正常，自然滚动回归。
     // 卡内图片九宫格/点赞行小控件在 TV 上仍不是独立停点（纯手势点触目标）。
-    final Widget contentColumn = kTvBuild
+    final Widget contentColumn = isTvDevice
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1000,7 +1000,7 @@ class _PlaylistCommentsViewState extends State<PlaylistCommentsView> {
     );
 
     // 手机侧本人评论的长按删除仍包在整卡上（与拆分前逐字一致）；TV 已接到头部停点
-    if (isOwn && !kTvBuild) {
+    if (isOwn && !isTvDevice) {
       return GestureDetector(
         behavior: HitTestBehavior.translucent,
         onLongPress: () {
@@ -1395,7 +1395,7 @@ class _PlaylistCommentsViewState extends State<PlaylistCommentsView> {
             Center(
               // tv: 「加载更多回复」单停点（GestureDetector 不可聚焦；
               // OK=加载下一页楼中楼）。楼中楼从卡片停点拆出来后才真正可达。
-              child: kTvBuild
+              child: isTvDevice
                   ? DpadFocusable(
                       debugLabel: 'tv/playlist-comment-floor-more-${comment.id}',
                       onSelect: () => _fetchFloorReplies(comment),
@@ -1554,7 +1554,7 @@ class _PlaylistCommentsViewState extends State<PlaylistCommentsView> {
     // 本人回复把长按删除接 onLongSelect——dpad 里给了 onLongSelect 时 onSelect 改在松手触发，
     // 两者永不重叠，与卡片头部停点同一口径。卡内图片九宫格在 TV 仍不是停点：
     // tv: 不适用（图片查看依赖拖动/双指缩放，遥控无等价语义）。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'tv/playlist-comment-reply-${reply.id}',
         onSelect: () => _beginReply(CommentReplyTarget(top: top, reply: reply)),

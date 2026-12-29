@@ -226,7 +226,7 @@ class LyricAnimationPresetStore extends ChangeNotifier {
 
   /// 当前运行平台标签：TV 构建优先，其次 Windows，其余归为 Android。
   static String currentPlatformTag() {
-    if (kTvBuild) return 'tv';
+    if (isTvDevice) return 'tv';
     return Platform.isWindows ? 'windows' : 'android';
   }
 

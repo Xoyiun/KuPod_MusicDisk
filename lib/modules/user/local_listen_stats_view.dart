@@ -402,7 +402,7 @@ class _LocalListenStatsViewState extends State<LocalListenStatsView> {
     );
     // TV：榜单行用 DpadFocusable 包裹保证焦点可达（照 listen_stats_page
     // 云端榜单行的写法）。本地榜单暂无跳转目标，onSelect 为空操作。
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'local-listen-stats/rank-${entry.key}',
         onSelect: () {},
@@ -472,7 +472,7 @@ class _LocalListenStatsViewState extends State<LocalListenStatsView> {
       ],
     );
     // TV：每根柱可聚焦（无跳转目标，onSelect 空操作）
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'local-listen-stats/month-${point.month}',
         onSelect: () {},

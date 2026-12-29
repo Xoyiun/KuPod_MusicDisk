@@ -886,7 +886,7 @@ class _AudiobookAlbumDetailPageState extends State<AudiobookAlbumDetailPage> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       // tv: TV 构建下简介卡单停点（GestureDetector 不可聚焦，D-pad 原生
       // 遍历到不了；OK=展开/收起简介）
-      child: kTvBuild
+      child: isTvDevice
           ? DpadFocusable(
               onSelect: () =>
                   setState(() => _isIntroExpanded = !_isIntroExpanded),

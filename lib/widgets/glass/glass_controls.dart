@@ -1,7 +1,9 @@
+import 'package:dpad/dpad.dart';
 import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../../core/build_flags.dart';
 import '../../core/glass/glass_mode.dart';
 import '../../core/glass/glass_style.dart';
 import '../../core/utils/app_haptics.dart';
@@ -12,6 +14,42 @@ import 'glass_chrome.dart';
 /// 判定条件每次都重算：全局开关 [kLiquidGlassEnabled] 变化后这些页面会重建，
 /// 不需要额外的监听。
 bool _glassOn() => kLiquidGlassSupported && kLiquidGlassEnabled.value;
+
+/// 自繪玻璃控件的點擊層：觸控走手勢，電視另外提供遙控器停點（OK 等同點擊）。
+///
+/// Material 按鈕自帶焦點，自繪玻璃沒有；少了這層，電視開玻璃後就選不到按鈕。
+/// 外層若已有自己的停點，它會排除子樹焦點，這裡不會變成第二個停點。
+class GlassTap extends StatelessWidget {
+  const GlassTap({super.key, required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget target = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: child,
+    );
+    if (!isTvDevice || onTap == null) return target;
+    return DpadFocusable(tapToSelect: false, onSelect: onTap, child: target);
+  }
+}
+
+/// 電視玻璃頁籤的單項停點；觸控裝置回傳 null（[prism.NavigationDock] 不包裝）。
+Widget Function(int, Widget)? glassTabItemWrapper(
+  ValueChanged<int> onSelect, {
+  String Function(int index)? debugLabelOf,
+}) {
+  if (!isTvDevice) return null;
+  return (index, child) => DpadFocusable(
+    debugLabel: debugLabelOf?.call(index),
+    tapToSelect: false,
+    onSelect: () => onSelect(index),
+    child: child,
+  );
+}
 
 /// 玻璃模式下顶栏图标按钮的统一直径（dp）。
 ///
@@ -94,8 +132,7 @@ class AppSwitchTile extends StatelessWidget {
     // 禁用视觉只交给 prism.Switch 自己（它在 onChanged 为 null 时会切换到
     // 置灰配色）。**不给整行套 Opacity**：那会把玻璃判为离屏、采样不到背景
     // （同本文件 GlassCircleButton 的既有结论），整行会变成灰块。
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return GlassTap(
       onTap: handleChanged == null ? null : () => handleChanged(!value),
       child: prismThemed(
         context,
@@ -194,8 +231,7 @@ class AppIconButton extends StatelessWidget {
             // 按钮形变一旦超出栏高，下端就被切掉（真机反馈）。
             maxGrowth: 8,
             maxPull: 4,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: GlassTap(
               onTap: onPressed,
               child: SizedBox.square(
                 dimension: side,
@@ -287,8 +323,7 @@ class GlassFab extends StatelessWidget {
           prism.ElasticPress(
             maxGrowth: 8,
             maxPull: 4,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: GlassTap(
               onTap: onPressed,
               child: SizedBox.square(
                 dimension: kGlassFabSide,
@@ -368,8 +403,7 @@ class GlassCircleButton extends StatelessWidget {
           enabled: enabled,
           maxGrowth: 8,
           maxPull: 4,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: GlassTap(
             onTap: onPressed,
             child: SizedBox.square(
               dimension: side,
@@ -449,8 +483,7 @@ class GlassShapeButton extends StatelessWidget {
           enabled: enabled,
           maxGrowth: 8,
           maxPull: 4,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: GlassTap(
             onTap: onPressed,
             child: SizedBox(
               width: size.width,
@@ -593,8 +626,7 @@ class GlassPillButton extends StatelessWidget {
           enabled: enabled,
           maxGrowth: 6,
           maxPull: 3,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: GlassTap(
             onTap: onPressed,
             child: SizedBox(
               height: height,

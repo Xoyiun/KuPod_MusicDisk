@@ -640,7 +640,7 @@ class _SheetCard extends StatelessWidget {
       ),
     );
 
-    final card = kTvBuild
+    final card = isTvDevice
         ? DpadFocusable(
             debugLabel: 'tv/sheet-card-${item.opernId}',
             onSelect: () => _open(context),

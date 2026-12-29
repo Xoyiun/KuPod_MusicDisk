@@ -7,7 +7,7 @@ import '../build_flags.dart';
 /// 区域语义——[memoryKey] 记忆（离开再回来落回原位）+ 边缘行为（横向带
 /// 默认 [DpadEdgeBehavior.wrap] 回绕，防止焦点掉出带子后回不到原位）。
 ///
-/// 非 TV 构建（kTvBuild=false，AOT 树摇）原样返回 child，零开销。
+/// 非电视原样返回 child，零开销。
 /// 典型用法：
 /// - 横向卡片带：`TvScrollRegion(memoryKey: 'tv/home-row-1', child: ListView(...))`
 /// - 纵向结果列表：`TvScrollRegion(memoryKey: 'tv/search-song',
@@ -28,7 +28,7 @@ class TvScrollRegion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return DpadRegion(
       memoryKey: memoryKey,
       horizontalEdge: horizontalEdge,

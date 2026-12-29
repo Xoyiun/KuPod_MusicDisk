@@ -64,7 +64,7 @@ class PageRevealBackdrop extends StatelessWidget {
         final radii = trustedScreenRadii(
           MediaQuery.displayCornerRadiiOf(context),
         );
-        final bool clipBottom = this.clipBottom ?? !kTvBuild;
+        final bool clipBottom = this.clipBottom ?? !isTvDevice;
         // **裁剪必须在缩放层之内**：内容区缩到 kPageRevealScaleEnd 后四角向内
         // 缩进约 3.5%，此时若 clip 在外层（屏幕空间），裁的是**屏幕四角**，
         // 而内容块自己的四角落在裁剪弧之内 → 看起来仍是直角（真机报障

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
 
+import '../../core/remote/tv_card_focus.dart';
 import '../../widgets/app_animation.dart';
 import '../../widgets/smart_artwork_image.dart';
 import 'discover_card_shape.dart';
@@ -1001,10 +1002,16 @@ class DiscoverMiniCard extends StatelessWidget {
       fit: StackFit.expand,
       children: [artwork, scrim, body],
     );
-    final tappable = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: content,
+    // tv: 整張卡一個停點，OK 開啟詳情、長按 OK 播放。
+    final tappable = TvCardFocus(
+      onSelect: onTap,
+      onLongSelect: onPlay,
+      debugLabel: 'discover-mini',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: content,
+      ),
     );
     return Semantics(
       container: true,
@@ -1076,10 +1083,16 @@ class DiscoverMiniCard extends StatelessWidget {
           ),
       ],
     );
-    final tappable = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: content,
+    // tv: 整張卡一個停點，OK 開啟詳情、長按 OK 播放。
+    final tappable = TvCardFocus(
+      onSelect: onTap,
+      onLongSelect: onPlay,
+      debugLabel: 'discover-mini',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: content,
+      ),
     );
     return Semantics(
       container: true,

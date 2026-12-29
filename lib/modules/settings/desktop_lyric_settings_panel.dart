@@ -114,8 +114,8 @@ class _DesktopLyricSettingsPanelState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('$label · ${value.round()}%'),
-          // kTvBuild 时 M3ESlider 会吞四方向键，必须换 RemoteSlider（P-C）
-          kTvBuild
+          // isTvDevice 时 M3ESlider 会吞四方向键，必须换 RemoteSlider（P-C）
+          isTvDevice
               ? RemoteSlider(
                   value: value.clamp(15.0, 90.0).toDouble(),
                   min: 15,
@@ -194,8 +194,8 @@ class _DesktopLyricSettingsPanelState
       child: Row(
         children: [
           Expanded(
-            // kTvBuild 时 M3ESlider 会吞四方向键，必须换 RemoteSlider（P-C）
-            child: kTvBuild
+            // isTvDevice 时 M3ESlider 会吞四方向键，必须换 RemoteSlider（P-C）
+            child: isTvDevice
                 ? RemoteSlider(
                     value: index.toDouble(),
                     min: 0,
@@ -332,7 +332,7 @@ class _DesktopLyricSettingsPanelState
     // regression: test/modules/settings/desktop_lyric_panel_material_host_test.dart
     final surfaces = Material(type: MaterialType.transparency, child: child);
     // tv: 整块面板是一个焦点区，四个色板与两条操作行是区里的停点
-    if (!kTvBuild) return surfaces;
+    if (!isTvDevice) return surfaces;
     return DpadRegion(
       memoryKey: 'settings/desktop-lyric',
       debugLabel: 'desktop-lyric-panel',
@@ -696,7 +696,7 @@ class _DesktopLyricSettingsPanelState
       padding: const EdgeInsets.all(2),
       child: swatch,
     );
-    if (!kTvBuild) {
+    if (!isTvDevice) {
       return InkWell(
         borderRadius: BorderRadius.circular(AppSpacing.sm + 2),
         onTap: () {
@@ -760,7 +760,7 @@ class _DesktopLyricSettingsPanelState
         ],
       ),
     );
-    if (!kTvBuild) return InkWell(onTap: onTap, child: row);
+    if (!isTvDevice) return InkWell(onTap: onTap, child: row);
     return DpadFocusable(onSelect: onTap, child: row);
   }
 
@@ -801,8 +801,8 @@ class _DesktopLyricSettingsPanelState
             ),
             thumbColor: color,
           ),
-          // kTvBuild 时 M3ESlider 会吞四方向键，必须换 RemoteSlider（P-C）
-          child: kTvBuild
+          // isTvDevice 时 M3ESlider 会吞四方向键，必须换 RemoteSlider（P-C）
+          child: isTvDevice
               ? RemoteSlider(
                   value: value,
                   min: 0,
@@ -886,8 +886,8 @@ class _DesktopLyricSettingsPanelState
                 },
               ),
               Expanded(
-                // kTvBuild 时 M3ESlider 会吞四方向键，必须换 RemoteSlider（P-C）
-                child: kTvBuild
+                // isTvDevice 时 M3ESlider 会吞四方向键，必须换 RemoteSlider（P-C）
+                child: isTvDevice
                     ? RemoteSlider(
                         value: fontSize,
                         min: DesktopLyricService.fontSizeMin,
@@ -1007,7 +1007,7 @@ class _DesktopLyricSettingsPanelState
             onTap();
           }
         : null;
-    if (!kTvBuild) {
+    if (!isTvDevice) {
       return Tooltip(
         message: tooltip,
         child: InkWell(
@@ -1070,7 +1070,7 @@ class _DesktopLyricSettingsPanelState
               ),
               thumbColor: _cs.onPrimary,
             ),
-            child: kTvBuild
+            child: isTvDevice
                 ? RemoteSlider(
                     value: opacity,
                     min: 0,
@@ -1107,7 +1107,7 @@ class _DesktopLyricSettingsPanelState
                   ),
           ),
         ),
-        if (Platform.isWindows || (Platform.isAndroid && !kTvBuild)) ...[
+        if (Platform.isWindows || (Platform.isAndroid && !isTvDevice)) ...[
           const SizedBox(height: AppSpacing.xs),
           SwitchListTile.adaptive(
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1183,7 +1183,7 @@ class _DesktopLyricSettingsPanelState
         ),
       ),
     );
-    if (!kTvBuild) {
+    if (!isTvDevice) {
       return InkWell(
         borderRadius: BorderRadius.circular(AppSpacing.md),
         onTap: () async {

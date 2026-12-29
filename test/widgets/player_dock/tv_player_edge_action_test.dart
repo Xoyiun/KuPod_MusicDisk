@@ -1,5 +1,5 @@
 // TvPlayerEdgeAction 行为契约测试：单停点 + OK/长按 OK 语义。
-// 组件不带 kTvBuild 门控（AGENTS §12 惯例），调用方在 TV 分支使用；
+// 组件不带 isTvDevice 门控（AGENTS §12 惯例），调用方在 TV 分支使用；
 // 普通 flutter test 即可钉住按键行为。
 
 import 'package:dpad/dpad.dart';

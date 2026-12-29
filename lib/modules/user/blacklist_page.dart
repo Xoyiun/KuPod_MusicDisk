@@ -478,7 +478,7 @@ class _BlacklistPageState extends State<BlacklistPage>
           );
     if (removing) return visual;
 
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'blacklist/remove-${entry.label}-${entry.key}',
         onSelect: onRequest,

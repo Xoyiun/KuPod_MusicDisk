@@ -128,7 +128,7 @@ class SplitPlayAllEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (kTvBuild || (kLiquidGlassSupported && kLiquidGlassEnabled.value)) {
+    if (isTvDevice || (kLiquidGlassSupported && kLiquidGlassEnabled.value)) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [

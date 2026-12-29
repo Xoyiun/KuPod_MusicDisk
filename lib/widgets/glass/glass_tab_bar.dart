@@ -4,10 +4,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../../core/build_flags.dart';
 import '../../core/glass/glass_mode.dart';
 import '../../core/glass/glass_style.dart';
 import '../../core/glass/glass_tab_glyphs.dart';
+import 'glass_controls.dart';
 import 'glass_dock_crop.dart';
 
 /// 页面内页签的液态玻璃适配层：非玻璃逐像素回落原 Material `TabBar`，
@@ -76,7 +76,7 @@ class GlassTabBar extends StatefulWidget implements PreferredSizeWidget {
   static const double glassHeight = 70;
 
   bool get _glassOn =>
-      kLiquidGlassSupported && kLiquidGlassEnabled.value && !kTvBuild;
+      kLiquidGlassSupported && kLiquidGlassEnabled.value;
 
   @override
   Size get preferredSize =>
@@ -102,7 +102,7 @@ class _GlassTabBarState extends State<GlassTabBar> {
   bool _rebuildQueued = false;
 
   bool get _glass =>
-      kLiquidGlassSupported && kLiquidGlassEnabled.value && !kTvBuild;
+      kLiquidGlassSupported && kLiquidGlassEnabled.value;
 
   @override
   void initState() {
@@ -258,6 +258,10 @@ class _GlassTabBarState extends State<GlassTabBar> {
                 ],
                 selectedIndex: index,
                 onSelected: select,
+                itemWrapper: glassTabItemWrapper(
+                  select,
+                  debugLabelOf: (i) => 'glass-tab-${widget.labels[i]}',
+                ),
                 style: glassPillStyleOf(context),
               ),
             );

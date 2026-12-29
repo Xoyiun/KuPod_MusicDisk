@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../build_flags.dart';
 
 /// 液态玻璃外观总开关：**唯一真值**，默认关闭。
 ///
@@ -168,7 +167,7 @@ void resetWindowsGlassStartupGateForTesting() {
   kLiquidGlassEnabled.value = false;
 }
 
-/// 当前构建/平台是否支持液态玻璃：Android 手机版与 Windows 桌面版，TV 排除。
+/// 当前构建/平台是否支持液态玻璃：Android（手機、平板、電視）與 Windows 桌面版。
 ///
 /// Windows 先等待原生 `firstFrameCommitted` 和当前路由首屏绘制，再等连续
 /// 700ms 无新帧才一次性启用全部玻璃控件与宿主；持续动画期间由 10 秒兜底。
@@ -179,15 +178,13 @@ void resetWindowsGlassStartupGateForTesting() {
 /// ⚠️ Windows 冷启动的偏好必须经 [setLiquidGlassEnabled] 暂存，由本文件的门控
 /// 统一放行。不要直接写 notifier，或绕过空闲计时按固定时间挂载。
 ///
-/// TV 构建恒定不支持（kTvBuild 为 const，整条玻璃链路被树摇剔除）。
 /// 平台口径与全仓既有门控一致（走 [defaultTargetPlatform]，与
 /// `isWindowsDesktop` 等同源）：真机上 Android 求值为 android、Windows 求值为
 /// windows，与 dart:io 的平台判断同源；flutter_test 默认目标平台也是 android，
 /// 玻璃分支可直接在单测里覆盖。
 bool get kLiquidGlassSupported =>
-    !kTvBuild &&
-    (defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.windows);
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.windows;
 
 /// 从当前 Material 主题推导 prism 配色：种子色取主题主色，亮度取主题亮度。
 ///

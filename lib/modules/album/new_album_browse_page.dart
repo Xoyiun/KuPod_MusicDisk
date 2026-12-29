@@ -4,7 +4,6 @@ import 'package:dpad/dpad.dart';
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
 import 'package:m3e_core/m3e_core.dart';
 import 'package:provider/provider.dart';
-import '../../core/build_flags.dart';
 import '../../core/glass/glass_mode.dart';
 import '../../core/layout/adaptive_navigator.dart';
 import '../../core/layout/bottom_chrome_scope.dart';
@@ -73,7 +72,6 @@ class _NewAlbumBrowsePageState extends State<NewAlbumBrowsePage> {
                     BottomChromeScope.playerContentBottomInsetOf(
                       context,
                       hasPlayer: hasCurrentSong &&
-                          !kTvBuild &&
                           !isDesktopLayout(context),
                     );
                 // 一次构造喂给卡片、tag、详情页三处：id 口径必须与 AlbumDetailPage

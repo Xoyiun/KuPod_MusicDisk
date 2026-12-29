@@ -87,7 +87,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Future<void> _pickAndUploadAvatar() async {
     if (_uploadingAvatar) return;
     // tv: TV 无相册选择器，头像修改引导用手机版
-    if (kTvBuild) {
+    if (isTvDevice) {
       showToast('请使用手机版修改头像');
       return;
     }
@@ -456,7 +456,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       ),
     );
     // TV：自定义 InkWell 行不是天然停点，包 DpadFocusable 单停点
-    if (kTvBuild) {
+    if (isTvDevice) {
       return DpadFocusable(
         debugLabel: 'profile-edit/birthday',
         onSelect: onTap,

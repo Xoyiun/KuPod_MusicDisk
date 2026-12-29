@@ -18,6 +18,7 @@ import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
 import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
 import 'package:kupod_musicdisk/data/models/song.dart';
 import 'package:kupod_musicdisk/modules/player/full_player_route.dart';
+import 'package:kupod_musicdisk/modules/player/player_bar_widgets.dart';
 import 'package:kupod_musicdisk/modules/player/player_cover_morph.dart';
 import 'package:kupod_musicdisk/modules/player/player_morph_scene.dart';
 import 'package:kupod_musicdisk/modules/player/secondary_mini_player.dart';
@@ -49,6 +50,14 @@ class _FakePlayer extends PlayerProvider {
 
   @override
   Duration? get duration => _duration;
+
+  final List<String> skips = [];
+
+  @override
+  Future<void> next({bool autoPlay = true}) async => skips.add('next');
+
+  @override
+  Future<void> previous({bool autoPlay = true}) async => skips.add('previous');
 
   void simulate({Song? song, bool? playing}) {
     if (song != null) _song = song;
@@ -1743,6 +1752,208 @@ void main() {
         isNull,
         reason: '上拉收尾不得被 sweep 出来的 tap 二次触发 push',
       );
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('上拉途中的收尾', () {
+    void reset() {
+      playerDragActive.value = false;
+      playerExpansion.value = 0.0;
+      publishPlayerDragOrigin(top: 0, bottom: 0);
+      activePlayerRoute = null;
+    }
+
+    setUp(reset);
+    tearDown(reset);
+
+    Future<TestGesture> pull(WidgetTester tester, double dy) async {
+      _setViewport(tester, _kPhonePortrait);
+      collapsed.value = false;
+      await tester.pumpWidget(host());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final gesture = await tester.startGesture(
+        tester.getCenter(capsule(tester)),
+      );
+      await gesture.moveBy(Offset(0, dy));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(playerDragActive.value, isTrue);
+      return gesture;
+    }
+
+    testWidgets('拖到一半播放器被移除，放開後面板仍會收回', (tester) async {
+      final gesture = await pull(tester, -300);
+      player.clearSong();
+      await tester.pump();
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(playerDragActive.value, isFalse);
+      expect(playerExpansion.value, 0.0);
+      expect(activePlayerRoute, isNull);
+    });
+
+    testWidgets('回彈途中播放器被移除，仍會收到底', (tester) async {
+      final gesture = await pull(tester, -60);
+      await gesture.moveBy(const Offset(0, 1));
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(playerExpansion.value, greaterThan(0));
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(playerDragActive.value, isFalse);
+      expect(playerExpansion.value, 0.0);
+    });
+
+    testWidgets('回彈途中再碰一下播放器，面板不會停在半途', (tester) async {
+      final gesture = await pull(tester, -60);
+      await gesture.moveBy(const Offset(0, 1));
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 20));
+      final touch = await tester.startGesture(tester.getCenter(capsule(tester)));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(playerDragActive.value, isFalse);
+      expect(playerExpansion.value, 0.0);
+      await touch.cancel();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('拖曳中按返回收掉後，手指繼續移動不會再叫出面板', (tester) async {
+      final gesture = await pull(tester, -60);
+      playerDragActive.value = false;
+      playerExpansion.value = 0.0;
+      await gesture.moveBy(const Offset(0, -200));
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(playerExpansion.value, 0.0);
+      expect(activePlayerRoute, isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('手勢方向', () {
+    void reset() {
+      playerDragActive.value = false;
+      playerExpansion.value = 0.0;
+      publishPlayerDragOrigin(top: 0, bottom: 0);
+      activePlayerRoute = null;
+      miniPlayerSwipeSwitchEnabled.value = true;
+    }
+
+    setUp(reset);
+    tearDown(reset);
+
+    // 真機一次只移動幾像素，且往上滑總帶點橫移：點擊會先放棄，橫滑識別器因為
+    // 沒有對手而自動勝出，這時不得當成切歌。
+    for (final disc in [false, true]) {
+      testWidgets('帶橫移的慢速上拉仍會展開（圓盤=$disc）', (tester) async {
+        _setViewport(tester, _kPhonePortrait);
+        collapsed.value = disc;
+        await tester.pumpWidget(host());
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        final pill = find.byKey(
+          const ValueKey('secondary-player-cover-handoff'),
+        );
+        final gesture = await tester.startGesture(tester.getCenter(pill));
+        for (var i = 0; i < 20; i++) {
+          await gesture.moveBy(const Offset(3, -4));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(playerDragActive.value, isTrue);
+        expect(playerExpansion.value, greaterThan(0));
+        await gesture.cancel();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(player.skips, isEmpty);
+        expect(playerDragActive.value, isFalse);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('帶直移的慢速橫滑是切歌，之後往上不會改成展開', (tester) async {
+      _setViewport(tester, _kPhonePortrait);
+      collapsed.value = false;
+      await tester.pumpWidget(host());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final gesture = await tester.startGesture(
+        tester.getCenter(capsule(tester)),
+      );
+      for (var i = 0; i < 40; i++) {
+        await gesture.moveBy(const Offset(-4, -2));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      for (var i = 0; i < 30; i++) {
+        await gesture.moveBy(const Offset(0, -10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(playerDragActive.value, isFalse);
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(player.skips, ['next']);
+      expect(activePlayerRoute, isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('滑動切歌', () {
+    setUp(() => miniPlayerSwipeSwitchEnabled.value = true);
+    tearDown(() => miniPlayerSwipeSwitchEnabled.value = true);
+
+    Future<void> swipe(WidgetTester tester, double dx) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(capsule(tester)),
+      );
+      // 慢速分段移動：只驗證位移門檻，不靠甩動速度。
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(Offset(dx / 10, 0));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> pumpBar(WidgetTester tester, {bool disc = false}) async {
+      _setViewport(tester, _kPhonePortrait);
+      collapsed.value = disc;
+      await tester.pumpWidget(host());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    testWidgets('向左下一首、向右上一首，歌名回到原位', (tester) async {
+      await pumpBar(tester);
+      final before = tester.getTopLeft(find.text('标题'));
+      await swipe(tester, -160);
+      expect(player.skips, ['next']);
+      await swipe(tester, 160);
+      expect(player.skips, ['next', 'previous']);
+      expect(tester.getTopLeft(find.text('标题')), before);
+      expect(activePlayerRoute, isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('位移不足、設定關閉、收成圓盤時都不切歌', (tester) async {
+      await pumpBar(tester);
+      await swipe(tester, -50);
+      expect(player.skips, isEmpty);
+
+      miniPlayerSwipeSwitchEnabled.value = false;
+      await swipe(tester, -160);
+      expect(player.skips, isEmpty);
+
+      miniPlayerSwipeSwitchEnabled.value = true;
+      await pumpBar(tester, disc: true);
+      await swipe(tester, -120);
+      expect(player.skips, isEmpty);
       await tester.pumpWidget(const SizedBox());
     });
   });

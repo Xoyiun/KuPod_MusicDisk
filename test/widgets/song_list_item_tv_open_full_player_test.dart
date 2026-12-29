@@ -1,12 +1,10 @@
 // tv: 焦点在「正在播放的歌」行上按 OK 直接进入 FullPlayer。
 //
-// 语义（kTvBuild 分支，SongListItem._tvSelectAction）：
+// 语义（isTvDevice 分支，SongListItem._tvSelectAction）：
 // - 当前播放行 OK → openFullPlayer（防重复入栈守卫在 openFullPlayer 内）；
 // - 非当前行 OK → 维持播放该行（onTap）；
 // - 多选模式 OK → 维持切换选中，不进 FullPlayer。
 //
-// 本用例在 `MD3_TV=true` 下运行（`kTvBuild` 为 const，TV 分支整段树摇剔除）：
-// `flutter test --dart-define=MD3_TV=true test/widgets/song_list_item_tv_open_full_player_test.dart`
 //
 // 入栈断言口径照抄 desktop_input_layer_test：push 后不 pumpAndSettle（本
 // harness 不铺 FullPlayer 的全套依赖），tearDown 里移除残留播放页路由。
@@ -43,6 +41,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/controlled_audio_service.dart';
 
 void main() {
+  setUp(() => debugIsTvDevice = true);
+  tearDown(() => debugIsTvDevice = false);
   TestWidgetsFlutterBinding.ensureInitialized();
 
   /// 在 FakeAsync 时区外预热桌面歌词单例。
@@ -155,7 +155,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await env.dispose(tester);
     }
-  }, skip: !kTvBuild);
+  });
 
   testWidgets('非当前行 OK：维持播放该行，不入栈播放页', (tester) async {
     final env = (await tester.runAsync(boot))!;
@@ -179,7 +179,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await env.dispose(tester);
     }
-  }, skip: !kTvBuild);
+  });
 
   testWidgets('多选模式下当前播放行 OK：切换选中，不进 FullPlayer', (tester) async {
     final env = (await tester.runAsync(boot))!;
@@ -210,7 +210,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await env.dispose(tester);
     }
-  }, skip: !kTvBuild);
+  });
 }
 
 class _TestPlayerProvider extends PlayerProvider {

@@ -612,7 +612,7 @@ class _UsbExclusiveSectionState extends State<UsbExclusiveSection> {
                 ),
                 // tv: TV 构建换 RemoteSlider——M3ESlider 自带 Focus 吞四方向键；
                 // TV 分支丢 M3ESliderDecoration 触觉参数（P-C）
-                kTvBuild
+                isTvDevice
                     ? RemoteSlider(
                         value: _usbVolume,
                         // 不传 divisions = 无级调节（无节点）

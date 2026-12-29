@@ -1143,7 +1143,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     Widget child, {
     String? debugLabel,
   }) {
-    if (!kTvBuild) return child;
+    if (!isTvDevice) return child;
     return DpadFocusable(
       debugLabel: debugLabel,
       onSelect: action,

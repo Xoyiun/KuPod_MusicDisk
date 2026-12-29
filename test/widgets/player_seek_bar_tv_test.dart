@@ -1,8 +1,8 @@
 // PlayerSeekBar 的 TV 接线与触屏回归（AGENTS §12.4 / 计划 Task 3.2）。
 //
 // 两件事分开钉：
-// 1. **TV 接线不参与手机包**：`kTvBuild` 在普通构建是 `const false`，
-//    `if (kTvBuild) return DpadFocusable(...)` 整段被 AOT 树摇剔除，
+// 1. **TV 接线不参与手机包**：`isTvDevice` 在普通构建是 `const false`，
+//    `if (isTvDevice) return DpadFocusable(...)` 整段被 AOT 树摇剔除，
 //    普通 `flutter test` 里那棵树上根本不该出现 DpadFocusable
 //    （与 test/core/remote/tv_scroll_region_test.dart 末尾那条断言同一约定）。
 // 2. **触屏行为零变化**：把 _enterAdjust 抽出来只是等价重构，
@@ -64,13 +64,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('TV 接线不进入手机包', () {
-    testWidgets('普通构建（kTvBuild=false）树里没有 DpadFocusable', (tester) async {
+    testWidgets('普通构建（isTvDevice=false）树里没有 DpadFocusable', (tester) async {
       await tester.pumpWidget(
         _harness(position: const Duration(seconds: 30), duration: _duration),
       );
 
       expect(find.byType(PlayerSeekBar), findsOneWidget);
-      // kTvBuild 为 const false：DpadFocusable 分支被树摇剔除，
+      // isTvDevice 为 const false：DpadFocusable 分支被树摇剔除，
       // 钉住「进度条的 TV 接线不参与手机包构建」这条约定。
       expect(find.byType(DpadFocusable), findsNothing);
     });

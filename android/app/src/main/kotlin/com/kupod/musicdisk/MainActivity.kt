@@ -4,7 +4,6 @@ import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PictureInPictureParams
-import android.app.UiModeManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.Context
@@ -88,7 +87,7 @@ class MainActivity : FlutterActivity() {
     private var pipChannel: MethodChannel? = null
     // 首次帧监听只注册一次（引擎复用路径 configureFlutterEngine 会再次执行）
     private var firstFrameListener: io.flutter.embedding.engine.renderer.FlutterUiDisplayListener? = null
-    // IME 代理视图（TV 构建专用；FEATURE_TV=false 时为 null）。1×1 可聚焦 child，
+    // IME 代理视图（仅电视；其余装置为 null）。1×1 可聚焦 child，
     // 作为 FlutterView 的文本编辑器语义代理。
     private var imvProxyView: TvImeProxyView? = null
 
@@ -184,7 +183,7 @@ class MainActivity : FlutterActivity() {
         @Volatile private var usbAudioPlugin: UsbAudioPlugin? = null
         @Volatile private var directPcmPlugin: DirectPcmPlugin? = null
         @Volatile private var musicHapticsPlugin: MusicHapticsPlugin? = null
-        // 系统音频 Offload 通道（TV 也注册，故独立于 FEATURE_TV 分支）
+        // 系统音频 Offload 通道（电视也注册）
         @Volatile private var audioOffloadPlugin: AudioOffloadPlugin? = null
 
         /** Activity 与 headless 服务共用自定义播放插件，避免缺 handler 和重复USB接收器。 */
@@ -221,9 +220,8 @@ class MainActivity : FlutterActivity() {
             }.onFailure {
                 Log.w("MusicHaptics", "插件注册失败：$it")
             }
-            // TV 版不编入 USB 独占/Direct PCM（BuildConfig.FEATURE_TV=false 跳过注册；
-            // release 由 R8 剥离未引用类）。类字段保留（cleanup 空跑无害）。
-            if (!BuildConfig.FEATURE_TV) {
+            // 电视不提供 USB 独占/Direct PCM。类字段保留（cleanup 空跑无害）。
+            if (!DeviceForm.isTv(context)) {
                 UsbAudioPlugin(context).also {
                     it.register(engine)
                     usbAudioPlugin = it
@@ -234,7 +232,7 @@ class MainActivity : FlutterActivity() {
                     directPcmPlugin = it
                 }
             }
-            // 系统音频 Offload 通道：放在 FEATURE_TV 判断之外——电视盒子同样走
+            // 系统音频 Offload 通道：放在电视判断之外——电视盒子同样走
             // 系统 offload，必须编入。能力探测在插件内部后台预热，注册失败仅降级
             // 该功能（音质档位退回默认），不允许影响启动。
             runCatching {
@@ -366,13 +364,13 @@ class MainActivity : FlutterActivity() {
             // 个别 ROM 可能不支持，忽略即可
         }
 
-        // IME 代理视图（TV 构建专用）：1×1 可聚焦 child（挂在 FlutterView 之内），
+        // IME 代理视图（仅电视）：1×1 可聚焦 child（挂在 FlutterView 之内），
         // 作为 FlutterView 的文本编辑器语义代理，让低内存 Android TV
         // （config_preventImeStartupUnlessTextEditor=true）肯绑定 IME 会话。
         // 形态取自 Flutter PR #193074 正文所述的生产 workaround：1×1 子 View +
         // onCheckIsTextEditor 由 Dart 标志控制 + onCreateInputConnection 委托
         // FlutterView + checkInputConnectionProxy(flutterView)=true。
-        if (BuildConfig.FEATURE_TV) {
+        if (DeviceForm.isTv(this)) {
             runCatching {
                 val flutterView = findViewById<FlutterView>(FLUTTER_VIEW_ID)
                 if (flutterView == null) {
@@ -716,25 +714,19 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        // 设备形态查询：TV 构建下 RemoteControlProvider 用 uiMode 判定是否 TV 设备。
-        // 仅 FEATURE_TV 时注册（正常构建 Dart 侧无调用方）。
-        if (BuildConfig.FEATURE_TV) {
-            MethodChannel(
-                flutterEngine.dartExecutor.binaryMessenger,
-                "com.kupod.musicdisk/device_form",
-            ).setMethodCallHandler { call, result ->
-                if (call.method == "isTv") {
-                    val uiModeManager =
-                        getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-                    result.success(
-                        uiModeManager.currentModeType ==
-                            Configuration.UI_MODE_TYPE_TELEVISION
-                    )
-                } else {
-                    result.notImplemented()
-                }
+        // 装置形态查询：Dart 侧 detectTvDevice 在 runApp 之前调用，所有装置都要应答。
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.kupod.musicdisk/device_form",
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "isTv") {
+                result.success(DeviceForm.isTv(this))
+            } else {
+                result.notImplemented()
             }
+        }
 
+        if (DeviceForm.isTv(this)) {
             // IME 代理视图通道：把 Dart 侧的「输入框持焦」信号转发给原生代理 View，
             // 让低内存 Android TV（config_preventImeStartupUnlessTextEditor=true）肯绑定
             // IME 会话（Flutter #177360）。会话修好前遥控器按键一个都到不了软键盘。

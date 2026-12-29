@@ -218,11 +218,11 @@ void main() {
 
     for (final year in [2025, 2026]) {
       created = 0;
-      // 平板横放、直放：中间 720:1560 的直式区域。
+      // 平板横放、直放：中间 9:16 的直式区域。
       for (final size in const [Size(1000, 624), Size(624, 1000)]) {
         final rect = await show(year, size);
         expect(rect.height, size.height);
-        expect(rect.width, closeTo(size.height * 720 / 1560, 0.01));
+        expect(rect.width, closeTo(size.height * 9 / 16, 0.01));
         expect(rect.center.dx, closeTo(size.width / 2, 0.01));
       }
       // 9:16 与更窄的手机照常铺满。

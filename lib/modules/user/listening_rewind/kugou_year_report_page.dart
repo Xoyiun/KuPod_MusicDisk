@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -18,16 +19,12 @@ import 'kugou_year_report.dart';
 
 const String _viewType = 'com.kupod.musicdisk/year_report';
 
-/// 各年的网页都按这个尺寸的直式手机设计。
-const double _designRatio = 720 / 1560;
-
-/// 网页在 [available] 里应占的大小；比 9:16 宽时收成置中的直式区域，
-/// 否则有的年份会错位，有的会把内容转 90 度。
+/// 网页在 [available] 里应占的大小；最宽到 9:16，再宽就置中留边。
+///
+/// 网页按直式手机设计，更宽时有的年份会错位，有的会把内容转 90 度。
 @visibleForTesting
 Size kugouYearReportPageSize(Size available) =>
-    available.width <= available.height * 9 / 16
-    ? available
-    : Size(available.height * _designRatio, available.height);
+    Size(min(available.width, available.height * 9 / 16), available.height);
 
 /// 打开原版年报；网页由原生视图显示，返回与分享由这里处理。
 class KugouYearReportPage extends StatefulWidget {

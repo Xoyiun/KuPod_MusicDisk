@@ -67,6 +67,44 @@ Map<String, dynamic> _yearData() => {
   },
 };
 
+/// 2025 年的格式，同样取自当年报告页的脚本。
+Map<String, dynamic> _yearData2025() => {
+  'login_days': 210,
+  'play_all': {'play_time': 7300, 'play_cnt': 456},
+  'top1_singer': {
+    'singer_name': '甲',
+    'singer_pic': 'https://img/{size}/a.jpg',
+    'play_time': 900,
+    'song_cnt': 30,
+  },
+  'moth_dur': [
+    {'month': 1, 'singer_name': '甲'},
+    {'month': '12', 'singer_name': '丙', 'singer_pic': 'c.jpg'},
+    {'month': 3},
+  ],
+  'year_play_list': [
+    {
+      'num': 66,
+      'song_info': {'songname': '歌一', 'author_name': '甲', 'mixsongid': 1},
+    },
+    {
+      'song_info': {'songname': '歌二', 'author_name': '乙'},
+    },
+  ],
+  'top10_album': [
+    {'album_name': '专辑', 'singer_name': '甲', 'play_time': 300},
+  ],
+  'first_song': {
+    'first_play_time': '2025-01-01 00:10:00',
+    'song_info': {'songname': '歌二', 'author_name': '乙'},
+  },
+  'play_loop_day': {
+    'date': '2025-05-06',
+    'play_cnt': 12,
+    'song_info': {'songname': '歌一', 'author_name': '甲'},
+  },
+};
+
 class _Paths extends PathProviderPlatform {
   _Paths(this.root);
 
@@ -106,6 +144,35 @@ void main() {
     expect(report.replay!.plays, 9);
   });
 
+  test('2025 年的格式也能转换，没有提供的内容留空', () {
+    final rewind = listeningRewindFromKugouReport(_yearData2025(), 2025)!;
+    final report = rewind.report!;
+    expect(rewind.label, '2025 年');
+    expect(report.minutes, 7300);
+    expect(report.songs, 456);
+    expect(report.days, 210);
+    expect(report.artists, 0);
+    // 只有收听分钟数，不能当成播放次数。
+    expect(rewind.topArtists.map((e) => (e.key, e.value)), [('甲', 0)]);
+    expect(rewind.artistArtwork['甲'], 'https://img/400/a.jpg');
+    expect(rewind.topAlbums.single.plays, 0);
+    expect(rewind.tracks.map((t) => (t.track.title, t.plays)), [
+      ('歌一', 66),
+      ('歌二', 0),
+    ]);
+    expect(report.monthlyTopArtists, {1: '甲', 12: '丙'});
+    expect(report.firstPlay!.day, DateTime(2025));
+    expect(report.replay!.day, DateTime(2025, 5, 6));
+    expect(report.replay!.plays, 12);
+
+    expect(
+      listeningRewindFromKugouReport({
+        'play_all': {'play_time': 0},
+      }, 2025),
+      isNull,
+    );
+  });
+
   test('只有总数也能显示，没有总数则不采用', () {
     final rewind = listeningRewindFromKugouReport({
       'play_all': {
@@ -119,7 +186,7 @@ void main() {
   });
 
   test('每年的官方入口都有代号与酷狗官方地址', () {
-    expect(kugouYearReportEditions, contains(2026));
+    expect(kugouYearReportEditions.keys, containsAll([2025, 2026]));
     for (final edition in kugouYearReportEditions.values) {
       expect(edition.code, isNotEmpty);
       expect(Uri.parse(edition.page).host, 'activity.kugou.com');
@@ -195,7 +262,7 @@ void main() {
       expect(requests.length, 2);
 
       File('${dir.path}/reports/8_2024.json').writeAsStringSync('{"year_data":{"a":1}}');
-      expect(await store().load(2025), isNull);
+      expect(await store().load(2023), isNull);
       expect(await store().load(2024), {'a': 1});
       expect(requests.length, 2);
       expect(await store().isLoggedIn(), isTrue);

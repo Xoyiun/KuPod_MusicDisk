@@ -1,7 +1,7 @@
 /// 酷狗概念版年度听歌报告：读取、存档与转换。
 ///
 /// 报告接口随每年的活动页变化，活动结束后可能关闭，所以第一次读到就按账号与
-/// 年份存成本机文件，之后只读存档。字段含义取自 2026 年报告页的脚本；缺少的
+/// 年份存成本机文件，之后只读存档。字段含义取自各年报告页的脚本；缺少的
 /// 分项直接省略，不影响其余内容。
 library;
 
@@ -25,6 +25,10 @@ const Map<int, KugouYearReportEdition> kugouYearReportEditions = {
   2026: (
     code: 'v2026_young',
     page: 'https://activity.kugou.com/2026/v-849a26a6/index.html',
+  ),
+  2025: (
+    code: 'v2025_young',
+    page: 'https://activity.kugou.com/report2026/v-4b1c22c0/index.html',
   ),
 };
 
@@ -192,6 +196,10 @@ ListeningRewind? listeningRewindFromKugouReport(
   Map<String, dynamic> data,
   int year,
 ) {
+  // 只有 2026 年起的报告分 A/B 面，用它区分两种格式。
+  if (_map(data['play_all'])?.containsKey('a_info') != true) {
+    return _rewindFrom2025(data, year);
+  }
   final all = _section(data, 'play_all');
   final minutes = _int(all?['play_duration_m']);
   final songs = _int(all?['play_song_cnt']);
@@ -277,6 +285,77 @@ ListeningRewind? listeningRewindFromKugouReport(
       songs: songs,
       artists: _int(all?['play_singer_cnt']),
       days: _int(all?['play_days']),
+      monthlyTopArtists: monthlyTopArtists,
+      firstPlay: firstTrack == null || firstDay == null
+          ? null
+          : ListeningFirstPlay(firstTrack, firstDay),
+      replay:
+          loopTrack != null &&
+              loopDay != null &&
+              loopPlays >= ListeningYearReport.minimumReplays
+          ? ListeningReplay(loopTrack, loopDay, loopPlays)
+          : null,
+    ),
+  );
+}
+
+/// 2025 年的格式：没有歌手总数与歌手排行，歌手与专辑只有收听分钟数。
+ListeningRewind? _rewindFrom2025(Map<String, dynamic> data, int year) {
+  final all = _map(data['play_all']);
+  final minutes = _int(all?['play_time']);
+  final songs = _int(all?['play_cnt']);
+  if (minutes <= 0 && songs <= 0) return null;
+
+  final artwork = <String, String?>{};
+  final singer = _map(data['top1_singer']);
+  final singerName = _text(singer?['singer_name']);
+  if (singerName.isNotEmpty) {
+    artwork[singerName] = _picture(singer?['singer_pic']);
+  }
+  final monthlyTopArtists = <int, String>{};
+  for (final item in _list(data['moth_dur'])) {
+    final month = _month(item['month']);
+    final name = _text(item['singer_name']);
+    if (month == null || name.isEmpty) continue;
+    monthlyTopArtists[month] = name;
+    artwork[name] ??= _picture(item['singer_pic']);
+  }
+
+  final tracks = <ListeningTrackTotal>[];
+  for (final item in _list(data['year_play_list'])) {
+    final track = _track(item['song_info']);
+    if (track == null) continue;
+    tracks.add(ListeningTrackTotal(track: track, plays: _int(item['num'])));
+  }
+
+  final first = _map(data['first_song']);
+  final firstTrack = _track(first?['song_info']);
+  final firstDay = _date(first?['first_play_time']);
+  final loop = _map(data['play_loop_day']);
+  final loopTrack = _track(loop?['song_info']);
+  final loopDay = _date(loop?['last_time']) ?? _date(loop?['date']);
+  final loopPlays = _int(loop?['play_cnt']);
+
+  return ListeningRewind(
+    label: '$year 年',
+    tracks: tracks,
+    topArtists: [if (singerName.isNotEmpty) MapEntry(singerName, 0)],
+    artistArtwork: artwork,
+    topAlbums: [
+      for (final item in _list(data['top10_album']))
+        if (_text(item['album_name']).isNotEmpty)
+          ListeningAlbumTotal(
+            album: _text(item['album_name']),
+            artist: _text(item['singer_name']),
+            artwork: _picture(item['album_pic']),
+            plays: 0,
+          ),
+    ],
+    report: ListeningYearReport(
+      year: year,
+      minutes: minutes,
+      songs: songs,
+      days: _int(data['login_days']),
       monthlyTopArtists: monthlyTopArtists,
       firstPlay: firstTrack == null || firstDay == null
           ? null

@@ -637,6 +637,14 @@ pub fn year_report_query(
     query
 }
 
+/// 年报数据接口：2025 年的页面与后来的年份不是同一个。
+pub fn year_report_path(biz: &str) -> &'static str {
+    match biz {
+        "v2025_young" => "/inventory2018/v1/user_year/get_data",
+        _ => "/inventory2018/v1/user_year/get_youth_data",
+    }
+}
+
 /// /youth/year/report（概念版年度听歌报告，仅限本人登录态）。
 pub fn handle_year_report(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, ModuleResponse> {
     let c = concept::cred(q);
@@ -651,7 +659,7 @@ pub fn handle_year_report(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, Module
         return Err(concept::bad_request("缺少 biz：年度听歌报告的活动代号。"));
     }
     let clienttime = ((crate::cache::now_epoch_secs() * 1000.0) as i64).to_string();
-    let path = "/inventory2018/v1/user_year/get_youth_data";
+    let path = year_report_path(&biz);
     let o = crate::request::RequestOptions::new(path)
         .get(path)
         .base_url("https://gateway.kugou.com")

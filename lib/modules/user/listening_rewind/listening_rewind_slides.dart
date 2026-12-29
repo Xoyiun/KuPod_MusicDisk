@@ -171,7 +171,8 @@ class _RewindSlide extends StatelessWidget {
             _StatGrid(
               stats: [
                 (report!.songs, '歌曲'),
-                (report.artists, '艺术家'),
+                // 2025 年的报告没有歌手总数。
+                if (report.artists > 0) (report.artists, '艺术家'),
                 (report.days, '有音乐的天数'),
               ],
               format: _formatNumber,

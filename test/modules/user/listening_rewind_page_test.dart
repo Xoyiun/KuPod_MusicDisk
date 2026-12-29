@@ -243,7 +243,12 @@ void main() {
     await createReportDir(tester);
     await openSheet(tester, reportDir: reportDir);
     expect(tester.takeException(), isNull);
-    for (final name in ['rewind_week', 'rewind_all_time', 'rewind_year_2026']) {
+    for (final name in [
+      'rewind_week',
+      'rewind_all_time',
+      'rewind_year_2026',
+      'rewind_year_2025',
+    ]) {
       expect(key(name).hitTestable(), findsOneWidget);
     }
     expect(key('kugou_report_2026').hitTestable(), findsNothing);
@@ -254,6 +259,7 @@ void main() {
     await tester.tap(toggle.first);
     await tester.pumpAndSettle();
     expect(key('kugou_report_2026').hitTestable(), findsOneWidget);
+    expect(key('kugou_report_2025').hitTestable(), findsOneWidget);
     expect(key('rewind_week').hitTestable(), findsNothing);
     // 切换后按钮不能跳走。
     expect(

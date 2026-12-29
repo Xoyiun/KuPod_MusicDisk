@@ -80,7 +80,7 @@ class ListeningFirstPlay {
   final DateTime day;
 }
 
-/// 酷狗年度报告独有的内容；缺失的数字为 0。
+/// 酷狗年度报告独有的内容；报告没有提供的数字为 0。
 ///
 /// 报告的排行只含前几名，所以全年总数不能从排行推算。
 class ListeningYearReport {

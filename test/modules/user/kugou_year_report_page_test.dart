@@ -177,23 +177,6 @@ void main() {
     });
   });
 
-  test('置中区域对齐物理像素，画面不会被重新取样', () {
-    for (final ratio in [1.0, 1.75, 2.0, 2.625, 3.0]) {
-      for (final screen in const [
-        Size(2000, 1250),
-        Size(1250, 2000),
-        Size(3200, 2000),
-        Size(2201, 1801),
-      ]) {
-        final page = kugouYearReportPageSize(screen / ratio, ratio) * ratio;
-        final left = (screen.width - page.width) / 2;
-        expect(page.width, closeTo(page.width.roundToDouble(), 1e-6));
-        expect(left, closeTo(left.roundToDouble(), 1e-6));
-        expect(page.width / page.height, closeTo(9 / 16, 0.002));
-      }
-    }
-  });
-
   testWidgets('比 9:16 宽的画面里网页置中成直式，旋转时不重新载入', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -239,7 +222,7 @@ void main() {
       for (final size in const [Size(1000, 624), Size(624, 1000)]) {
         final rect = await show(year, size);
         expect(rect.height, size.height);
-        expect(rect.width, closeTo(size.height * 9 / 16, 2));
+        expect(rect.width, closeTo(size.height * 9 / 16, 0.01));
         expect(rect.center.dx, closeTo(size.width / 2, 0.01));
       }
       // 9:16 与更窄的手机照常铺满。

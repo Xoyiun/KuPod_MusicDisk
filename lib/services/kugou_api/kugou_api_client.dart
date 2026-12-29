@@ -97,7 +97,8 @@ class KugouApiClient {
           // 4xx/5xx 业务错误（如未登录）仍然代表网络可达
           if (_isConnectionError(e)) {
             networkReachable.value = false;
-            if (_isLocalApiUri(e.requestOptions.uri)) {
+            if (_isLocalApiUri(e.requestOptions.uri) &&
+                _isLocalServerUnreachable(e)) {
               KugouApiClient.onLocalServerUnavailable?.call();
             }
           }
@@ -123,6 +124,15 @@ class KugouApiClient {
         e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.sendTimeout ||
         e.type == DioExceptionType.receiveTimeout;
+  }
+
+  /// 請求是否根本沒送到本地服務。
+  ///
+  /// 等待回應逾時不算：連線已建立、請求已送出，慢的是上游（Rust 端等上游最長
+  /// 20 秒，比這裡的 15 秒久）。若當成服務故障，會把健康的服務標成不可用，
+  /// 讓同時進行的其他請求全部直接失敗。
+  static bool _isLocalServerUnreachable(DioException e) {
+    return _isConnectionError(e) && e.type != DioExceptionType.receiveTimeout;
   }
 
   late final Dio _dio;

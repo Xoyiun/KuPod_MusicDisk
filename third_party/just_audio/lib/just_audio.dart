@@ -1451,6 +1451,22 @@ class AudioPlayer {
     }
   }
 
+  /// MD3Music fork：读取前台、音量、焦点与输出设备等系统状态，仅供诊断日志。
+  /// 非 Android 或平台未就绪时返回 null。
+  Future<Map<String, Object?>?> getPlaybackEnvironment() async {
+    if (_disposed || !_isAndroid()) return null;
+    if (_id == null ||
+        _platformValue == null ||
+        _platformValue is _IdleAudioPlayer) return null;
+    try {
+      final channel = MethodChannel('com.ryanheise.just_audio.methods.$_id');
+      return await channel
+          .invokeMapMethod<String, Object?>('getPlaybackEnvironment');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// MD3Music fork（D2b）：由焦点 owner 代发一次「只申请焦点、不改播放状态」的
   /// 请求；不触发 setPlayWhenReady，也不会把已暂停的旧歌放响。
   Future<void> reacquireOwnerFocus() async {

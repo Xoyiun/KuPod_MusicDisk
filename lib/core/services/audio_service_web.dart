@@ -83,6 +83,12 @@ class AudioService {
   /// 与 io 端对齐：上层注册的自动恢复回调（Web 端无音频焦点，不会触发）。
   Future<void> Function()? autoResumeRequest;
 
+  /// 与 io 端对齐：Web 端没有可记录的系统播放状态。
+  Future<void> logPlaybackEnvironment(
+    String stage, {
+    bool onlyIfChanged = false,
+  }) async {}
+
   /// 与 io 端对齐：用户恢复淡入前的状态清理（Web 端无 duck 状态，空操作）。
   void prepareUserResumeFade() {}
   int beginUserResumeFadeVolumeGuard() => 0;

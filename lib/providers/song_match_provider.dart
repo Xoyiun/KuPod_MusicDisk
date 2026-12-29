@@ -137,14 +137,15 @@ class SongMatchProvider extends ChangeNotifier {
     int pagesize = 30,
   }) async {
     if (keywords.trim().isEmpty) return const [];
+    return (await _search(keywords, pagesize: pagesize))?.songs ?? const [];
+  }
+
+  /// 回傳 null 代表請求失敗；有回應但沒有候選時為空清單。
+  Future<KugouSearchResult?> _search(String keywords, {required int pagesize}) {
     final override = debugSearchOverride;
-    if (override != null) {
-      final result = await override(keywords);
-      return result?.songs ?? const [];
-    }
-    final result = await KugouApiClient()
+    if (override != null) return override(keywords);
+    return KugouApiClient()
         .search(keywords.trim(), pagesize: pagesize, type: 'song');
-    return result?.songs ?? const [];
   }
 
   /// 曲库变化（扫描完成/恢复）后触发自动匹配。引擎已运行时忽略。
@@ -162,6 +163,10 @@ class SongMatchProvider extends ChangeNotifier {
     if (_autoMatching) return;
     await runAutoMatch(songs: cloudSongs);
   }
+
+  /// 連續幾首搜尋請求失敗就結束本輪：多半是斷線或上游故障，繼續逐首嘗試只會
+  /// 每首都等到逾時。未嘗試的歌曲沒有冷卻，下次觸發時再試。
+  static const int _maxConsecutiveSearchFailures = 3;
 
   /// 全库自动匹配入口（启动延迟触发 / 扫描完成 / 设置页「立即匹配」）。
   ///
@@ -203,10 +208,12 @@ class SongMatchProvider extends ChangeNotifier {
     _autoMatchDone = 0;
     if (!_disposed) notifyListeners();
 
+    var consecutiveFailures = 0;
     for (var i = 0; i < pending.length; i++) {
       if (_cancelRequested || _disposed) break;
       try {
-        await _autoMatchOne(pending[i]);
+        final answered = await _autoMatchOne(pending[i]);
+        consecutiveFailures = answered ? 0 : consecutiveFailures + 1;
       } catch (_) {
         // 单首失败不中断整轮；留待下轮冷却后重试
         try {
@@ -215,6 +222,7 @@ class SongMatchProvider extends ChangeNotifier {
       }
       _autoMatchDone = i + 1;
       if (!_disposed) notifyListeners();
+      if (consecutiveFailures >= _maxConsecutiveSearchFailures) break;
       if (!_cancelRequested && i < pending.length - 1) {
         // 限速：逐首间隔，避免连续请求挤占在线体验
         await Future.delayed(const Duration(milliseconds: 500));
@@ -235,20 +243,23 @@ class SongMatchProvider extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> _autoMatchOne(Song song) async {
+  /// 回傳 false 代表搜尋請求失敗：沒有得到答案，不記嘗試時間，避免被冷卻 7 天。
+  Future<bool> _autoMatchOne(Song song) async {
     final keyword = buildSearchKeyword(song);
     if (keyword.isEmpty) {
       await _repository.markAttempted(song.id);
-      return;
+      return true;
     }
-    final candidates = await searchCandidates(keyword, pagesize: 10);
-    final best = pickBestCandidate(song, candidates);
+    final result = await _search(keyword, pagesize: 10);
+    if (result == null) return false;
+    final best = pickBestCandidate(song, result.songs);
     if (best == null) {
       await _repository.markAttempted(song.id);
     } else {
       // pickBestCandidate 已把候选封装成 SongMatchInfo（source=auto）
       await _repository.put(best);
     }
+    return true;
   }
 
   @override

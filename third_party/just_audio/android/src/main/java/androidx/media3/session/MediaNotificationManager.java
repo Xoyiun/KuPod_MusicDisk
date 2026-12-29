@@ -281,11 +281,20 @@ import java.util.concurrent.TimeoutException;
     for (MediaSession session : sessions) {
       @Nullable MediaController controller = getConnectedControllerForSession(session);
       // A session that was just added has no connected controller yet.
-      if (controller == null || controller.getPlayWhenReady()) {
+      if (isExpectedToPlay(controller, session.getPlayer())) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * The controller learns about a player change asynchronously. Playback that was just started is
+   * only visible on the player itself; relying on the controller alone would leave the foreground
+   * at that moment, and Android 12+ refuses to re-enter it from the background.
+   */
+  /* package */ static boolean isExpectedToPlay(@Nullable Player controller, Player player) {
+    return controller == null || controller.getPlayWhenReady() || player.getPlayWhenReady();
   }
 
   /** Removes the notification and leaves the foreground now, until playback starts again. */

@@ -612,6 +612,13 @@ fn stop_joins_listener_without_waiting_for_slow_request_body() {
     use std::time::Instant;
 
     let _guard = SERVER_LOCK.lock().unwrap();
+    // 計數是全域的：其他測試連酷狗的請求可能在客戶端放棄後仍未結束（上游逾時
+    // 20 秒），不先等它歸零就會被誤認成本測試的請求。
+    let drain_deadline = Instant::now() + Duration::from_secs(25);
+    while kugou_server::server::active_request_count() != 0 && Instant::now() < drain_deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(kugou_server::server::active_request_count(), 0);
     let port = 18086;
     let dir = std::env::temp_dir()
         .join("kugou_smoke_slow_request_stop")
@@ -620,9 +627,11 @@ fn stop_joins_listener_without_waiting_for_slow_request_body() {
     assert_eq!(kugou_server::server::start(port, dir), Some(port));
 
     let mut client = TcpStream::connect(("127.0.0.1", port)).expect("connect to server");
+    // 用不存在的路由：斷線後伺服器會以空 body 繼續處理，若是 /login 就會真的連到
+    // 酷狗，回應超過 2 秒時測試便偶發失敗。body 在路由比對前讀取，測試目的不變。
     client
         .write_all(
-            b"POST /login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n",
+            b"POST /nonexistent HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n",
         )
         .expect("send headers without completing body");
 

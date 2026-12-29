@@ -124,7 +124,7 @@ jobs:
           fi
 
       # ============================================================
-      # 2. 解析版本号（从 git tag 派生，自动递增 versionCode）
+      # 2. 解析版本号与 versionCode（都从 git tag 派生）
       # ============================================================
       - name: Resolve version from tag
         id: version
@@ -137,34 +137,16 @@ jobs:
           fi
           VERSION=${TAG#v}   # e.g. 3.3.0
 
-          # versionCode 以「tag 快照的 pubspec.yaml」为准：发布脚本
-          # （scripts/md3.ps1 full-export -Tag）打 tag 前会把 "version: X.Y.Z+N"
-          # 写成与 tag 一致且 N 已递增，这里直接沿用 —— 这样 CI 产物与本地打包
-          # （tasks/android.ps1 / debug-build.yml / flutter build apk）版本号完全一致。
-          # 兜底水位：手动推 tag 且 pubspec 没跟着递增时，取「其他历史 tag 的最大
-          # N + 1」，避免 versionCode 回退导致覆盖安装失败。
-          code_of() {
-            git show "$1:pubspec.yaml" 2>/dev/null \
-              | grep -E '^version:' | head -1 | grep -oE '\+[0-9]+' | tr -d '+' || true
-          }
-
-          TAG_CODE=$(code_of "$TAG")
-          OTHER_MAX=$(git tag --list 'v*' \
-            | grep -v "^${TAG}$" \
-            | while read t; do code_of "$t"; done \
-            | sort -n | tail -1)
-          FLOOR=$(( ${OTHER_MAX:-0} + 1 ))
-
-          if [ -n "$TAG_CODE" ] && [ "$TAG_CODE" -ge "$FLOOR" ]; then
-            VERSION_CODE=$TAG_CODE
-          else
-            VERSION_CODE=$FLOOR
-            if [ -n "$TAG_CODE" ]; then
-              echo "WARN: tag 快照 pubspec 的 versionCode=$TAG_CODE 低于历史水位 $FLOOR，已抬升（发版前应让 pubspec 版本号递增）"
-            else
-              echo "WARN: tag 快照 pubspec 未解析出 versionCode，回退到历史水位 $FLOOR"
-            fi
-          fi
+          # versionCode = 3000 + 這個標籤依版本排序的位置，不讀 pubspec。
+          # 從 3000 起算：v1.6.1 以前的標準版是 arm64 分包，Flutter 會加 2000，
+          # 實際為 2002；改成通用包後不再加，基數必須更高才能覆蓋安裝。
+          # 用位置而非標籤總數，重建舊標籤時才不會拿到比新版還高的號碼。
+          # 版本標籤不可刪除，否則後續號碼會倒退。
+          # 「-」換成「~」是讓 sort -V 把 v1.8.0-beta.1 排在 v1.8.0 之前。
+          POSITION=$( { git tag --list 'v*'; echo "$TAG"; } \
+            | sed 's/-/~/' | sort -uV \
+            | grep -nxF -- "${TAG/-/\~}" | cut -d: -f1)
+          VERSION_CODE=$(( 3000 + POSITION ))
 
           FULL_VERSION="${VERSION}+${VERSION_CODE}"
           echo "tag=$TAG"             >> "$GITHUB_OUTPUT"
@@ -288,6 +270,7 @@ jobs:
             --build-name=${{ steps.version.outputs.version }} \
             --build-number=${{ steps.version.outputs.versionCode }} \
             --obfuscate --split-debug-info=build/symbols/std
+      # 不用 --split-per-abi：分包會讓建置號再加 2000，跟標準版對不上。
       - name: Flutter build Apple Music package APK (lite flavor, arm64-v8a, Impeller)
         run: |
           set -euo pipefail
@@ -295,14 +278,14 @@ jobs:
           lite_apk="$apk_dir/app-lite-release.apk"
           lite_backup="$RUNNER_TEMP/app-lite-release.apk"
           cp "$lite_apk" "$lite_backup"
-          flutter build apk --release --flavor lite --split-per-abi --target-platform android-arm64 \
+          flutter build apk --release --flavor lite --target-platform android-arm64 \
             --android-project-arg=md3ApplicationId=com.apple.android.music \
             --android-project-arg=md3EnableImpeller=true \
             --dart-define=APP_VERSION=${{ steps.version.outputs.version }} \
             --build-name=${{ steps.version.outputs.version }} \
             --build-number=${{ steps.version.outputs.versionCode }} \
             --obfuscate --split-debug-info=build/symbols/am-arm64
-          mv "$apk_dir/app-arm64-v8a-lite-release.apk" "$apk_dir/app-apple-music-arm64-v8a-release.apk"
+          mv "$lite_apk" "$apk_dir/app-apple-music-arm64-v8a-release.apk"
           mv "$lite_backup" "$lite_apk"
 
       # ============================================================

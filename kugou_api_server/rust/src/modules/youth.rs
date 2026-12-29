@@ -445,6 +445,10 @@ pub fn handle_listen_level_rank(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, 
     ctx.send(&o)
 }
 
+/// 概念版听歌历史云同步的 `type`（1=概念版手机端），上传与拉取必须一致。
+/// 曾改为 31；31 随 v1.5.1 的 .so 生效后，实机读写都回 20010。
+const PLAYHISTORY_TYPE: i64 = 1;
+
 /// youth_playhistory_upload.js → /youth/playhistory/upload（听歌历史云同步上传）。
 ///
 /// 客户端每批最多 100 首，按批串行发送以免断点（bp）乱序；多批时合并
@@ -547,7 +551,7 @@ pub fn handle_playhistory_upload(q: &Value, ctx: &Ctx) -> Result<ModuleResponse,
         ));
     }
 
-    let dev_type = concept::int_or(q, "type", 31);
+    let dev_type = concept::int_or(q, "type", PLAYHISTORY_TYPE);
     let mut uploaded_mix_ids: Vec<Value> = Vec::new();
     let mut upload_result: Vec<Value> = Vec::new();
     let mut last: Option<ModuleResponse> = None;
@@ -678,7 +682,7 @@ pub fn handle_playhistory_get(q: &Value, ctx: &Ctx) -> Result<ModuleResponse, Mo
     }
     let clienttime = concept::client_time_secs();
     let mut query = concept::base_query(q, clienttime);
-    query.insert("type".into(), json!(concept::int_or(q, "type", 31)));
+    query.insert("type".into(), json!(concept::int_or(q, "type", PLAYHISTORY_TYPE)));
     query.insert("userid".into(), json!(uid));
     query.insert("token".into(), json!(c.token));
     if let Some(bp) = q.get("bp").map(|v| match v {

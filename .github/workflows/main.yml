@@ -75,6 +75,11 @@ jobs:
           fi
           echo "公开树校验通过：无非公开目录/受限权限/本地配置"
 
+      # .so 是入庫檔，發版不重編。原始碼改了卻沒重編就會發布舊邏輯，
+      # 所以在建立標籤之前先擋下。
+      - name: Verify Rust library is up to date
+        run: bash kugou_api_server/rust/source_hash.sh --check
+
         # ============================================================
       # 1.2 手动触发时校验 tag 格式，不存在则自动创建并推送
       #     放在公开树校验之后，确保未通过校验时不会误推标签；
@@ -220,14 +225,6 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-${{ runner.os }}-
-
-      # ============================================================
-      # 4.5 验证 jniLibs 存在（Rust .so 已入库）
-      # ============================================================
-      - name: Verify native libraries
-        run: |
-          echo "jniLibs/:"
-          ls -lh android/app/src/main/jniLibs/*/libkugou_server.so 2>/dev/null || echo "  WARNING: libkugou_server.so not found"
 
       # ============================================================
       # 5. 下载持久化 release keystore

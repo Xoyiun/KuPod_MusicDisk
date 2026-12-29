@@ -4,7 +4,7 @@
 #
 #   ./source_hash.sh            # 印出目前原始碼的雜湊
 #   ./source_hash.sh --write    # 重編後記錄雜湊（build_android.sh 會自動呼叫）
-#   ./source_hash.sh --check    # 雜湊與記錄不符時失敗
+#   ./source_hash.sh --check    # 雜湊與記錄不符，或缺少任一架構的 .so 時失敗
 #
 set -euo pipefail
 
@@ -26,6 +26,13 @@ case "${1:-}" in
   "") current ;;
   --write) current > "$RECORD"; echo "已記錄 $(cat "$RECORD")" ;;
   --check)
+    for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+      so="android/app/src/main/jniLibs/$abi/libkugou_server.so"
+      if [ ! -s "$so" ]; then
+        echo "缺少 $so，請重編四個架構（推送到功能分支會由 CI 自動重編）。" >&2
+        exit 1
+      fi
+    done
     if [ "$(current)" != "$(tr -d '\r\n' < "$RECORD" 2>/dev/null || true)" ]; then
       echo "libkugou_server.so 與 Rust 原始碼不一致，請重編四個架構（推送到功能分支會由 CI 自動重編）。" >&2
       exit 1

@@ -138,7 +138,7 @@ void main() {
       var calls = 0;
       SongMatchProvider.debugSearchOverride = (keywords) async {
         calls++;
-        return null;
+        return KugouSearchResult(songs: const [], total: 0);
       };
       final song = _local();
 
@@ -152,6 +152,53 @@ void main() {
       // force 忽略冷却
       await provider.runAutoMatch(songs: [song], force: true);
       expect(calls, 2);
+    });
+
+    test('搜尋請求失敗不記冷卻，下一輪會再試', () async {
+      final provider = SongMatchProvider(autoStartOnCreate: false);
+      final song = _local();
+      SongMatchProvider.debugSearchOverride = (keywords) async => null;
+
+      await provider.runAutoMatch(songs: [song]);
+      expect(SongMatchRepository().get(song.id)?.attemptedAt ?? 0, 0);
+
+      SongMatchProvider.debugSearchOverride = (keywords) async =>
+          KugouSearchResult(songs: [_candidate(hash: 'h_retry')], total: 1);
+      await provider.runAutoMatch(songs: [song]);
+      expect(SongMatchRepository().isMatched(song.id), isTrue);
+    });
+
+    test('連續請求失敗時結束本輪，未嘗試的歌曲不進冷卻', () async {
+      final provider = SongMatchProvider(autoStartOnCreate: false);
+      final songs = [for (var i = 0; i < 6; i++) _local(title: '歌$i.mp3')];
+      var calls = 0;
+      SongMatchProvider.debugSearchOverride = (keywords) async {
+        calls++;
+        return null;
+      };
+
+      await provider.runAutoMatch(songs: songs);
+
+      expect(calls, 3);
+      expect(provider.autoMatching, isFalse);
+      for (final song in songs) {
+        expect(SongMatchRepository().get(song.id)?.attemptedAt ?? 0, 0);
+      }
+    });
+
+    test('中間有成功回應就重新計算連續失敗', () async {
+      final provider = SongMatchProvider(autoStartOnCreate: false);
+      final songs = [for (var i = 0; i < 5; i++) _local(title: '歌$i.mp3')];
+      var calls = 0;
+      SongMatchProvider.debugSearchOverride = (keywords) async {
+        calls++;
+        return calls == 3
+            ? KugouSearchResult(songs: const [], total: 0)
+            : null;
+      };
+
+      await provider.runAutoMatch(songs: songs);
+      expect(calls, 5);
     });
 
     test('dismissed 的歌曲自动匹配永不触碰', () async {

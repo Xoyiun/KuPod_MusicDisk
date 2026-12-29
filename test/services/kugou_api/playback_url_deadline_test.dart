@@ -113,6 +113,38 @@ void main() {
     expect(requests, 1);
     expect(failures, [PlaybackUrlLocalFailure.serverUnavailable]);
   });
+
+  group('本地服務不可用通知', () {
+    late int notified;
+    late void Function()? original;
+
+    setUp(() {
+      notified = 0;
+      original = KugouApiClient.onLocalServerUnavailable;
+      KugouApiClient.onLocalServerUnavailable = () => notified++;
+      client.updateBaseUrl('http://127.0.0.1:8080');
+    });
+    tearDown(() => KugouApiClient.onLocalServerUnavailable = original);
+
+    Future<void> searchFailingWith(DioExceptionType type) async {
+      client.dio.httpClientAdapter = _ConnectionErrorAdapter(
+        onRequest: () => requests++,
+        type: type,
+      );
+      expect(await client.search('fixture'), isNull);
+      expect(requests, 1);
+    }
+
+    test('等待回應逾時不通知：服務仍在，只是上游慢', () async {
+      await searchFailingWith(DioExceptionType.receiveTimeout);
+      expect(notified, 0);
+    });
+
+    test('連不上服務才通知重連', () async {
+      await searchFailingWith(DioExceptionType.connectionError);
+      expect(notified, 1);
+    });
+  });
 }
 
 class _HangingAdapter implements HttpClientAdapter {
@@ -176,9 +208,13 @@ class _StatusAdapter implements HttpClientAdapter {
 }
 
 class _ConnectionErrorAdapter implements HttpClientAdapter {
-  _ConnectionErrorAdapter({required this.onRequest});
+  _ConnectionErrorAdapter({
+    required this.onRequest,
+    this.type = DioExceptionType.connectionError,
+  });
 
   final void Function() onRequest;
+  final DioExceptionType type;
 
   @override
   Future<ResponseBody> fetch(
@@ -190,7 +226,7 @@ class _ConnectionErrorAdapter implements HttpClientAdapter {
     return Future<ResponseBody>.error(
       DioException(
         requestOptions: options,
-        type: DioExceptionType.connectionError,
+        type: type,
       ),
     );
   }

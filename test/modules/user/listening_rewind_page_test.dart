@@ -4,6 +4,7 @@ import 'dart:io';
 // 页面用 material_ui 的 Scaffold/AppBar（其本地化检查认自家类型），测试宿主
 // 必须同样用 material_ui 的 MaterialApp（不 import flutter/material）。
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -235,7 +236,7 @@ void main() {
     );
   });
 
-  testWidgets('选单：KuPod 有七天、永久与年份，右上角切到官方', (tester) async {
+  testWidgets('选单：酷播音碟有七天、永久与年份，右上角切到官方', (tester) async {
     // 窄屏也要放得下标题与切换按钮。
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -253,7 +254,15 @@ void main() {
     }
     expect(key('kugou_report_2026').hitTestable(), findsNothing);
 
-    expect(find.text('KuPod').hitTestable(), findsWidgets);
+    expect(find.text('酷播音碟').hitTestable(), findsWidgets);
+    // 标题要留在一行里，不能被按钮挤成两行。
+    final title = tester.renderObject<RenderParagraph>(find.text('收听回顾'));
+    expect(
+      title.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 4),
+      ).map((box) => box.top).toSet(),
+      hasLength(1),
+    );
     final toggle = find.text('官方').hitTestable();
     final before = tester.getCenter(toggle.first);
     expect(before.dx, greaterThan(160));
@@ -333,7 +342,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('年份打开 KuPod 年报', (tester) async {
+  testWidgets('年份打开酷播音碟年报', (tester) async {
     await createReportDir(tester);
     await openSheet(tester, reportDir: reportDir);
     await tester.tap(key('rewind_year_2026'));

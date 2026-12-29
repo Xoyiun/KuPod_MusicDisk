@@ -52,7 +52,7 @@ class _OfficialReport extends _RewindChoice {
 /// 读取一份回顾；酷狗没有给出数据时返回 null。
 typedef ListeningRewindLoader = Future<ListeningRewind?> Function();
 
-/// 打开入口：先选择 KuPod 或官方回顾，再全屏播放。
+/// 打开入口：先选择酷播音碟或官方回顾，再全屏播放。
 ///
 /// [officialPages] 表示能否显示酷狗原版页面，默认按平台判断。
 Future<void> showListeningRewind(
@@ -132,7 +132,7 @@ Future<ListeningRewind?> _loadRanking(
   );
 }
 
-/// 回顾选单：右上角在 KuPod 与官方之间切换。
+/// 回顾选单：右上角在酷播音碟与官方之间切换。
 class _RewindSheet extends StatefulWidget {
   const _RewindSheet({
     required this.official,
@@ -209,17 +209,22 @@ class _RewindSheetState extends State<_RewindSheet> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      '收听回顾',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    // 窄屏被切换按钮挤到时缩小，不折成两行。
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '收听回顾',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
                   if (widget.official)
                     M3EToggleButtonGroup(
                       actions: const [
-                        M3EToggleButtonGroupAction(label: Text('KuPod')),
+                        M3EToggleButtonGroupAction(label: Text('酷播音碟')),
                         M3EToggleButtonGroupAction(label: Text('官方')),
                       ],
                       selectedIndex: _tab,

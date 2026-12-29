@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 import 'package:kupod_musicdisk/modules/user/listening_rewind/kugou_year_report.dart';
-import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind.dart';
 
 /// 字段结构取自 2026 年报告页脚本；没有真实响应样本，数值为构造数据。
 Map<String, dynamic> _yearData() => {
@@ -84,29 +83,27 @@ class _Paths extends PathProviderPlatform {
 }
 
 void main() {
-  final range = ListeningRewindRange.of(
-    ListeningRewindPeriod.year,
-    DateTime(2026, 12, 29),
-  );
-
   test('报告转换：总数、排行、月度歌手、第一首歌与单曲循环', () {
-    final rewind = listeningRewindFromKugouReport(_yearData(), range)!;
+    final rewind = listeningRewindFromKugouReport(_yearData(), 2026)!;
+    final report = rewind.report!;
     expect(rewind.isEmpty, isFalse);
-    expect(rewind.report!.minutes, 12345);
-    expect(rewind.songCount, 678);
-    expect(rewind.artistCount, 90);
-    expect(rewind.activeDays, 300);
+    expect(rewind.label, '2026 年');
+    expect(report.minutes, 12345);
+    expect(report.songs, 678);
+    expect(report.artists, 90);
+    expect(report.days, 300);
+    expect(report.activeDayShare, 82);
     expect(rewind.topArtists.map((e) => (e.key, e.value)), [
       ('甲', 80),
       ('乙', 60),
     ]);
-    expect(rewind.summary.artistArtwork['甲'], 'https://img/400/a.jpg');
-    expect(rewind.summary.tracks.map((t) => t.track.title), ['歌一', '歌二']);
+    expect(rewind.artistArtwork['甲'], 'https://img/400/a.jpg');
+    expect(rewind.tracks.map((t) => t.track.title), ['歌一', '歌二']);
     expect(rewind.topAlbums.single.plays, 25);
-    expect(rewind.year!.monthlyTopArtists, {1: '甲', 12: '丙'});
-    expect(rewind.year!.firstPlay!.day, DateTime(2026, 1, 2));
-    expect(rewind.replay!.day, DateTime(2026, 3, 4));
-    expect(rewind.replay!.plays, 9);
+    expect(report.monthlyTopArtists, {1: '甲', 12: '丙'});
+    expect(report.firstPlay!.day, DateTime(2026, 1, 2));
+    expect(report.replay!.day, DateTime(2026, 3, 4));
+    expect(report.replay!.plays, 9);
   });
 
   test('只有总数也能显示，没有总数则不采用', () {
@@ -115,10 +112,10 @@ void main() {
         'a_info': {'play_duration_m': 10},
       },
       'year_song': 'unexpected',
-    }, range)!;
-    expect(rewind.summary.tracks, isEmpty);
-    expect(rewind.year!.firstPlay, isNull);
-    expect(listeningRewindFromKugouReport(const {}, range), isNull);
+    }, 2026)!;
+    expect(rewind.tracks, isEmpty);
+    expect(rewind.report!.firstPlay, isNull);
+    expect(listeningRewindFromKugouReport(const {}, 2026), isNull);
   });
 
   test('每年的官方入口都有代号与酷狗官方地址', () {
@@ -201,10 +198,10 @@ void main() {
       expect(await store().load(2025), isNull);
       expect(await store().load(2024), {'a': 1});
       expect(requests.length, 2);
-      expect(await store().years(), unorderedEquals([2026, 2024]));
+      expect(await store().isLoggedIn(), isTrue);
 
       account = null;
-      expect(await store().years(), isEmpty);
+      expect(await store().isLoggedIn(), isFalse);
       expect(await store().load(2026), isNull);
     });
 

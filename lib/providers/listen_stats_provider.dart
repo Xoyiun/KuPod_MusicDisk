@@ -67,23 +67,7 @@ class ListenStatsProvider extends ChangeNotifier {
   String? _historyCacheKey() {
     final uid = _lastUserid?.trim() ?? '';
     if (uid.isEmpty) return null;
-    return _historyCacheKeyOf(uid, _historyReadSource);
-  }
-
-  static String _historyCacheKeyOf(String userid, String source) =>
-      '${_historyCachePrefix}_${userid}_$source';
-
-  /// 只读本机已有的云端历史缓存，不发起网络请求；没有缓存时返回空列表。
-  static Future<List<KugouHistoryEntry>> readCachedHistory({
-    required String userid,
-    required String source,
-  }) async {
-    final uid = userid.trim();
-    if (uid.isEmpty) return const [];
-    final raw = await SyncCache.read(_historyCacheKeyOf(uid, source));
-    if (raw == null || raw.isEmpty) return const [];
-    final decoded = jsonDecode(raw);
-    return decoded is Map ? _decodeHistoryEntries(decoded) : const [];
+    return '${_historyCachePrefix}_${uid}_$_historyReadSource';
   }
 
   static List<KugouHistoryEntry> _decodeHistoryEntries(

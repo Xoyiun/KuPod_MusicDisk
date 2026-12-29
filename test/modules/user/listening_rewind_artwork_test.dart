@@ -6,11 +6,6 @@ import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind_a
 
 void main() {
   ListeningRewind buildRewind() {
-    final range = ListeningRewindRange.of(
-      ListeningRewindPeriod.year,
-      DateTime(2026, 1, 10),
-      year: 2025,
-    );
     final onlineA = ListeningTrack(
       key: '歌A',
       title: '歌A',
@@ -35,24 +30,31 @@ void main() {
       artwork: null,
       songId: 'local_0001',
     );
-    final summary = ListeningSummary(
-      plays: 10,
+    return ListeningRewind(
+      label: '2025 年',
       tracks: [
         ListeningTrackTotal(track: onlineA, plays: 5),
         ListeningTrackTotal(track: onlineB, plays: 3),
         ListeningTrackTotal(track: local, plays: 2),
       ],
-      artists: const {'甲': 600000, '乙': 300000},
+      topArtists: const [MapEntry('甲', 7), MapEntry('乙', 3)],
+      topAlbums: const [
+        ListeningAlbumTotal(album: '专辑A', artist: '甲', plays: 7),
+        ListeningAlbumTotal(
+          album: '专辑B',
+          artist: '乙',
+          artwork: 'stale-cover',
+          plays: 3,
+        ),
+      ],
       artistArtwork: const {'甲': null, '乙': 'stale-cover'},
-      days: const {'2025-01-02': 900000},
-    );
-    return ListeningRewind.compute(
-      range: range,
-      summary: summary,
-      previousPlays: 0,
-      replay: ListeningReplay(onlineA, DateTime(2025, 1, 2), 5),
-      year: ListeningYearDetails(
+      updatedOn: '2025-01-03',
+      report: ListeningYearReport(
+        year: 2025,
+        minutes: 10,
+        monthlyTopArtists: const {1: '甲'},
         firstPlay: ListeningFirstPlay(local, DateTime(2025, 1, 2)),
+        replay: ListeningReplay(onlineA, DateTime(2025, 1, 2), 5),
       ),
     );
   }
@@ -96,19 +98,24 @@ void main() {
       'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
     ]);
     final tracks = {
-      for (final total in enriched.summary.tracks)
+      for (final total in enriched.tracks)
         total.track.title: total.track.artwork,
     };
     expect(tracks['歌A'], 'online-a');
     expect(tracks['歌B'], 'online-b');
     expect(tracks['本地曲'], 'history-local');
-    expect(enriched.summary.artistArtwork['甲'], 'avatar-甲');
-    expect(enriched.summary.artistArtwork['乙'], 'avatar-乙');
+    expect(enriched.artistArtwork['甲'], 'avatar-甲');
+    expect(enriched.artistArtwork['乙'], 'avatar-乙');
     final albums = {for (final a in enriched.topAlbums) a.album: a.artwork};
     expect(albums['专辑A'], 'online-a');
     expect(albums['专辑B'], 'online-b');
-    expect(enriched.replay?.track.artwork, 'online-a');
-    expect(enriched.year?.firstPlay?.track.artwork, 'history-local');
+    expect(enriched.report?.replay?.track.artwork, 'online-a');
+    expect(enriched.report?.firstPlay?.track.artwork, 'history-local');
+    // 补封面只换图片，其余内容原样保留。
+    expect(enriched.label, '2025 年');
+    expect(enriched.updatedOn, '2025-01-03');
+    expect(enriched.report?.minutes, 10);
+    expect(enriched.report?.monthlyTopArtists, {1: '甲'});
   });
 
   test('离线时仅用历史兜底，在线失败不影响原有封面', () async {
@@ -136,14 +143,14 @@ void main() {
     final enriched = await resolver.enrich(buildRewind());
     expect(detailsCalled, isTrue);
     final tracks = {
-      for (final total in enriched.summary.tracks)
+      for (final total in enriched.tracks)
         total.track.title: total.track.artwork,
     };
     expect(tracks['歌A'], 'search-cover-a');
     expect(tracks['歌B'], 'stale-cover');
     expect(tracks['本地曲'], 'history-local');
-    expect(enriched.summary.artistArtwork['甲'], 'search-cover-a');
-    expect(enriched.summary.artistArtwork['乙'], 'stale-cover');
+    expect(enriched.artistArtwork['甲'], 'search-cover-a');
+    expect(enriched.artistArtwork['乙'], 'stale-cover');
 
     detailsCalled = false;
     var avatarCalled = false;
@@ -168,6 +175,6 @@ void main() {
     expect(detailsCalled, isFalse);
     expect(searchCalled, isFalse);
     expect(avatarCalled, isFalse);
-    expect(unchanged.summary.tracks.first.track.artwork, isNull);
+    expect(unchanged.tracks.first.track.artwork, isNull);
   });
 }

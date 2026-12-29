@@ -10,79 +10,18 @@
 //   flutter test test/modules/user/listening_rewind_page_tv_test.dart \
 //     --dart-define=MD3_TV=true
 
-import 'dart:io';
-
 import 'package:dpad/dpad.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:kupod_musicdisk/core/build_flags.dart';
-import 'package:kupod_musicdisk/data/db/listen_stats_db.dart';
-import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind_artwork.dart';
 import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind_page.dart';
-import 'package:kupod_musicdisk/modules/user/listening_rewind/listening_rewind_source.dart';
-import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
-import '../../test_helpers/fake_secure_storage.dart';
+import '../../test_helpers/rewind_fixtures.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
-
-  late Directory tmpDir;
-  late String dbPath;
-  late ListenStatsDb db;
-  late ListeningRewindArtworkResolver artworkResolver;
-
-  final now = DateTime.now();
-  final year = now.year;
-
-  setUp(() async {
-    SharedPreferences.setMockInitialValues({});
-    installFakeSecureStorage();
-    final client = KugouApiClient();
-    await client.clearCookies();
-    tmpDir = await Directory.systemTemp.createTemp('wrapped_page_tv_test');
-    dbPath = '${tmpDir.path}${Platform.pathSeparator}listen_stats.db';
-    db = ListenStatsDb(dbPath: dbPath);
-    artworkResolver = ListeningRewindArtworkResolver(
-      historyLoader: () async => const [],
-      onlineEnabled: () => false,
-    );
-  });
-
-  tearDown(() async {
-    await db.close();
-    uninstallFakeSecureStorage();
-    try {
-      await tmpDir.delete(recursive: true);
-    } catch (_) {
-      // 清理失败不影响测试结论
-    }
-  });
-
-  Future<void> seedCurrentYear() async {
-    await db.insertRecord(
-      title: '晴天',
-      artist: '周杰伦',
-      album: '叶惠美',
-      playedMs: 600000,
-      playedAt: DateTime(year, 1, 2, 12).millisecondsSinceEpoch,
-      valid: true,
-    );
-    await db.insertRecord(
-      title: '稻香',
-      artist: '周杰伦',
-      album: '魔杰座',
-      playedMs: 600000,
-      playedAt: DateTime(year, 2, 3, 12).millisecondsSinceEpoch,
-      valid: true,
-    );
-  }
 
   Future<void> pumpUntil(
     WidgetTester tester,
@@ -105,7 +44,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         builder: Dpad.wrap(theme: const DpadThemeData()),
-        home: ListeningRewindPage(source: LocalListeningRewindSource(db), artworkResolver: artworkResolver),
+        home: ListeningRewindPage(
+          load: () async => yearRewind(),
+          artworkResolver: offlineArtworkResolver(),
+        ),
       ),
     );
     await tester.pump();
@@ -131,7 +73,6 @@ void main() {
 
   group('非 TV 构建（普通 flutter test）', () {
     testWidgets('裸 Focus 不含 TV 停点，桌面键盘左右键翻页', (tester) async {
-      await tester.runAsync(seedCurrentYear);
       await pumpWidgetPage(tester);
       await pumpUntil(
         tester,
@@ -144,7 +85,7 @@ void main() {
 
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       expect(currentPage(tester), closeTo(1, 0.001));
-      expect(find.text('你播放了'), findsOneWidget);
+      expect(find.text('你收听了'), findsOneWidget);
 
       await pressKey(tester, LogicalKeyboardKey.arrowLeft);
       expect(currentPage(tester), closeTo(0, 0.001));
@@ -157,7 +98,6 @@ void main() {
 
   group('TV 构建（MD3_TV=true）', () {
     testWidgets('autofocus 落故事区（无焦点死区），左右键翻页', (tester) async {
-      await tester.runAsync(seedCurrentYear);
       await pumpWidgetPage(tester);
       await pumpUntil(
         tester,
@@ -168,14 +108,13 @@ void main() {
 
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       expect(currentPage(tester), closeTo(1, 0.001));
-      expect(find.text('你播放了'), findsOneWidget);
+      expect(find.text('你收听了'), findsOneWidget);
 
       await pressKey(tester, LogicalKeyboardKey.arrowLeft);
       expect(currentPage(tester), closeTo(0, 0.001));
     });
 
     testWidgets('OK 键翻到下一页', (tester) async {
-      await tester.runAsync(seedCurrentYear);
       await pumpWidgetPage(tester);
       await pumpUntil(
         tester,
@@ -184,7 +123,7 @@ void main() {
 
       await pressKey(tester, LogicalKeyboardKey.select);
       expect(currentPage(tester), closeTo(1, 0.001));
-      expect(find.text('你播放了'), findsOneWidget);
+      expect(find.text('你收听了'), findsOneWidget);
     });
   }, skip: !kTvBuild);
 }

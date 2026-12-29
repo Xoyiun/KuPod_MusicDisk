@@ -17,7 +17,7 @@ import 'listening_rewind.dart';
 /// 某一年的官方报告：活动代号 [code] 与原版网页地址 [page]。
 typedef KugouYearReportEdition = ({String code, String page});
 
-/// 每年一个官方入口，每一项都会出现在时间段选择里。
+/// 有报告的年份，每一项都会出现在回顾选单里。
 ///
 /// 新一年的报告上线后在这里追加一行；代号与地址取自当年的活动页，不要推测。
 /// 往年的项目要保留，已存档的报告靠它继续打开。
@@ -99,29 +99,8 @@ class KugouYearReportStore {
     '${Uri.encodeComponent(account)}_$year.json',
   );
 
-  /// 当前账号已存档或目前可读取的报告年份。
-  Future<List<int>> years() async {
-    final account = await _account();
-    if (account == null) return const [];
-    final result = <int>{...kugouYearReportEditions.keys};
-    try {
-      final dir = await _directory();
-      if (await dir.exists()) {
-        final prefix = '${Uri.encodeComponent(account)}_';
-        await for (final entry in dir.list()) {
-          final name = entry.uri.pathSegments.last;
-          if (!name.startsWith(prefix) || !name.endsWith('.json')) continue;
-          final year = int.tryParse(
-            name.substring(prefix.length, name.length - '.json'.length),
-          );
-          if (year != null) result.add(year);
-        }
-      }
-    } catch (e) {
-      debugPrint('[YearReport] 读取存档列表失败 err=$e');
-    }
-    return result.toList();
-  }
+  /// 酷狗的回顾数据都需要登录。
+  Future<bool> isLoggedIn() async => await _account() != null;
 
   /// [year] 的 `year_data`；未登录、当年没有报告或读取失败时返回 null。
   Future<Map<String, dynamic>?> load(int year) async =>
@@ -208,19 +187,15 @@ class KugouYearReportStore {
   }
 }
 
-/// 把报告内容转换成回顾；没有全年总数时返回 null，由调用方改用本机记录。
+/// 把 [year] 的报告内容转换成回顾；没有全年总数时返回 null。
 ListeningRewind? listeningRewindFromKugouReport(
   Map<String, dynamic> data,
-  ListeningRewindRange range,
+  int year,
 ) {
   final all = _section(data, 'play_all');
-  final totals = ListeningReportTotals(
-    minutes: _int(all?['play_duration_m']),
-    songs: _int(all?['play_song_cnt']),
-    artists: _int(all?['play_singer_cnt']),
-    days: _int(all?['play_days']),
-  );
-  if (totals.minutes <= 0 && totals.songs <= 0) return null;
+  final minutes = _int(all?['play_duration_m']);
+  final songs = _int(all?['play_song_cnt']);
+  if (minutes <= 0 && songs <= 0) return null;
 
   final artwork = <String, String?>{};
   final artists = <String, int>{};
@@ -283,15 +258,10 @@ ListeningRewind? listeningRewindFromKugouReport(
   final loopPlays = _int(special?['loop_cnt']);
 
   return ListeningRewind(
-    range: range,
-    summary: ListeningSummary(
-      plays: 0,
-      tracks: tracks,
-      artists: artists,
-      artistArtwork: artwork,
-      days: const {},
-    ),
+    label: '$year 年',
+    tracks: tracks,
     topArtists: topArtists,
+    artistArtwork: artwork,
     topAlbums: [
       if (albumName.isNotEmpty)
         ListeningAlbumTotal(
@@ -301,19 +271,23 @@ ListeningRewind? listeningRewindFromKugouReport(
           plays: _int(album?['play_cnt']),
         ),
     ],
-    replay:
-        loopTrack != null &&
-            loopDay != null &&
-            loopPlays >= ListeningRewind.minimumReplays
-        ? ListeningReplay(loopTrack, loopDay, loopPlays)
-        : null,
-    year: ListeningYearDetails(
+    report: ListeningYearReport(
+      year: year,
+      minutes: minutes,
+      songs: songs,
+      artists: _int(all?['play_singer_cnt']),
+      days: _int(all?['play_days']),
       monthlyTopArtists: monthlyTopArtists,
       firstPlay: firstTrack == null || firstDay == null
           ? null
           : ListeningFirstPlay(firstTrack, firstDay),
+      replay:
+          loopTrack != null &&
+              loopDay != null &&
+              loopPlays >= ListeningYearReport.minimumReplays
+          ? ListeningReplay(loopTrack, loopDay, loopPlays)
+          : null,
     ),
-    report: totals,
   );
 }
 

@@ -18,15 +18,14 @@ import 'kugou_year_report.dart';
 
 const String _viewType = 'com.kupod.musicdisk/year_report';
 
-/// 不会处理横屏的网页按这个尺寸设计，宽高比超过 [_widestRatio] 就没有对应排版：
-/// 正文按高度缩放，背景与顶部按钮却按宽度放大，两者对不上。
+/// 各年的网页都按这个尺寸的直式手机设计。
 const double _designRatio = 720 / 1560;
-const double _widestRatio = 1040 / 1560;
 
-/// 网页在 [available] 里应占的大小；太宽时收成置中的直式区域。
+/// 网页在 [available] 里应占的大小；比 9:16 宽时收成置中的直式区域，
+/// 否则有的年份会错位，有的会把内容转 90 度。
 @visibleForTesting
-Size kugouYearReportPageSize(Size available, {required bool adaptsToWide}) =>
-    adaptsToWide || available.width <= available.height * _widestRatio
+Size kugouYearReportPageSize(Size available) =>
+    available.width <= available.height * 9 / 16
     ? available
     : Size(available.height * _designRatio, available.height);
 
@@ -145,12 +144,7 @@ class _KugouYearReportPageState extends State<KugouYearReportPage> {
         child: LayoutBuilder(
           builder: (context, constraints) => Center(
             child: SizedBox.fromSize(
-              size: kugouYearReportPageSize(
-                constraints.biggest,
-                adaptsToWide:
-                    kugouYearReportEditions[widget.report.year]?.adaptsToWide ??
-                    true,
-              ),
+              size: kugouYearReportPageSize(constraints.biggest),
               child: AndroidView(
                 viewType: _viewType,
                 layoutDirection: TextDirection.ltr,

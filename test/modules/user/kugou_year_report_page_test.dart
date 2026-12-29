@@ -177,7 +177,7 @@ void main() {
     });
   });
 
-  testWidgets('不会处理横屏的网页在宽画面里置中成直式，旋转时不重新载入', (tester) async {
+  testWidgets('比 9:16 宽的画面里网页置中成直式，旋转时不重新载入', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final messenger = tester.binding.defaultBinaryMessenger;
     var created = 0;
@@ -216,26 +216,21 @@ void main() {
       return tester.getRect(find.byType(AndroidView));
     }
 
-    // 平板横放：中间 720:1560 的直式区域。
-    final wide = await show(2025, const Size(1000, 624));
-    expect(wide.height, 624);
-    expect(wide.width, closeTo(288, 0.01));
-    expect(wide.center.dx, closeTo(500, 0.01));
-    // 直放与手机照常铺满。
-    expect(
-      await show(2025, const Size(624, 1000)),
-      const Rect.fromLTWH(0, 0, 624, 1000),
-    );
-    expect(created, 1);
-    expect(
-      await show(2025, const Size(400, 870)),
-      const Rect.fromLTWH(0, 0, 400, 870),
-    );
-    // 2026 年的网页会自己转向，不受影响。
-    expect(
-      await show(2026, const Size(1000, 624)),
-      const Rect.fromLTWH(0, 0, 1000, 624),
-    );
+    for (final year in [2025, 2026]) {
+      created = 0;
+      // 平板横放、直放：中间 720:1560 的直式区域。
+      for (final size in const [Size(1000, 624), Size(624, 1000)]) {
+        final rect = await show(year, size);
+        expect(rect.height, size.height);
+        expect(rect.width, closeTo(size.height * 720 / 1560, 0.01));
+        expect(rect.center.dx, closeTo(size.width / 2, 0.01));
+      }
+      // 9:16 与更窄的手机照常铺满。
+      for (final size in const [Size(450, 800), Size(400, 870)]) {
+        expect(await show(year, size), Offset.zero & size);
+      }
+      expect(created, 1);
+    }
     debugDefaultTargetPlatformOverride = null;
   });
 

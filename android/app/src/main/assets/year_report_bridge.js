@@ -58,7 +58,6 @@
   }, true);
 
   // 当前页的标识（序号-页名-面）；加载页与翻页动画中返回空串。
-  // 画面宽大于高时网页会把内容转 90 度，标识后面再加上「 rotated」。
   window.__kupodPage = function () {
     try {
       var root = document.querySelector('[class*="Container_wrap"]');
@@ -72,8 +71,7 @@
         if (!page || page.name === 'loading' || window.animating) return '';
         var side = (state.readingCursorByPage || {})[page.name];
         var index = ('0' + state.animateIndex).slice(-2);
-        var rotated = document.querySelector('[data-yrs-rotated="1"]');
-        return index + '-' + page.name + (side ? '-' + side : '') + (rotated ? ' rotated' : '');
+        return index + '-' + page.name + (side ? '-' + side : '');
       }
     } catch (e) {}
     return '';

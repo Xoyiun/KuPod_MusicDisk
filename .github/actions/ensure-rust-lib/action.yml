@@ -1,6 +1,11 @@
 name: Ensure Rust library is up to date
 description: 入庫的 libkugou_server.so 過期或缺少任一架構時，當場重編四個架構再繼續打包。
 
+outputs:
+  rebuilt:
+    description: 這次是否重編過（true / false）
+    value: ${{ steps.stale.outputs.stale }}
+
 runs:
   using: composite
   steps:
@@ -11,7 +16,7 @@ runs:
         if bash kugou_api_server/rust/source_hash.sh --check; then
           echo "stale=false" >> "$GITHUB_OUTPUT"
         else
-          echo "::warning::入庫的 libkugou_server.so 已過期或缺檔，這次改用當場重編的版本。倉庫裡的檔案不會更新，請另開功能分支重編。"
+          echo "::warning::入庫的 libkugou_server.so 已過期或缺檔，這次改用當場重編的版本。倉庫裡的檔案仍是舊的，需要合併重編後的 .so。"
           echo "stale=true" >> "$GITHUB_OUTPUT"
         fi
 

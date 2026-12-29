@@ -52,7 +52,7 @@ class _OfficialReport extends _RewindChoice {
 /// 读取一份回顾；酷狗没有给出数据时返回 null。
 typedef ListeningRewindLoader = Future<ListeningRewind?> Function();
 
-/// 打开入口：先选择自定义或官方回顾，再全屏播放。
+/// 打开入口：先选择 KuPod 或官方回顾，再全屏播放。
 ///
 /// [officialPages] 表示能否显示酷狗原版页面，默认按平台判断。
 Future<void> showListeningRewind(
@@ -132,7 +132,7 @@ Future<ListeningRewind?> _loadRanking(
   );
 }
 
-/// 回顾选单：右上角在自定义与官方之间切换。
+/// 回顾选单：右上角在 KuPod 与官方之间切换。
 class _RewindSheet extends StatefulWidget {
   const _RewindSheet({
     required this.official,
@@ -219,7 +219,7 @@ class _RewindSheetState extends State<_RewindSheet> {
                   if (widget.official)
                     M3EToggleButtonGroup(
                       actions: const [
-                        M3EToggleButtonGroupAction(label: Text('自定义')),
+                        M3EToggleButtonGroupAction(label: Text('KuPod')),
                         M3EToggleButtonGroupAction(label: Text('官方')),
                       ],
                       selectedIndex: _tab,

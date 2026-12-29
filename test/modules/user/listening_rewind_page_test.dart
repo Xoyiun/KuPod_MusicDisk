@@ -235,7 +235,7 @@ void main() {
     );
   });
 
-  testWidgets('选单：自定义有七天、永久与年份，右上角切到官方', (tester) async {
+  testWidgets('选单：KuPod 有七天、永久与年份，右上角切到官方', (tester) async {
     // 窄屏也要放得下标题与切换按钮。
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -253,6 +253,7 @@ void main() {
     }
     expect(key('kugou_report_2026').hitTestable(), findsNothing);
 
+    expect(find.text('KuPod').hitTestable(), findsWidgets);
     final toggle = find.text('官方').hitTestable();
     final before = tester.getCenter(toggle.first);
     expect(before.dx, greaterThan(160));
@@ -332,7 +333,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('年份打开自定义年报', (tester) async {
+  testWidgets('年份打开 KuPod 年报', (tester) async {
     await createReportDir(tester);
     await openSheet(tester, reportDir: reportDir);
     await tester.tap(key('rewind_year_2026'));

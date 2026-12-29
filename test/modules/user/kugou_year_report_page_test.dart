@@ -177,6 +177,68 @@ void main() {
     });
   });
 
+  testWidgets('不会处理横屏的网页在宽画面里置中成直式，旋转时不重新载入', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var created = 0;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+      call,
+    ) async {
+      if (call.method == 'create') return ++created;
+      if (call.method == 'resize') return call.arguments;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        null,
+      ),
+    );
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Future<Rect> show(int year, Size size) async {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: KugouYearReportPage(
+            key: ValueKey(year),
+            report: KugouYearReportDocument(
+              year: year,
+              url: report.url,
+              account: report.account,
+              dataPath: report.dataPath,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.getRect(find.byType(AndroidView));
+    }
+
+    // 平板横放：中间 720:1560 的直式区域。
+    final wide = await show(2025, const Size(1000, 624));
+    expect(wide.height, 624);
+    expect(wide.width, closeTo(288, 0.01));
+    expect(wide.center.dx, closeTo(500, 0.01));
+    // 直放与手机照常铺满。
+    expect(
+      await show(2025, const Size(624, 1000)),
+      const Rect.fromLTWH(0, 0, 624, 1000),
+    );
+    expect(created, 1);
+    expect(
+      await show(2025, const Size(400, 870)),
+      const Rect.fromLTWH(0, 0, 400, 870),
+    );
+    // 2026 年的网页会自己转向，不受影响。
+    expect(
+      await show(2026, const Size(1000, 624)),
+      const Rect.fromLTWH(0, 0, 1000, 624),
+    );
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('退到后台通知网页；返回先补存当前页；存图没回应时再按一次只退一层', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final messenger = tester.binding.defaultBinaryMessenger;

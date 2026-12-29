@@ -15,7 +15,13 @@ import '../../../services/kugou_api/kugou_api_client.dart';
 import 'listening_rewind.dart';
 
 /// 某一年的官方报告：活动代号 [code] 与原版网页地址 [page]。
-typedef KugouYearReportEdition = ({String code, String page});
+///
+/// [adaptsToWide] 表示网页自己会处理横屏；不会的要由 App 放进直式区域。
+typedef KugouYearReportEdition = ({
+  String code,
+  String page,
+  bool adaptsToWide,
+});
 
 /// 有报告的年份，每一项都会出现在回顾选单里。
 ///
@@ -25,10 +31,12 @@ const Map<int, KugouYearReportEdition> kugouYearReportEditions = {
   2026: (
     code: 'v2026_young',
     page: 'https://activity.kugou.com/2026/v-849a26a6/index.html',
+    adaptsToWide: true,
   ),
   2025: (
     code: 'v2025_young',
     page: 'https://activity.kugou.com/report2026/v-4b1c22c0/index.html',
+    adaptsToWide: false,
   ),
 };
 
@@ -412,9 +420,7 @@ DateTime? _date(Object? value) {
     );
     return DateTime(at.year, at.month, at.day);
   }
-  final match = RegExp(
-    r'(\d{4})\D?(\d{1,2})\D?(\d{1,2})',
-  ).firstMatch(text);
+  final match = RegExp(r'(\d{4})\D?(\d{1,2})\D?(\d{1,2})').firstMatch(text);
   if (match == null) return null;
   final month = int.parse(match[2]!);
   final day = int.parse(match[3]!);

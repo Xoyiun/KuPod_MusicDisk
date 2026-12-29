@@ -18,6 +18,18 @@ import 'kugou_year_report.dart';
 
 const String _viewType = 'com.kupod.musicdisk/year_report';
 
+/// 不会处理横屏的网页按这个尺寸设计，宽高比超过 [_widestRatio] 就没有对应排版：
+/// 正文按高度缩放，背景与顶部按钮却按宽度放大，两者对不上。
+const double _designRatio = 720 / 1560;
+const double _widestRatio = 1040 / 1560;
+
+/// 网页在 [available] 里应占的大小；太宽时收成置中的直式区域。
+@visibleForTesting
+Size kugouYearReportPageSize(Size available, {required bool adaptsToWide}) =>
+    adaptsToWide || available.width <= available.height * _widestRatio
+    ? available
+    : Size(available.height * _designRatio, available.height);
+
 /// 打开原版年报；网页由原生视图显示，返回与分享由这里处理。
 class KugouYearReportPage extends StatefulWidget {
   const KugouYearReportPage({super.key, required this.report});
@@ -129,21 +141,36 @@ class _KugouYearReportPageState extends State<KugouYearReportPage> {
       ),
       child: ColoredBox(
         color: Colors.black,
-        child: AndroidView(
-          viewType: _viewType,
-          layoutDirection: TextDirection.ltr,
-          creationParams: <String, Object>{
-            'url': widget.report.url,
-            'userId': widget.report.account,
-            'dataPath': widget.report.dataPath,
-            'archivePath': widget.report.archivePath,
-            'statusBarHeight': MediaQuery.viewPaddingOf(context).top,
-          },
-          creationParamsCodec: const StandardMessageCodec(),
-          gestureRecognizers: {
-            Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-          },
-          onPlatformViewCreated: _onViewCreated,
+        // 旋转时只改大小、不换结构，网页才不会重新载入。
+        child: LayoutBuilder(
+          builder: (context, constraints) => Center(
+            child: SizedBox.fromSize(
+              size: kugouYearReportPageSize(
+                constraints.biggest,
+                adaptsToWide:
+                    kugouYearReportEditions[widget.report.year]?.adaptsToWide ??
+                    true,
+              ),
+              child: AndroidView(
+                viewType: _viewType,
+                layoutDirection: TextDirection.ltr,
+                creationParams: <String, Object>{
+                  'url': widget.report.url,
+                  'userId': widget.report.account,
+                  'dataPath': widget.report.dataPath,
+                  'archivePath': widget.report.archivePath,
+                  'statusBarHeight': MediaQuery.viewPaddingOf(context).top,
+                },
+                creationParamsCodec: const StandardMessageCodec(),
+                gestureRecognizers: {
+                  Factory<OneSequenceGestureRecognizer>(
+                    EagerGestureRecognizer.new,
+                  ),
+                },
+                onPlatformViewCreated: _onViewCreated,
+              ),
+            ),
+          ),
         ),
       ),
     ),

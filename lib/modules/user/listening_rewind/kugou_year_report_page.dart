@@ -3,7 +3,6 @@ library;
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -22,9 +21,14 @@ const String _viewType = 'com.kupod.musicdisk/year_report';
 /// 网页在 [available] 里应占的大小；最宽到 9:16，再宽就置中留边。
 ///
 /// 网页按直式手机设计，更宽时有的年份会错位，有的会把内容转 90 度。
+/// 宽度与两侧留边都取整数个物理像素，否则整个画面会被重新取样而变糊。
 @visibleForTesting
-Size kugouYearReportPageSize(Size available) =>
-    Size(min(available.width, available.height * 9 / 16), available.height);
+Size kugouYearReportPageSize(Size available, double pixelRatio) {
+  final full = (available.width * pixelRatio).round();
+  final width = (available.height * pixelRatio * 9 / 16).floor();
+  if (width >= full) return available;
+  return Size((width - (full - width) % 2) / pixelRatio, available.height);
+}
 
 /// 打开原版年报；网页由原生视图显示，返回与分享由这里处理。
 class KugouYearReportPage extends StatefulWidget {
@@ -141,7 +145,10 @@ class _KugouYearReportPageState extends State<KugouYearReportPage> {
         child: LayoutBuilder(
           builder: (context, constraints) => Center(
             child: SizedBox.fromSize(
-              size: kugouYearReportPageSize(constraints.biggest),
+              size: kugouYearReportPageSize(
+                constraints.biggest,
+                MediaQuery.devicePixelRatioOf(context),
+              ),
               child: AndroidView(
                 viewType: _viewType,
                 layoutDirection: TextDirection.ltr,

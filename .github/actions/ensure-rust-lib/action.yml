@@ -1,0 +1,32 @@
+name: Ensure Rust library is up to date
+description: 入庫的 libkugou_server.so 過期或缺少任一架構時，當場重編四個架構再繼續打包。
+
+runs:
+  using: composite
+  steps:
+    - name: Check whether the library is stale
+      id: stale
+      shell: bash
+      run: |
+        if bash kugou_api_server/rust/source_hash.sh --check; then
+          echo "stale=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::入庫的 libkugou_server.so 已過期或缺檔，這次改用當場重編的版本。倉庫裡的檔案不會更新，請另開功能分支重編。"
+          echo "stale=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up Android SDK
+      if: steps.stale.outputs.stale == 'true'
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      with:
+        packages: platform-tools
+
+    # 重編後再檢查一次，仍不一致就停止，不讓舊 .so 進安裝檔。
+    - name: Rebuild all ABIs
+      if: steps.stale.outputs.stale == 'true'
+      shell: bash
+      run: |
+        sdkmanager --install "ndk;28.2.13676358"
+        export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+        bash kugou_api_server/rust/build_android.sh
+        bash kugou_api_server/rust/source_hash.sh --check

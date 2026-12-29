@@ -75,10 +75,10 @@ jobs:
           fi
           echo "公开树校验通过：无非公开目录/受限权限/本地配置"
 
-      # .so 是入庫檔，發版不重編。原始碼改了卻沒重編就會發布舊邏輯，
-      # 所以在建立標籤之前先擋下。
-      - name: Verify Rust library is up to date
-        run: bash kugou_api_server/rust/source_hash.sh --check
+      # .so 是入庫檔，原始碼改了卻沒重編就會發布舊邏輯，所以過期時當場重編。
+      # 排在建立標籤之前：編譯失敗就停止，不留下沒有安裝檔的標籤。
+      - name: Ensure Rust library is up to date
+        uses: ./.github/actions/ensure-rust-lib
 
         # ============================================================
       # 1.2 手动触发时校验 tag 格式，不存在则自动创建并推送

@@ -1184,6 +1184,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_isDisposed) return;
     if (_positionRewindGate.shouldSuppress(value)) return;
     if (_position == value) return;
+    // 診斷：位置往回跳時留下當時的狀態，供「播放條彈回去」一類問題定位。
+    if (_position - value > const Duration(seconds: 2)) {
+      debugPrint(
+        '[PlayerPosition] 往回跳 ${_position.inMilliseconds} → '
+        '${value.inMilliseconds}ms playing=$_isPlaying '
+        'state=${_processingState.name} '
+        'duration=${_duration?.inMilliseconds}ms',
+      );
+    }
     _position = value;
     positionNotifier.value = value;
   }

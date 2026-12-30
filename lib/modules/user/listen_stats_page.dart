@@ -25,7 +25,7 @@ import 'local_listen_stats_view.dart';
 ///
 /// 顶部数据源切换（云端/本地）：
 /// - 云端：EchoMusic「统计」Tab 同款布局，数据全部来自云端
-///   （/user/listen 排行 + /user/history 最近历史 + /user/grade/info 等级）；
+///   （听歌时光机周榜/累计榜 + 最近播放历史 + /user/grade/info 等级）；
 /// - 本地：[LocalListenStatsView]，数据来自本地库 play_records 聚合
 ///   （不依赖登录态，本地歌与未知艺人/专辑同样计入）。
 class ListenStatsPage extends StatefulWidget {
@@ -53,10 +53,8 @@ class _ListenStatsPageState extends State<ListenStatsPage> {
 
   void _loadAll() {
     final stats = context.read<ListenStatsProvider>();
-    // 排行与统计同源（由 /user/history 聚合派生）：一次 force 拉齐两份排行
-    // （provider 内部会翻取历史页到排名所需深度）。
     // ignore: discarded_futures
-    stats.loadRanking(0, force: true);
+    _loadStats(stats);
     final kugou = context.read<KugouProvider>();
     if (kugou.isLoggedIn && kugou.gradeInfo == null) {
       // ignore: discarded_futures
@@ -64,10 +62,18 @@ class _ListenStatsPageState extends State<ListenStatsPage> {
     }
   }
 
+  /// 统计页的三份数据各自独立请求：周榜、累计榜（歌手/歌曲/专辑聚合）、
+  /// 播放历史（7 天图与时段偏好），缺一份对应区块就是空的。
+  Future<void> _loadStats(ListenStatsProvider stats) => Future.wait([
+        stats.loadRanking(0, force: true),
+        stats.loadRanking(1, force: true),
+        stats.loadHistory(force: true),
+      ]);
+
   Future<void> _refreshAll() async {
     final stats = context.read<ListenStatsProvider>();
     await Future.wait([
-      stats.loadRanking(0, force: true),
+      _loadStats(stats),
       context.read<KugouProvider>().getGradeInfo(),
     ]);
   }

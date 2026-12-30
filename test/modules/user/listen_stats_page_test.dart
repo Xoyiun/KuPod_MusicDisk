@@ -22,7 +22,8 @@ import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../../test_helpers/fake_secure_storage.dart';
 
-/// 统计页数据源 = 云端播放历史（/user/history）聚合派生。
+/// 统计页数据源：次数/歌手/歌曲/专辑来自听歌时光机周榜与累计榜
+/// （/youth/listen/rank），时间维度来自播放历史（/user/history）。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -108,7 +109,7 @@ void main() {
       expect(find.text('听歌等级'), findsOneWidget);
       expect(find.text('本周播放'), findsOneWidget);
       expect(find.text('累计播放'), findsOneWidget);
-      // 次数合计：本周 10+5=15，累计 15+40=55（pc 累计口径）
+      // 次数合计：本周 10+5=15，累计 15+40=55
       expect(find.text('15 次'), findsOneWidget);
       expect(find.text('55 次'), findsOneWidget);
       // 时间维度（历史条目带 ot → 柱状图与时段出现）
@@ -156,12 +157,34 @@ void main() {
   });
 }
 
-/// /user/history 的 Dio adapter mock（实机确认结构：songs[] + 嵌套 info{} + pc/ot）。
+/// /youth/listen/rank 与 /user/history 的 Dio adapter mock
+/// （历史为实机确认结构：songs[] + 嵌套 info{} + pc/ot）。
 class _StatsApiAdapter implements HttpClientAdapter {
   final List<Map<String, String>> historyQueries = [];
 
   static int _secsAgo(int seconds) =>
       DateTime.now().millisecondsSinceEpoch ~/ 1000 - seconds;
+
+  static Map<String, dynamic> _ranked(
+    String hash,
+    String name,
+    String artist,
+    String album,
+    int count,
+  ) =>
+      {
+        'name': name,
+        'singername': artist,
+        'album_name': album,
+        'hash': hash,
+        'timelen': 200000,
+        'listen_count': count,
+      };
+
+  static final _weekRanking = [
+    _ranked('w1', '周歌一', '歌手A', '专辑一', 10),
+    _ranked('w2', '周歌二', '歌手B', '专辑一', 5),
+  ];
 
   static Map<String, dynamic> _item(
     String hash,
@@ -205,6 +228,17 @@ class _StatsApiAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final path = options.uri.path;
+    if (path == '/youth/listen/rank') {
+      return _json({
+        'status': 1,
+        'error_code': 0,
+        'data': {
+          'lists': options.uri.queryParameters['type'] == '1'
+              ? [_ranked('t3', '总歌三', '歌手C', '专辑二', 40), ..._weekRanking]
+              : _weekRanking,
+        },
+      });
+    }
     if (path == '/user/history') {
       historyQueries.add(options.uri.queryParameters);
       return _json(historyResponse);

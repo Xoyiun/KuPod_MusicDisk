@@ -62,16 +62,21 @@ class _FakeAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    // /user/history：两条「刚刚听过」的云端记录。时间戳取当下，排行页的
-    // 「最近一周」窗口才会命中它们（否则只有空态、验不到列表内衬）。
+    // /user/history：两条「刚刚听过」的云端记录。排行页走
+    // /youth/listen/rank，同样要有条目，否则只有空态、验不到列表内衬。
     final int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final history = '{"status":1,"data":{"list":['
         '{"hash":"h1","filename":"云端曲一","timestamp":${now - 600}},'
         '{"hash":"h2","filename":"云端曲二","timestamp":${now - 1200}}'
         ']}}';
+    const ranking = '{"status":1,"data":{"lists":['
+        '{"hash":"h1","filename":"云端曲一","listen_count":2},'
+        '{"hash":"h2","filename":"云端曲二","listen_count":1}'
+        ']}}';
     const empty = '{"status":1,"data":{}}';
     final body = switch (options.uri.path) {
       '/user/history' => history,
+      '/youth/listen/rank' => ranking,
       _ => empty,
     };
     return ResponseBody.fromString(

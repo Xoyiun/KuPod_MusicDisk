@@ -17,47 +17,39 @@ class YearReportArchive(
 
     class Entry(val contentType: String, val file: File)
 
-    /** 读取一个资源；存档没有时联网取得并存档。取不到返回 null。 */
+    /**
+     * 读取一个资源；存档没有时联网取得并存档。
+     *
+     * 服务器没有这个资源时返回 null；网络失败由 [fetcher] 抛出，可以稍后再试。
+     */
     fun get(url: String): Entry? {
+        saved(url)?.let { return it }
+        val fetched = fetcher(url) ?: return null
+        val file = File(dir, sha256(url))
+        dir.mkdirs()
+        // 类型文件最后写入，它存在就代表内容完整。
+        writeAtomically(file, fetched.bytes)
+        writeAtomically(File(dir, file.name + TYPE_SUFFIX), "${fetched.contentType}\n$url".toByteArray())
+        return Entry(fetched.contentType, file)
+    }
+
+    /** 只读存档，不联网。 */
+    fun saved(url: String): Entry? {
         val file = File(dir, sha256(url))
         val meta = File(dir, file.name + TYPE_SUFFIX)
-        if (!meta.isFile || !file.isFile) {
-            val fetched = fetcher(url) ?: return null
-            dir.mkdirs()
-            // 类型文件最后写入，它存在就代表内容完整。
-            writeAtomically(file, fetched.bytes)
-            writeAtomically(meta, "${fetched.contentType}\n$url".toByteArray())
-        }
+        if (!meta.isFile || !file.isFile) return null
         return Entry(meta.readText().substringBefore('\n'), file)
     }
 
-    /**
-     * 把脚本里写到的静态素材补齐，没翻到的页面离线时也有画面。
-     *
-     * [cancelled] 在页面关闭后返回 true，剩余素材留到下次打开再补。
-     */
-    fun prefetchStatic(cancelled: () -> Boolean) {
-        val urls = LinkedHashSet<String>()
-        val base = savedUrls().firstNotNullOfOrNull { url ->
-            val at = url.indexOf("/static/js/")
-            if (at > 0) url.substring(0, at + 1) else null
-        }
-        dir.listFiles().orEmpty().filter { it.name.endsWith(TYPE_SUFFIX) }.forEach { meta ->
-            val type = meta.readText().substringBefore('\n')
-            if (!type.contains("javascript") && !type.contains("html") && !type.contains("css")) {
-                return@forEach
-            }
-            val text = File(dir, meta.name.removeSuffix(TYPE_SUFFIX)).readText()
-            ABSOLUTE_ASSET.findAll(text).forEach { urls += it.value }
-            if (base != null) RELATIVE_ASSET.findAll(text).forEach { urls += base + it.value }
-        }
-        for (url in urls) {
-            if (cancelled()) return
-            if (isReportHost(url)) get(url)
+    /** 同一张歌手或歌曲图片已存的其他尺寸，指定尺寸取不到时代替。 */
+    fun savedInOtherSize(url: String): Entry? {
+        val size = IMAGE_SIZE.find(url) ?: return null
+        return IMAGE_SIZES.asReversed().firstNotNullOfOrNull {
+            saved(url.replaceRange(size.range, "/$it/"))
         }
     }
 
-    private fun savedUrls(): Sequence<String> = dir.listFiles().orEmpty().asSequence()
+    fun savedUrls(): List<String> = dir.listFiles().orEmpty()
         .filter { it.name.endsWith(TYPE_SUFFIX) }
         .map { it.readText().substringAfter('\n') }
 
@@ -73,12 +65,10 @@ class YearReportArchive(
 
     companion object {
         private const val TYPE_SUFFIX = ".type"
-        private const val EXTENSIONS =
-            "(?:png|jpe?g|webp|gif|svg|mp3|m4a|mp4|pag|json|wasm|woff2?|ttf|otf|css|js)"
-        private val ABSOLUTE_ASSET =
-            Regex("https://[A-Za-z0-9.-]+/[A-Za-z0-9._/@~-]+\\.$EXTENSIONS\\b")
-        private val RELATIVE_ASSET =
-            Regex("(?<![A-Za-z0-9_/.-])static/(?:media|css)/[A-Za-z0-9._@~-]+\\.$EXTENSIONS\\b")
+        private val IMAGE_SIZE = Regex("/\\d{2,3}/")
+
+        /** 网页显示歌手与歌曲图片时用到的尺寸。 */
+        val IMAGE_SIZES = listOf(240, 400, 480, 720)
 
         /** 只向酷狗自己的域名取资源，统计上报一律不发。 */
         fun isReportHost(url: String): Boolean {

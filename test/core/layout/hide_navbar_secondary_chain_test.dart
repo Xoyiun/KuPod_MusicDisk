@@ -123,10 +123,9 @@ void main() {
     });
   });
 
-  group('横屏侧栏不受开关影响（hideRailNavigation 独立口径）', () {
-    // app.dart 传参口径：hideRailNavigation 只看二级态，不与开关合取
-    // （设置只管竖屏底栏）。宽度 900 ≥ 600 → ResponsiveScaffold 走 rail 分支。
-    testWidgets('开关 OFF + 二级页面：rail 仍收起', (tester) async {
+  group('横屏侧栏不受开关影响（侧栏在一级页里，由二级页盖住）', () {
+    // 设置只管竖屏底栏。宽度 900 ≥ 600 → ResponsiveScaffold 走 rail 分支。
+    testWidgets('开关 OFF + 二级页面：rail 仍被盖住', (tester) async {
       final reports = <bool>[];
       kHideNavBarOnSecondaryPages.value = false;
       setRailViewport(tester);
@@ -136,7 +135,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(reports.last, isTrue, reason: '二级上报与竖屏同一条链路');
       expect(railCollapsed(tester), isTrue,
-          reason: '侧栏收起只跟二级态走，不受「二级页面隐藏菜单底栏」开关影响');
+          reason: '侧栏由二级页盖住，不受「二级页面隐藏菜单底栏」开关影响');
       expect(tester.takeException(), isNull);
     });
 
@@ -164,23 +163,9 @@ void setRailViewport(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-/// NavigationRail 外层 [Visibility] 是否已收起（visible=false）。
-///
-/// rail 分支收起走 `Visibility(maintainState: true)`（rail 仍在树里但不显示），
-/// 不能用 byType 判存在，只能读 Visibility.visible。
-bool railCollapsed(WidgetTester tester) {
-  final visibility = tester.widget<Visibility>(
-    find
-        .ancestor(
-          // 收起时 rail 在 Visibility(maintainState) 的 Offstage 里，默认
-          // skipOffstage 会漏掉它，必须显式纳入。
-          of: find.byType(NavigationRail, skipOffstage: false),
-          matching: find.byType(Visibility, skipOffstage: false),
-        )
-        .first,
-  );
-  return !visibility.visible;
-}
+/// 侧栏是否已被二级页盖住（看不到也点不到）。
+bool railCollapsed(WidgetTester tester) =>
+    find.byType(NavigationRail).hitTestable().evaluate().isEmpty;
 
 /// 固定标题的一级 tab：中央栈 push 出的路由才算二级（判据与
 /// responsive_shell_secondary_test.dart 相同）。
@@ -200,7 +185,7 @@ Future<void> pumpChain(
 
 /// 复刻 app.dart `_MainLayout` 的组合式（**与生产逐句对照，改动 app.dart 必须同步这里**）：
 /// - `hideNavigation: _secondaryPageOnTop && kHideNavBarOnSecondaryPages.value`
-/// - `hideRailNavigation: _secondaryPageOnTop`
+/// - `railInRootPage: true`、`hideRailNavigation: false`（非电视）
 /// - initState/dispose 监听 [kHideNavBarOnSecondaryPages] 触发重建
 ///   （对应 `_onHideNavBarOnSecondaryChanged`）。
 ///
@@ -257,7 +242,8 @@ class _ChainHostState extends State<_ChainHost> {
           onDestinationSelected: (_) {},
           hideNavigation:
               _secondaryPageOnTop && kHideNavBarOnSecondaryPages.value,
-          hideRailNavigation: _secondaryPageOnTop,
+          railInRootPage: true,
+          hideRailNavigation: false,
           body: ResponsiveShell(
             visibleTabs: [widget.tab],
             selectedIndex: 0,

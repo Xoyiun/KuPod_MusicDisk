@@ -14,6 +14,7 @@ import '../theme/app_dimens.dart';
 import '../navigation/back_coordinator.dart';
 import '../navigation/back_target_registry.dart';
 import '../navigation/predictive_back_transition_builder.dart';
+import 'covered_navigation.dart' show RootRailScope, RootRailSlot;
 import 'page_layout.dart';
 import 'responsive_layout.dart';
 
@@ -400,6 +401,8 @@ class DesktopTwoPane extends StatefulWidget {
   this.responsive = false,
     this.masterBuilder,
     this.onDetailFullscreenChanged,
+    this.rootTabId,
+    this.onSplitChanged,
   });
 
   /// 左侧主列表页（通常是原 Tab 页，如收藏 / 本地乐库）。
@@ -430,6 +433,13 @@ class DesktopTwoPane extends StatefulWidget {
   /// 歌单详情」这类单栏整屏的二级页面不会被认定为二级（底部导航栏收不起来）。
   /// 双栏态（master 仍在场）必须报 false —— 那时用户看到的还是一级列表页。
   final ValueChanged<bool>? onDetailFullscreenChanged;
+
+  /// 作為哪個 tab 的一級頁：有側欄時放在主欄左邊，單欄的詳情會蓋住它。
+  /// null = 不是一級頁，不放側欄。
+  final String? rootTabId;
+
+  /// 並排雙欄與單欄切換時通知（僅響應式佈局）。
+  final ValueChanged<bool>? onSplitChanged;
 
   @override
   State<DesktopTwoPane> createState() => _DesktopTwoPaneState();
@@ -573,6 +583,14 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
   }
 
   /// 上一次上报的「详情独占整宽」，用于去重（build 期间写的普通字段，非 setState）。
+  bool? _reportedSplit;
+
+  void _reportSplit(bool split) {
+    if (split == _reportedSplit) return;
+    _reportedSplit = split;
+    widget.onSplitChanged?.call(split);
+  }
+
   bool _reportedDetailFullscreen = false;
 
   /// 单栏态下详情铺满整宽（master 被遮住）= 用户看到的是二级页面，上报给壳层收起
@@ -686,7 +704,13 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
             Theme.of(context).scaffoldBackgroundColor == Colors.transparent;
         // 分隔線：各平台一致，只有壁紙模式下透明。
         final transparentSplitter = transparentBackground;
-        _lastTotalWidth = c.maxWidth;
+        final rootTabId = widget.rootTabId;
+        final rail = rootTabId == null
+            ? 0.0
+            : RootRailScope.of(context)?.width ?? 0.0;
+        // 扣掉側欄後，兩欄可用的寬度。
+        final paneWidth = c.maxWidth - rail;
+        _lastTotalWidth = paneWidth;
         final masterW =
             (_masterFraction * c.maxWidth).clamp(_kMinMaster, _kMaxMaster,
         );
@@ -694,7 +718,7 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
           final mq = MediaQuery.of(context);
           // 响应式内容位于 rail 右侧并已消费横向 SafeArea。displayFeatures 是
           // 窗口坐标，先扣除 rail/左安全区的占位，再按面板局部宽度求值。
-          final leftInset = mq.size.width - c.maxWidth - mq.viewPadding.right;
+          final leftInset = mq.size.width - paneWidth - mq.viewPadding.right;
           // 障碍只认**真正分隔视口**的特性（Android `isSeparating` 语义）：
           // 折叠屏完全展开时上报的折痕（fold + postureFlat）不分隔可用空间，
           // 曾经只按几何裸判它会通过筛选，于是两栏被一起塞到折痕一侧、另一侧
@@ -704,10 +728,13 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
             viewSize: mq.size,
             leftInset: leftInset,
           );
-          _logFoldLayout(mq, c.maxWidth, leftInset, obstructions);
-          final geometry = _geometry(c.maxWidth, obstructions: obstructions);
+          _logFoldLayout(mq, paneWidth, leftInset, obstructions);
+          final geometry = _geometry(paneWidth, obstructions: obstructions);
           final twoPane = geometry.twoPane;
           final width = geometry.masterWidth;
+          // 單欄詳情從螢幕左緣開始，連側欄一起蓋住；鉸鏈把內容擠到右側時除外。
+          final detailOverRail = !twoPane && geometry.detailLeft == 0;
+          _reportSplit(!detailOverRail);
           // 单栏 + 有详情 = 详情整屏盖住 master，壳层据此认定二级页面。
           _reportDetailFullscreen(!twoPane && _hasDetail);
           // 单栏 + 有详情 + 顶层路由动画已收敛 = 才允许藏起 master；
@@ -721,8 +748,21 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
             twoPane: twoPane,
             child: Stack(
               children: [
+                if (rail > 0)
+                  Positioned(
+                    key: const ValueKey('responsive-rail'),
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: rail,
+                    child: Offstage(
+                      offstage: masterHidden && detailOverRail,
+                      child: RootRailSlot(tabId: rootTabId!),
+                    ),
+                  ),
                 Positioned(
-                  left: geometry.masterLeft,
+                  key: const ValueKey('responsive-master'),
+                  left: rail + geometry.masterLeft,
                   top: 0,
                   bottom: 0,
                   width: width,
@@ -738,7 +778,8 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
                 ),
                 if (twoPane && obstructions.isEmpty)
                   Positioned(
-                    left: width,
+                    key: const ValueKey('responsive-splitter'),
+                    left: rail + width,
                     top: 0,
                     bottom: 0,
                     child: ResizableSplitter(
@@ -749,8 +790,8 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
                   ),
                 Positioned(
                   key: const ValueKey('responsive-detail'),
-                  left: geometry.detailLeft,
-                  width: geometry.detailWidth,
+                  left: detailOverRail ? 0 : rail + geometry.detailLeft,
+                  width: geometry.detailWidth + (detailOverRail ? rail : 0),
                   top: 0,
                   bottom: 0,
                   child: Offstage(

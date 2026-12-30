@@ -174,8 +174,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // 左欄常駐：進出二級頁時搜尋框一直在，列表不上下跳。
+    final search = find.byType(TextField);
+    final masterItem = find.widgetWithText(ListTile, '外观');
+    final masterRect = tester.getRect(masterItem);
+    void expectMasterStill() {
+      expect(search, findsOneWidget);
+      expect(tester.getRect(masterItem), masterRect);
+    }
+
     await tester.tap(find.widgetWithText(ListTile, '播放'));
     await tester.pumpAndSettle();
+    expectMasterStill();
     expect(find.text('屏幕、视频与弹幕'), findsOneWidget);
 
     final sim = BackGestureSimulator();
@@ -203,7 +213,12 @@ void main() {
       tester.getSize(surface).width,
       900 - AppLayout.twoPaneMasterWidth - 1,
     );
+    expectMasterStill();
     await sim.commit();
+    for (var i = 0; i < 15; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expectMasterStill();
+    }
     await tester.pumpAndSettle();
     expect(find.text('从左侧选择分类进行配置'), findsOneWidget);
     expect(find.text('屏幕、视频与弹幕'), findsNothing);

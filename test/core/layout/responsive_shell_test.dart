@@ -31,7 +31,8 @@ void main() {
     await tester.drag(find.byType(ResizableSplitter), const Offset(1000, 0));
     await tester.pumpAndSettle();
     final upper = tester.getSize(find.byKey(const Key('drag-master'))).width;
-    expect(upper, 1000 - 480 - 16);
+    // 右欄至少 480、拖動範圍 16；左欄貼齊正中央的分隔線，多 7.5。
+    expect(upper, 1000 - 480 - 16 + 7.5);
     await tester.drag(find.byType(ResizableSplitter), const Offset(-40, 0));
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byKey(const Key('drag-master'))).width, lessThan(upper));

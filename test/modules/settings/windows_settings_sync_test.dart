@@ -259,9 +259,15 @@ void main() {
     await tester.scrollUntilVisible(
       find.widgetWithText(ListTile, '关于'),
       400,
+      // 左欄列表；左欄搜尋框內部也有 Scrollable，不能直接取第一個。
       scrollable: find
           .descendant(
-            of: find.byType(SettingsTwoPaneBody),
+            of: find
+                .descendant(
+                  of: find.byType(SettingsTwoPaneBody),
+                  matching: find.byType(ListView),
+                )
+                .first,
             matching: find.byType(Scrollable),
           )
           .first,

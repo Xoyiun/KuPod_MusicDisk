@@ -376,11 +376,16 @@ class _TwoPanePageState extends State<TwoPanePage> {
       // 优先驱动详情栈顶，普通返回仍由 [_handlePop] 先弹详情。
       canPop: !_hasDetail,
       onPopInvokedWithResult: (didPop, _) => _handlePop(didPop),
-      child: DesktopTwoPane(
-        responsive: true,
-        detailKey: _detailKey,
-        detailObservers: [_detailStackObserver, _detailDepthObserver],
-        master: widget.child,
+      // 兩欄各自限寬，中間與兩側的留白沒有底色；整頁跟著返回手勢縮小時，下層
+      // 頁面會從那裡透出來。壁紙模式這裡是透明，由返回轉場自帶的壁紙墊底。
+      child: ColoredBox(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: DesktopTwoPane(
+          responsive: true,
+          detailKey: _detailKey,
+          detailObservers: [_detailStackObserver, _detailDepthObserver],
+          master: widget.child,
+        ),
       ),
     );
   }
@@ -732,6 +737,9 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
           final geometry = _geometry(paneWidth, obstructions: obstructions);
           final twoPane = geometry.twoPane;
           final width = geometry.masterWidth;
+          final hasSplitter = twoPane && obstructions.isEmpty;
+          // 分隔線畫在 16dp 拖動範圍的正中央，左右兩欄都貼齊這條線，不留空隙。
+          final splitterInset = hasSplitter ? 7.5 : 0.0;
           // 單欄詳情從螢幕左緣開始，連側欄一起蓋住；鉸鏈把內容擠到右側時除外。
           final detailOverRail = !twoPane && geometry.detailLeft == 0;
           _reportSplit(!detailOverRail);
@@ -765,7 +773,7 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
                   left: rail + geometry.masterLeft,
                   top: 0,
                   bottom: 0,
-                  width: width,
+                  width: width + splitterInset,
                   child: Offstage(
                     offstage: masterHidden,
                     child: TickerMode(
@@ -776,22 +784,13 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
                     ),
                   ),
                 ),
-                if (twoPane && obstructions.isEmpty)
-                  Positioned(
-                    key: const ValueKey('responsive-splitter'),
-                    left: rail + width,
-                    top: 0,
-                    bottom: 0,
-                    child: ResizableSplitter(
-                      onDelta: _onDelta,
-                      onDragEnd: _persist,
-                      color: transparentSplitter ? Colors.transparent : null,
-                    ),
-                  ),
                 Positioned(
                   key: const ValueKey('responsive-detail'),
-                  left: detailOverRail ? 0 : rail + geometry.detailLeft,
-                  width: geometry.detailWidth + (detailOverRail ? rail : 0),
+                  left: detailOverRail
+                      ? 0
+                      : rail + geometry.detailLeft - splitterInset,
+                  width: geometry.detailWidth +
+                      (detailOverRail ? rail : splitterInset),
                   top: 0,
                   bottom: 0,
                   child: Offstage(
@@ -800,8 +799,9 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
                     child: TickerMode(
                       enabled: twoPane || _hasDetail || _popOutActive,
                       child: ContentWidth(
+                        // 右欄鋪滿：頁首漸層與大圖要貼齊兩側，限寬會切出邊界。
                         maxWidth: twoPane
-                            ? AppLayout.twoPaneDetailMaxWidth
+                            ? double.infinity
                             : AppLayout.maxContentWidth,
                         child: DetailPaneContent(
                           narrow: twoPane && geometry.detailWidth < 720,
@@ -836,6 +836,19 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
                     ),
                   ),
                 ),
+                // 疊在右欄之上：可拖動範圍有一半在右欄裡。
+                if (hasSplitter)
+                  Positioned(
+                    key: const ValueKey('responsive-splitter'),
+                    left: rail + width,
+                    top: 0,
+                    bottom: 0,
+                    child: ResizableSplitter(
+                      onDelta: _onDelta,
+                      onDragEnd: _persist,
+                      color: transparentSplitter ? Colors.transparent : null,
+                    ),
+                  ),
               ],
             ),
           );
@@ -879,6 +892,9 @@ class _DesktopTwoPaneState extends State<DesktopTwoPane> {
 class _DetailBaseRoute<T> extends MaterialPageRoute<T> {
   _DetailBaseRoute({required super.builder, super.settings, super.requestFocus});
 
+  /// 系統返回轉場的頁面在前 25% 淡出，佔位從那之後才出現，兩者不重疊。
+  static const Curve _returnFade = Interval(0.25, 0.75);
+
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation, Widget child) {
@@ -893,11 +909,20 @@ class _DetailBaseRoute<T> extends MaterialPageRoute<T> {
     return AnimatedBuilder(
       animation: listenable,
       child: child,
-      builder: (context, content) => Offstage(
-        offstage: secondaryAnimation.status != AnimationStatus.dismissed &&
-            !(nav?.userGestureInProgress ?? false),
-        child: content,
-      ),
+      builder: (context, content) {
+        final status = secondaryAnimation.status;
+        final gesture = nav?.userGestureInProgress ?? false;
+        // 返回時接在詳情淡出之後淡入；等動畫結束才顯示的話，右欄會先空白一段。
+        final returning = status == AnimationStatus.reverse && !gesture;
+        final opacity = returning
+            ? _returnFade.transform(1.0 - secondaryAnimation.value)
+            : 1.0;
+        return Offstage(
+          offstage: opacity == 0.0 ||
+              (status != AnimationStatus.dismissed && !gesture && !returning),
+          child: Opacity(opacity: opacity, child: content),
+        );
+      },
     );
   }
 }

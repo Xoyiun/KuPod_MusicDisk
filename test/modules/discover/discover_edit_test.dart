@@ -57,6 +57,11 @@ class _FakeKugou extends KugouProvider {
 
   @override
   Future<void> getNewSongs({bool forceRefresh = false}) async {}
+
+  // 概念卡片请求立即以「无卡片」结束：不桩掉时页面会一直停在加载态，
+  // 10 个概念卡片骨架把页尾「编辑」按钮推到屏外（懒加载，测试找不到）。
+  @override
+  Future<void> getDiscoverCards({bool forceRefresh = false}) async {}
 }
 
 class _FakePlayer extends PlayerProvider {
@@ -279,6 +284,10 @@ void main() {
     final initialDaily = _slotRect(tester, DiscoverSection.daily).center;
     await tester.longPressAt(initialDaily);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('discover-more-daily')), findsOneWidget);
+    // 编辑态收起后的模块仍超出一屏，页尾「完成」要滚动才可见。
+    await tester.ensureVisible(find.text('完成', skipOffstage: false));
+    await tester.pumpAndSettle();
     expect(find.text('完成'), findsOneWidget);
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
     scroll.position.jumpTo(0);
@@ -372,9 +381,9 @@ void main() {
     await tester.pumpAndSettle();
     final loaded = await DiscoverSectionConfig.load();
     expect(loaded.shapeOf(DiscoverSection.newAlbums), DiscoverCardShape.gem);
-    // 其它模块仍是默认外形。
-    expect(loaded.shapeOf(DiscoverSection.newSongs), DiscoverCardShape.puffy);
-    expect(loaded.shapeOf(DiscoverSection.homeDiscover), DiscoverCardShape.clover);
+    // 其它模块仍是默认外形（平台默认布局为圆角）。
+    expect(loaded.shapeOf(DiscoverSection.newSongs), DiscoverCardShape.rounded);
+    expect(loaded.shapeOf(DiscoverSection.homeDiscover), DiscoverCardShape.rounded);
     // 编辑块（非整行档）出现形状 ClipPath。
     final editPaths = find.descendant(
       of: find.byKey(const ValueKey('discover-slot-newAlbums')),
@@ -386,12 +395,16 @@ void main() {
   });
 
   testWidgets('管理面板切到整行：外形回落圆角并禁用选择条；切回小档后恢复可用', (tester) async {
+    // 默认外形已是圆角：先设成 arch，才能验证切到整行时的回落。
+    await DiscoverSectionConfig.platformDefaults()
+        .withShape(DiscoverSection.daily, DiscoverCardShape.arch)
+        .save();
     final h = _Harness(tester, _FakeKugou());
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-daily')));
     await tester.pumpAndSettle();
-    // 每日推荐默认 arch；切到整行后自动回落 rounded。
+    // 每日推荐当前为 arch；切到整行后自动回落 rounded。
     await tester.tap(find.byKey(const ValueKey('discover-size-daily-full')));
     await tester.pumpAndSettle();
     final afterFull = await DiscoverSectionConfig.load();
@@ -585,6 +598,14 @@ void main() {
   });
 
   testWidgets('右下把手：按住拖动实时改长宽比（宽高各自跟手），松手吸附最近档位并落盘；回弹有轻过冲后归位', (tester) async {
+    // 先设个性外形，才能验证改档位时外形不被重置（默认外形已是圆角）。
+    await DiscoverSectionConfig.platformDefaults()
+        .withShape(DiscoverSection.newSongs, DiscoverCardShape.puffy)
+        .withShape(DiscoverSection.homeDiscover, DiscoverCardShape.clover)
+        .save();
+    final prefs = await SharedPreferences.getInstance();
+    final savedBefore = prefs.getString(DiscoverSectionConfig.preferenceKey);
+    expect(savedBefore, isNotNull);
     final h = _Harness(tester, _FakeKugou());
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
@@ -608,8 +629,7 @@ void main() {
     expect(rect.height, closeTo(wideH + 40, 0.6));
     expect(rect.topLeft.dx, closeTo(songsBefore.left, 0.6));
     expect(rect.topLeft.dy, closeTo(songsBefore.top, 0.6));
-    final loading = await DiscoverSectionConfig.load();
-    expect(loading.sizes.containsKey(DiscoverSection.newSongs), isFalse,
+    expect(prefs.getString(DiscoverSectionConfig.preferenceKey), savedBefore,
         reason: '拖动预览期间不应写配置');
     // 再往下拖到总位移 100：高 188，最近档位大 2×2。
     await gesture.moveBy(const Offset(0, 60));
@@ -838,6 +858,10 @@ void main() {
   });
 
   testWidgets('管理面板旋转外形：点按每次 +90° 并落盘；缩略图跟随旋转；圆角不可旋转', (tester) async {
+    // 默认外形已是圆角（不可旋转）：先设成 arch 再测旋转。
+    await DiscoverSectionConfig.platformDefaults()
+        .withShape(DiscoverSection.daily, DiscoverCardShape.arch)
+        .save();
     final h = _Harness(tester, _FakeKugou());
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
@@ -936,8 +960,8 @@ void main() {
     final loaded = await DiscoverSectionConfig.load();
     expect(loaded.shapeOf(DiscoverSection.personalFm), DiscoverCardShape.gem);
     expect(loaded.sizeOf(DiscoverSection.personalFm), DiscoverSectionSize.full);
-    // 其它模块仍是各自默认外形。
-    expect(loaded.shapeOf(DiscoverSection.newSongs), DiscoverCardShape.puffy);
+    // 其它模块仍是默认外形（平台默认布局为圆角）。
+    expect(loaded.shapeOf(DiscoverSection.newSongs), DiscoverCardShape.rounded);
     // 私人 FM 卡片内部拿到 coverShape（整行卡片仍无外形 ClipPath）。
     final fm = tester.widget<PersonalFmSection>(
         find.byType(PersonalFmSection, skipOffstage: false));

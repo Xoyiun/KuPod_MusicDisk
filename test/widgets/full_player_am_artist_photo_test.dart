@@ -26,6 +26,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 import '../support/player_frame_pump.dart';
 
 Song _song({
@@ -96,6 +97,7 @@ Widget _host(PlayerProvider player, KugouProvider kugou, Widget page) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   /// 注入按 hash 出图的写真服务。只给 1 张：>1 张会起 Timer.periodic
   /// 轮播，pumpAndSettle 会挂死（09d705d 同款隔离手法）。

@@ -24,6 +24,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 
 /// 造一张最小 PNG（1×1）落到临时目录，返回 `file://` URI。
 ///
@@ -127,6 +128,7 @@ bool _flipBlurring(WidgetTester tester) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   late ControlledAudioService audio;
   late PlayerProvider player;

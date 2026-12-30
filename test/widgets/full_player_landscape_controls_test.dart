@@ -52,6 +52,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 import '../support/player_frame_pump.dart';
 
 Song _song() => Song(
@@ -284,6 +285,7 @@ Future<void> _runPlayerTest(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   for (final (name, page) in <(String, Widget Function())>[
     ('MD3', () => const FullPlayer(dockMode: false)),

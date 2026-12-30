@@ -25,10 +25,12 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 import '../test_helpers/fake_secure_storage.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   // 预热单例：DesktopLyricService 构造时会起一个 5s 的悬浮窗巡检周期 Timer。
   // 若首次实例化发生在 testWidgets 的 FakeAsync 区内，该 Timer 会挂在假时钟上，

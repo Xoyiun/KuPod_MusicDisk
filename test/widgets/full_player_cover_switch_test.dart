@@ -23,6 +23,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 import '../support/player_frame_pump.dart';
 
 Song _song(int index) => Song(
@@ -83,6 +84,7 @@ Widget _host(PlayerProvider player, KugouProvider kugou) => MultiProvider(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   late ControlledAudioService audio;
   late PlayerProvider player;

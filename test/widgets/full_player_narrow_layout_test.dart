@@ -37,6 +37,7 @@ import 'package:video_player/video_player.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 import '../support/player_frame_pump.dart';
 
 Song _song({
@@ -223,6 +224,7 @@ Widget _host(PlayerProvider player, KugouProvider kugou, Widget page) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   for (final (name, page) in <(String, Widget Function())>[
     ('MD3', () => const FullPlayer(dockMode: true)),

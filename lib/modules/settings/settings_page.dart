@@ -574,6 +574,7 @@ class _SettingsPageState extends State<SettingsPage>
   double _textShadowBlur = AppTheme.defaultTextShadowBlur;
   // 播放页进度条波浪起伏开关（默认开启；关闭即回退到直线形态）
   bool _seekBarWaveEnabled = true;
+  bool _seekBarEcoMode = false;
   // 音乐频谱环绕显示开关（默认关闭，仅 Android 生效）
   bool _spectrumEnabled = false;
   // Visualizer 兜底（默认关闭，仅 Android 生效）：见 SettingsRepository 注释
@@ -1049,6 +1050,7 @@ class _SettingsPageState extends State<SettingsPage>
         .getAudioFocusInterruptionMode();
     final seekBarWaveEnabled = await _settingsRepository
         .getSeekBarWaveEnabled();
+    final seekBarEcoMode = await _settingsRepository.getSeekBarEcoMode();
     final spectrumEnabled = await _settingsRepository.getSpectrumEnabled();
     final spectrumVisualizerFallback = await _settingsRepository
         .getSpectrumVisualizerFallback();
@@ -1301,6 +1303,7 @@ class _SettingsPageState extends State<SettingsPage>
         referenceLufs: volumeNormalizationLufs,
       );
       _seekBarWaveEnabled = seekBarWaveEnabled;
+      _seekBarEcoMode = seekBarEcoMode;
       _spectrumEnabled = spectrumEnabled;
       _spectrumVisualizerFallback = spectrumVisualizerFallback;
       _spectrumBandCount = spectrumBandCount;
@@ -6279,7 +6282,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「进度条」三级子页：波浪起伏总开关（关闭即回退到直线形态）。
+  /// 「进度条」三级子页：波浪起伏总开关（关闭即回退到直线形态）与省电模式。
   Widget _buildProgressBarSubpage(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6294,6 +6297,17 @@ class _SettingsPageState extends State<SettingsPage>
             _settingsRepository.setSeekBarWaveEnabled(value);
             // 立即生效：驱动 MD3 播放页的 Listenable.merge 重建
             kSeekBarWaveEnabled.value = value;
+          },
+        ),
+        // 进度条省电模式：帧率为刷新率的一半（最低 30fps），与歌词省电模式同口径。
+        // search: 省电 限帧 进度条
+        AppSwitchTile(
+          title: const Text('进度条省电模式'),
+          value: _seekBarEcoMode,
+          onChanged: (value) {
+            setState(() => _seekBarEcoMode = value);
+            _settingsRepository.setSeekBarEcoMode(value);
+            kSeekBarEcoMode.value = value;
           },
         ),
       ],

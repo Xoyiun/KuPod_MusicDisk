@@ -2047,6 +2047,7 @@ class _MainLayoutState extends State<_MainLayout>
     unawaited(_loadSecondaryPlayerDock());
     // 播放页进度条波浪起伏开关：启动时载入持久化值（MD3 播放页自己订阅）。
     unawaited(_loadSeekBarWaveEnabled());
+    unawaited(_loadSeekBarEcoMode());
     // 封面阴影强度：启动时载入持久化值（两个播放页的封面包装层自己订阅）。
     unawaited(_loadCoverShadowStrength());
     // 宽屏播放页「横屏控制面板独立页」开关：启动时载入持久化值（播放页自己订阅）。
@@ -2181,6 +2182,12 @@ class _MainLayoutState extends State<_MainLayout>
     if (kSeekBarWaveEnabled.value != enabled) {
       kSeekBarWaveEnabled.value = enabled;
     }
+  }
+
+  /// 启动时载入播放页进度条省电模式（进度条自己订阅 [kSeekBarEcoMode]）。
+  Future<void> _loadSeekBarEcoMode() async {
+    final enabled = await SettingsRepository().getSeekBarEcoMode();
+    if (mounted) kSeekBarEcoMode.value = enabled;
   }
 
   /// 启动时从持久化载入封面阴影强度，写入全局 [kCoverShadowIntensity]

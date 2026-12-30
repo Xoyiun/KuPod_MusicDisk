@@ -175,7 +175,6 @@ class Md3KaraokeLineState extends State<Md3KaraokeLine>
   late final ValueNotifier<double> _timeMs = ValueNotifier<double>(_clock.ms);
   final Stopwatch _watch = Stopwatch()..start();
   bool _ecoBound = false;
-  final HalfFrameRate _ecoRate = HalfFrameRate();
   bool _visible = true;
 
   /// 是否挂在共享节拍上（省电模式）。
@@ -234,7 +233,7 @@ class Md3KaraokeLineState extends State<Md3KaraokeLine>
   void dispose() {
     widget.positionMs.removeListener(_onPosition);
     LyricPreferences.instance.removeListener(_syncDriver);
-    if (_ecoBound) PlayerFrameDriver.instance.removeListener(_ecoTick);
+    if (_ecoBound) PlayerFrameDriver.instance.removeListener(_tick);
     _ticker.dispose();
     _timeMs.dispose();
     super.dispose();
@@ -260,15 +259,10 @@ class Md3KaraokeLineState extends State<Md3KaraokeLine>
     if (eco != _ecoBound) {
       _ecoBound = eco;
       eco
-          ? PlayerFrameDriver.instance.addListener(_ecoTick)
-          : PlayerFrameDriver.instance.removeListener(_ecoTick);
+          ? PlayerFrameDriver.instance.addListener(_tick, half: true)
+          : PlayerFrameDriver.instance.removeListener(_tick);
     }
     if (full != _ticker.isActive) full ? _ticker.start() : _ticker.stop();
-  }
-
-  /// 省電模式：共享節拍跟隨螢幕刷新率，這裡除以 2。
-  void _ecoTick() {
-    if (_ecoRate.advance(PlayerFrameDriver.instance.delta) != null) _tick();
   }
 
   void _tick() {

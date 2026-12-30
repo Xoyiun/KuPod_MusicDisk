@@ -95,7 +95,10 @@ enum SettingsBackupGroup {
     'settings_show_lyrics',
   }),
   spectrum('播放页样式', '音乐频谱', {'settings_spectrum_*'}),
-  progressBar('播放页样式', '进度条', {'settings_seek_bar_wave_enabled'}),
+  progressBar('播放页样式', '进度条', {
+    'settings_seek_bar_wave_enabled',
+    'settings_seek_bar_eco_mode',
+  }),
   playerBackground('播放页样式', '播放页背景', {
     'use_artist_photo_background',
     'artist_photo_interval',

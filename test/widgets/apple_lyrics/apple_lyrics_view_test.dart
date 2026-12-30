@@ -1155,6 +1155,8 @@ void main() {
         LyricLine(startTime: 0, duration: 1000, text: 'Line 1'),
         LyricLine(startTime: 11000, duration: 1000, text: 'Line 2'),
       ];
+      tester.view.display.refreshRate = 125;
+      addTearDown(tester.view.display.resetRefreshRate);
       final pos = ValueNotifier<Duration>(const Duration(milliseconds: 5000));
       addTearDown(pos.dispose);
       await mountEco(tester, pos, lines);

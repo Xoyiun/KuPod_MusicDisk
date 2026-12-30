@@ -25,7 +25,7 @@ import 'pear_mesh_field.dart';
 /// 显示效果对齐 myune_music_android-main 的 fluid background（4 个 pigment 场 +
 /// 域扭曲 + vignette + 抖动），但保留本仓性能架构：
 ///
-/// - 时间由共享节拍 [PlayerFrameDriver.instance] 累计满 30ms 推进一次（≈30fps），
+/// - 时间由共享节拍 [PlayerFrameDriver.instance] 按时间分频推进（≈30fps），
 ///   梨形拼贴快照每 4 拍（≈15.6fps）重建一次、中间拍仅推进 shader 时间；
 ///   不使用 `Ticker`、不自建 `Timer.periodic`；
 /// - shader 可用时整屏**一次** `drawRect`（单次全屏 fragment pass，原回退实现
@@ -211,9 +211,9 @@ class _FlowingBackgroundState extends State<FlowingBackground>
 
   /// 累計滿這麼久才推進一次（約 30fps 檔）。
   ///
-  /// 共享節拍跟隨螢幕刷新率，用時間分頻才不會在高刷螢幕上倍增模糊／快照的開銷。
-  /// 比 1/30 秒略短，讓 60／90／120Hz 都剛好落在 33.3ms，不會因小誤差多等一幀。
-  static const double _advanceInterval = 0.030;
+  /// 以減半的節拍訂閱（60Hz → 30fps），高刷螢幕再按時間分頻，避免倍增模糊／快照
+  /// 的開銷：120Hz → 30fps；90Hz 只能取 45 或 22fps，取 45 才不會看出卡頓。
+  static const double _advanceInterval = 0.022;
 
   /// 梨形拼贴快照每几个「时间推进」重建一次。
   ///
@@ -431,7 +431,7 @@ class _FlowingBackgroundState extends State<FlowingBackground>
     }
     if (shouldRun == _driverBound) return;
     if (shouldRun) {
-      PlayerFrameDriver.instance.addListener(_onSharedTick);
+      PlayerFrameDriver.instance.addListener(_onSharedTick, half: true);
     } else {
       PlayerFrameDriver.instance.removeListener(_onSharedTick);
     }

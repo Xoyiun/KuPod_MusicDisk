@@ -25,6 +25,10 @@ import '../core/theme/app_dimens.dart';
 /// 由设置页开关运行时写入，启动时由 `app.dart` 从持久化载入。
 final ValueNotifier<bool> kSeekBarWaveEnabled = ValueNotifier<bool>(true);
 
+/// 播放页进度条省电模式：帧率为屏幕刷新率的一半，最低 30fps。
+/// 进度条自己订阅，切换立即生效；启动时由 `app.dart` 从持久化载入。
+final ValueNotifier<bool> kSeekBarEcoMode = ValueNotifier<bool>(false);
+
 /// 播放器进度条 —— 一条最细的轨道 + 下方一行时间。
 ///
 /// 设计要点：
@@ -323,6 +327,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    kSeekBarEcoMode.addListener(_onEcoModeChanged);
     _expand = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 180),
@@ -436,6 +441,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    kSeekBarEcoMode.removeListener(_onEcoModeChanged);
     widget.positionListenable?.removeListener(_onPositionReported);
     _tapCommitTimer?.cancel();
     // tv: 状态机的 debounce Timer 同属「任何 Timer 都必须在 dispose 里 cancel」
@@ -504,13 +510,21 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
       _lastWaveTickMs = now;
       _progressBaseMs = _displayMs;
       _progressBaseAtMs = now;
-      PlayerFrameDriver.instance.addListener(_onSharedTick);
+      PlayerFrameDriver.instance.addListener(
+        _onSharedTick,
+        half: kSeekBarEcoMode.value,
+      );
       _driverBound = true;
     } else {
       if (!_driverBound) return;
       PlayerFrameDriver.instance.removeListener(_onSharedTick);
       _driverBound = false;
     }
+  }
+
+  void _onEcoModeChanged() {
+    _unbindDriver();
+    _syncDriver();
   }
 
   void _unbindDriver() {

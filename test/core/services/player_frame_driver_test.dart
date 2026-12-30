@@ -96,22 +96,66 @@ void main() {
     expect(driver.isRunning, isFalse);
   });
 
-  test('歌詞省電模式：刷新率除以 2，最低 30fps', () {
-    double fpsAt(double hz) {
-      final half = HalfFrameRate();
-      final delta = Duration(microseconds: (1e6 / hz).round());
-      var frames = 0;
-      for (var i = 0; i < 1000; i++) {
-        if (half.advance(delta) != null) frames++;
+  /// 在 [hz] 螢幕上跑一秒，回傳（減半訂閱者推進次數、實際產生的幀數）。
+  Future<(int, int)> runHalf(
+    WidgetTester tester,
+    double hz, {
+    bool withFull = false,
+  }) async {
+    tester.view.display.refreshRate = hz;
+    addTearDown(tester.view.display.resetRefreshRate);
+    final driver = PlayerFrameDriver.instance;
+    var beats = 0;
+    var frames = 0;
+    void half() => beats++;
+    void full() {}
+    driver.addListener(half, half: true);
+    if (withFull) driver.addListener(full);
+    try {
+      for (var i = 0; i < hz.round(); i++) {
+        // 只有真的要了幀，引擎才會產生這一幀。
+        final period = Duration(microseconds: (1e6 / hz).round());
+        await tester.binding.delayed(period);
+        if (!tester.binding.hasScheduledFrame) continue;
+        frames++;
+        await tester.pump();
       }
-      return frames * hz / 1000;
+    } finally {
+      driver.removeListener(half);
+      driver.removeListener(full);
     }
+    return (beats, frames);
+  }
 
-    expect(fpsAt(144), 72);
-    expect(fpsAt(120), 60);
-    expect(fpsAt(90), 45);
-    expect(fpsAt(60), 30);
-    expect(fpsAt(59.94), closeTo(30, 0.1));
-    expect(fpsAt(48), 48, reason: '除以 2 會低於 30fps，維持原刷新率');
+  testWidgets('省電：刷新率除以 2、最低 30fps，跳過的那幀不會產生', (tester) async {
+    for (final (hz, fps) in [
+      (144.0, 72),
+      (120.0, 60),
+      (90.0, 45),
+      (60.0, 30),
+      (48.0, 48),
+    ]) {
+      expect(await runHalf(tester, hz), (fps, fps), reason: '$hz Hz');
+    }
+  });
+
+  testWidgets('同時有滿幀訂閱者時，省電的仍只推進一半', (tester) async {
+    expect(await runHalf(tester, 120, withFull: true), (60, 120));
+  });
+
+  testWidgets('expedite 讓省電訂閱者下一幀就推進', (tester) async {
+    final driver = PlayerFrameDriver.instance;
+    var beats = 0;
+    void half() => beats++;
+    driver.addListener(half, half: true);
+    try {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(beats, 1);
+      driver.expedite();
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(beats, 2);
+    } finally {
+      driver.removeListener(half);
+    }
   });
 }

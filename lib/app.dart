@@ -60,7 +60,6 @@ import 'core/theme/app_theme_builder.dart';
 import 'core/theme/motion_constants.dart';
 import 'core/utils/artwork_color_extractor.dart';
 import 'core/utils/app_toast.dart';
-import 'core/widgets/animated_nav_icon.dart';
 import 'core/widgets/app_background.dart';
 import 'core/widgets/desktop_input_layer.dart';
 import 'core/widgets/desktop_playback_keys.dart';
@@ -1372,192 +1371,126 @@ class _MainLayoutState extends State<_MainLayout>
   }
 
   /// 根据 tab id 获取对应的 NavigationDestination 图标。
-  /// 不使用 selectedIcon（Flutter 原生内部为硬切，无过渡动画），
-  /// 改由 [AnimatedNavIcon] 在选中的那一刻播一次弹簧入场（默认放大，本地音乐上滑，
-  /// 设置旋转半圈）。
-  NavigationDestination _buildDestination(TabItem tab, int index) {
-    final isSelected = index == _selectedIndex;
+  NavigationDestination _buildDestination(TabItem tab) {
     switch (tab.id) {
       case 'launchpad':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.grid_view_outlined,
-            filledIcon: Icons.grid_view,
-          ),
+          icon: const Icon(Icons.grid_view_outlined),
+          selectedIcon: const Icon(Icons.grid_view),
           label: tab.label,
         );
       case 'discover':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.explore_outlined,
-            filledIcon: Icons.explore,
-          ),
+          icon: const Icon(Icons.explore_outlined),
+          selectedIcon: const Icon(Icons.explore),
           label: tab.label,
         );
       case 'coverflow':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.album_outlined,
-            filledIcon: Icons.album,
-          ),
+          icon: const Icon(Icons.album_outlined),
+          selectedIcon: const Icon(Icons.album),
           label: tab.label,
         );
       case 'library':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.library_music_outlined,
-            filledIcon: Icons.library_music,
-            motion: NavIconMotion.slide,
-          ),
+          icon: const Icon(Icons.library_music_outlined),
+          selectedIcon: const Icon(Icons.library_music),
           label: tab.label,
         );
       case 'favorites':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.favorite_outline,
-            filledIcon: Icons.favorite,
-          ),
+          icon: const Icon(Icons.favorite_outline),
+          selectedIcon: const Icon(Icons.favorite),
           label: tab.label,
         );
       case 'fm':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.radio_outlined,
-            filledIcon: Icons.radio,
-          ),
+          icon: const Icon(Icons.radio_outlined),
+          selectedIcon: const Icon(Icons.radio),
           label: tab.label,
         );
       case 'search':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.search_outlined,
-            filledIcon: Icons.search,
-          ),
+          icon: const Icon(Icons.search_outlined),
+          selectedIcon: const Icon(Icons.search),
           label: tab.label,
         );
       case 'charts':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.leaderboard_outlined,
-            filledIcon: Icons.leaderboard,
-          ),
+          icon: const Icon(Icons.leaderboard_outlined),
+          selectedIcon: const Icon(Icons.leaderboard),
           label: tab.label,
         );
       case 'ip':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.edit_note_outlined,
-            filledIcon: Icons.edit_note,
-          ),
+          icon: const Icon(Icons.edit_note_outlined),
+          selectedIcon: const Icon(Icons.edit_note),
           label: tab.label,
         );
       case 'recognition':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.mic_none_outlined,
-            filledIcon: Icons.mic,
-          ),
+          icon: const Icon(Icons.mic_none_outlined),
+          selectedIcon: const Icon(Icons.mic),
           label: tab.label,
         );
       case 'audiobook':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.auto_stories_outlined,
-            filledIcon: Icons.auto_stories,
-          ),
+          icon: const Icon(Icons.auto_stories_outlined),
+          selectedIcon: const Icon(Icons.auto_stories),
           label: tab.label,
         );
       case 'scene':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.landscape_outlined,
-            filledIcon: Icons.landscape,
-          ),
+          icon: const Icon(Icons.landscape_outlined),
+          selectedIcon: const Icon(Icons.landscape),
           label: tab.label,
         );
       case 'channel':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.podcasts_outlined,
-            filledIcon: Icons.podcasts,
-          ),
+          icon: const Icon(Icons.podcasts_outlined),
+          selectedIcon: const Icon(Icons.podcasts),
           label: tab.label,
         );
       case 'radio':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.cell_tower_outlined,
-            filledIcon: Icons.cell_tower,
-          ),
+          icon: const Icon(Icons.cell_tower_outlined),
+          selectedIcon: const Icon(Icons.cell_tower),
           label: tab.label,
         );
       case 'sheet':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.queue_music_outlined,
-            filledIcon: Icons.queue_music,
-          ),
+          icon: const Icon(Icons.queue_music_outlined),
+          selectedIcon: const Icon(Icons.queue_music),
           label: tab.label,
         );
       case 'brush':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.swipe_outlined,
-            filledIcon: Icons.swipe,
-          ),
+          icon: const Icon(Icons.swipe_outlined),
+          selectedIcon: const Icon(Icons.swipe),
           label: tab.label,
         );
       case 'listen_together':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.groups_outlined,
-            filledIcon: Icons.groups,
-          ),
+          icon: const Icon(Icons.groups_outlined),
+          selectedIcon: const Icon(Icons.groups),
           label: tab.label,
         );
       case 'settings':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.settings_outlined,
-            filledIcon: Icons.settings,
-            motion: NavIconMotion.spin,
-          ),
+          icon: const Icon(Icons.settings_outlined),
+          selectedIcon: const Icon(Icons.settings),
           label: tab.label,
         );
       case 'user':
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.person_outlined,
-            filledIcon: Icons.person,
-          ),
+          icon: const Icon(Icons.person_outlined),
+          selectedIcon: const Icon(Icons.person),
           label: tab.label,
         );
       default:
         return NavigationDestination(
-          icon: AnimatedNavIcon(
-            selected: isSelected,
-            outlinedIcon: Icons.circle_outlined,
-            filledIcon: Icons.circle,
-          ),
+          icon: const Icon(Icons.circle_outlined),
+          selectedIcon: const Icon(Icons.circle),
           label: tab.label,
         );
     }
@@ -1572,203 +1505,121 @@ class _MainLayoutState extends State<_MainLayout>
       case 'launchpad':
         return NavigationRailDestination(
           icon: const Icon(Icons.grid_view_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.grid_view_outlined,
-            filledIcon: Icons.grid_view,
-          ),
+          selectedIcon: const Icon(Icons.grid_view),
           label: label,
         );
       case 'discover':
         return NavigationRailDestination(
           icon: const Icon(Icons.explore_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.explore_outlined,
-            filledIcon: Icons.explore,
-          ),
+          selectedIcon: const Icon(Icons.explore),
           label: label,
         );
       case 'coverflow':
         return NavigationRailDestination(
           icon: const Icon(Icons.album_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.album_outlined,
-            filledIcon: Icons.album,
-          ),
+          selectedIcon: const Icon(Icons.album),
           label: label,
         );
       case 'library':
         return NavigationRailDestination(
           icon: const Icon(Icons.library_music_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.library_music_outlined,
-            filledIcon: Icons.library_music,
-            motion: NavIconMotion.slide,
-          ),
+          selectedIcon: const Icon(Icons.library_music),
           label: label,
         );
       case 'favorites':
         return NavigationRailDestination(
           icon: const Icon(Icons.favorite_outline),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.favorite_outline,
-            filledIcon: Icons.favorite,
-          ),
+          selectedIcon: const Icon(Icons.favorite),
           label: label,
         );
       case 'fm':
         return NavigationRailDestination(
           icon: const Icon(Icons.radio_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.radio_outlined,
-            filledIcon: Icons.radio,
-          ),
+          selectedIcon: const Icon(Icons.radio),
           label: label,
         );
       case 'search':
         return NavigationRailDestination(
           icon: const Icon(Icons.search_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.search_outlined,
-            filledIcon: Icons.search,
-          ),
+          selectedIcon: const Icon(Icons.search),
           label: label,
         );
       case 'charts':
         return NavigationRailDestination(
           icon: const Icon(Icons.leaderboard_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.leaderboard_outlined,
-            filledIcon: Icons.leaderboard,
-          ),
+          selectedIcon: const Icon(Icons.leaderboard),
           label: label,
         );
       case 'ip':
         return NavigationRailDestination(
           icon: const Icon(Icons.edit_note_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.edit_note_outlined,
-            filledIcon: Icons.edit_note,
-          ),
+          selectedIcon: const Icon(Icons.edit_note),
           label: label,
         );
       case 'recognition':
         return NavigationRailDestination(
           icon: const Icon(Icons.mic_none_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.mic_none_outlined,
-            filledIcon: Icons.mic,
-          ),
+          selectedIcon: const Icon(Icons.mic),
           label: label,
         );
       case 'audiobook':
         return NavigationRailDestination(
           icon: const Icon(Icons.auto_stories_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.auto_stories_outlined,
-            filledIcon: Icons.auto_stories,
-          ),
+          selectedIcon: const Icon(Icons.auto_stories),
           label: label,
         );
       case 'scene':
         return NavigationRailDestination(
           icon: const Icon(Icons.landscape_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.landscape_outlined,
-            filledIcon: Icons.landscape,
-          ),
+          selectedIcon: const Icon(Icons.landscape),
           label: label,
         );
       case 'channel':
         return NavigationRailDestination(
           icon: const Icon(Icons.podcasts_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.podcasts_outlined,
-            filledIcon: Icons.podcasts,
-          ),
+          selectedIcon: const Icon(Icons.podcasts),
           label: label,
         );
       case 'radio':
         return NavigationRailDestination(
           icon: const Icon(Icons.cell_tower_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.cell_tower_outlined,
-            filledIcon: Icons.cell_tower,
-          ),
+          selectedIcon: const Icon(Icons.cell_tower),
           label: label,
         );
       case 'sheet':
         return NavigationRailDestination(
           icon: const Icon(Icons.queue_music_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.queue_music_outlined,
-            filledIcon: Icons.queue_music,
-          ),
+          selectedIcon: const Icon(Icons.queue_music),
           label: label,
         );
       case 'brush':
         return NavigationRailDestination(
           icon: const Icon(Icons.swipe_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.swipe_outlined,
-            filledIcon: Icons.swipe,
-          ),
+          selectedIcon: const Icon(Icons.swipe),
           label: label,
         );
       case 'listen_together':
         return NavigationRailDestination(
           icon: const Icon(Icons.groups_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.groups_outlined,
-            filledIcon: Icons.groups,
-          ),
+          selectedIcon: const Icon(Icons.groups),
           label: label,
         );
       case 'settings':
         return NavigationRailDestination(
           icon: const Icon(Icons.settings_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.settings_outlined,
-            filledIcon: Icons.settings,
-            motion: NavIconMotion.spin,
-          ),
+          selectedIcon: const Icon(Icons.settings),
           label: label,
         );
       case 'user':
         return NavigationRailDestination(
           icon: const Icon(Icons.person_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.person_outlined,
-            filledIcon: Icons.person,
-          ),
+          selectedIcon: const Icon(Icons.person),
           label: label,
         );
       default:
         return NavigationRailDestination(
           icon: const Icon(Icons.circle_outlined),
-          selectedIcon: const AnimatedNavIcon(
-            selected: true,
-            outlinedIcon: Icons.circle_outlined,
-            filledIcon: Icons.circle,
-          ),
+          selectedIcon: const Icon(Icons.circle),
           label: label,
         );
     }
@@ -2798,7 +2649,7 @@ class _MainLayoutState extends State<_MainLayout>
     // 动态生成导航目标
     final destinations = <NavigationDestination>[];
     for (var i = 0; i < visibleTabs.length; i++) {
-      destinations.add(_buildDestination(visibleTabs[i], i));
+      destinations.add(_buildDestination(visibleTabs[i]));
     }
     final railDestinations = visibleTabs.map(_buildRailDestination).toList();
     final drawerDestinations = visibleTabs
@@ -2867,13 +2718,18 @@ class _MainLayoutState extends State<_MainLayout>
                   },
                   // 沉浸（封面流横屏）恒收起；停在二级页面（及以后）时按设置项决定
                   // （「二级页面隐藏菜单底栏」，默认隐藏）。二级判定由 ResponsiveShell
-                  // 根据路由栈及详情面板上报；侧栏同样
-                  // 在二级页面收起，只是不受该设置影响（设置只管竖屏底栏）。
+                  // 根据路由栈及详情面板上报。
                   hideNavigation:
                       immersive ||
                       (_secondaryPageOnTop &&
                           kHideNavBarOnSecondaryPages.value),
-                  hideRailNavigation: immersive || _secondaryPageOnTop,
+                  // 二級頁隱藏導航：側欄放在一級頁裡，由二級頁直接蓋住；關閉時側欄
+                  // 固定在頁面外側，二級頁只佔右邊。電視的焦點移交以側欄在頁面外面
+                  // 為前提，一律由外層擺放並在二級頁收起。
+                  railInRootPage:
+                      !isTvDevice && kHideNavBarOnSecondaryPages.value,
+                  hideRailNavigation:
+                      immersive || (isTvDevice && _secondaryPageOnTop),
                   // 手機直向：底欄放在一級頁裡，由二級頁直接蓋住。
                   secondaryCover: immersive ? null : kSecondaryCoverProgress,
                   // 主界面纵向滚动时底栏跟手收起（默认关）。开关切换后需重建，

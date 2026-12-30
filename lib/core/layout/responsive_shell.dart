@@ -269,8 +269,24 @@ class ResponsiveShellState extends State<ResponsiveShell> {
     return central > detail ? central : detail;
   }
 
+  /// 目前並排顯示雙欄的 tab：右側詳情不會蓋到側欄。
+  final Set<String> _splitTabs = {};
+
+  void _onSplitChanged(String tabId, bool split) {
+    split ? _splitTabs.add(tabId) : _splitTabs.remove(tabId);
+    _publishCover();
+  }
+
+  double _activeRailCover() {
+    if (!mounted || widget.visibleTabs.isEmpty) return 0;
+    final index = widget.selectedIndex.clamp(0, widget.visibleTabs.length - 1);
+    final id = widget.visibleTabs[index].id;
+    return _splitTabs.contains(id) ? _covers[id]?.value ?? 0 : _activeCover();
+  }
+
   void _publishCover() {
-    publishSecondaryCover(_activeCover);
+    publishCover(kSecondaryCoverProgress, _activeCover);
+    publishCover(kRailCoverProgress, _activeRailCover);
   }
 
   bool _reportedSecondary = false;
@@ -871,6 +887,8 @@ class ResponsiveShellState extends State<ResponsiveShell> {
                 tabId: id,
                 child: master,
               ),
+              rootTabId: id,
+              onSplitChanged: (split) => _onSplitChanged(id, split),
               onDetailFullscreenChanged: (exclusive) =>
                   _onDetailExclusive(id, exclusive),
               master: page,
@@ -887,9 +905,9 @@ class ResponsiveShellState extends State<ResponsiveShell> {
               ? ContentWidth(child: page)
               : page;
           // 底栏贴在根内容下方，随整页一起被 push 出来的二级路由盖住。
-          return RootPageChrome(
+          return RootRailLayout(
             tabId: id,
-            child: content,
+            child: RootPageChrome(tabId: id, child: content),
           );
         },
       ),

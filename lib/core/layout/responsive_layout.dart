@@ -2,7 +2,6 @@ import 'package:dpad/dpad.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart' hide RoundedPolygon, CornerRounding;
-import 'package:m3e_core/m3e_core.dart';
 // prism 的公开 barrel（prism_ui.dart）不导出 Glyph 体系，图标 widget 只能从
 // icons/glyph_icon.dart 取（与 glass_tab_glyphs.dart 的 Glyph 同理）。
 import 'package:prism_ui/icons/glyph_icon.dart';
@@ -45,7 +44,7 @@ const double twoPaneBreakpoint = 1000;
 /// 晚不到一帧）。
 ///
 /// 这是一次性**转场**动画，与 AGENTS §10 约束的"常驻循环动效"不是一类
-/// （同 `_CapsuleBounce` 的回弹、`SecondaryMiniPlayer._morph` 的弹簧），
+/// （同 `SecondaryMiniPlayer._morph` 的弹簧），
 /// 因此用 AnimationController 合规；而展开播放页时跟着手指走的那部分挂在既有
 /// `playerExpansion` 帧源上（见 `BottomChromeSink`），不新增 Ticker / Timer。
 ///
@@ -96,15 +95,14 @@ bool usesCoveredNavigation(BuildContext context) {
 
 /// 横屏 NavigationRail 在「仅图标」模式下的槽位宽。
 ///
-/// 原先固定 96dp，手机横屏上留白过多；56dp 为设置增量 0 时的手机默认宽，
-/// 可容纳 40dp 选中胶囊与 24dp 图标，并比最初的 48dp 多 8dp 呼吸空间。
-const double kNavigationRailIconOnlyWidth = 56.0;
+/// 设置增量为 0 时的手机默认宽：原生选中胶囊 56dp，左右各留 4dp。
+const double kNavigationRailIconOnlyWidth = 64.0;
 
 /// 横屏 NavigationRail 显示文字时的槽位宽（保留原尺寸，避免标签挤压/溢出）。
 const double kNavigationRailLabeledWidth = 96.0;
 
-/// 横屏 rail 选中胶囊宽（仅 rail 使用；底部 NavigationBar 仍为 64dp）。
-const double kNavigationRailIndicatorWidth = 40.0;
+/// 原生 NavigationRail 选中胶囊的宽度，也是侧栏可以调到的最窄宽度。
+const double kNavigationRailIndicatorWidth = 56.0;
 
 /// 横屏 NavigationRail 槽位宽的默认档（首次布局回填前的占位）。
 const double kNavigationRailDefaultWidth = kNavigationRailLabeledWidth;
@@ -212,8 +210,8 @@ final ValueNotifier<double> kSecondaryPlayerOpacity = ValueNotifier<double>(1.0)
 /// `onSecondaryRouteChanged` 上报给主布局；**标题对齐不参与定级**。关闭后底栏浮在
 /// 所有页面上方，播放条悬浮在它上方。
 ///
-/// 只管竖屏底栏：横屏侧边 NavigationRail 在二级页面同样收起（同一个二级判定），
-/// 但不受本开关影响。顶层 `_MainLayout` 监听它触发重建。
+/// 侧边 NavigationRail 同样跟随：开启时由二级页盖住，关闭时固定在页面外侧
+/// （[ResponsiveScaffold.railInRootPage]）；电视恒在二级页收起。顶层 `_MainLayout` 监听它触发重建。
 final ValueNotifier<bool> kHideNavBarOnSecondaryPages =
     ValueNotifier<bool>(true);
 
@@ -421,7 +419,7 @@ class ResponsiveScaffold extends StatefulWidget {
   ///
   /// 页面层级的认定见 `responsive_shell.dart` 的 `_scheduleDepthReport`（只看路由
   /// 深度与详情面板独占，不看标题对齐；口径同 [kHideNavBarOnSecondaryPages] 的说明），
-  /// 用户侧开关见 [kHideNavBarOnSecondaryPages]（只作用于本参数，不影响横屏侧栏）。
+  /// 用户侧开关见 [kHideNavBarOnSecondaryPages]（侧栏另由 [railInRootPage] 控制）。
   final bool hideNavigation;
 
   /// 为 true 时收起**横屏侧边 NavigationRail**（及分隔线）。
@@ -429,6 +427,10 @@ class ResponsiveScaffold extends StatefulWidget {
   /// null = 跟随 [hideNavigation]。主布局显式传"路由栈是否离开栈底"，让横屏
   /// 侧栏不受「二级页面隐藏菜单底栏」开关影响。
   final bool? hideRailNavigation;
+
+  /// 侧栏交给一级页自己摆放（[RootRailScope]），二级页会直接盖住它。
+  /// body 必须含有 `ResponsiveShell`，否则侧栏不会出现。
+  final bool railInRootPage;
 
   /// 主界面纵向滚动时是否让底部 NavigationBar **跟手收起**（默认 false）。
   ///
@@ -452,7 +454,7 @@ class ResponsiveScaffold extends StatefulWidget {
   /// 下不计入 padding 的那部分）；非车机路径恒 false，布局零变化。
   final bool reserveBottomInRail;
 
-  /// 仅手机横屏启用窄 rail（默认 56dp + 40dp 胶囊）。
+  /// 仅手机横屏启用窄 rail（默认 64dp）。
   ///
   /// 默认 false：Windows、Pad、车机/大屏与 TV 继续使用原 96dp rail 和 64dp
   /// 胶囊。调用方负责结合平台、设备类型与车机状态判定，布局层不自行按宽度
@@ -491,6 +493,7 @@ class ResponsiveScaffold extends StatefulWidget {
     this.floatingActionButton,
     this.hideNavigation = false,
     this.hideRailNavigation,
+    this.railInRootPage = false,
     this.scrollCollapseEnabled = false,
     this.useFullWidthForBreakpoint = false,
     this.reserveBottomInRail = false,
@@ -632,7 +635,7 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// 缓存键 = 底栏内容真正依赖的输入（选中项 / 高度档位 / destinations 列表）。
   /// 三者不变时返回**同一个 Widget 实例**，`Element.updateChild` 走
   /// `child.widget == newWidget` 短路，整棵底栏子树不重建；变化时（切 tab、
-  /// 设置页改标签档位、tab 配置变更）照常重建，胶囊回弹 / 选中态动画不受影响。
+  /// 设置页改标签档位、tab 配置变更）照常重建，选中态动画不受影响。
   ///
   /// 隐藏 [isTvDevice]：TV 的导航项每次 build 都要向 [TvNavFocusBridge] 重新登记
   /// 焦点节点（见 [_tvWrapNavItem]），缓存会跳过登记。TV 本就不参与滚动跟手，
@@ -669,15 +672,10 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     super.dispose();
   }
 
-  /// 每个 tab 胶囊回弹动画的 key（竖屏 NavigationBar 用 icon，横屏
-  /// NavigationRail 的 icon / selectedIcon 各占一个 key 槽位）。
-  late List<GlobalKey<_CapsuleBounceState>> _bounceKeys;
-  late List<GlobalKey<_CapsuleBounceState>> _selectedBounceKeys;
-
   /// tv: TV 首屏 autofocus 锚点只允许生效一次。
   ///
-  /// 横屏 NavigationRail 的 icon / selectedIcon 是两个不同 GlobalKey 的
-  /// `_CapsuleBounce`，选中态切换时二者整棵重挂载；若首项 DpadFocusable 的
+  /// 横屏 NavigationRail 的 icon / selectedIcon 是两棵互斥子树，
+  /// 选中态切换时二者整棵重挂载；若首项 DpadFocusable 的
   /// autofocus 常驻，tab 0 被切走再切回时新挂载的锚点会把焦点从别处抢回来。
   /// 首帧结束翻位（只被后续 build 读取，无需 setState），此后锚点不再请求
   /// 焦点。竖屏 NavigationBar 的 icon 元素跨选中态稳定存在、本就只挂载一次，
@@ -725,8 +723,6 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     )..addListener(_onScrollSettleTick);
     // 合并进度：转场收起与滚动跟手收起逐帧取大（见 [_ChromeCollapseProgress]）。
     _collapse = _ChromeCollapseProgress(_chromeHideCurve, _scrollCollapse);
-    _bounceKeys = _initBounceKeys(widget.railDestinations.length);
-    _selectedBounceKeys = _initBounceKeys(widget.railDestinations.length);
     kSecondaryRouteChanges.addListener(_onSecondaryRouteChange);
     // tv: 首帧结束即关闭 TV 首屏 autofocus 锚点——autofocus 在首帧焦点结算
     // 时已生效（dpad 的 Dpad.restoreFocus 明确让位给 autofocus 项），后续
@@ -745,6 +741,9 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   bool _kept = false;
   ValueListenable<double>? _listenedCover;
   final GlobalKey _navBarKey = GlobalKey();
+  final GlobalKey _railKey = GlobalKey();
+  RootRail? _rootRail;
+  Object? _rootRailSignature;
   RootNavigation? _rootNavigation;
   Object? _rootNavigationSignature;
   late final Animation<double> _scrollOnly = _ChromeCollapseProgress(
@@ -841,11 +840,6 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
         _scrollCollapse.value > 0) {
       _expandFromScroll();
     }
-    final count = widget.railDestinations.length;
-    if (_bounceKeys.length != count) {
-      _bounceKeys = _initBounceKeys(count);
-      _selectedBounceKeys = _initBounceKeys(count);
-    }
     if (!_covered && widget.hideNavigation != oldWidget.hideNavigation) {
       if (_reduceMotion) {
         _chromeHide.value = widget.hideNavigation ? 1.0 : 0.0;
@@ -868,10 +862,6 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
         _railHide.reverse();
       }
     }
-  }
-
-  List<GlobalKey<_CapsuleBounceState>> _initBounceKeys(int count) {
-    return List.generate(count, (_) => GlobalKey<_CapsuleBounceState>());
   }
 
   /// 滚动跟手：把这一笔滚动位移换算成底栏收起进度的增量。
@@ -1009,14 +999,9 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     _scrollSettle.forward();
   }
 
-  /// 点击 destination 完成后的统一入口：先触发该 tab 胶囊自驱动的水平
-  /// 超出回弹（点击已选中项时），再转发原生选择回调（不改变原有切换行为；
-  /// 切换选中项时胶囊由 _CapsuleBounce 的 didUpdateWidget 自动播放）。
-  /// 选择类震动（EFFECT_TICK）：竖屏 NavigationBar / 横屏 NavigationRail 共用。
+  /// 点击导航项的统一入口：竖屏 NavigationBar / 横屏 NavigationRail 共用。
   void _handleDestinationSelected(int index) {
     AppHaptics.tick(HapticCategory.navigation);
-    _bounceKeys[index].currentState?.playBounce();
-    _selectedBounceKeys[index].currentState?.playBounce();
     widget.onDestinationSelected(index);
   }
 
@@ -1043,8 +1028,8 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// 2026-10-04 实测修正：原先只包装**首项**作 autofocus 锚点，其余项依赖
   /// Material 原生 InkResponse 焦点（Rail 的项是 `_IndicatorInkWell`，无独立
   /// 焦点节点）。改为**每一项都包** DpadFocusable：上下键在项间稳定移动、
-  /// OK 经 onSelect 走 [_handleDestinationSelected]（与触点同一套震动/胶囊
-  /// 回弹/切换逻辑）。
+  /// OK 经 onSelect 走 [_handleDestinationSelected]（与触点同一套震动/
+  /// 切换逻辑）。
   ///
   /// 包装粒度说明：竖屏 NavigationBar 的 [NavigationDestination] 是 widget，可整项
   /// 包装（见调用处）；NavigationRail 的 [NavigationRailDestination] **不是 widget**
@@ -1081,7 +1066,12 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
       focusNode: node,
       autofocus: index == 0 && !_tvNavAutofocusDone,
       onSelect: () => _handleDestinationSelected(index),
-      child: icon,
+      // 焦点框与选中胶囊同大小，只圈图标太小、远处看不清。
+      child: SizedBox(
+        width: kNavigationRailIndicatorWidth,
+        height: 32,
+        child: Center(child: icon),
+      ),
     );
   }
 
@@ -1511,10 +1501,6 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// （[_settleScrollCollapse] 的 `forceTarget: 0`）：Dock 回场、胶囊上抬回
   /// Dock 上方、左右内收放开、圆钮淡出，走的是与上划**同一条逐帧通道**的倒放，
   /// 所以「点一下左钮」读起来就是「把上划那一下倒回去」。
-  ///
-  /// 不走 [_handleDestinationSelected] —— 那条路要触发 Material 底栏的
-  /// `_CapsuleBounce`（玻璃态下没有那条底栏，key 池按 railDestinations 建，
-  /// 长度对不上会越界）。
   void _handleSinkButtonTap(int index, {required bool restoreChrome}) {
     if (index < 0 || index >= widget.destinations.length) return;
     AppHaptics.tick(HapticCategory.navigation);
@@ -1646,8 +1632,6 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
   /// - [selectedIndex]：选中态 / 指示器位置；
   /// - [barHeight]：标签档位（alwaysHide=48 / 其余=64）决定的高度；
   /// - [widget.destinations]：用户重排 / 显隐 tab 会换掉整张列表；
-  /// - 每个 _CapsuleBounce 的 [GlobalKey] 与 `selected` 都在上面的列表里，
-  ///   随 destinations 和 selectedIndex 一起被覆盖。
   ///
   /// TV 构建不缓存：导航项每帧都要向 [TvNavFocusBridge] 重新登记焦点节点
   /// （见 [_tvWrapNavItem]），跳过登记会让方向键移交失效。
@@ -1668,19 +1652,13 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
       height: barHeight,
       selectedIndex: widget.selectedIndex,
       onDestinationSelected: _handleDestinationSelected,
-      // 每个 tab 的图标外包自定义胶囊（选中时显示，点击/切换后
-      // 胶囊水平超出回弹，图标不动）
       destinations: [
         for (int i = 0; i < widget.destinations.length; i++)
           _tvWrapNavItem(
             index: i,
             child: NavigationDestination(
-              // 正常构建原样返回 _CapsuleBounce。
-              icon: _CapsuleBounce(
-                key: _bounceKeys[i],
-                selected: widget.selectedIndex == i,
-                child: widget.destinations[i].icon,
-              ),
+              icon: widget.destinations[i].icon,
+              selectedIcon: widget.destinations[i].selectedIcon,
               label: widget.destinations[i].label,
             ),
           ),
@@ -1747,99 +1725,14 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     return _chromeHideCurve.value;
   }
 
-  Widget _buildRailLayout(ScreenType screenType) {
-    // 车机模式下 MiniPlayer 隐藏，rail 分支原本又不吃底部安全区；平板 Taskbar
-    // 是 EXTRA_NAVIGATION_BAR，edge-to-edge 下可能只落在 viewPadding 里。
-    // SafeArea 消费 padding，差额用 Padding 补齐，一次留满 viewPadding.bottom。
-    final mq = MediaQuery.of(context);
-    final double bottomExtra = widget.reserveBottomInRail
-        ? (mq.viewPadding.bottom - mq.padding.bottom)
-            .clamp(0.0, 1.0e4)
-            .toDouble()
-        : 0.0;
-
-    // 横屏侧栏文字跟随设置页「底部导航栏文字」三档
-    //（NavigationBarThemeData.labelBehavior，与竖屏 NavigationBar 同源），
-    // 映射到原生 NavigationRail 的 labelType。
-    // null（主题未显式设置）按始终显示处理，与竖屏分支的默认行为一致。
-    final labelBehavior =
-        Theme.of(context).navigationBarTheme.labelBehavior ??
-        NavigationDestinationLabelBehavior.alwaysShow;
-    final labelType = switch (labelBehavior) {
-      NavigationDestinationLabelBehavior.alwaysShow =>
-        NavigationRailLabelType.all,
-      NavigationDestinationLabelBehavior.onlyShowSelected =>
-        NavigationRailLabelType.selected,
-      NavigationDestinationLabelBehavior.alwaysHide => NavigationRailLabelType.none,
-    };
-    final narrowPhoneRail =
-        widget.compactPhoneRail &&
-        labelType == NavigationRailLabelType.none;
-    final adjustment = ThemeProvider.normalizeRailWidthAdjustment(
-      widget.railWidthAdjustment,
-      isAndroid: widget.railWidthAdjustmentIsAndroid ?? isAndroidPlatform,
-    );
-    final baseChanged =
-        _railLabelType != labelType || _railNarrowPhone != narrowPhoneRail;
-    if (baseChanged) {
-      _railLabelType = labelType;
-      _railNarrowPhone = narrowPhoneRail;
-      _railBaseWidth = null;
-    }
-    if (baseChanged || _railWidthAdjustment != adjustment) {
-      // 以 +0 时实测到的平台默认宽为基准；首帧尚未测量时先用常量占位。
-      final base = _railBaseWidth ??
-          (narrowPhoneRail
-              ? kNavigationRailIconOnlyWidth
-              : kNavigationRailDefaultWidth);
-      final minUsableWidth = labelType == NavigationRailLabelType.none
-          ? kNavigationRailIndicatorWidth
-          : kNavigationRailLabeledWidth;
-      _railWidth = (base + adjustment).clamp(minUsableWidth, 400.0);
-    }
-    _railWidthAdjustment = adjustment;
-    // 手机窄栏或用户调整宽度时显式约束；+0 的其他平台仍传 null，沿用原主题。
-    final widthAdjusted = adjustment != 0;
-    final double? railMinWidth = narrowPhoneRail || widthAdjusted
-        ? _railWidth
-        : null;
-    navigationRailReservedWidth = _railWidth + kNavigationRailDividerWidth;
-    final railIndicatorWidth = narrowPhoneRail
-        ? kNavigationRailIndicatorWidth
-        : BottomChromeDimens.navCapsuleWidth;
-    final railTheme = NavigationRailTheme.of(context);
-    final railBackgroundColor =
-        railTheme.backgroundColor ??
-        Theme.of(context).navigationRailTheme.backgroundColor ??
-        Theme.of(context).colorScheme.surface;
-    final leftCutoutInset = mq.padding.left;
-    return Scaffold(
-      key: _scaffoldKey,
-      appBar: widget.appBar,
-      // 横屏左右安全区：侧栏与内容避开异形屏/圆角屏的左右 cutout（刘海横置）。
-      // 只保护左右，上下留给页面自身的 AppBar / body 处理。
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 左侧挖孔安全区原本直接露出壁纸；自定义背景下，半透明 rail 与这条
-          // 未覆盖区域会形成明显色差。只在 SafeArea 下方补同色背景，不改避让
-          // 宽度，也不参与 rail 滑出/播放器端点的几何计算。
-          if (leftCutoutInset > 0)
-            Positioned(
-              key: const ValueKey('rail_cutout_background'),
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: leftCutoutInset,
-              child: ColoredBox(color: railBackgroundColor),
-            ),
-          SafeArea(
-            top: false,
-            bottom: widget.reserveBottomInRail,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: bottomExtra),
-              child: Row(
-                children: [
+  /// 侧栏加分隔线；放在外层 Row 或一级页里（[ResponsiveScaffold.railInRootPage]）。
+  Widget _buildRailSlot(
+    NavigationRailLabelType labelType,
+    double? railMinWidth,
+  ) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
             // 横屏侧栏滑出：原来是 Visibility(maintainState) 硬切（Offstage 瞬间
             // 消失/出现，morph 转场时非常突兀）。现改为与竖屏底栏同一套逐帧动画
             // 语言——槽位宽度按收起进度收缩（SizedBox），rail 本体保持固有宽、
@@ -1901,46 +1794,28 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
                                 minWidth: railMinWidth,
                                 selectedIndex: widget.selectedIndex,
                                 onDestinationSelected: _handleDestinationSelected,
-                                // 每个 tab 的图标外包自定义胶囊（icon 与 selectedIcon
-                                // 各占一个 key 槽位，同一时刻只有其一在树中；选中时
-                                // 显示胶囊，点击/切换后胶囊水平超出回弹，图标不动）
                                 destinations: [
                                   for (int i = 0; i < widget.railDestinations.length; i++)
                                     NavigationRailDestination(
                                       // tv: 逐项包 DpadFocusable（首项兼作 autofocus
                                       // 锚点，一次性门控防重挂载抢焦点）。
-                                      // NavigationRailDestination 不是 widget，只能包
-                                      // icon/selectedIcon。正常构建原样返回 _CapsuleBounce。
                                       icon: _tvWrapNavIcon(
                                         i,
-                                        _CapsuleBounce(
-                                          key: _bounceKeys[i],
-                                          selected: widget.selectedIndex == i,
-                                          indicatorWidth: railIndicatorWidth,
-                                          child: widget.railDestinations[i].icon,
-                                        ),
+                                        widget.railDestinations[i].icon,
                                       ),
                                       selectedIcon: _tvWrapNavIcon(
                                         i,
-                                        _CapsuleBounce(
-                                          key: _selectedBounceKeys[i],
-                                          selected: widget.selectedIndex == i,
-                                          indicatorWidth: railIndicatorWidth,
-                                          child: widget.railDestinations[i].selectedIcon,
-                                        ),
+                                        widget.railDestinations[i].selectedIcon,
                                       ),
                                       label: widget.railDestinations[i].label,
                                     ),
                                 ],
                                 leading: widget.floatingActionButton,
                                 labelType: labelType,
-                                // 原生胶囊已由 theme 关闭（indicatorColor transparent），
-                                // 胶囊统一由 _CapsuleBounce 绘制
-                                indicatorColor: Colors.transparent,
                                 // 图标组垂直居中排列（groupAlignment 0 = 居中，-1 = 顶部）。
-                                // tab 过多时 NavigationRail 内部自动滚动。宽度/间距均为
-                                // 原生固定规格。
                                 groupAlignment: 0.0,
+                                // tab 过多或屏幕太矮时可滚动，不会溢出。
+                                scrollable: true,
                               ),
                             ),
                           ),
@@ -1987,9 +1862,130 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
                 );
               },
             ),
-            Expanded(child: screenType == ScreenType.expanded
-                ? widget.expandedBody ?? widget.mediumBody ?? widget.body
-                : widget.mediumBody ?? widget.body),
+      ],
+    );
+  }
+
+  Widget _buildRailLayout(ScreenType screenType) {
+    // 车机模式下 MiniPlayer 隐藏，rail 分支原本又不吃底部安全区；平板 Taskbar
+    // 是 EXTRA_NAVIGATION_BAR，edge-to-edge 下可能只落在 viewPadding 里。
+    // SafeArea 消费 padding，差额用 Padding 补齐，一次留满 viewPadding.bottom。
+    final mq = MediaQuery.of(context);
+    final double bottomExtra = widget.reserveBottomInRail
+        ? (mq.viewPadding.bottom - mq.padding.bottom)
+            .clamp(0.0, 1.0e4)
+            .toDouble()
+        : 0.0;
+
+    // 横屏侧栏文字跟随设置页「底部导航栏文字」三档
+    //（NavigationBarThemeData.labelBehavior，与竖屏 NavigationBar 同源），
+    // 映射到原生 NavigationRail 的 labelType。
+    // null（主题未显式设置）按始终显示处理，与竖屏分支的默认行为一致。
+    final labelBehavior =
+        Theme.of(context).navigationBarTheme.labelBehavior ??
+        NavigationDestinationLabelBehavior.alwaysShow;
+    final labelType = switch (labelBehavior) {
+      NavigationDestinationLabelBehavior.alwaysShow =>
+        NavigationRailLabelType.all,
+      NavigationDestinationLabelBehavior.onlyShowSelected =>
+        NavigationRailLabelType.selected,
+      NavigationDestinationLabelBehavior.alwaysHide => NavigationRailLabelType.none,
+    };
+    final narrowPhoneRail =
+        widget.compactPhoneRail &&
+        labelType == NavigationRailLabelType.none;
+    final adjustment = ThemeProvider.normalizeRailWidthAdjustment(
+      widget.railWidthAdjustment,
+      isAndroid: widget.railWidthAdjustmentIsAndroid ?? isAndroidPlatform,
+    );
+    final baseChanged =
+        _railLabelType != labelType || _railNarrowPhone != narrowPhoneRail;
+    if (baseChanged) {
+      _railLabelType = labelType;
+      _railNarrowPhone = narrowPhoneRail;
+      _railBaseWidth = null;
+    }
+    if (baseChanged || _railWidthAdjustment != adjustment) {
+      // 以 +0 时实测到的平台默认宽为基准；首帧尚未测量时先用常量占位。
+      final base = _railBaseWidth ??
+          (narrowPhoneRail
+              ? kNavigationRailIconOnlyWidth
+              : kNavigationRailDefaultWidth);
+      final minUsableWidth = labelType == NavigationRailLabelType.none
+          ? kNavigationRailIndicatorWidth
+          : kNavigationRailLabeledWidth;
+      _railWidth = (base + adjustment).clamp(minUsableWidth, 400.0);
+    }
+    _railWidthAdjustment = adjustment;
+    // 手机窄栏或用户调整宽度时显式约束；+0 的其他平台仍传 null，沿用原主题。
+    final widthAdjusted = adjustment != 0;
+    final double? railMinWidth = narrowPhoneRail || widthAdjusted
+        ? _railWidth
+        : null;
+    navigationRailReservedWidth = _railWidth + kNavigationRailDividerWidth;
+    final railTheme = NavigationRailTheme.of(context);
+    final railBackgroundColor =
+        railTheme.backgroundColor ??
+        Theme.of(context).navigationRailTheme.backgroundColor ??
+        Theme.of(context).colorScheme.surface;
+    final leftCutoutInset = mq.padding.left;
+    final railSlot = _buildRailSlot(labelType, railMinWidth);
+    if (widget.railInRootPage) {
+      // 内容没变就沿用同一份：底栏收起动画期间本层逐帧重建，一级页不该跟着重建。
+      final signature = (
+        widget.selectedIndex,
+        widget.railDestinations,
+        widget.floatingActionButton,
+        widget.hideRailNavigation ?? widget.hideNavigation,
+        labelType,
+        railMinWidth,
+        _railWidth,
+      );
+      if (_rootRail == null || _rootRailSignature != signature) {
+        _rootRailSignature = signature;
+        _rootRail = RootRail(
+          rail: railSlot,
+          railKey: _railKey,
+          width: navigationRailReservedWidth,
+        );
+      }
+    }
+    return Scaffold(
+      key: _scaffoldKey,
+      appBar: widget.appBar,
+      // 横屏左右安全区：侧栏与内容避开异形屏/圆角屏的左右 cutout（刘海横置）。
+      // 只保护左右，上下留给页面自身的 AppBar / body 处理。
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 左侧挖孔安全区原本直接露出壁纸；自定义背景下，半透明 rail 与这条
+          // 未覆盖区域会形成明显色差。只在 SafeArea 下方补同色背景，不改避让
+          // 宽度，也不参与 rail 滑出/播放器端点的几何计算。
+          if (leftCutoutInset > 0)
+            Positioned(
+              key: const ValueKey('rail_cutout_background'),
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: leftCutoutInset,
+              child: ColoredBox(color: railBackgroundColor),
+            ),
+          SafeArea(
+            top: false,
+            bottom: widget.reserveBottomInRail,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: bottomExtra),
+              child: Row(
+                children: [
+            if (!widget.railInRootPage) railSlot,
+            Expanded(
+              child: RootRailScope(
+                rail: widget.railInRootPage ? _rootRail : null,
+                child: screenType == ScreenType.expanded
+                    ? widget.expandedBody ?? widget.mediumBody ?? widget.body
+                    : widget.mediumBody ?? widget.body,
+              ),
+            ),
                 ],
               ),
             ),
@@ -2032,166 +2028,6 @@ class _RenderMeasureWidth extends RenderProxyBox {
     if (child != null && size.width.isFinite && size.width > 0) {
       onWidth(size.width);
     }
-  }
-}
-
-/// 选中指示器胶囊（外观与 M3 原生胶囊一致：secondaryContainer 实心
-/// StadiumBorder）+ 点击/切换后胶囊自驱动的水平方向超出回弹。
-///
-/// - 选中且未启用背景图时显示胶囊（背景图模式下隐藏，与原生覆写一致）；
-/// - 胶囊回弹动画仅作用于胶囊本身（Transform.scaleX 包裹胶囊背景），
-///   图标保持不动；
-/// - 动画由 **m3e_core 官方预设弹簧**（[M3EMotion.standardPopup]：stiffness 1000 /
-///   damping 0.6，见下方 `_bounceMotion`，非手调参数）驱动：
-///   快速拉伸超出（1 → 1.2，过冲）后弹回
-///   （1.2 → 1，过冲振荡收敛），自驱动播完；
-/// - 不包任何手势/监听，避免与 NavigationBar / NavigationRail 自身的点击
-///   竞争；动画由父级（_handleDestinationSelected 点击）或本组件
-///   didUpdateWidget（selected false→true 切换）触发。
-class _CapsuleBounce extends StatefulWidget {
-  const _CapsuleBounce({
-    super.key,
-    required this.selected,
-    required this.child,
-    this.indicatorWidth = BottomChromeDimens.navCapsuleWidth,
-  });
-
-  final bool selected;
-  final Widget child;
-
-  /// 底部导航栏为 64dp；窄横屏 rail 由调用方传 40dp。
-  final double indicatorWidth;
-
-  @override
-  State<_CapsuleBounce> createState() => _CapsuleBounceState();
-}
-
-class _CapsuleBounceState extends State<_CapsuleBounce>
-    with SingleTickerProviderStateMixin {
-  /// 回弹段 spring：**m3e_core 官方 MD3E 预设**（收口到
-  /// [M3ExpressiveMotion.kFeedbackSpring] = `M3EMotion.standardPopup`：
-  /// stiffness 1000 / damping 0.6，专为弹出类小部件设计的 bouncy 回弹），
-  /// 过冲 ~9.5%，收敛干净，无需手调参数。
-  static final _bounceMotion = M3ExpressiveMotion.kFeedbackSpring.toMotion();
-
-  /// 拉伸段固定时长（spring 无固定时长，拉伸用短 animateTo 保证节奏可控）。
-  static const Duration _stretchDuration = Duration(milliseconds: 80);
-
-  /// 动画控制器 value 直接表示胶囊水平缩放（1.0 静止）。
-  /// 值域覆盖 spring 的运动范围（拉伸过冲到 ~1.25、回弹过冲到 ~0.95）；
-  /// 注意 AnimationController 默认值域 [0,1] 会把超出值 clamp 掉，必须显式放宽。
-  late final AnimationController _controller;
-
-  /// 系统「移除动画」：在 `didChangeDependencies` 缓存（该值经 dependencies 传播），
-  /// 驱动动画前判一次，不在每帧读 MediaQuery。与父级 [ResponsiveScaffold] 的
-  /// `_reduceMotion` 同一口径。
-  bool _reduceMotion = false;
-
-  /// playBounce 竞态守卫（自增序号）：见 [playBounce]。归属 State 实例，
-  /// int 字段无需 dispose 释放。
-  int _playGeneration = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      lowerBound: 0.8,
-      upperBound: 1.4,
-    );
-    _controller.value = 1.0;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
-  }
-
-  @override
-  void didUpdateWidget(covariant _CapsuleBounce oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // 从未选中 → 选中（tab 切换）：胶囊出现时自动播放一次回弹
-    if (!oldWidget.selected && widget.selected) {
-      playBounce();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  /// 播放一次完整脉冲：固定短时长快速拉伸超出（1→1.2，80ms），
-  /// 完成后 spring 回弹（1.2→1.0，m3e_core 官方预设过冲收敛）。
-  void playBounce() {
-    // 每次 play 递增序号，链尾回调只认最新一次（见下方竞态说明）。
-    final int generation = ++_playGeneration;
-    _controller.stop();
-    if (_reduceMotion) {
-      // 系统「移除动画」：跳过整段 bounce，直接落终态（静止缩放 1.0），
-      // 不产生中间帧回调，也不启动 stretch/spring。
-      // 已在终态时连这一次赋值都不做（`value=` 无条件 notifyListeners，
-      // 会让静止的胶囊白产一帧，§10.4.2）。
-      if (_controller.value != 1.0) _controller.value = 1.0;
-      return;
-    }
-    _controller
-        .animateTo(1.2, duration: _stretchDuration, curve: Curves.easeOutCubic)
-        .then((_) {
-      // 拉伸完成后 spring 弹回（过冲振荡收敛）
-      //
-      // 竞态：`stop()` 会让上一次 `animateTo` 的 Future **立即完成**，其 `.then`
-      // 随即执行并用 spring 覆盖第二次点击刚设的拉伸值 → 快速连点 tab 时动画
-      // 互相打断。故校验自己仍是最新一次 play 才继续驱动，旧的直接放弃
-      // （快速连点仍由最新那次重新起弹，语义不变）。
-      if (mounted && generation == _playGeneration) {
-        _controller.animateWith(
-          _bounceMotion.createSimulation(start: 1.2, end: 1.0),
-        );
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    // 背景图模式下隐藏胶囊（与原生覆写行为一致）
-    final useBackgroundImage =
-        context.watch<ThemeProvider>().useBackgroundImage;
-    final showCapsule = widget.selected && !useBackgroundImage;
-
-    // 底部导航栏胶囊为 64×32；仅图标横屏 rail 使用更窄的 40×32。
-    return SizedBox(
-      width: widget.indicatorWidth,
-      height: 32,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // 胶囊背景：点击后水平超出回弹（scaleX spring 动画仅作用于此层）
-          AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) => Transform.scale(
-              scaleX: _controller.value,
-              alignment: Alignment.center,
-              child: Container(
-                width: widget.indicatorWidth,
-                height: 32,
-                decoration: showCapsule
-                    ? ShapeDecoration(
-                        color: colorScheme.secondaryContainer,
-                        shape: const StadiumBorder(),
-                      )
-                    : null,
-              ),
-            ),
-          ),
-          // 图标：保持不动
-          widget.child,
-        ],
-      ),
-    );
   }
 }
 

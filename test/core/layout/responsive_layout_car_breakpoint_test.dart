@@ -139,7 +139,7 @@ void main() {
   });
 
   testWidgets('仅图标 rail 收窄，且保留左侧挖孔安全区', (tester) async {
-    expect(kNavigationRailIconOnlyWidth, 56, reason: '手机默认基准 48 + 8dp');
+    expect(kNavigationRailIconOnlyWidth, 64, reason: '原生胶囊 56 + 两侧各 4dp');
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 600);
     addTearDown(tester.view.reset);
@@ -156,7 +156,7 @@ void main() {
     final scaffoldLeft = tester
         .getTopLeft(find.byType(ResponsiveScaffold))
         .dx;
-    // 55 安全区 + 56 rail + 1 分隔线；SizedBox 在 800dp 测试屏中居中。
+    // 55 安全区 + 64 rail + 1 分隔线；SizedBox 在 800dp 测试屏中居中。
     expect(
       body.left,
       closeTo(

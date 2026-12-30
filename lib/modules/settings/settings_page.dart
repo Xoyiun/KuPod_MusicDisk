@@ -4642,6 +4642,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 二级页面 详情页 隐藏底栏 收起导航栏 菜单底栏 底部导航栏 保留导航栏 secondary page hide navigation bar
         AppSwitchTile(
           title: const Text('二级页面隐藏菜单底栏'),
+          subtitle: const Text('平板与横屏的侧边导航栏同样生效'),
           value: _hideNavBarOnSecondary,
           onChanged: (value) {
             setState(() => _hideNavBarOnSecondary = value);

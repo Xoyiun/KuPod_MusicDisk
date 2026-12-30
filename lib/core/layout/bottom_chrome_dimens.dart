@@ -72,12 +72,4 @@ class BottomChromeDimens {
   /// 同样是从默认 80 压下来的紧凑档：比 [navBarIconOnlyHeight] 高 16，
   /// 刚好容纳 icon + label。与 [navBarIconOnlyHeight] 一样参与底栏槽位高计算。
   static const double navBarWithLabelHeight = 64.0;
-
-  /// 导航项选中胶囊（`_CapsuleBounce`）的宽度（dp）。
-  ///
-  /// 与 M3 `NavigationIndicator` 的规格一致（64×32，高度 32 是胶囊自身的定值，
-  /// 属于本轮明确不迁移的 32 档，见计划 §1.2）。与 [navBarWithLabelHeight]
-  /// **数值相同但语义无关**（一个是胶囊宽、一个是底栏高），故单列一档，
-  /// 不允许后续以"统一"为名把两者并成一个常量。
-  static const double navCapsuleWidth = 64.0;
 }

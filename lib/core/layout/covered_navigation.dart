@@ -17,6 +17,10 @@ import 'glass_dock_raise.dart' show glassSystemBottomInset;
 /// 播放器縮成圓形就是跟著它走。由 `ResponsiveShell` 寫入。
 final ValueNotifier<double> kSecondaryCoverProgress = ValueNotifier<double>(0);
 
+/// 側欄被二級頁蓋住的進度。並排雙欄時右側詳情不會蓋到側欄，所以不能直接用
+/// [kSecondaryCoverProgress]。
+final ValueNotifier<double> kRailCoverProgress = ValueNotifier<double>(0);
+
 /// 二級頁推入或離開時各變一次。
 final ValueNotifier<int> kSecondaryRouteChanges = ValueNotifier<int>(0);
 
@@ -189,15 +193,15 @@ class _RouteCover {
   }
 }
 
-/// 把 [value] 寫進 [kSecondaryCoverProgress]；build 期間改到幀末再寫。
-void publishSecondaryCover(double Function() value) {
+/// 把 [value] 寫進 [target]；build 期間改到幀末再寫。
+void publishCover(ValueNotifier<double> target, double Function() value) {
   if (SchedulerBinding.instance.schedulerPhase ==
       SchedulerPhase.persistentCallbacks) {
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => kSecondaryCoverProgress.value = value(),
+      (_) => target.value = value(),
     );
   } else {
-    kSecondaryCoverProgress.value = value();
+    target.value = value();
   }
 }
 
@@ -319,6 +323,73 @@ class RootNavigationScope extends InheritedWidget {
   @override
   bool updateShouldNotify(RootNavigationScope oldWidget) =>
       !identical(navigation, oldWidget.navigation);
+}
+
+/// 交給一級頁擺放的側欄。
+class RootRail {
+  const RootRail({
+    required this.rail,
+    required this.railKey,
+    required this.width,
+  });
+
+  /// 側欄加分隔線，寬度由它自己決定（沉浸時收成 0）。
+  final Widget rail;
+
+  /// 切換 tab 時側欄在各一級頁間搬移，靠這把 key 保住選中動畫。
+  final GlobalKey railKey;
+
+  /// 完整顯示時佔用的寬度（含分隔線）。
+  final double width;
+}
+
+/// 向下提供 [RootRail]；null = 沒有側欄，或側欄仍由外層擺放。
+class RootRailScope extends InheritedWidget {
+  const RootRailScope({super.key, required this.rail, required super.child});
+
+  final RootRail? rail;
+
+  static RootRail? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RootRailScope>()?.rail;
+
+  @override
+  bool updateShouldNotify(RootRailScope oldWidget) =>
+      !identical(rail, oldWidget.rail);
+}
+
+/// 一級頁裡放側欄的位置。側欄只有一份，沒選中的 tab 只留同寬的空位。
+class RootRailSlot extends StatelessWidget {
+  const RootRailSlot({super.key, required this.tabId});
+
+  final String tabId;
+
+  @override
+  Widget build(BuildContext context) {
+    final rail = RootRailScope.of(context);
+    if (rail == null) return const SizedBox.shrink();
+    if (!ActiveTabScope.isActive(context, tabId)) {
+      return SizedBox(width: rail.width);
+    }
+    return KeyedSubtree(key: rail.railKey, child: rail.rail);
+  }
+}
+
+/// 一級頁左側放側欄，右側是頁面內容。
+///
+/// 側欄屬於一級頁，二級頁推入時跟著被整頁蓋住，不需要自己的收起動畫。
+class RootRailLayout extends StatelessWidget {
+  const RootRailLayout({super.key, required this.tabId, required this.child});
+
+  final String tabId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      RootRailSlot(tabId: tabId),
+      Expanded(child: child),
+    ],
+  );
 }
 
 /// 一級頁的底部：頁面內容 + 常駐播放條 + 底欄。

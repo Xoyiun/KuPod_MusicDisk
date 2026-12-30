@@ -1,7 +1,5 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/physics.dart';
-// m3e_core 亦导出形变用的 Cubic 类，与 flutter 的 Cubic 缓动同名；本文件只用 M3EMotion。
-import 'package:m3e_core/m3e_core.dart' hide Cubic;
 
 /// M3 Expressive Motion 常量
 ///
@@ -95,22 +93,6 @@ class M3ExpressiveMotion {
   // 硬约束：本批**只统一来源与命名，所有 stiffness / damping / tolerance /
   // 曲线值一律保持现值**（计划 §1.1 / §10）——正确性判据是「行为零变化」。
   // 角色语义一句话：反馈=轻弹确认；形变=沉稳连续。
-
-  /// 反馈弹簧：轻、快、带可感知过冲，用于「用户点了一下」的即时确认
-  /// （导航选中胶囊 `_CapsuleBounce` 的回弹）。
-  ///
-  /// 角色语义：**反馈=轻弹确认**。取 m3e_core 官方预设 [M3EMotion.standardPopup]
-  /// （stiffness 1000 / damping 0.6，过冲 ≈9.5%）——弹得干脆、回弹幅度小，
-  /// 一眼即懂「已按下」。
-  ///
-  /// 为何不落成同参数的 [SpringDescription]：`standardPopup` 的**真实类型是
-  /// [M3EMotion]**（m3e 的弹簧规格描述符，非 SpringDescription），其
-  /// `.toMotion()` 走 motor 库的 `SpringMotion`，mass / 收敛容差 / 判定由该库
-  /// 内部给定。手搓 `SpringDescription.withDampingRatio(stiffness:1000,
-  /// ratio:0.6)` 再自配 SpringSimulation 会改写这些未记录的默认参数 → 属行为
-  /// 变更。故本出口直接收口「预设对象本身」，调用点仍写 `.toMotion()`，与改前
-  /// 逐字节等价（且保持 `static const`，无额外分配）。
-  static const M3EMotion kFeedbackSpring = M3EMotion.standardPopup;
 
   /// 形变弹簧：稳、沉、收敛干净的连续运动弹簧，用于「界面自身在变形」的连续
   /// 位移（悬浮条胶囊↔圆盘的 `_morph`）。

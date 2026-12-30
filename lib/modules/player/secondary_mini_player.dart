@@ -277,6 +277,9 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
     // 玻璃态改用 LiquidGlassFade 以图层方式淡出，非玻璃态保留原 Opacity
     // （逐像素不变）。判定提前到此处，供电容条与下方 Dock 抬升共用。
     final bool glassShell = kLiquidGlassSupported && kLiquidGlassEnabled.value;
+    final double rail = widget.ownsBottomBar
+        ? RootRailScope.of(context)?.width ?? 0.0
+        : 0.0;
     final Widget capsuleBar = ImeCollapse(
       child: _capsuleBar(
         SecondaryMiniPlayer(
@@ -363,8 +366,13 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
               //   （2026-11-28 报障）。
               // - **非玻璃**：维持旧的 `_dockRaiseOf`（恒 0），净空仍由胶囊自己的
               //   `SafeArea` 负责 —— 逐值不变，不要顺手统一。
-              Positioned(
-                left: slot.wide ? slot.left : (glassShell ? sinkInset : 0.0),
+              // 側欄在一級頁裡：播放器讓出側欄，二級頁蓋上來時跟著回到整寬置中。
+              ValueListenableBuilder<double>(
+                valueListenable: kRailCoverProgress,
+                builder: (context, cover, _) => Positioned(
+                left: slot.wide
+                    ? slot.left
+                    : (glassShell ? sinkInset : rail * (1 - cover)),
                 right: slot.wide ? null : (glassShell ? sinkInset : 0.0),
                 width: slot.wide ? slot.width : null,
                 bottom: glassShell ? slot.bottomOffset : _dockRaiseOf(context),
@@ -389,6 +397,7 @@ class _SecondaryMiniPlayerHostState extends State<SecondaryMiniPlayerHost> {
                         ),
                         child: capsuleBar,
                       ),
+              ),
               ),
             ],
           );

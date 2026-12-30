@@ -452,7 +452,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   // 16.67ms Timer 驱动 _onTick，帧生产被真正限制到 60fps；解锁/关闭 eco 时
   // 切回 Ticker 满帧。
 
-  /// eco 锁定时是否挂在共享 60fps 帧驱动上（真正的帧率限制驱动源）。
+  /// eco 锁定时是否挂在共享帧驱动上（真正的帧率限制驱动源）。
   ///
   /// 与封面旋转/频谱共用 [PlayerFrameDriver] 的同一节拍：两者独立起 16ms
   /// Timer 时相位错开，会让 120Hz 屏整页跑到 ~120fps（功耗翻倍）。
@@ -2781,6 +2781,11 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     final prev = _authorityTimeMs;
     _readAuthorityFrom(listenable);
     if (_authorityTimeMs == prev) return;
+    // seek：省电模式跳过下一帧会多露一帧旧画面。
+    if (_ecoDriverBound &&
+        (_authorityTimeMs - prev).abs() > _smoothPosSeekJumpMs) {
+      PlayerFrameDriver.instance.expedite();
+    }
     // 无驱动源产帧时（非逐字歌词播放中「收敛停帧」省电：Ticker 已停、eco Timer
     // 未绑定）帧时钟不推进，[_onTick] 里的平滑校正拿不到 dt（重启后的首帧
     // dt=0）→ [_smoothPosMs] 会长时间冻结（实测可滞后数秒），而预启动窗口按
@@ -2838,7 +2843,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
       if (!_ecoDriverBound) {
         // 挂在共享节拍上：与封面旋转/频谱同相位，避免两个独立 16ms Timer
         // 交错产帧把整页推到 120fps（各组件更新率仍为 60fps，无视觉降级）。
-        PlayerFrameDriver.instance.addListener(_onEcoFrameTick);
+        PlayerFrameDriver.instance.addListener(_onEcoFrameTick, half: true);
         _ecoDriverBound = true;
       }
     } else {
@@ -2856,15 +2861,15 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     if (_blurBakeQueue.isNotEmpty) _pumpBlurBakeQueue();
   }
 
-  /// eco 锁定态下由共享 60fps 帧驱动推进：以 16ms 步进推进帧时钟，调用 [_onTick]。
+  /// eco 锁定态下由共享节拍推进 [_onTick]，帧率为屏幕刷新率的一半。
   void _onEcoFrameTick() {
     if (!mounted) return;
     if (_isTickerRunning) {
       // Ticker 与 Timer 并存：Timer 被 _isTickerRunning 阻塞，本帧不驱动。
       return;
     }
-    // 用 _lastElapsed + 16ms 作为本帧时间：_onTick 内 dt 即 16ms，动画按真实时间推进
-    _onTick(_lastElapsed + PlayerFrameDriver.step);
+    // 用 _lastElapsed + 实际帧间隔作为本帧时间，动画按真实时间推进
+    _onTick(_lastElapsed + PlayerFrameDriver.instance.delta);
   }
 
   /// v3 优化：检测所有 perLine 偏移弹簧是否已收敛。
@@ -3177,6 +3182,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     // 发生行切换 / 滚动回弹 / 间奏等动画则继续跑，否则下一帧再次收敛停止。
     // **省电模式锁定态**：由 60fps Timer 持续驱动，无需（也不应）重启 Ticker。
     if (oldWidget.currentTimeMs != widget.currentTimeMs && widget.isPlaying) {
+      if ((widget.currentTimeMs - oldWidget.currentTimeMs).abs() >
+          _smoothPosSeekJumpMs) {
+        PlayerFrameDriver.instance.expedite();
+      }
       _syncEcoDriver();
     }
     // 解耦：positionListenable 实例变化时重新挂载订阅
@@ -5377,6 +5386,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
         // 注意：这里**不要**用 trace() 包成闭包——它在 build 路径每帧执行，
         // 即使埋点关闭也会分配一次闭包对象。Trace 已下沉到方法内部。
         _recomputeLineHeightsIfNeeded(fontSize, constraints.maxWidth);
+        // 歌词/视口刚到位、尚未定位：省电模式也要在下一帧就定位。
+        if (_ecoDriverBound && !_scrollController.isPositioned) {
+          PlayerFrameDriver.instance.expedite();
+        }
 
         // 根据偏好选择高斯模糊或 alpha 渐变淡出
         // P3-4：reduceMotion 下关闭距离模糊（装饰性动效），保留逐字扫光。

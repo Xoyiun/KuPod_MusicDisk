@@ -1262,7 +1262,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  // —— 进度指示（设置页开关 + 2fps 采样）——
+  // —— 进度指示（设置页开关 + 平滑推算）——
 
   Finder progressLayer(WidgetTester t) => find.descendant(
     of: find.byType(SecondaryMiniPlayer),
@@ -1299,7 +1299,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('进度采样：播放中建的 2fps 定时器，卸载时必须取消', (tester) async {
+  testWidgets('进度推算：播放中挂的共享节拍，卸载时必须解绑', (tester) async {
     _setViewport(tester, _kPhonePortrait);
     collapsed.value = true;
     player.setDuration(const Duration(seconds: 120));

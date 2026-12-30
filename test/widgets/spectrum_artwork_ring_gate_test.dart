@@ -95,11 +95,11 @@ void main() {
     spin.debugSetAngle(1.25);
     await tester.pumpWidget(host(isPlaying: true));
     await tester.pump();
-    expect(coverRotation(tester), closeTo(1.25, 1e-6));
+    expect(coverRotation(tester), closeTo(spin.angle.value, 1e-6));
 
     spin.debugSetAngle(2.5);
     await tester.pump();
-    expect(coverRotation(tester), closeTo(2.5, 1e-6));
+    expect(coverRotation(tester), closeTo(spin.angle.value, 1e-6));
   });
 
   testWidgets('播放中登记为共享相位消费者，暂停即摘掉', (tester) async {

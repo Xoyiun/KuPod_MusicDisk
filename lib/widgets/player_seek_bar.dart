@@ -17,7 +17,7 @@ import '../core/theme/app_dimens.dart';
 ///
 /// 默认开启（= 2026-10-01 新增的 MD3 波浪样式）；关闭后进度条退回该改动之前的
 /// 直线形态——几何与颜色逐像素不变，只是不再起伏，且不再订阅
-/// [PlayerFrameDriver] 共享 60fps 节拍（AGENTS.md §10：不留空转帧提交）。
+/// [PlayerFrameDriver] 共享节拍（AGENTS.md §10：不留空转帧提交）。
 ///
 /// 用全局 [ValueNotifier] 而非 Provider：MD3 播放页（full_player.dart）把进度条
 /// 挂在 `Listenable.merge` 上，读 `.value` 即可在开关切换的同一帧重建，不需要在
@@ -25,23 +25,27 @@ import '../core/theme/app_dimens.dart';
 /// 由设置页开关运行时写入，启动时由 `app.dart` 从持久化载入。
 final ValueNotifier<bool> kSeekBarWaveEnabled = ValueNotifier<bool>(true);
 
+/// 播放页进度条省电模式：帧率为屏幕刷新率的一半，最低 30fps。
+/// 进度条自己订阅，切换立即生效；启动时由 `app.dart` 从持久化载入。
+final ValueNotifier<bool> kSeekBarEcoMode = ValueNotifier<bool>(false);
+
 /// 播放器进度条 —— 一条最细的轨道 + 下方一行时间。
 ///
 /// 设计要点：
 /// - 已播放段与剩余段**不叠加**：剩余段从播放点后 4px 起画（MD3 expressive
 ///   的间隙做法）。
-/// - 已播放段末端没有手柄，只有轨道自身的圆头。
+/// - MD3 皮肤播放中是 4px 粗的波浪，播放点是一条竖线，两侧留空（M3 滑杆样式）；
+///   AM 皮肤没有竖线，只有轨道自身的圆头。
 /// - 时间常显但压暗（50%），按下/拖动时提亮到全不透明并膨胀轨道；
 ///   数字固定占 14px 一行，不会被上方内容遮挡或截断。
-/// - 已播放段**播放中才有颜色**：暂停时在 220ms 内褪成与未播放段相同的
-///   [inactiveColor]（拖动中视为「有颜色」，便于看清落点）。
+/// - 已播放段始终用 [activeColor]，暂停时也保留颜色，看得出播到哪里。
 /// - **MD3 皮肤（md3Style）播放中画正弦波**：只在播放中起伏（相位挂
-///   [PlayerFrameDriver] 共享 60fps 节拍，AGENTS.md §10），暂停/拖动时
-///   波幅 250ms 收敛成直线；AM 皮肤全程纯细线。
+///   [PlayerFrameDriver] 共享节拍，AGENTS.md §10），暂停/拖动时
+///   波幅 550ms 收敛成直线；AM 皮肤全程纯细线。
 ///   [waveEnabled] 为 false 时不起伏（回退开关，见 [kSeekBarWaveEnabled]）。
 /// - 位置**自驱动**：provider 的位置更新只有 ~200ms 一次（5fps），经
 ///   [positionListenable] 只用来校准内部基准，不重建整个进度条 widget；
-///   进度条内部挂 [PlayerFrameDriver] 共享 60fps 节拍，每 6 拍（≈10Hz）
+///   进度条内部挂 [PlayerFrameDriver] 共享节拍，每拍
 ///   按真实流逝时间推进展示位置，并与波浪共用同一个订阅，不新增定时器相位。
 ///   每次收到上报就对齐一次基准（沿用单调保护避免秒数回跳），倍速由 [speed] 参与推算。
 /// - 拖动过程只更新本地画面与时间数字，**不下发 seek**（连续 seek 会把
@@ -97,7 +101,7 @@ class PlayerSeekBar extends StatefulWidget {
   final Duration position;
   final Duration duration;
 
-  /// 已播放段颜色（仅播放中/拖动中生效，其余时候褪成 [inactiveColor]）
+  /// 已播放段颜色（暂停时也保留）
   final Color activeColor;
 
   /// 未播放段轨道颜色
@@ -106,10 +110,10 @@ class PlayerSeekBar extends StatefulWidget {
   /// 时间数字颜色
   final Color labelColor;
 
-  /// 是否正在播放（决定已播放段是否上色、以及自驱动 ticker 是否推进）
+  /// 是否正在播放（决定是否起波、以及自驱动 ticker 是否推进）
   final bool isPlaying;
 
-  /// MD3 皮肤：轨道 3px + 末端 stop indicator 圆点；AM 皮肤为 2px 纯细线。
+  /// MD3 皮肤：4px 波浪 + 播放点竖线；AM 皮肤为 2px 纯细线。
   final bool md3Style;
 
   /// 波浪起伏总开关（仅 [md3Style] 为真时有意义）。
@@ -215,23 +219,17 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   /// 时间行高度（[PlayerSeekBar.height] 减去它就是轨道区高度）
   static const double _labelHeight = PlayerSeekBar.labelRowHeight;
 
-  /// 进度推进分频：共享节拍是 60fps（16ms），每 6 拍推进一次（≈10Hz）。
-  static const int _progressTickDivisor = 6;
-
   /// 上报位置与推算位置差值超过这个阈值就认为发生了 seek / 切歌，硬重置
   static const int _resyncThresholdMs = 1000;
 
   /// 轨道膨胀动画：0 = 常态细轨道，1 = 拖动态粗轨道
   late final AnimationController _expand;
 
-  /// 已播放段上色动画：1 = activeColor（播放中/拖动中），0 = inactiveColor
-  late final AnimationController _tint;
-
-  /// 波幅系数：1 = 完整起伏，0 = 直线。暂停/拖动时 250ms 收敛成直线。
-  /// 这是瞬态动画（只在状态切换的 250ms 内跑 Ticker），不违反 §10 的常驻限帧。
+  /// 波幅系数：1 = 完整起伏，0 = 直线。暂停/拖动时 550ms 收敛成直线。
+  /// 这是瞬态动画（只在状态切换的瞬间跑 Ticker），不违反 §10 的常驻限帧。
   late final AnimationController _waveAmp;
 
-  /// 波浪相位（0~1 循环）。由 PlayerFrameDriver 共享 60fps 节拍推进，
+  /// 波浪相位（0~1 循环）。由 PlayerFrameDriver 共享节拍推进，
   /// 经 ValueNotifier 只重绘画布，不 setState、不自建 Timer（AGENTS.md §10.3）。
   final ValueNotifier<double> _wavePhase = ValueNotifier(0);
 
@@ -239,28 +237,23 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   /// 必须双向齐全（didUpdateWidget / 拖动 / 收敛 / dispose 四处收口）。
   bool _driverBound = false;
 
-  /// 当前是否由共享节拍推进波浪相位（60fps，仅 MD3 皮肤播放中）
+  /// 当前是否由共享节拍推进波浪相位（仅 MD3 皮肤播放中）
   bool _waveTickActive = false;
 
-  /// 当前是否由共享节拍推进播放进度（每 [_progressTickDivisor] 拍一次，≈10Hz）
+  /// 当前是否由共享节拍推进播放进度（见 [_advanceProgress]）
   bool _progressTickActive = false;
-
-  /// 进度推进分频计数（0.._progressTickDivisor-1）
-  int _progressTickCount = 0;
 
   /// 进度展示基准：`展示位置 = _progressBaseMs + 真实 elapsed × speed`。
   /// 挂起/暂停/拖动/校准/seek 时重置基准；不按名义 16ms×6 累加，避免 Timer
   /// 实测步长偏差造成系统性漂移。
   int _progressBaseMs = 0;
-  int _progressBaseAtMs = 0;
+  double _progressBaseAtMs = 0;
 
-  /// 单调秒表：波浪相位与进度推进共用，按真实流逝时间推进（掉帧/后台回来
-  /// 不会走慢；基准重置后不会把挂起期间的空档算进去）。
-  final Stopwatch _waveClock = Stopwatch()..start();
-  int _lastWaveTickMs = 0;
+  /// 波浪相位上次推进时的时刻（见 [_nowMs]）。
+  double _lastWaveTickMs = 0;
 
-  /// 波形相位周期（3s 一循环），与旧波浪版节奏一致
-  static const int _wavePeriodMs = 3000;
+  /// 波形相位周期：波长 40px / 每秒 16px
+  static const int _wavePeriodMs = 2500;
 
   /// 自驱动帧计数：每帧 +1，驱动画布与时间数字重绘（不走 setState）
   final ValueNotifier<int> _frame = ValueNotifier(0);
@@ -300,7 +293,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
 
   /// 帧生产是否被挂起：`TickerMode` 关闭或 App 退到后台。
   ///
-  /// 共享节拍（波浪 60fps / 进度 10Hz）靠它收口：挂的是 `Timer`，不受
+  /// 共享节拍（波浪 / 进度）靠它收口：挂的是 `Timer`，不受
   /// `TickerMode` 约束（§10.3），不显式挂起就是「画面看不见、帧照产」（§10.4.3）。
   bool get _framesSuspended => _tickerModeMuted || _appSuspended;
 
@@ -329,21 +322,18 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    kSeekBarEcoMode.addListener(_onEcoModeChanged);
     _expand = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 180),
-    );
-    _tint = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-      value: widget.isPlaying ? 1 : 0,
     );
     _displayMs = widget.position.inMilliseconds;
     _progressBaseMs = _displayMs;
     _progressBaseAtMs = _nowMs();
     _waveAmp = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 800),
+      reverseDuration: const Duration(milliseconds: 550),
       value: widget.md3Style && widget.waveEnabled && widget.isPlaying
           ? 1.0
           : 0.0,
@@ -375,9 +365,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
         oldWidget.isPlaying != widget.isPlaying ||
         oldWidget.duration != widget.duration) {
       _rebase();
-    }
-    if (oldWidget.isPlaying != widget.isPlaying) {
-      _syncTint();
     }
     // 起波的三个输入（播放中 / MD3 皮肤 / 波浪开关）任一变化都要重算：
     // 只在 isPlaying 变化时同步的话，播放中切开关会一直停在旧形态。
@@ -411,7 +398,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     }
   }
 
-  /// 共享 `Timer`（共享 60fps 节拍上的波浪 / 进度推进）不受 `TickerMode` 约束（§10.3），
+  /// 共享 `Timer`（共享节拍上的波浪 / 进度推进）不受 `TickerMode` 约束（§10.3），
   /// 必须自行同步挂起。
   @override
   void didChangeDependencies() {
@@ -442,6 +429,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    kSeekBarEcoMode.removeListener(_onEcoModeChanged);
     widget.positionListenable?.removeListener(_onPositionReported);
     _tapCommitTimer?.cancel();
     // tv: 状态机的 debounce Timer 同属「任何 Timer 都必须在 dispose 里 cancel」
@@ -450,7 +438,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     _tapClock.stop();
     _unbindDriver();
     _expand.dispose();
-    _tint.dispose();
     _waveAmp.dispose();
     _wavePhase.dispose();
     _frame.dispose();
@@ -458,17 +445,11 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     super.dispose();
   }
 
-  /// 已播放段是否上色：播放中，或正在拖动（拖动会先 pause，但此时仍要看清落点）
-  void _syncTint() {
-    if (widget.isPlaying || _dragging) {
-      _tint.forward();
-    } else {
-      _tint.reverse();
-    }
-  }
-
-  /// 单调时钟（毫秒）：生产读 [_waveClock] 的真实流逝时间；测试可注入假时钟。
-  int _nowMs() => widget.debugClockMs?.call() ?? _waveClock.elapsedMilliseconds;
+  /// 单调时钟（毫秒）：生产读共享节拍的屏幕帧时钟，进度与波浪都和刷新同步；
+  /// 测试可注入假时钟。
+  double _nowMs() =>
+      widget.debugClockMs?.call().toDouble() ??
+      PlayerFrameDriver.instance.clock.inMicroseconds / 1000;
 
   /// 只在「MD3 皮肤 + 播放中 + 未拖动 + 可见 + 前台」时起伏；其余状态把波幅
   /// 动画回 0（可见时会等压平动画结束，见 _waveAmp 的 statusListener；不可见/
@@ -486,7 +467,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
       _waveTickActive = true;
       _waveAmp.forward();
     } else if (!widget.visible || _framesSuspended) {
-      // 看不见/挂起时 250ms 压平动画既看不到也走不完（TickerMode 静音时
+      // 看不见/挂起时压平动画既看不到也走不完（TickerMode 静音时
       // 动画永远不会 dismissed → 共享节拍会一直挂着空转）：立即停掉波浪
       // 节拍并停住压平动画；重新可见后 _syncWave 会按当时状态继续压平或起波。
       _waveTickActive = false;
@@ -500,18 +481,20 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     _syncDriver();
   }
 
-  /// 共享节拍订阅的唯一收口：波浪（60fps）或进度（每 6 拍 ≈10Hz）任一需要
+  /// 共享节拍订阅的唯一收口：波浪或进度任一需要
   /// 就绑定一次；两者都不需要时立刻解绑（不留空转 Timer）。
   void _syncDriver() {
     final bool need = _waveTickActive || _progressTickActive;
     if (need) {
       if (_driverBound) return;
-      final int now = _nowMs();
+      final double now = _nowMs();
       _lastWaveTickMs = now;
       _progressBaseMs = _displayMs;
       _progressBaseAtMs = now;
-      _progressTickCount = 0;
-      PlayerFrameDriver.instance.addListener(_onSharedTick);
+      PlayerFrameDriver.instance.addListener(
+        _onSharedTick,
+        half: kSeekBarEcoMode.value,
+      );
       _driverBound = true;
     } else {
       if (!_driverBound) return;
@@ -520,31 +503,30 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     }
   }
 
+  void _onEcoModeChanged() {
+    _unbindDriver();
+    _syncDriver();
+  }
+
   void _unbindDriver() {
     if (!_driverBound) return;
     PlayerFrameDriver.instance.removeListener(_onSharedTick);
     _driverBound = false;
   }
 
-  /// 共享节拍回调（60fps）：
+  /// 共享节拍回调：
   /// - 波浪每拍按真实 dt 推进相位（只重绘画布）；
-  /// - 进度每 [_progressTickDivisor] 拍按真实流逝时间推进一次（≈10Hz）。
+  /// - 进度每拍按真实流逝时间推进。
   void _onSharedTick() {
-    final int now = _nowMs();
+    final double now = _nowMs();
     if (_waveTickActive) {
-      final int dt = now - _lastWaveTickMs;
+      final double dt = now - _lastWaveTickMs;
       _lastWaveTickMs = now;
       if (dt > 0) {
         _wavePhase.value = (_wavePhase.value + dt / _wavePeriodMs) % 1.0;
       }
     }
-    if (_progressTickActive) {
-      _progressTickCount++;
-      if (_progressTickCount >= _progressTickDivisor) {
-        _progressTickCount = 0;
-        _advanceProgress(now);
-      }
-    }
+    if (_progressTickActive) _advanceProgress(now);
   }
 
   /// 进度自驱动启停判据：播放中 + 未拖动 + 可见 + 前台 + 时长已知。
@@ -568,13 +550,12 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   void _resetProgressBaseline() {
     _progressBaseMs = _displayMs;
     _progressBaseAtMs = _nowMs();
-    _progressTickCount = 0;
   }
 
   /// 按真实 elapsed × speed 把展示位置算到 [now]；只在值变化时通知重绘。
-  void _advanceProgress(int now) {
+  void _advanceProgress(double now) {
     final int total = widget.duration.inMilliseconds;
-    final int elapsed = now - _progressBaseAtMs;
+    final double elapsed = now - _progressBaseAtMs;
     if (elapsed <= 0) return;
     int next = _progressBaseMs + (elapsed * widget.speed).round();
     if (next < 0) next = 0;
@@ -585,9 +566,9 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   }
 
   /// 倍速切换等场景：按旧倍速结算展示位置到现在，再以新基准继续。
-  void _settleProgress(int now, double speed) {
+  void _settleProgress(double now, double speed) {
     final int total = widget.duration.inMilliseconds;
-    final int elapsed = now - _progressBaseAtMs;
+    final double elapsed = now - _progressBaseAtMs;
     if (elapsed > 0) {
       int next = _progressBaseMs + (elapsed * speed).round();
       if (next < 0) next = 0;
@@ -641,10 +622,10 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   double _fractionFromDx(double dx) =>
       _trackWidth <= 0 ? 0 : (dx / _trackWidth).clamp(0.0, 1.0);
 
-  /// 进入「调节态」：落位比例、膨胀轨道，并把褪色/波浪/自驱动三处帧来源收口。
+  /// 进入「调节态」：落位比例、膨胀轨道，并把波浪/自驱动两处帧来源收口。
   ///
   /// 触屏（[_startDrag]）与 TV 方向键（[TvSeekStepper.onBegin]）共用这一个入口：
-  /// 限帧的绑定/解绑一律经 `_syncTint` / `_syncWave` / `_syncTicker` 收口，不因为
+  /// 限帧的绑定/解绑一律经 `_syncWave` / `_syncTicker` 收口，不因为
   /// 多了一个驱动源就多出一条路径（AGENTS.md §10）。
   void _enterAdjust(double startFraction, {required bool previewing}) {
     _dragFraction.value = startFraction;
@@ -653,7 +634,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
       _previewing = previewing;
     });
     _expand.forward();
-    _syncTint();
     _syncWave();
     _syncTicker();
   }
@@ -706,14 +686,13 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     _endDrag();
   }
 
-  /// 退出按下态：轨道收细、褪色、恢复自驱动，不改展示位置。
+  /// 退出按下态：轨道收细、恢复自驱动，不改展示位置。
   void _releasePress() {
     setState(() {
       _dragging = false;
       _previewing = false;
     });
     _expand.reverse();
-    _syncTint();
     _syncWave();
     _syncTicker();
   }
@@ -811,7 +790,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
               child: AnimatedBuilder(
                 animation: Listenable.merge([
                   _expand,
-                  _tint,
                   _frame,
                   _dragFraction,
                   _waveAmp,
@@ -821,12 +799,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
                   final fraction = _fraction;
                   final elapsed = _durationAt(fraction);
                   final remaining = widget.duration - elapsed;
-                  final trackColor =
-                      Color.lerp(
-                        widget.inactiveColor,
-                        widget.activeColor,
-                        Curves.easeOut.transform(_tint.value),
-                      )!;
                   final totalMs = widget.duration.inMilliseconds;
                   // showRemaining：静止态右侧给总时长，按下/拖动才切成「−剩余」
                   final rightLabel =
@@ -874,7 +846,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
                             painter: _SeekBarPainter(
                               fraction: fraction,
                               expandT: Curves.easeOut.transform(_expand.value),
-                              trackColor: trackColor,
+                              trackColor: widget.activeColor,
                               inactiveColor: widget.inactiveColor,
                               climaxColor: widget.activeColor.withValues(
                                 alpha: 0.45,
@@ -882,7 +854,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
                               md3Style: widget.md3Style,
                               climaxRange: _climaxRange,
                               phase: _wavePhase.value,
-                              waveT: Curves.easeOut.transform(_waveAmp.value),
+                              waveT: Curves.easeInOut.transform(_waveAmp.value),
                               tickMarks: widget.tickMarks,
                               durationMs: totalMs.toDouble(),
                               tickColor: widget.labelColor,
@@ -1023,7 +995,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   }
 }
 
-/// 轨道绘制：未播放段 → 高潮高亮（只画未播放的那截）→ 已播放段 → stop indicator
+/// 轨道绘制：未播放段 → 高潮高亮（只画未播放的那截）→ 已播放段 → 播放点竖线
 class _SeekBarPainter extends CustomPainter {
   _SeekBarPainter({
     required this.fraction,
@@ -1043,17 +1015,17 @@ class _SeekBarPainter extends CustomPainter {
   final double fraction;
   final double expandT;
 
-  /// 已播放段颜色（播放中为强调色，暂停时已褪成 [inactiveColor]）
+  /// 已播放段颜色（强调色，暂停时也保留）
   final Color trackColor;
   final Color inactiveColor;
   final Color climaxColor;
   final bool md3Style;
   final List<double>? climaxRange;
 
-  /// 波浪相位（0~1），播放中由共享 60fps 节拍连续推进
+  /// 波浪相位（0~1），播放中由共享节拍连续推进
   final double phase;
 
-  /// 波幅系数（0=直线，1=完整起伏）；暂停/拖动时 250ms 内收敛到 0
+  /// 波幅系数（0=直线，1=完整起伏）；暂停/拖动时 550ms 内收敛到 0
   final double waveT;
 
   /// 是否绘制时间刻线（只在按下/拖动时随 [expandT] 淡入）
@@ -1067,13 +1039,17 @@ class _SeekBarPainter extends CustomPainter {
 
 
   /// 常态轨道高度：进度条是整个底部区里最细的元素。
-  static const double _idleMd3Height = 3;
+  static const double _idleMd3Height = 4;
   static const double _idleFlatHeight = 2;
 
   /// 拖动态轨道高度
   static const double _dragHeight = 10;
 
-  /// 已播放段与剩余段之间的间隙（MD3 expressive 的做法）
+  /// MD3 皮肤播放点的竖线
+  static const double _handleWidth = 4;
+  static const double _handleHeight = 20;
+
+  /// 间隙：MD3 皮肤是竖线与两侧轨道之间，AM 皮肤是已播放段与剩余段之间
   static const double _segmentGap = 4;
 
   /// 刻线高度：每 15 秒一道短刻线、每 60 秒一道高刻线（都不带字）
@@ -1084,10 +1060,9 @@ class _SeekBarPainter extends CustomPainter {
   static const double _tickMinorMinSpacing = 8;
 
 
-  /// 波长与波峰振幅（px）——与旧波浪版同几何，2px 振幅在 3px 轨道上
-  /// 视觉上「只体现细微差异」，不会喧宾夺主
-  static const double _waveLength = 26;
-  static const double _waveAmplitude = 2;
+  /// 波长与波峰振幅（px）
+  static const double _waveLength = 40;
+  static const double _waveAmplitude = 3;
 
   /// 高潮段被播放头掠过后，尾部的消隐拖尾长度（px）
   static const double _climaxFadeLength = 40;
@@ -1106,14 +1081,43 @@ class _SeekBarPainter extends CustomPainter {
       expandT,
     )!;
     final r = trackH / 2;
-    // 已播放段的末端：进度为 0 时也画一小段圆头，避免轨道左端空一块
-    final activeEnd = math.max((w * fraction).clamp(0.0, w), trackH);
-    final fx = activeEnd;
-    // 剩余段起点 = 已播放段末端 + 间隙，两段互不叠加
-    final remainStart = math.min(activeEnd + _segmentGap, w);
+    // AM 皮肤进度为 0 时也画一小段圆头，避免轨道左端空一块
+    // MD3 皮肤两端各让出半条竖线，头尾都不超出轨道；整条线性换算而不是钳住，
+    // 竖线才不会在开头和结尾停住不动。
+    const halfHandle = _handleWidth / 2;
+    final inset = md3Style ? halfHandle : 0.0;
+    double xAt(double t) => inset + (w - inset * 2) * t;
+    final playX = xAt(fraction.clamp(0.0, 1.0));
+    // 已播放段末端 / 剩余段起点：MD3 皮肤在竖线两侧各留间隙
+    final fx = md3Style
+        ? math.max(playX - halfHandle - _segmentGap, 0.0)
+        : math.max(playX, trackH);
+    final remainStart = math.min(
+      md3Style ? playX + halfHandle + _segmentGap : fx + _segmentGap,
+      w,
+    );
 
     // 总波幅：非 MD3 皮肤或暂停/拖动收敛后为 0（一切退回直线现状）
     final amp = md3Style ? _waveAmplitude * waveT : 0.0;
+
+    // 波形两端各用 14px 收拢到中线，端点是圆头圆心：不收拢的话会以任意相位
+    // 开头，流动时左端上下跳，像被切掉一截。
+    final waveEnd = fx - r;
+    double waveY(double x) {
+      final edge = math.min(x - r, waveEnd - x);
+      final taper = (edge / _taperLength).clamp(0.0, 1.0);
+      return cy +
+          amp * taper * math.sin((x / _waveLength + phase) * 2 * math.pi);
+    }
+
+    // 每 1px 取一点，末端补到准确位置，否则会每 1px 跳一格。
+    Path wavePath(double from, double to) {
+      final path = Path()..moveTo(from, waveY(from));
+      for (double x = from + 1; x < to; x += 1) {
+        path.lineTo(x, waveY(x));
+      }
+      return path..lineTo(to, waveY(to));
+    }
 
     // 1. 剩余段：只画播放点之后的部分
     if (remainStart < w) {
@@ -1123,96 +1127,55 @@ class _SeekBarPainter extends CustomPainter {
       );
     }
 
-    // 2. 高潮区间：MD3 皮肤画「同相位加粗波浪」——
-    //    已播部分沿波形起伏、随播放头掠过在尾后 40px 渐变消隐；
-    //    未播部分贴中线成粗带（波形 0 幅即现状样式）；
-    //    播放头掠过时自然从「带」过渡成「波浪」（14px 收拢窗口内插）。
-    //    AM 皮肤（md3Style=false）维持原「只画未播段直带」不变，作回归对照。
+    // 2. 高潮区间：未播部分是贴中线的粗带；已播部分（仅起波时）沿波形画一段
+    //    40px 的渐隐拖尾，浓度跟着 waveT 走。暂停/恢复时只有拖尾淡出/淡入，
+    //    不切换画法，画面不会突然变一次。
     final climax = climaxRange;
     if (climax != null) {
-      final xa = w * climax[0];
-      final xb = w * climax[1];
-      final ch = math.max(trackH * 0.7, 1.5); // 与旧直带等厚：描边宽 = 2*ch
-      if (xb > xa) {
-        if (md3Style && amp >= 0.2) {
-          final path = Path();
-          bool first = true;
-          for (double x = xa; x <= xb; x += 2) {
-            final waveOn = ((fx - x) / _taperLength).clamp(0.0, 1.0);
-            final y =
-                cy +
-                amp * waveOn * math.sin((x / _waveLength + phase) * 2 * math.pi);
-            if (first) {
-              path.moveTo(x, y);
-              first = false;
-            } else {
-              path.lineTo(x, y);
-            }
-          }
-          // 渐变锚定播放头：头前为完整高潮色，头后 40px 内淡出；
-          // x > fx 一律钳到后一色（未播段常亮），x < fx-40 钳到透明（已掠走）
-          // 必须用 ui.Gradient：material_ui 也导出 painting.Gradient（无 linear 工厂），
-          // 不前缀会被遮蔽而报 "Member not found: 'Gradient.linear'"
-          canvas.drawPath(
-            path,
-            Paint()
-              ..shader = ui.Gradient.linear(
-                Offset(fx - _climaxFadeLength, 0),
-                Offset(fx, 0),
-                [climaxColor.withValues(alpha: 0), climaxColor],
-              )
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = ch * 2
-              ..strokeCap = StrokeCap.round
-              ..strokeJoin = StrokeJoin.round,
-          );
-        } else {
-          // 收敛回退（amp≈0，即暂停/拖动/AM 皮肤）：画回原来的直线粗带，
-          // 暂停态视觉与改动前逐像素一致
-          final left = math.max(xa, remainStart);
-          if (xb > left) {
-            canvas.drawRRect(
-              RRect.fromLTRBR(
-                left,
-                cy - ch,
-                xb,
-                cy + ch,
-                Radius.circular(ch),
-              ),
-              Paint()..color = climaxColor,
-            );
-          }
-        }
+      final xa = xAt(climax[0]);
+      final xb = xAt(climax[1]);
+      final ch = math.max(trackH * 0.7, 1.5);
+      final tailStart = math.max(xa, fx - _climaxFadeLength);
+      final tailEnd = math.min(xb, waveEnd);
+      if (amp > 0 && tailEnd > tailStart) {
+        // 必须用 ui.Gradient：material_ui 也导出 painting.Gradient（无 linear 工厂），
+        // 不前缀会被遮蔽而报 "Member not found: 'Gradient.linear'"
+        canvas.drawPath(
+          wavePath(tailStart, tailEnd),
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(fx - _climaxFadeLength, 0),
+              Offset(fx, 0),
+              [
+                climaxColor.withValues(alpha: 0),
+                climaxColor.withValues(alpha: climaxColor.a * waveT),
+              ],
+            )
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = ch * 2
+            ..strokeJoin = StrokeJoin.round,
+        );
+      }
+      final left = math.max(xa, remainStart);
+      if (xb > left) {
+        canvas.drawRRect(
+          RRect.fromLTRBR(left, cy - ch, xb, cy + ch, Radius.circular(ch)),
+          Paint()..color = climaxColor,
+        );
       }
     }
 
-    // 3. 已播放段：播放中沿同一条正弦曲线起伏（暂停/拖动时 amp→0 收敛为
-    //    直线）；颜色仍由 trackColor 决定（暂停时与未播放段同色）。
-    //    末端 14px 窗口内把波幅收拢为 0，让波形平滑接回轨道中线，
-    //    与 remainStart 后的间隙衔接不出现折角。
+    // 3. 已播放段：播放中沿正弦曲线起伏，暂停/拖动时 amp→0 收敛为直线，
+    //    颜色保留。波形的圆头与直线的圆角外缘重合，两种画法在 amp=0 处无缝衔接。
     final activePaint = Paint()..color = trackColor;
-    if (amp < 0.2 || fx < trackH * 2) {
+    if (amp <= 0 || waveEnd <= r) {
       canvas.drawRRect(
         RRect.fromLTRBR(0, cy - r, fx, cy + r, Radius.circular(r)),
         activePaint,
       );
     } else {
-      final path = Path();
-      bool first = true;
-      for (double x = 0; x <= fx; x += 2) {
-        final taper = ((fx - x) / _taperLength).clamp(0.0, 1.0);
-        final y =
-            cy +
-            amp * taper * math.sin((x / _waveLength + phase) * 2 * math.pi);
-        if (first) {
-          path.moveTo(x, y);
-          first = false;
-        } else {
-          path.lineTo(x, y);
-        }
-      }
       canvas.drawPath(
-        path,
+        wavePath(r, waveEnd),
         Paint()
           ..color = trackColor
           ..style = PaintingStyle.stroke
@@ -1230,14 +1193,20 @@ class _SeekBarPainter extends CustomPainter {
       final tickPaint = Paint()
         ..strokeWidth = 1.5
         ..strokeCap = StrokeCap.butt;
+      // 落在播放点留空处的刻线不画，否则会贴着竖线多出一道
+      bool inGap(double ms) {
+        final x = xAt(ms / durationMs);
+        return x > fx - 1 && x < remainStart + 1;
+      }
+
       // 短刻线密到看不清间距就整档跳过，只留每分钟的高刻线
       final drawMinor = w * (minorEveryMs / durationMs) >= _tickMinorMinSpacing;
       if (drawMinor) {
         for (double ms = minorEveryMs; ms < durationMs; ms += minorEveryMs) {
-          if (ms % majorEveryMs == 0) continue;
+          if (ms % majorEveryMs == 0 || inGap(ms)) continue;
           _paintTick(
             canvas,
-            x: w * (ms / durationMs),
+            x: xAt(ms / durationMs),
             cy: cy,
             height: _tickMinorHeight,
             paint: tickPaint,
@@ -1246,9 +1215,10 @@ class _SeekBarPainter extends CustomPainter {
         }
       }
       for (double ms = majorEveryMs; ms < durationMs; ms += majorEveryMs) {
+        if (inGap(ms)) continue;
         _paintTick(
           canvas,
-          x: w * (ms / durationMs),
+          x: xAt(ms / durationMs),
           cy: cy,
           height: _tickMajorHeight,
           paint: tickPaint,
@@ -1257,9 +1227,20 @@ class _SeekBarPainter extends CustomPainter {
       }
     }
 
-    // 5. MD3 stop indicator：轨道末端的小圆点，进度接近末端时隐藏
-    if (md3Style && fx < w - trackH * 3) {
-      canvas.drawCircle(Offset(w - r, cy), math.max(1.5, r), activePaint);
+
+    // 5. MD3 皮肤播放点的竖线；高度不超出轨道区，避免压到时间数字
+    if (md3Style) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(playX, cy),
+            width: _handleWidth,
+            height: math.min(_handleHeight, (size.height - cy) * 2),
+          ),
+          const Radius.circular(halfHandle),
+        ),
+        activePaint,
+      );
     }
   }
 

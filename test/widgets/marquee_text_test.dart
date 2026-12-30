@@ -5,7 +5,7 @@ import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
 import 'package:kupod_musicdisk/widgets/marquee_text.dart';
 
 /// [GentleScrollingText] 的帧率约定（AGENTS.md §10）：
-/// 溢出滚动必须限帧到共享 60fps 节拍（不得用 Ticker），
+/// 溢出滚动必须限帧到共享节拍（不得用 Ticker），
 /// 且不溢出 / 不可见时必须解绑驱动。
 void main() {
   // 80px 宽下该文本必然溢出，从而进入滚动分支。
@@ -33,20 +33,19 @@ void main() {
     );
   });
 
-  testWidgets('文本溢出且可见：挂共享 60fps 驱动，且不启动 Ticker', (tester) async {
+  testWidgets('文本溢出且可见：挂共享节拍，且不启动 Ticker', (tester) async {
     await tester.pumpWidget(host(const GentleScrollingText(longText)));
     await tester.pump();
 
     expect(
       PlayerFrameDriver.instance.hasListeners,
       isTrue,
-      reason: '溢出滚动应挂共享 60fps 节拍（§10.3）',
+      reason: '溢出滚动应挂共享节拍（§10.3）',
     );
-    // 关键断言：驱动源必须是 Timer 而非 Ticker。
-    // 若仍用 repeat()，Ticker 会注册 transient callback，此处为 >0。
+    // 关键断言：只能有共享节拍这一个帧回调；若仍用 repeat()，Ticker 会再多一个。
     expect(
       tester.binding.transientCallbackCount,
-      0,
+      1,
       reason: '常驻滚动不得由 Ticker 驱动（AGENTS.md §10.4.1）',
     );
 

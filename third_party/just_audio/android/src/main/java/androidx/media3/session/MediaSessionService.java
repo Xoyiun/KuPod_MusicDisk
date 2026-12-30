@@ -383,6 +383,8 @@ public abstract class MediaSessionService extends Service {
           published, title, compat);
     }
     compat.setPlaybackState(session.getImpl().getPlayerWrapper().createPlaybackStateCompat());
+    // 播放狀態帶有目前佇列項目，換佇列後也要同步給 shadow 會話。
+    session.refreshLegacyPlaybackStateIfPlaying();
     session.getImpl().onExternalQueueChanged();
   }
 

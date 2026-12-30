@@ -229,6 +229,7 @@ class KuPodMediaSessionService : MediaSessionService(), AudioPlayer.ActiveMediaS
         // MD3Music fork v48：列表内容变化通知——Dart 推新快照后通知已订阅的岛端
         // 刷新（melodist 参考实现同款；不通知则岛一直显示推送前的旧列表/空列表）。
         // notifyLegacyChildrenChanged 内部投主线程，任意线程调用安全。
+        VivoMixLibrary.localRequester = AudioPlaybackService::requestLocalLibrary
         VivoMixLibrary.childrenChangedNotifier = { parentId ->
             notifyLegacyChildrenChanged(parentId)
         }

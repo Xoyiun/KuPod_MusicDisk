@@ -39,12 +39,12 @@ class GentleScrollingText extends StatefulWidget {
 class _GentleScrollingTextState extends State<GentleScrollingText>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   /// 仅作「进度值容器」：其 Ticker 永不启动（见 [_onTick]），
-  /// 帧生产由共享 60fps 节拍限制（AGENTS.md §10.4.1）。
+  /// 帧生产由共享节拍驱动，跟随屏幕刷新率。
   late final AnimationController _controller = AnimationController(vsync: this);
   Animation<double> _progress = const AlwaysStoppedAnimation(0.0);
   double _overflow = 0.0;
 
-  /// 是否已挂在共享 60fps 帧驱动上（见 [PlayerFrameDriver]）。
+  /// 是否已挂在共享帧驱动上（见 [PlayerFrameDriver]）。
   bool _boundToDriver = false;
 
   /// 渐隐遮罩 shader 缓存：`ShaderMask` 每次 paint 都会重新调用
@@ -117,7 +117,9 @@ class _GentleScrollingTextState extends State<GentleScrollingText>
     final int ms = _controller.duration?.inMilliseconds ?? 0;
     if (ms <= 0) return;
     _controller.value =
-        (_controller.value + PlayerFrameDriver.step.inMilliseconds / ms) % 1.0;
+        (_controller.value +
+            PlayerFrameDriver.instance.delta.inMicroseconds / 1000 / ms) %
+        1.0;
   }
 
   @override

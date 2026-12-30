@@ -382,6 +382,7 @@ class _RoomPageState extends State<RoomPage> {
       height: size,
       // 封面统一走 RoomCoverImage：磁盘缓存 + 圆角与音符占位由组件承担
       child: RoomCoverImage(
+        decodeWidth: 780,
         url: artwork,
         iconSize: size * 0.32,
         customRadius: BorderRadius.circular(16),

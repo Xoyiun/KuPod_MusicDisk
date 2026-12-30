@@ -279,7 +279,7 @@ class ControlledAudioService {
 
   /// 时长上报（durationStream）：位置兜底判定 `_position >= _duration`
   /// 需要替身给出非零时长，真实 ExoPlayer 在时长就绪后会推一次。
-  void emitDuration(Duration duration) => _durationState.add(duration);
+  void emitDuration(Duration? duration) => _durationState.add(duration);
 
   void setDiagnosticSnapshot({
     required Duration position,

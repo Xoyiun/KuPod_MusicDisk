@@ -4613,7 +4613,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
       positionListenable: playerProvider.positionNotifier,
       // Zen 模式下控制 chrome 隐藏：显式告知不可见，停掉进度驱动/波浪节拍
       visible: !_zenMode,
-      // MD3 皮肤：3px 轨道 + 末端 stop indicator
+      // MD3 皮肤：4px 波浪 + 播放点竖线
       md3Style: true,
       // 设置项「进度条波浪起伏」：关闭即回退到直线形态（不订阅共享节拍）
       waveEnabled: kSeekBarWaveEnabled.value,

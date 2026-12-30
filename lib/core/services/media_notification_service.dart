@@ -233,6 +233,10 @@ class MediaNotificationService {
           final favorite = args?['favorite'] as bool?;
           if (favorite != null) onVivoMixRating?.call(favorite);
           break;
+        // 控制端（岛／手錶／車機）瀏覽了本地清單，但原生側還沒有內容。
+        case 'vivoMixLocalRequested':
+          onVivoMixLocalRequested?.call();
+          break;
         // MD3Music fork v66：车机语音点歌——原生把 playFromSearch 的 query 转来。
         // 暖启动直投不带 commandId，直接执行；带 commandId 时走 AckRouter 去重。
         // 注意 ack 语义是「已受理」而非「已播出」：真正的搜索/起播是异步的，
@@ -415,6 +419,25 @@ class MediaNotificationService {
     } catch (_) {}
   }
 
+  /// 「持續同步播放進度」目前是否生效。預設值依機型而定，由原生端判斷。
+  static Future<bool> isContinuousProgressSyncEnabled() async {
+    try {
+      return await _channel.invokeMethod<bool>(
+            'isContinuousProgressSyncEnabled',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 「持續同步播放進度」已改動：讓目前的播放會話立即套用。
+  static Future<void> refreshProgressSync() async {
+    try {
+      await _channel.invokeMethod('refreshProgressSync');
+    } catch (_) {}
+  }
+
   /// 预取封面到原生本地缓存（方案B：切歌前下载后续歌曲封面，切歌时秒显，根治空档）。
   static Future<void> prefetchCover(List<String?> artUrls) async {
     try {
@@ -503,6 +526,9 @@ class MediaNotificationService {
   /// MD3Music fork v64：原子随身听 ❤️ 收藏回调（岛 setRating/HeartRating 目标态）。
   /// true=收藏，false=取消收藏；由 VivoMixSync 按目标态落地，不做 toggle 猜测。
   static void Function(bool favorite)? onVivoMixRating;
+
+  /// 控制端要瀏覽本地清單時回呼，由 VivoMixSync 載入曲庫後推送。
+  static void Function()? onVivoMixLocalRequested;
 
   // 桌面歌词（悬浮窗）相关
   static Future<bool> hasOverlayPermission() async {

@@ -44,7 +44,7 @@ class _SpectrumBackgroundState extends State<SpectrumBackground> {
   /// 频谱幅值数组（0..1），驱动 CustomPainter 重绘
   late final ValueNotifier<List<double>> _bandsNotifier;
 
-  /// 频谱包络：瞬时上升 + 时基指数回落，由 60fps 共享节拍推进。
+  /// 频谱包络：瞬时上升 + 时基指数回落，由 共享节拍推进。
   late SpectrumBandEnvelope _envelope;
 
   /// 频谱流订阅
@@ -53,7 +53,7 @@ class _SpectrumBackgroundState extends State<SpectrumBackground> {
   /// 柱数量（根据屏幕宽度计算，约每 5px 一根）
   int _barCount = 64;
 
-  /// 包络是否已挂在共享 60fps 帧驱动上
+  /// 包络是否已挂在共享帧驱动上
   bool _bandDriverBound = false;
 
   /// 测量真实帧间隔，供包络按**时间**推进
@@ -80,7 +80,7 @@ class _SpectrumBackgroundState extends State<SpectrumBackground> {
     }
   }
 
-  /// 订阅频谱数据流：重采样后**只登记目标值**，插值交给 60fps 节拍。
+  /// 订阅频谱数据流：重采样后**只登记目标值**，插值交给共享节拍。
   ///
   /// 在此处插值会让回落量化成每秒约 20 个台阶（数据到达频率）。
   /// 重采样仍留在本 widget（包络只管包络，不管分段）。

@@ -57,7 +57,7 @@ class _WavyPlaybackLineState extends State<WavyPlaybackLine>
   /// 波形相位是否需要推进：播放中，或压平动画尚未走完（amp>0 才看得见波形）。
   bool _phaseWanted = false;
 
-  /// 是否已把相位挂在共享 60fps 帧驱动上（见 [_syncPhaseDriver]）。
+  /// 是否已把相位挂在共享帧驱动上（见 [_syncPhaseDriver]）。
   bool _phaseDriverBound = false;
 
   /// [TickerMode] 是否被关闭（被不透明路由覆盖 / 切走 tab）。
@@ -124,7 +124,7 @@ class _WavyPlaybackLineState extends State<WavyPlaybackLine>
     _syncPhaseDriver();
   }
 
-  /// 唯一收口：仅在「需要流动 + 可见 + 前台」时挂共享 60fps 节拍（幂等）。
+  /// 唯一收口：仅在「需要流动 + 可见 + 前台」时挂共享节拍（幂等）。
   ///
   /// 原实现用 `_phase.repeat()`：控制器 Ticker 每帧 scheduleFrame，120Hz 屏上
   /// 即便本组件只是装饰性律动线也让整页保持 120fps（§10.1.1 / §10.4.1）。
@@ -145,7 +145,9 @@ class _WavyPlaybackLineState extends State<WavyPlaybackLine>
     final int ms = _phase.duration?.inMilliseconds ?? 0;
     if (ms <= 0) return;
     _phase.value =
-        (_phase.value + PlayerFrameDriver.step.inMilliseconds / ms) % 1.0;
+        (_phase.value +
+            PlayerFrameDriver.instance.delta.inMicroseconds / 1000 / ms) %
+        1.0;
   }
 
   @override

@@ -9,6 +9,7 @@ import '../../core/services/accompany/accompany_source.dart';
 import '../../core/services/app_icon_service.dart';
 import '../../core/services/artwork_quality_gate.dart';
 import '../../core/services/audio_service_io.dart';
+import '../../core/services/player_frame_driver.dart';
 import '../../core/services/spectrum_service.dart';
 import '../../core/services/volume_normalization_service.dart';
 import '../../modules/player/car_mode_layout.dart';
@@ -1849,6 +1850,19 @@ class SettingsRepository {
     await prefs.setBool(seekBarWaveEnabledPreferenceKey, value);
   }
 
+  static const String _keySeekBarEcoMode = 'settings_seek_bar_eco_mode';
+
+  /// 播放页进度条省电模式。未设置时与歌词省电模式同口径：超过 90Hz 的手机开启。
+  Future<bool> getSeekBarEcoMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keySeekBarEcoMode) ?? defaultHalfFrameRate();
+  }
+
+  Future<void> setSeekBarEcoMode(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keySeekBarEcoMode, value);
+  }
+
   /// 宽屏（横屏/平板）播放详情页「横屏控制面板独立页」开关。
   /// 默认关闭（宽屏常驻底部控制带，进度/传输/音量与歌词同屏）；
   /// 开启后把控制面板搬进独立「控制」页签，歌词/歌单/评论获得整栏高度。
@@ -2551,6 +2565,17 @@ class SettingsRepository {
   Future<void> setKeepaliveNotificationEnabled(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyKeepaliveNotificationEnabled, value);
+  }
+
+  // ===== 持續同步播放進度 =====
+  /// 原生 `AudioPlayer.isContinuousProgressSyncEnabled` 直接讀同一個鍵。
+  /// 只存使用者的選擇：沒有這個鍵時，由原生端依機型決定預設值。
+  static const String _keyContinuousProgressSync =
+      'settings_continuous_progress_sync';
+
+  Future<void> setContinuousProgressSync(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyContinuousProgressSync, value);
   }
 
   // ===== 记忆播放状态 =====

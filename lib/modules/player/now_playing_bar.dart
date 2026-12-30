@@ -13,6 +13,7 @@ import '../../data/models/song.dart';
 import '../../providers/favorites_provider.dart';
 import '../../providers/player_provider.dart';
 import '../../widgets/smart_artwork_image.dart';
+import '../../widgets/smooth_position.dart';
 import 'full_player_route.dart';
 import 'player_cover_theme.dart';
 import 'play_mode_menu.dart';
@@ -244,8 +245,19 @@ class _NowPlayingControls extends StatelessWidget {
         PlayerCoverTheme.miniProgress(
           child: ValueListenableBuilder<Duration>(
           valueListenable: player.positionNotifier,
-          builder: (context, pos, _) {
+          builder: (context, reported, _) => SmoothPositionBuilder(
+          position: reported,
+          total: player.duration ?? Duration.zero,
+          playing: player.isPlaying,
+          speed: player.speed,
+          builder: (context, pos, jumpTo) {
             final dur = player.duration ?? Duration.zero;
+            void seekTo(double ms) {
+              final target = Duration(milliseconds: ms.round());
+              jumpTo(target);
+              player.seek(target, forceNotify: true);
+            }
+
             final maxMs = dur.inMilliseconds.toDouble();
             final value = maxMs > 0
                 ? pos.inMilliseconds.clamp(0, dur.inMilliseconds).toDouble()
@@ -271,11 +283,7 @@ class _NowPlayingControls extends StatelessWidget {
                       ? RemoteSlider(
                           value: maxMs > 0 ? value : 0.0,
                           max: maxMs > 0 ? maxMs : 1.0,
-                          onChanged: maxMs > 0
-                              ? (v) => player.seek(
-                                  Duration(milliseconds: v.round()),
-                                  forceNotify: true)
-                              : null,
+                          onChanged: maxMs > 0 ? seekTo : null,
                         )
                       : SliderTheme(
                           data: SliderTheme.of(context).copyWith(
@@ -291,10 +299,7 @@ class _NowPlayingControls extends StatelessWidget {
                           child: Slider(
                             value: maxMs > 0 ? value : 0.0,
                             max: maxMs > 0 ? maxMs : 1.0,
-                            onChanged: maxMs > 0
-                                ? (v) => player
-                                    .seek(Duration(milliseconds: v.round()), forceNotify: true)
-                                : null,
+                            onChanged: maxMs > 0 ? seekTo : null,
                           ),
                         ),
                 ),
@@ -311,6 +316,7 @@ class _NowPlayingControls extends StatelessWidget {
               ],
             );
           },
+          ),
           ),
         ),
       ],

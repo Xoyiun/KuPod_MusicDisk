@@ -454,6 +454,7 @@ class _SongRankingViewState extends State<SongRankingView> {
         child: (url != null && url.isNotEmpty)
             ? CachedNetworkImage(
                 imageUrl: url,
+                memCacheWidth: 126,
                 fit: BoxFit.cover,
                 placeholder: (_, _) => fallback(),
                 errorWidget: (_, _, _) => fallback(),

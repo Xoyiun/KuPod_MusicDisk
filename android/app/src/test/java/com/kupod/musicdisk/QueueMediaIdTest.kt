@@ -36,4 +36,16 @@ class QueueMediaIdTest {
         assertNull(VivoMixLibrary.queueRequestFor("other"))
         assertNull(VivoMixLibrary.queueRequestFor(""))
     }
+
+    @Test
+    fun localLibraryIsRequestedOnlyAfterItIsBrowsed() {
+        var requests = 0
+        VivoMixLibrary.localRequester = { requests++ }
+        try {
+            VivoMixLibrary.requestLocalIfNeeded()
+            assertEquals(0, requests)
+        } finally {
+            VivoMixLibrary.localRequester = null
+        }
+    }
 }

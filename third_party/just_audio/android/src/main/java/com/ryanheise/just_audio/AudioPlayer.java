@@ -2012,6 +2012,19 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         return SHADOW_SESSION_MODE;
     }
 
+    /// 「持續同步播放進度」是否開啟：以使用者在設定頁的選擇為準，沒選過時只有
+    /// vivo/iQOO 預設開啟（原子隨身聽較依賴定期刷新）。鍵由 Dart 端寫入。
+    public static boolean isContinuousProgressSyncEnabled(Context context) {
+        return context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .getBoolean("flutter.settings_continuous_progress_sync", isVivoFamily());
+    }
+
+    /// 設定改動後讓目前的會話立即套用。
+    public static void onProgressSyncSettingChanged() {
+        MediaSession session = getActiveMediaSession();
+        if (session != null) session.onProgressSyncSettingChanged();
+    }
+
     /// shadow 播放态镜像的总开关（方向3）：仅 vivo/iQOO 上为 true。由 media3
     /// legacy stub 查询；开启时 stub 把活跃会话的 PlaybackState 同步给 shadow
     /// 会话，否则岛/锁屏媒体控件在淡化切歌后因 shadow 停在 paused 而整块消失
@@ -2912,6 +2925,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         // 逐句歌词 pending，认领后立刻回放，注入不再卡 pending。
         applyPendingSessionMetadataIfAny();
         if (sCarLyricResubmitPending) requestCarLyricResubmit();
+        // 認領時可能已在播放，不會再有開播事件，這裡主動同步一次給 shadow 會話。
+        if (mediaSession != null) mediaSession.refreshLegacyPlaybackStateIfPlaying();
     }
 
     /// MD3Music fork（CarWith）：走会话的三层转发强制重发一次 legacy metadata

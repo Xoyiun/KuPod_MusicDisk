@@ -145,6 +145,7 @@ class WindowsSettingsRuntime {
     SettingsRepository.coverSwipeSwitchEnabled.value = await repo
         .getCoverSwipeSwitchEnabled();
     kSeekBarWaveEnabled.value = await repo.getSeekBarWaveEnabled();
+    kSeekBarEcoMode.value = await repo.getSeekBarEcoMode();
     kCoverShadowIntensity.value = await repo.getCoverShadowStrength();
     kLandscapeDetachedControlsEnabled.value = await repo
         .getLandscapeDetachedControls();

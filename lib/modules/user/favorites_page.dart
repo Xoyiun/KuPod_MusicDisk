@@ -2063,7 +2063,10 @@ class _FavoritesPageState extends State<FavoritesPage>
               radius: 26,
               backgroundColor: colorScheme.surfaceContainerHighest,
               backgroundImage: avatar != null
-                  ? CachedNetworkImageProvider(avatar)
+                  ? ResizeImage(
+                      CachedNetworkImageProvider(avatar),
+                      width: 156,
+                    )
                   : null,
               child: avatar == null
                   ? Icon(
@@ -2480,7 +2483,7 @@ class _PlaylistCoverOverlayState extends State<_PlaylistCoverOverlay>
   /// 相位驱动需要运行：波形态 + TickerMode 开启 + 前台。
   bool get _phaseWanted => _waveWanted && !_tickerModeMuted && !_appSuspended;
 
-  /// 唯一收口：仅在需要流动时挂共享 60fps 节拍（幂等）。
+  /// 唯一收口：仅在需要流动时挂共享节拍（幂等）。
   void _syncPhaseDriver() {
     final shouldRun = _phaseWanted;
     if (shouldRun == _phaseDriverBound) return;
@@ -2497,7 +2500,9 @@ class _PlaylistCoverOverlayState extends State<_PlaylistCoverOverlay>
     final int ms = _phase.duration?.inMilliseconds ?? 0;
     if (ms <= 0) return;
     _phase.value =
-        (_phase.value + PlayerFrameDriver.step.inMilliseconds / ms) % 1.0;
+        (_phase.value +
+            PlayerFrameDriver.instance.delta.inMicroseconds / 1000 / ms) %
+        1.0;
   }
 
   @override

@@ -1184,6 +1184,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_isDisposed) return;
     if (_positionRewindGate.shouldSuppress(value)) return;
     if (_position == value) return;
+    // 診斷：位置往回跳時留下當時的狀態，供「播放條彈回去」一類問題定位。
+    if (_position - value > const Duration(seconds: 2)) {
+      debugPrint(
+        '[PlayerPosition] 往回跳 ${_position.inMilliseconds} → '
+        '${value.inMilliseconds}ms playing=$_isPlaying '
+        'state=${_processingState.name} '
+        'duration=${_duration?.inMilliseconds}ms',
+      );
+    }
     _position = value;
     positionNotifier.value = value;
   }
@@ -3008,6 +3017,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       }, onError: (e) {});
 
       _durationSubscription = _audioService.durationStream.listen((duration) {
+        // 重新載入同一首歌（恢復播放、更換失效的網址）時，平台會先回報沒有時長。
+        // 採用的話播放條會回到起點，載入完才跳回來；與位置閘門同進退，沿用原本的。
+        if (duration == null && _positionRewindGate.armed) return;
         final changed = duration != _duration;
         _duration = duration;
         notifyListeners();

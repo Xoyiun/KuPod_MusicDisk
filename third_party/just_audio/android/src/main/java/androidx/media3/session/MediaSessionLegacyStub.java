@@ -50,6 +50,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -58,6 +59,7 @@ import android.os.Message;
 import android.os.RemoteException;
 import android.os.ResultReceiver;
 import android.text.TextUtils;
+import android.view.Display;
 import android.view.KeyEvent;
 import androidx.annotation.DoNotInline;
 import androidx.annotation.Nullable;
@@ -259,6 +261,10 @@ import org.checkerframework.checker.initialization.qual.Initialized;
   private final Runnable legacyProgressRefreshRunnable =
       this::refreshLegacyProgressWhilePlaying;
 
+  // 預設只在有外接/投屏螢幕時補刷，由螢幕新增、移除事件決定開關。播放時才監聽。
+  // 使用者可改成播放中一律補刷（vivo/iQOO 預設如此）。
+  @Nullable private DisplayManager.DisplayListener externalDisplayListener;
+
   private void refreshLegacyProgressWhilePlaying() {
     // MD3Music fork v25：补一道 isReleased 门禁，与
     // MediaSessionImpl#notifyPeriodicSessionPositionInfoChangesOnHandler 的 closed
@@ -269,36 +275,103 @@ import org.checkerframework.checker.initialization.qual.Initialized;
       return;
     }
     updateLegacySessionPlaybackState(sessionImpl.getPlayerWrapper());
-    // MD3Music fork v22（诊断）：车机滚 LRC 的时钟基准就是这条进度。下轮实测抓
-    // logcat 过滤 MD3CarLyrics，能直接看出「车机看到的进度」是否在走、走得对不对。
-    PlaybackStateCompat state = sessionImpl.getPlayerWrapper().createPlaybackStateCompat();
-    android.util.Log.i(
-        "MD3CarLyrics",
-        "legacy progress refresh: state=" + state.getState()
-            + " pos=" + state.getPosition()
-            + " speed=" + state.getPlaybackSpeed());
-    sessionImpl
-        .getApplicationHandler()
-        .postDelayed(legacyProgressRefreshRunnable, LEGACY_PROGRESS_REFRESH_INTERVAL_MS);
+    scheduleLegacyProgressRefresh();
   }
 
-  /**
-   * MD3Music fork v22：启动/停止播放中的 legacy 进度补刷。
-   *
-   * <p>与 {@link #onIsPlayingChanged} 的离散刷新互补：那个只在开始/结束时触发，这里
-   * 保证播放期间进度持续更新（车机滚 LRC 的时钟基准）。
-   */
+  private void scheduleLegacyProgressRefresh() {
+    Handler handler = sessionImpl.getApplicationHandler();
+    handler.removeCallbacks(legacyProgressRefreshRunnable);
+    handler.postDelayed(legacyProgressRefreshRunnable, LEGACY_PROGRESS_REFRESH_INTERVAL_MS);
+  }
+
+  /** 播放中開始監聽螢幕；需要時立即啟用進度補刷。 */
   private void startLegacyProgressRefresh() {
-    sessionImpl.getApplicationHandler().removeCallbacks(legacyProgressRefreshRunnable);
-    if (sessionImpl.getPlayerWrapper().isPlaying()) {
-      sessionImpl
-          .getApplicationHandler()
-          .postDelayed(legacyProgressRefreshRunnable, LEGACY_PROGRESS_REFRESH_INTERVAL_MS);
+    if (sessionImpl.isReleased() || !sessionImpl.getPlayerWrapper().isPlaying()) {
+      stopLegacyProgressRefresh();
+      return;
     }
+    @Nullable DisplayManager displayManager = getDisplayManager();
+    if (displayManager != null && externalDisplayListener == null) {
+      externalDisplayListener =
+          new DisplayManager.DisplayListener() {
+            @Override
+            public void onDisplayAdded(int displayId) {
+              if (externalDisplayListener == this && needsLegacyProgressRefresh()) {
+                // 剛連上時立刻補推一次，之後按固定間隔補刷。
+                sessionImpl.getApplicationHandler().removeCallbacks(legacyProgressRefreshRunnable);
+                refreshLegacyProgressWhilePlaying();
+              }
+            }
+
+            @Override
+            public void onDisplayRemoved(int displayId) {
+              if (externalDisplayListener == this && !needsLegacyProgressRefresh()) {
+                sessionImpl.getApplicationHandler().removeCallbacks(legacyProgressRefreshRunnable);
+              }
+            }
+
+            @Override
+            public void onDisplayChanged(int displayId) {}
+          };
+      displayManager.registerDisplayListener(
+          externalDisplayListener, sessionImpl.getApplicationHandler());
+    }
+    // 先監聽再查現況，中間連上的螢幕才不會漏掉。
+    if (needsLegacyProgressRefresh()) {
+      scheduleLegacyProgressRefresh();
+    } else {
+      sessionImpl.getApplicationHandler().removeCallbacks(legacyProgressRefreshRunnable);
+    }
+  }
+
+  /** 設定改動後，依新設定重新決定是否補刷。 */
+  public void onProgressSyncSettingChanged() {
+    postOrRun(sessionImpl.getApplicationHandler(), this::startLegacyProgressRefresh);
+  }
+
+  private boolean needsLegacyProgressRefresh() {
+    return com.ryanheise.just_audio.AudioPlayer.isContinuousProgressSyncEnabled(
+            sessionImpl.getContext())
+        || hasExternalDisplay();
   }
 
   private void stopLegacyProgressRefresh() {
     sessionImpl.getApplicationHandler().removeCallbacks(legacyProgressRefreshRunnable);
+    @Nullable DisplayManager.DisplayListener listener = externalDisplayListener;
+    externalDisplayListener = null;
+    @Nullable DisplayManager displayManager = getDisplayManager();
+    if (listener != null && displayManager != null) {
+      displayManager.unregisterDisplayListener(listener);
+    }
+  }
+
+  @Nullable
+  private DisplayManager getDisplayManager() {
+    return (DisplayManager) sessionImpl.getContext().getSystemService(Context.DISPLAY_SERVICE);
+  }
+
+  private boolean hasExternalDisplay() {
+    @Nullable DisplayManager displayManager = getDisplayManager();
+    if (displayManager == null) return false;
+    for (Display display : displayManager.getDisplays()) {
+      if (display.getDisplayId() != Display.DEFAULT_DISPLAY) return true;
+    }
+    return false;
+  }
+
+  /** 播放中才重發一次播放狀態；活躍會話會同時同步給 shadow 會話。 */
+  public void refreshLegacyPlaybackStateIfPlaying() {
+    postOrRun(
+        sessionImpl.getApplicationHandler(),
+        () -> {
+          if (sessionImpl.isReleased() || !sessionImpl.getPlayerWrapper().isPlaying()) return;
+          updateLegacySessionPlaybackState(sessionImpl.getPlayerWrapper());
+        });
+  }
+
+  private void publishPlaybackState(PlaybackStateCompat playbackState) {
+    sessionCompat.setPlaybackState(playbackState);
+    syncPlaybackStateWithShadowSessions(playbackState);
   }
 
   @SuppressWarnings("PendingIntentMutability") // We can't use SaferPendingIntent.
@@ -901,9 +974,7 @@ import org.checkerframework.checker.initialization.qual.Initialized;
         sessionImpl.getApplicationHandler(),
         () -> {
           PlaybackStateCompat playbackState = playerWrapper.createPlaybackStateCompat();
-          sessionCompat.setPlaybackState(playbackState);
-          // MD3Music fork（方向3·shadow 播放态镜像）：活跃会话发布后同步给 shadow。
-          mirrorPlaybackStateToShadowSessionsIfActive(playbackState);
+          publishPlaybackState(playbackState);
         });
   }
 
@@ -912,9 +983,7 @@ import org.checkerframework.checker.initialization.qual.Initialized;
         sessionImpl.getApplicationHandler(),
         () -> {
           PlaybackStateCompat playbackState = playerWrapper.createPlaybackStateCompat();
-          sessionCompat.setPlaybackState(playbackState);
-          // MD3Music fork（方向3·shadow 播放态镜像）：与 updateLegacySessionPlaybackState 同源。
-          mirrorPlaybackStateToShadowSessionsIfActive(playbackState);
+          publishPlaybackState(playbackState);
           controllerLegacyCbForBroadcast.updateQueue(
               playerWrapper.getAvailableCommands().contains(Player.COMMAND_GET_TIMELINE)
                   ? playerWrapper.getCurrentTimeline()
@@ -947,13 +1016,17 @@ import org.checkerframework.checker.initialization.qual.Initialized;
   /// MD3Music fork（方向3·shadow 播放态镜像）：
   /// 仅当【本会话正是当前活跃会话】时，把刚发布的 PlaybackState 同步进
   /// 其它存活（shadow）会话；shadow 自己的发布（paused/旧态）不广播，
-  /// 避免用旧态覆盖刚镜像的新态。会话身份经 sessionImpl 的内部引用比较，
+  /// 避免用旧态覆盖刚镜像的新态。shadow 发布后會蓋掉自己身上的鏡像（淡化收尾時的
+  /// 暫停），因此改由正在播放的活躍會話立刻重發一次蓋回去。会话身份经 sessionImpl 的内部引用比较，
   /// 开关门控在 AudioPlayer.SHADOW_SESSION_MODE（vivo/iQOO）。
-  private void mirrorPlaybackStateToShadowSessionsIfActive(PlaybackStateCompat state) {
+  private void syncPlaybackStateWithShadowSessions(PlaybackStateCompat state) {
     MediaSession activeSession = com.ryanheise.just_audio.AudioPlayer.getActiveMediaSession();
     if (activeSession == null) return;
     if (!com.ryanheise.just_audio.AudioPlayer.isShadowPlaybackMirrorEnabled()) return;
-    if (sessionImpl.getInstanceForShadowMirrorIdentity() != activeSession) return;
+    if (sessionImpl.getInstanceForShadowMirrorIdentity() != activeSession) {
+      activeSession.refreshLegacyPlaybackStateIfPlaying();
+      return;
+    }
     MediaSessionCompat.mirrorPlaybackStateToShadows(state, sessionCompat);
     com.ryanheise.just_audio.AudioPlayer.logShadowPlaybackSync(state);
   }
@@ -1267,7 +1340,7 @@ import org.checkerframework.checker.initialization.qual.Initialized;
     public void onSessionExtrasChanged(int seq, Bundle sessionExtras) {
       sessionCompat.setExtras(sessionExtras);
       sessionImpl.getPlayerWrapper().setLegacyExtras(sessionExtras);
-      sessionCompat.setPlaybackState(sessionImpl.getPlayerWrapper().createPlaybackStateCompat());
+      publishPlaybackState(sessionImpl.getPlayerWrapper().createPlaybackStateCompat());
     }
 
     @Override
@@ -1285,7 +1358,7 @@ import org.checkerframework.checker.initialization.qual.Initialized;
           sessionError.extras);
       sessionCompat.setPlaybackState(playerWrapper.createPlaybackStateCompat());
       playerWrapper.clearLegacyErrorStatus();
-      sessionCompat.setPlaybackState(playerWrapper.createPlaybackStateCompat());
+      publishPlaybackState(playerWrapper.createPlaybackStateCompat());
     }
 
     @Override
@@ -1405,7 +1478,7 @@ import org.checkerframework.checker.initialization.qual.Initialized;
           sessionCompat.setQueueTitle(extTitle);
         }
         mirrorQueueToShadowSessionsIfActive(extQueue);
-        sessionCompat.setPlaybackState(sessionImpl.getPlayerWrapper().createPlaybackStateCompat());
+        publishPlaybackState(sessionImpl.getPlayerWrapper().createPlaybackStateCompat());
         return;
       }
       if (!isQueueEnabled() || timeline.isEmpty()) {

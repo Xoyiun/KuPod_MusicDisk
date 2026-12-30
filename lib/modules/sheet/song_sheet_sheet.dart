@@ -611,6 +611,7 @@ class SheetCoverImage extends StatelessWidget {
         child: resolved != null
             ? CachedNetworkImage(
                 imageUrl: resolved,
+                memCacheWidth: (size * 3).round(),
                 fit: BoxFit.cover,
                 placeholder: (_, _) => fallback(),
                 errorWidget: (_, _, _) => fallback(),

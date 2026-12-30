@@ -121,6 +121,7 @@ class OrderSongSheet extends StatelessWidget {
                       width: 46,
                       height: 46,
                       child: RoomCoverImage(
+                        decodeWidth: 138,
                         url: order.song.coverUrl,
                         iconSize: 20,
                         customRadius: BorderRadius.circular(10),
@@ -199,6 +200,7 @@ class OrderSongSheet extends StatelessWidget {
                           width: 48,
                           height: 48,
                           child: RoomCoverImage(
+                            decodeWidth: 144,
                             url: song.coverUrl,
                             iconSize: 20,
                           ),

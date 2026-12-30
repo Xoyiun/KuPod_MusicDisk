@@ -850,6 +850,14 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
     sessionLegacyStub.forceLegacyMetadataBroadcast();
   }
 
+  public void refreshLegacyPlaybackStateIfPlaying() {
+    sessionLegacyStub.refreshLegacyPlaybackStateIfPlaying();
+  }
+
+  public void onProgressSyncSettingChanged() {
+    sessionLegacyStub.onProgressSyncSettingChanged();
+  }
+
   public void setLegacyControllerConnectionTimeoutMs(long timeoutMs) {
     sessionLegacyStub.setLegacyControllerDisconnectTimeoutMs(timeoutMs);
   }

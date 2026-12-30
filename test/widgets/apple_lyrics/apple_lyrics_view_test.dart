@@ -1155,6 +1155,8 @@ void main() {
         LyricLine(startTime: 0, duration: 1000, text: 'Line 1'),
         LyricLine(startTime: 11000, duration: 1000, text: 'Line 2'),
       ];
+      tester.view.display.refreshRate = 125;
+      addTearDown(tester.view.display.resetRefreshRate);
       final pos = ValueNotifier<Duration>(const Duration(milliseconds: 5000));
       addTearDown(pos.dispose);
       await mountEco(tester, pos, lines);
@@ -1164,15 +1166,18 @@ void main() {
       // 时钟只由帧 tick 推进，台阶可被干净观测。
       await pumpFrames(tester, 60);
       expect(state.ecoDriverIsTimerForTest, isTrue,
-          reason: '前置条件：驱动源必须是 eco 限帧 Timer（名义 16ms 步长）');
+          reason: '前置条件：驱动源必须是 eco 限帧的共享节拍');
       expect(state.interludeDotsActiveForTest, isTrue);
       expect(state.interludeExpandProgressForTest, greaterThan(0.99));
 
       int advancing = 0;
       double maxDelta = 0;
       double prev = state.interludeDotsAnimationMsForTest as double;
+      // 125Hz 屏：省电模式每 2 帧推进一次（16ms）。
+      const Duration frame = Duration(milliseconds: 8);
       for (int i = 0; i < 9; i++) {
-        await tester.pump(step);
+        await tester.pump(frame);
+        await tester.pump(frame);
         final double now = state.interludeDotsAnimationMsForTest as double;
         final double delta = now - prev;
         if (delta > 0) advancing++;

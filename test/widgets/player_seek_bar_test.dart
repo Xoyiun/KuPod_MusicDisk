@@ -167,7 +167,7 @@ void main() {
       expect(seeked, isNull);
     });
 
-    testWidgets('暂停时已播放段与未播放段同色', (tester) async {
+    testWidgets('暂停时已播放段保留强调色', (tester) async {
       await tester.pumpWidget(
         _wrap(
           position: const Duration(seconds: 30),
@@ -176,12 +176,12 @@ void main() {
         ),
       );
 
-      // 绘制顺序：未播放段 → 已播放段；暂停时两段都是 inactiveColor
+      // 绘制顺序：未播放段 → 已播放段；暂停时已播放段仍是 activeColor
       expect(
         tester.renderObject(_canvas()),
         paints
           ..rrect(color: Colors.grey)
-          ..rrect(color: Colors.grey),
+          ..rrect(color: Colors.blue),
       );
     });
 
@@ -193,18 +193,18 @@ void main() {
           isPlaying: true,
         ),
       );
-      // 上色动画 220ms 跑完
+      // 等波幅展开
       await tester.pump(const Duration(milliseconds: 300));
 
       // 本用例测的是「已播段用强调色、未播段用灰色」的颜色归属，不是几何形状。
       // MD3 皮肤播放中已播段改走正弦波 Path 描边（AGENTS.md §10 的
       // PlayerFrameDriver 驱动），故这里断言 path 而非 rrect：
-      // 未播段仍是灰色 rrect，已播段是强调色（strokeWidth = 常态轨道高 3px）。
+      // 未播段仍是灰色 rrect，已播段是强调色（strokeWidth = 常态轨道高 4px）。
       expect(
         tester.renderObject(_canvas()),
         paints
           ..rrect(color: Colors.grey)
-          ..path(color: Colors.blue, strokeWidth: 3),
+          ..path(color: Colors.blue, strokeWidth: 4),
       );
     });
 
@@ -217,11 +217,11 @@ void main() {
           waveEnabled: false,
         ),
       );
-      // 上色动画 220ms 跑完（与「播放时已播放段用强调色」同一节奏）
+      // 与「播放时已播放段用强调色」等同样的时间
       await tester.pump(const Duration(milliseconds: 300));
 
       // 回退形态 = 未播段灰 rrect + 已播段强调色 rrect，
-      // 与相邻的「播放时已播放段用强调色」（path + strokeWidth 3）形成对照
+      // 与相邻的「播放时已播放段用强调色」（path + strokeWidth 4）形成对照
       expect(
         tester.renderObject(_canvas()),
         paints..rrect(color: Colors.grey)..rrect(color: Colors.blue),
@@ -233,8 +233,42 @@ void main() {
       );
     });
 
+    testWidgets('竖线跟着播放位置、头尾不超出轨道，两侧各留 4px', (tester) async {
+      Future<List<Rect>> rectsAt(int seconds) async {
+        await tester.pumpWidget(
+          _wrap(
+            position: Duration(seconds: seconds),
+            duration: const Duration(minutes: 2),
+          ),
+        );
+        final rects = <Rect>[];
+        expect(
+          tester.renderObject(_canvas()),
+          paints
+            ..everything((method, args) {
+              if (method == #drawRRect) {
+                rects.add((args.first as RRect).outerRect);
+              }
+              return true;
+            }),
+        );
+        return rects;
+      }
+
+      final start = (await rectsAt(0)).last;
+      final [remaining, played, handle] = await rectsAt(60);
+      final end = (await rectsAt(120)).last;
+      final barWidth = tester.getSize(_canvas()).width;
+      expect(handle.size, const Size(4, 20));
+      expect(handle.center.dx, closeTo(barWidth / 2, 0.01));
+      expect(handle.left - played.right, closeTo(4, 0.01));
+      expect(remaining.left - handle.right, closeTo(4, 0.01));
+      expect(start.left, 0);
+      expect(end.right, closeTo(barWidth, 0.01));
+    });
+
     testWidgets('高潮指示被已播放进度掠过后消失', (tester) async {
-      // 高潮区间 30~60s，进度在区间之前 → 未播放段 + 高潮 + 已播放段 = 3 个 rrect
+      // 高潮区间 30~60s，进度在区间之前 → 未播放段 + 高潮 + 已播放段 + 竖线 = 4 个 rrect
       await tester.pumpWidget(
         _wrap(
           position: const Duration(seconds: 10),
@@ -245,10 +279,10 @@ void main() {
       );
       expect(
         tester.renderObject(_canvas()),
-        paintsExactlyCountTimes(#drawRRect, 3),
+        paintsExactlyCountTimes(#drawRRect, 4),
       );
 
-      // 进度越过高潮区间末端 → 高潮高亮整段被裁掉，只剩两段轨道
+      // 进度越过高潮区间末端 → 高潮高亮整段被裁掉，只剩两段轨道和竖线
       await tester.pumpWidget(
         _wrap(
           position: const Duration(seconds: 70),
@@ -259,12 +293,12 @@ void main() {
       );
       expect(
         tester.renderObject(_canvas()),
-        paintsExactlyCountTimes(#drawRRect, 2),
+        paintsExactlyCountTimes(#drawRRect, 3),
       );
     });
 
-    testWidgets('自驱动：上报位置不变也会按共享节拍 ≈10Hz 推进', (tester) async {
-      // widget 测试的假时钟不会推进 Stopwatch，注入可控单调时钟驱动 10Hz 推进；
+    testWidgets('自驱动：上报位置不变也会按共享节拍推进', (tester) async {
+      // widget 测试的假时钟不会推进 Stopwatch，注入可控单调时钟驱动推进；
       // 共享 60fps 节拍（PlayerFrameDriver 的 16ms Timer）在 pump 期间照常触发。
       int nowMs = 0;
       await tester.pumpWidget(

@@ -177,7 +177,7 @@ class Md3KaraokeLineState extends State<Md3KaraokeLine>
   bool _ecoBound = false;
   bool _visible = true;
 
-  /// 是否挂在共享 60fps 节拍上（省电模式）。
+  /// 是否挂在共享节拍上（省电模式）。
   @visibleForTesting
   bool get ecoDrivenForTest => _ecoBound;
 
@@ -248,7 +248,7 @@ class Md3KaraokeLineState extends State<Md3KaraokeLine>
     _syncDriver();
   }
 
-  /// 驱动源的唯一收口：省电模式挂共享 60fps 节拍，否则用满帧 Ticker；
+  /// 驱动源的唯一收口：省电模式挂共享节拍并减半，否则用满帧 Ticker；
   /// 暂停、不可见、整行唱完时都不产帧。
   void _syncDriver() {
     final bool wanted =
@@ -259,7 +259,7 @@ class Md3KaraokeLineState extends State<Md3KaraokeLine>
     if (eco != _ecoBound) {
       _ecoBound = eco;
       eco
-          ? PlayerFrameDriver.instance.addListener(_tick)
+          ? PlayerFrameDriver.instance.addListener(_tick, half: true)
           : PlayerFrameDriver.instance.removeListener(_tick);
     }
     if (full != _ticker.isActive) full ? _ticker.start() : _ticker.stop();

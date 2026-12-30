@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/services/player_frame_driver.dart';
 import '../../../core/services/windows_default_font.dart';
 import '../../flowing_background_style.dart';
 import 'lyric_aux_animation.dart';
@@ -1349,7 +1350,7 @@ class LyricPreferences extends ChangeNotifier {
     _customFontPath = prefs.getString(_keyCustomFontPath);
     final colorValue = prefs.getInt(_keyCustomTextColor);
     _customTextColor = colorValue == null ? null : ui.Color(colorValue);
-    _ecoMode = prefs.getBool(_keyEcoMode) ?? _defaultEcoMode();
+    _ecoMode = prefs.getBool(_keyEcoMode) ?? defaultHalfFrameRate();
     _useDynamicLyricColor = prefs.getBool(_keyUseDynamicLyricColor) ?? false;
     _dynamicColorMixRatio =
         (prefs.getDouble(_keyDynamicColorMixRatio) ??
@@ -1465,26 +1466,6 @@ class LyricPreferences extends ChangeNotifier {
     if (_fontSource == LyricFontSource.custom) {
       await _tryLoadCustomFont();
     }
-  }
-
-  /// 高刷新率设备（>90Hz）默认开启歌词省电模式。
-  ///
-  /// 逐字歌词按 60fps 推进与满帧观感一致，但满帧会让 UI/Raster 线程
-  /// 每帧全量重绘歌词层。跟手拖动/惯性期间仍会解锁满帧
-  /// （见 AppleLyricsView._syncEcoDriver），不影响手感。
-  /// 取不到刷新率（测试环境、早期启动）时保持历史默认：关闭。
-  static bool _defaultEcoMode() {
-    // 仅移动端按刷新率自动开启：测试宿主与桌面端保持历史默认，
-    // 避免改变测试语义与桌面端行为。
-    if (defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.iOS) {
-      return false;
-    }
-    for (final ui.Display display in ui.PlatformDispatcher.instance.displays) {
-      final double rate = display.refreshRate;
-      if (rate.isFinite && rate > 90) return true;
-    }
-    return false;
   }
 
   /// 设置字号并持久化。会触发 [notifyListeners]。
@@ -1695,7 +1676,7 @@ class LyricPreferences extends ChangeNotifier {
   }
 
   /// 设置歌词省电模式开关并持久化。
-  /// 开启后歌词界面锁定 60fps，用户上下滑动歌词时临时解锁帧率限制。
+  /// 开启后歌词帧率为屏幕刷新率的一半（最低 30fps），用户上下滑动歌词时临时解锁帧率限制。
   Future<void> setEcoMode(bool enabled) async {
     if (_ecoMode == enabled) return;
     _ecoMode = enabled;

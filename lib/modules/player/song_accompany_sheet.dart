@@ -373,6 +373,7 @@ class _SongAccompanyViewState extends State<SongAccompanyView> {
         height: 48,
         child: CachedNetworkImage(
           imageUrl: url,
+          memCacheWidth: 144,
           fit: BoxFit.cover,
           placeholder: (_, _) => fallback(),
           errorWidget: (_, _, _) => fallback(),

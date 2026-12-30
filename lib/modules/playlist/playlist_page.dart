@@ -2480,6 +2480,7 @@ class _SimilarPlaylistsViewState extends State<_SimilarPlaylistsView> {
               child: pl.coverUrl != null
                   ? CachedNetworkImage(
                       imageUrl: pl.coverUrl!,
+                      memCacheWidth: 144,
                       fit: BoxFit.cover,
                       errorWidget: (_, _, _) => _coverPlaceholder(cs),
                     )

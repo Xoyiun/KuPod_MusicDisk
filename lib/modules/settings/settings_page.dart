@@ -398,6 +398,8 @@ class _SettingsPageState extends State<SettingsPage>
   bool _swipeExitOnTaskRemoved = false;
   // 常驻保活通知（1002）开关（默认关闭）：仅 Android 非 TV 显示
   bool _keepaliveNotificationEnabled = false;
+  // 持續同步播放進度：預設值依機型而定（vivo/iQOO 開），由原生端回報
+  bool _continuousProgressSync = false;
   // 后台播放可靠性检测结果：进入对应设置项时从原生通道查询，回系统页后刷新。
   BackgroundReliabilityStatus? _backgroundReliability;
   int _idleKeepaliveStopMinutes = 10;
@@ -572,6 +574,7 @@ class _SettingsPageState extends State<SettingsPage>
   double _textShadowBlur = AppTheme.defaultTextShadowBlur;
   // 播放页进度条波浪起伏开关（默认开启；关闭即回退到直线形态）
   bool _seekBarWaveEnabled = true;
+  bool _seekBarEcoMode = false;
   // 音乐频谱环绕显示开关（默认关闭，仅 Android 生效）
   bool _spectrumEnabled = false;
   // Visualizer 兜底（默认关闭，仅 Android 生效）：见 SettingsRepository 注释
@@ -1047,6 +1050,7 @@ class _SettingsPageState extends State<SettingsPage>
         .getAudioFocusInterruptionMode();
     final seekBarWaveEnabled = await _settingsRepository
         .getSeekBarWaveEnabled();
+    final seekBarEcoMode = await _settingsRepository.getSeekBarEcoMode();
     final spectrumEnabled = await _settingsRepository.getSpectrumEnabled();
     final spectrumVisualizerFallback = await _settingsRepository
         .getSpectrumVisualizerFallback();
@@ -1110,6 +1114,9 @@ class _SettingsPageState extends State<SettingsPage>
         .getSwipeExitOnTaskRemoved();
     final keepaliveNotificationEnabled = await _settingsRepository
         .getKeepaliveNotificationEnabled();
+    // 只有 Android 有原生端回應；其他平台不能等，否則設定會載入不完。
+    final continuousProgressSync = Platform.isAndroid &&
+        await MediaNotificationService.isContinuousProgressSyncEnabled();
     // 后台可靠性状态走原生通道（非 Android 直接兜底），不持久化。
     final backgroundReliability =
         await BackgroundReliabilityService.instance.check();
@@ -1275,6 +1282,7 @@ class _SettingsPageState extends State<SettingsPage>
       _restoreMemoryEnabled = restoreMemoryEnabled;
       _swipeExitOnTaskRemoved = swipeExitOnTaskRemoved;
       _keepaliveNotificationEnabled = keepaliveNotificationEnabled;
+      _continuousProgressSync = continuousProgressSync;
       _backgroundReliability = backgroundReliability;
       _idleKeepaliveStopMinutes = idleKeepaliveStopMinutes;
       _startupAutoPlayEnabled = startupAutoPlayEnabled;
@@ -1295,6 +1303,7 @@ class _SettingsPageState extends State<SettingsPage>
         referenceLufs: volumeNormalizationLufs,
       );
       _seekBarWaveEnabled = seekBarWaveEnabled;
+      _seekBarEcoMode = seekBarEcoMode;
       _spectrumEnabled = spectrumEnabled;
       _spectrumVisualizerFallback = spectrumVisualizerFallback;
       _spectrumBandCount = spectrumBandCount;
@@ -6054,7 +6063,7 @@ class _SettingsPageState extends State<SettingsPage>
             LyricPreferences.instance.setLineStagger(v);
           },
         ),
-        // 歌词省电模式：逐字歌词锁定 60fps；AM 上下滑动歌词时临时解锁
+        // 歌词省电模式：逐字歌词帧率为刷新率的一半（最低 30fps）；AM 上下滑动歌词时临时解锁
         // （M3E 的滑动由列表自身满帧驱动，不受限）。
         // 排在特效末尾：它是上面几项高功耗特效的性能兜底。
         // search: 省电 限帧
@@ -6270,7 +6279,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// 「进度条」三级子页：波浪起伏总开关（关闭即回退到直线形态）。
+  /// 「进度条」三级子页：波浪起伏总开关（关闭即回退到直线形态）与省电模式。
   Widget _buildProgressBarSubpage(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6285,6 +6294,17 @@ class _SettingsPageState extends State<SettingsPage>
             _settingsRepository.setSeekBarWaveEnabled(value);
             // 立即生效：驱动 MD3 播放页的 Listenable.merge 重建
             kSeekBarWaveEnabled.value = value;
+          },
+        ),
+        // 进度条省电模式：帧率为刷新率的一半（最低 30fps），与歌词省电模式同口径。
+        // search: 省电 限帧 进度条
+        AppSwitchTile(
+          title: const Text('进度条省电模式'),
+          value: _seekBarEcoMode,
+          onChanged: (value) {
+            setState(() => _seekBarEcoMode = value);
+            _settingsRepository.setSeekBarEcoMode(value);
+            kSeekBarEcoMode.value = value;
           },
         ),
       ],
@@ -7429,6 +7449,20 @@ class _SettingsPageState extends State<SettingsPage>
               setState(() => _swipeExitOnTaskRemoved = value);
               await _settingsRepository.setSwipeExitOnTaskRemoved(value);
               await AudioOffloadService.instance.setSwipeExitEnabled(value);
+            },
+          ),
+        // search: 播放进度 同步 推送 原子随身听 锁屏 车机 歌词 省电 耗电 vivo iqoo
+        if (!isTvDevice && Platform.isAndroid)
+          AppSwitchTile(
+            title: const Text('持续同步播放进度'),
+            subtitle: const Text(
+              '原子随身听或车机歌词进度异常时开启，会增加耗电；关闭后仅在连接外部屏幕时持续同步',
+            ),
+            value: _continuousProgressSync,
+            onChanged: (value) async {
+              setState(() => _continuousProgressSync = value);
+              await _settingsRepository.setContinuousProgressSync(value);
+              await MediaNotificationService.refreshProgressSync();
             },
           ),
         // search: 保活 通知 后台 被杀 留存 1002

@@ -37,6 +37,7 @@ import 'package:video_player/video_player.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/player_frame_pump.dart';
 
 Song _song({
   String? artworkUri,
@@ -280,7 +281,7 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle(const Duration(milliseconds: 100));
+          await tester.pumpUntilOnlyPlayerFrames(const Duration(milliseconds: 100));
 
           expect(tester.takeException(), isNull);
           // 宽屏（横屏）默认档：控制带常驻右栏底部，尺/传输/音量与歌词同屏，
@@ -695,7 +696,7 @@ void main() {
       for (var cycle = 1; cycle <= 100; cycle++) {
         final createsBeforeCycle = videoPlatform.createCount;
         await tester.tap(find.text('打开全屏'));
-        await tester.pumpAndSettle();
+        await tester.pumpUntilOnlyPlayerFrames();
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
         await tester.pump();
         expect(find.byType(VideoPlayer), findsNothing);
@@ -707,7 +708,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
-        await tester.pumpAndSettle();
+        await tester.pumpUntilOnlyPlayerFrames();
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
         await tester.pump();
         expect(videoPlatform.disposeCount, videoPlatform.createCount);
@@ -723,7 +724,7 @@ void main() {
           await audio.completeSourceLoad(cycle);
           await loading;
         });
-        await tester.pumpAndSettle();
+        await tester.pumpUntilOnlyPlayerFrames();
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
         await tester.pump();
         expect(find.byType(VideoPlayer), findsNothing);
@@ -734,7 +735,7 @@ void main() {
         expect(videoPlatform.disposeCount, videoPlatform.createCount);
 
         tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-        await tester.pumpAndSettle();
+        await tester.pumpUntilOnlyPlayerFrames();
         expect(videoPlatform.disposeCount, videoPlatform.createCount);
         expect(tester.takeException(), isNull);
       }

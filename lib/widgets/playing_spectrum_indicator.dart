@@ -19,7 +19,7 @@ import '../core/services/player_frame_driver.dart';
 /// scheduleFrame，120Hz 屏上即便本组件只是装饰性动画，也会让**整页**保持
 /// 120fps（实测：正在播放行常驻于播放列表 tab，即使不可见也持续 tick，
 /// 整页帧率由 60 被顶到 ~120，功耗近似翻倍）。
-/// 改挂 [PlayerFrameDriver] 共享 60fps 节拍：与歌词/封面旋转同相位，
+/// 改挂 [PlayerFrameDriver] 共享节拍：与歌词/封面旋转同相位，
 /// 整页回到 60fps，而本动画的更新率不变（仍 60fps）。
 class PlayingSpectrumIndicator extends StatefulWidget {
   final Color color;
@@ -44,7 +44,7 @@ class PlayingSpectrumIndicator extends StatefulWidget {
 
 class _PlayingSpectrumIndicatorState extends State<PlayingSpectrumIndicator>
     with WidgetsBindingObserver {
-  /// 是否已挂到共享 60fps 帧驱动上。
+  /// 是否已挂到共享帧驱动上。
   bool _boundToDriver = false;
 
   /// [TickerMode] 是否被关闭（被不透明路由覆盖 / TabBarView 切走）。
@@ -98,7 +98,7 @@ class _PlayingSpectrumIndicatorState extends State<PlayingSpectrumIndicator>
     }
   }
 
-  /// 唯一收口：仅在「播放中 + 可见 + 前台」时挂共享 60fps 节拍（幂等）。
+  /// 唯一收口：仅在「播放中 + 可见 + 前台」时挂共享节拍（幂等）。
   void _syncDriver() {
     final bool shouldRun =
         widget.isPlaying && !_tickerModeMuted && !_appSuspended;
@@ -111,10 +111,11 @@ class _PlayingSpectrumIndicatorState extends State<PlayingSpectrumIndicator>
     _boundToDriver = shouldRun;
   }
 
-  /// 共享节拍回调：固定 16ms 步进推进时间，通过 ValueNotifier 触发重绘
+  /// 共享节拍回调：按实际帧间隔推进时间，通过 ValueNotifier 触发重绘
   /// （不 setState：painter 通过 _tNotifier 自动重绘）。
   void _onSharedTick() {
-    _tNotifier.value += PlayerFrameDriver.step.inMicroseconds / 1000000.0;
+    _tNotifier.value +=
+        PlayerFrameDriver.instance.delta.inMicroseconds / 1000000.0;
   }
 
   @override

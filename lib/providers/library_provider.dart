@@ -39,6 +39,12 @@ class LibraryProvider extends ChangeNotifier {
   String? _error;
   String _searchQuery = '';
   int _settingsLoadGeneration = 0;
+  Future<void>? _savedSongsLoad;
+
+  /// 過濾結果快取：同一份列表、同一個關鍵字只算一次，頁面重建時直接沿用。
+  final _songFilter = _FilterCache<Song>();
+  final _albumFilter = _FilterCache<Album>();
+  final _artistFilter = _FilterCache<Artist>();
 
   /// 未过滤的原始歌曲列表（供详情页按分类获取歌曲使用）。
   List<Song> get allSongs => _songs;
@@ -133,36 +139,27 @@ class LibraryProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<Song> _filterSongs(List<Song> songs) {
-    if (_searchQuery.isEmpty) return songs;
-    final q = _searchQuery.toLowerCase();
-    return songs
-        .where(
-          (s) =>
-              s.title.toLowerCase().contains(q) ||
-              s.artist.toLowerCase().contains(q) ||
-              s.album.toLowerCase().contains(q),
-        )
-        .toList();
-  }
+  List<Song> _filterSongs(List<Song> songs) => _songFilter.apply(
+    songs,
+    _searchQuery,
+    (s, q) =>
+        s.title.toLowerCase().contains(q) ||
+        s.artist.toLowerCase().contains(q) ||
+        s.album.toLowerCase().contains(q),
+  );
 
-  List<Album> _filterAlbums(List<Album> albums) {
-    if (_searchQuery.isEmpty) return albums;
-    final q = _searchQuery.toLowerCase();
-    return albums
-        .where(
-          (a) =>
-              a.name.toLowerCase().contains(q) ||
-              a.artist.toLowerCase().contains(q),
-        )
-        .toList();
-  }
+  List<Album> _filterAlbums(List<Album> albums) => _albumFilter.apply(
+    albums,
+    _searchQuery,
+    (a, q) =>
+        a.name.toLowerCase().contains(q) || a.artist.toLowerCase().contains(q),
+  );
 
-  List<Artist> _filterArtists(List<Artist> artists) {
-    if (_searchQuery.isEmpty) return artists;
-    final q = _searchQuery.toLowerCase();
-    return artists.where((a) => a.name.toLowerCase().contains(q)).toList();
-  }
+  List<Artist> _filterArtists(List<Artist> artists) => _artistFilter.apply(
+    artists,
+    _searchQuery,
+    (a, q) => a.name.toLowerCase().contains(q),
+  );
 
   /// 加载已保存的扫描文件夹和排除文件夹列表。
   Future<void> loadScanFolders() async {
@@ -190,6 +187,17 @@ class LibraryProvider extends ChangeNotifier {
     if (!Platform.isWindows) return;
     ++_settingsLoadGeneration;
     await loadScanFolders();
+  }
+
+  /// 需要曲庫資料的背景功能（隨身聽／手錶的本地清單、AI 代理）使用前呼叫。
+  ///
+  /// 啟動時不主動載入：整份索引的解析會佔住主執行緒，曲庫越大越久。
+  /// 已有資料或正在載入時不會重複讀取。
+  Future<void> ensureSavedSongsLoaded() {
+    if (_indexedSongs.isNotEmpty) return Future<void>.value();
+    return _savedSongsLoad ??= loadSavedSongs().whenComplete(
+      () => _savedSongsLoad = null,
+    );
   }
 
   /// 加载上次持久化的歌曲列表（用于 App 重启后立即显示）。
@@ -365,5 +373,25 @@ class LibraryProvider extends ChangeNotifier {
           song.artist.toLowerCase().contains(lowerQuery) ||
           song.album.toLowerCase().contains(lowerQuery);
     }).toList();
+  }
+}
+
+/// 記住上一次的過濾結果；來源列表換成新的實例或關鍵字改變時才重算。
+class _FilterCache<T> {
+  List<T>? _source;
+  String _query = '';
+  List<T> _result = const [];
+
+  List<T> apply(
+    List<T> source,
+    String query,
+    bool Function(T item, String lowerQuery) matches,
+  ) {
+    if (query.isEmpty) return source;
+    final q = query.toLowerCase();
+    if (identical(source, _source) && q == _query) return _result;
+    _source = source;
+    _query = q;
+    return _result = source.where((item) => matches(item, q)).toList();
   }
 }

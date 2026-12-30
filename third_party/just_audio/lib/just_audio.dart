@@ -2058,14 +2058,23 @@ class AudioPlayer {
             message.processingState != ProcessingStateMessage.idle) {
           _platformLoading = false;
         }
+        // MD3Music fork：Android 在緩衝進度變化等時機會重送「上次更新的位置與時間」。
+        // 這組值比本地剛寫入的（play / pause / seek）還舊時，直接採用會讓位置彈到
+        // 上次開始播放的地方，或多算整段暫停時間；沿用本地的，等平台真正更新。
+        final current = playbackEvent;
+        final stalePosition = (_isAndroid() || _isUnitTest()) &&
+            index == current.currentIndex &&
+            message.updateTime.millisecondsSinceEpoch <
+                current.updateTime.millisecondsSinceEpoch;
         final newPlaybackEvent = PlaybackEvent(
           // The platform may emit an idle state while it's starting up which we
           // override here.
           processingState: _platformLoading
               ? ProcessingState.loading
               : ProcessingState.values[message.processingState.index],
-          updateTime: message.updateTime,
-          updatePosition: message.updatePosition,
+          updateTime: stalePosition ? current.updateTime : message.updateTime,
+          updatePosition:
+              stalePosition ? current.updatePosition : message.updatePosition,
           bufferedPosition: message.bufferedPosition,
           duration: duration,
           icyMetadata: message.icyMetadata == null

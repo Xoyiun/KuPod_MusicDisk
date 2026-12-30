@@ -26,6 +26,8 @@ import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 import 'package:kupod_musicdisk/providers/theme_provider.dart';
 import 'package:kupod_musicdisk/services/kugou_api/kugou_models.dart';
 
+import '../../support/player_frame_pump.dart';
+
 class _FakeKugou extends KugouProvider {
   _FakeKugou() : super(registerDeviceOnStart: false);
 
@@ -132,7 +134,7 @@ class _Harness {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    await tester.pumpUntilOnlyPlayerFrames(const Duration(milliseconds: 50));
   }
 
   /// 泵过页面 init 起的网络超时计时器，避免测试结束报 Timer still pending。
@@ -148,9 +150,9 @@ Rect _slotRect(WidgetTester tester, DiscoverSection s) =>
 
 Future<void> _enterEditing(WidgetTester tester) async {
   await tester.ensureVisible(find.byKey(const ValueKey('discover-edit')));
-  await tester.pumpAndSettle();
+  await tester.pumpUntilOnlyPlayerFrames();
   await tester.tap(find.byKey(const ValueKey('discover-edit')));
-  await tester.pumpAndSettle();
+  await tester.pumpUntilOnlyPlayerFrames();
 }
 
 void main() {
@@ -218,7 +220,7 @@ void main() {
     expect(find.text('日推一').hitTestable(), findsNothing);
     // 退出（点完成）
     await tester.tap(find.byKey(const ValueKey('discover-edit')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.byKey(const ValueKey('discover-more-daily')), findsNothing);
     expect(tester.takeException(), isNull);
     await h.settleTimers();
@@ -231,7 +233,7 @@ void main() {
     expect(find.text('完成'), findsOneWidget);
     final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
     await navigator.maybePop();
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('完成'), findsNothing);
     expect(tester.takeException(), isNull);
     await h.settleTimers();
@@ -259,7 +261,7 @@ void main() {
     await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final loaded = await DiscoverSectionConfig.load();
     final visible = loaded.visible;
     expect(visible.indexOf(DiscoverSection.newSongs),
@@ -283,15 +285,15 @@ void main() {
     // 矮视口下页尾「编辑」按钮在屏外（懒加载），这里走真实用户路径：长按模块进入编辑态。
     final initialDaily = _slotRect(tester, DiscoverSection.daily).center;
     await tester.longPressAt(initialDaily);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.byKey(const ValueKey('discover-more-daily')), findsOneWidget);
     // 编辑态收起后的模块仍超出一屏，页尾「完成」要滚动才可见。
     await tester.ensureVisible(find.text('完成', skipOffstage: false));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('完成'), findsOneWidget);
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
     scroll.position.jumpTo(0);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final before = scroll.position.pixels;
     expect(scroll.position.maxScrollExtent, greaterThan(0));
     final dailyCenter = _slotRect(tester, DiscoverSection.daily).center;
@@ -304,10 +306,10 @@ void main() {
     await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     // 提交后拖动结束，页面恢复可滚动（试一次滚动有位移）。
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -160));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(scroll.position.pixels, greaterThan(before));
     expect(tester.takeException(), isNull);
     await h.settleTimers();
@@ -327,7 +329,7 @@ void main() {
     await gesture.cancel();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final loaded = await DiscoverSectionConfig.load();
     // 没有存档（重排未提交）→ load 回默认配置，顺序不变。
     expect(loaded.visible.indexOf(DiscoverSection.daily),
@@ -344,13 +346,13 @@ void main() {
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-daily')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('管理每日推荐'), findsOneWidget);
     expect(find.byKey(const ValueKey('discover-size-daily-large')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('discover-size-daily-large')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final loaded = await DiscoverSectionConfig.load();
     expect(loaded.sizeOf(DiscoverSection.daily), DiscoverSectionSize.large);
     expect(loaded.sizeOf(DiscoverSection.newSongs), DiscoverSectionSize.wide);
@@ -367,18 +369,18 @@ void main() {
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-newAlbums')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('外形'), findsOneWidget);
     expect(find.byKey(const ValueKey('discover-shape-strip-newAlbums')), findsOneWidget);
     final gem = find.byKey(const ValueKey('discover-shape-newAlbums-gem'));
     expect(gem, findsOneWidget);
     // 横向选择条：gem 在屏外，先横向滚到可见再点。
     await tester.ensureVisible(gem);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(gem);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final loaded = await DiscoverSectionConfig.load();
     expect(loaded.shapeOf(DiscoverSection.newAlbums), DiscoverCardShape.gem);
     // 其它模块仍是默认外形（平台默认布局为圆角）。
@@ -403,10 +405,10 @@ void main() {
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-daily')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     // 每日推荐当前为 arch；切到整行后自动回落 rounded。
     await tester.tap(find.byKey(const ValueKey('discover-size-daily-full')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final afterFull = await DiscoverSectionConfig.load();
     expect(afterFull.sizeOf(DiscoverSection.daily), DiscoverSectionSize.full);
     expect(afterFull.shapeOf(DiscoverSection.daily), DiscoverCardShape.rounded);
@@ -416,23 +418,23 @@ void main() {
     // 选择条被禁用：点 arch 不生效。
     final arch = find.byKey(const ValueKey('discover-shape-daily-arch'));
     await tester.ensureVisible(arch);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(arch, warnIfMissed: false);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).shapeOf(DiscoverSection.daily),
         DiscoverCardShape.rounded);
     // 切回大 2×2：选择条恢复可用，此时形状是回落后的圆角，可再选 arch。
     await tester.tap(find.byKey(const ValueKey('discover-size-daily-large')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('外形'), findsOneWidget);
     await tester.ensureVisible(arch);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(arch);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).shapeOf(DiscoverSection.daily),
         DiscoverCardShape.arch);
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(tester.takeException(), isNull);
     await h.settleTimers();
   });
@@ -499,7 +501,7 @@ void main() {
     await gesture.cancel();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(tester.takeException(), isNull);
     await h.settleTimers();
   });
@@ -514,10 +516,10 @@ void main() {
     await h.pump(width: 420, height: 520);
     final initialDaily = _slotRect(tester, DiscoverSection.daily).center;
     await tester.longPressAt(initialDaily);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
     scroll.position.jumpTo(0);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final before = scroll.position.pixels;
     expect(scroll.position.maxScrollExtent, greaterThan(40));
     final dailyCenter = _slotRect(tester, DiscoverSection.daily).center;
@@ -532,11 +534,11 @@ void main() {
     await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     // 提交后拖动结束，页面恢复可滚动。
     final restored = scroll.position.pixels;
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -160));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(scroll.position.pixels, greaterThan(restored));
     expect(tester.takeException(), isNull);
     await h.settleTimers();
@@ -552,13 +554,13 @@ void main() {
     await h.pump(width: 420, height: 520);
     final initialDaily = _slotRect(tester, DiscoverSection.daily).center;
     await tester.longPressAt(initialDaily);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
     scroll.position.jumpTo(0);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.byKey(const ValueKey('discover-floating-card')), findsNothing);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -160));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(scroll.position.pixels, greaterThan(0), reason: '未拖模块时编辑态仍应能滚动');
     expect(tester.takeException(), isNull);
     await h.settleTimers();
@@ -589,10 +591,10 @@ void main() {
     expect(find.byKey(const ValueKey('discover-shape-handle-newSongs')), findsNothing);
     expect(find.byKey(const ValueKey('discover-shape-handle-daily')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('discover-edit-daily')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('管理每日推荐'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(tester.takeException(), isNull);
     await h.settleTimers();
   });
@@ -665,7 +667,7 @@ void main() {
       if (scales.any((s) => s > 1.0)) sawOvershoot = true;
     }
     expect(sawOvershoot, isTrue, reason: '回弹应有一次轻微过冲（scale 超过 1）');
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.byKey(const ValueKey('discover-resize-pop-newSongs')), findsNothing);
     expect(find.byKey(const ValueKey('discover-resize-preview')), findsNothing);
     final songsAfter = _slotRect(tester, DiscoverSection.newSongs);
@@ -685,7 +687,7 @@ void main() {
     await tester.tap(handle);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).sizes.containsKey(DiscoverSection.newSongs),
         isFalse);
     expect(_slotRect(tester, DiscoverSection.newSongs), before);
@@ -702,7 +704,7 @@ void main() {
     await g.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).sizes.containsKey(DiscoverSection.newSongs),
         isFalse);
     expect(find.byKey(const ValueKey('discover-resize-preview')), findsNothing);
@@ -717,7 +719,7 @@ void main() {
     await c.cancel();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).sizes.containsKey(DiscoverSection.newSongs),
         isFalse);
     expect(find.byKey(const ValueKey('discover-resize-preview')), findsNothing);
@@ -744,7 +746,7 @@ void main() {
         .performAction(node.id, SemanticsAction.increase);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).sizeOf(DiscoverSection.newSongs),
         DiscoverSectionSize.tall);
     // 再增大一档：竖 1×2 → 大 2×2；再到顶不变。
@@ -755,7 +757,7 @@ void main() {
         .performAction(tall.id, SemanticsAction.increase);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).sizeOf(DiscoverSection.newSongs),
         DiscoverSectionSize.large);
     // 缩小一档：大 2×2 → 竖 1×2。
@@ -766,7 +768,7 @@ void main() {
         .performAction(next.id, SemanticsAction.decrease);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).sizeOf(DiscoverSection.newSongs),
         DiscoverSectionSize.tall);
     expect(tester.takeException(), isNull);
@@ -798,7 +800,7 @@ void main() {
     await g.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final loaded = await DiscoverSectionConfig.load();
     expect(loaded.sizeOf(DiscoverSection.daily), DiscoverSectionSize.tall);
     // 落位后 1×2 槽位宽 1 格、高 2 格，且有右上 ⋯ 与右下把手。
@@ -815,17 +817,17 @@ void main() {
     await c.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).sizeOf(DiscoverSection.daily),
         DiscoverSectionSize.compact);
     expect(find.byKey(const ValueKey('discover-resize-handle-daily')), findsOneWidget);
     expect(find.byKey(const ValueKey('discover-more-daily')), findsNothing);
     // 1×1 整块点按（不碰把手）仍打开管理面板。
     await tester.tapAt(_slotRect(tester, DiscoverSection.daily).topLeft + const Offset(16, 16));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('管理每日推荐'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(tester.takeException(), isNull);
     await h.settleTimers();
   });
@@ -835,16 +837,16 @@ void main() {
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-daily')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final tall = find.byKey(const ValueKey('discover-size-daily-tall'));
     expect(tall, findsOneWidget);
     expect(find.descendant(of: tall, matching: find.text('竖 1×2')), findsOneWidget);
     await tester.ensureVisible(tall);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(tall);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final loaded = await DiscoverSectionConfig.load();
     expect(loaded.sizeOf(DiscoverSection.daily), DiscoverSectionSize.tall);
     final cell = (420 - 32 - 36) / 4;
@@ -866,12 +868,12 @@ void main() {
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-daily')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final rotate = find.byKey(const ValueKey('discover-shape-rotate-daily'));
     expect(rotate, findsOneWidget);
     expect(find.text('旋转 0°'), findsOneWidget);
     await tester.tap(rotate);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     var loaded = await DiscoverSectionConfig.load();
     expect(loaded.rotationOf(DiscoverSection.daily), 90);
     expect(loaded.shapeOf(DiscoverSection.daily), DiscoverCardShape.arch);
@@ -886,24 +888,24 @@ void main() {
     expect(swatch.rotation, 90);
     // 再点两次 → 270°，然后回到 0°。
     await tester.tap(rotate);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(rotate);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).rotationOf(DiscoverSection.daily), 270);
     await tester.tap(rotate);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect((await DiscoverSectionConfig.load()).rotationOf(DiscoverSection.daily), 0);
     // 切到圆角：旋转按钮不可用。
     final rounded = find.byKey(const ValueKey('discover-shape-daily-rounded'));
     await tester.ensureVisible(rounded);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(rounded);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final rotateBtn = tester.widget<TextButton>(rotate);
     expect(rotateBtn.onPressed, isNull);
     expect(find.textContaining('圆角矩形旋转无变化'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(tester.takeException(), isNull);
     await h.settleTimers();
   });
@@ -913,19 +915,19 @@ void main() {
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-personalFm')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('歌曲封面外形'), findsOneWidget);
     final gem = find.byKey(const ValueKey('discover-shape-personalFm-gem'));
     await tester.ensureVisible(gem);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(gem);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final rotate = find.byKey(const ValueKey('discover-shape-rotate-personalFm'));
     expect(rotate, findsOneWidget);
     await tester.tap(rotate);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final loaded = await DiscoverSectionConfig.load();
     expect(loaded.shapeOf(DiscoverSection.personalFm), DiscoverCardShape.gem);
     expect(loaded.rotationOf(DiscoverSection.personalFm), 90);
@@ -944,7 +946,7 @@ void main() {
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-personalFm')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     expect(find.text('管理私人 FM'), findsOneWidget);
     expect(find.byKey(const ValueKey('discover-size-personalFm-full')), findsNothing);
     expect(find.text('尺寸'), findsNothing);
@@ -952,11 +954,11 @@ void main() {
     expect(find.textContaining('仅可上下移动位置'), findsOneWidget);
     final fmGem = find.byKey(const ValueKey('discover-shape-personalFm-gem'));
     await tester.ensureVisible(fmGem);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(fmGem);
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(find.byKey(const ValueKey('discover-menu-done')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     final loaded = await DiscoverSectionConfig.load();
     expect(loaded.shapeOf(DiscoverSection.personalFm), DiscoverCardShape.gem);
     expect(loaded.sizeOf(DiscoverSection.personalFm), DiscoverSectionSize.full);
@@ -982,7 +984,7 @@ void main() {
     await h.pump(width: 420, height: 2400);
     await _enterEditing(tester);
     await tester.tap(find.byKey(const ValueKey('discover-more-daily')));
-    await tester.pumpAndSettle();
+    await tester.pumpUntilOnlyPlayerFrames();
     await tester.tap(find.byKey(const ValueKey('discover-menu-hide')));
     // 不用 pumpAndSettle：撤销条倒计时 5 秒，settle 会把整个倒计时推完自动确认。
     await tester.pump();

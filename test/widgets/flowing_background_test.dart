@@ -12,6 +12,8 @@ import 'package:kupod_musicdisk/widgets/flowing_background.dart';
 import 'package:kupod_musicdisk/widgets/flowing_background_palette.dart';
 import 'package:kupod_musicdisk/widgets/flowing_gradient_painter.dart';
 
+import '../support/player_frame_pump.dart';
+
 /// [FlowingBackground] 的驱动约定（AGENTS.md §10 / 功耗分析报告 P0-1、P0-2）：
 ///
 /// - 流光必须挂在全局共享节拍 [PlayerFrameDriver] 上、每 2 拍推进一次（≈30fps），
@@ -149,7 +151,7 @@ void main() {
     await tester.pumpWidget(flowing(isPlaying: false));
     await tester.pump();
     // 跨过 400ms 入场延迟，确认"确实是因为没在播"而不是"还没到时间"。
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
 
     expect(
       PlayerFrameDriver.instance.hasListeners,
@@ -170,7 +172,7 @@ void main() {
       reason: '入场延迟（400ms）走完之前不得开跑，避免与路由入场动画叠加',
     );
 
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
     await tester.pump();
 
     expect(
@@ -188,7 +190,7 @@ void main() {
           tickerEnabled: false),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
 
     expect(
       PlayerFrameDriver.instance.hasListeners,
@@ -206,7 +208,7 @@ void main() {
           tickerEnabled: false),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
     expect(PlayerFrameDriver.instance.hasListeners, isFalse);
 
     // 同一 State 重建为 TickerMode(true)，等价于路由 pop / TabBarView 切回。
@@ -225,7 +227,7 @@ void main() {
   testWidgets('移出树后解绑，不留订阅', (tester) async {
     await tester.pumpWidget(flowing());
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
     expect(PlayerFrameDriver.instance.hasListeners, isTrue);
 
     await tester.pumpWidget(const SizedBox());
@@ -312,7 +314,7 @@ void main() {
       expect(spectrum.hasListener, isFalse,
           reason: '400ms 入场延迟内不得订阅频谱（省电）');
 
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
       expect(spectrum.hasListener, isTrue, reason: '驱动挂上时必须同步订阅频谱');
 
       await tester.pumpWidget(const SizedBox());
@@ -323,7 +325,7 @@ void main() {
     testWidgets('暂停 / 恢复播放：订阅随之退订与重挂', (tester) async {
       await tester.pumpWidget(flowing());
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
       expect(spectrum.hasListener, isTrue);
 
       await tester.pumpWidget(flowing(isPlaying: false));
@@ -340,11 +342,11 @@ void main() {
     testWidgets('频谱帧到达不抛异常（复用缓冲、只登记不插值）', (tester) async {
       await tester.pumpWidget(flowing());
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
 
       spectrum.add(List<double>.filled(40, 0.9));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 64));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 64));
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox());
@@ -375,7 +377,7 @@ void main() {
         )),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
       expect(PlayerFrameDriver.instance.hasListeners, isFalse,
           reason: '流未翻 true 前（prop=false）不得占用共享节拍');
 
@@ -413,7 +415,7 @@ void main() {
         )),
       );
       // 入场延迟（400ms）还没走完就进入交接
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 100));
       expect(PlayerFrameDriver.instance.hasListeners, isFalse,
           reason: '入场延迟未走完不得开跑');
 
@@ -432,7 +434,7 @@ void main() {
         )),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
 
       expect(PlayerFrameDriver.instance.hasListeners, isTrue,
           reason: '重新入树后必须补武装入场延迟并最终挂上驱动，否则流光永远静止');
@@ -480,7 +482,7 @@ void main() {
         host(FlowingBackground(artworkUrl: url, isPlaying: false)),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 2000));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 2000));
     }
 
     /// 真机 bug 回归：同一首歌反复从 miniplayer 进 fullplayer，每次都是全新
@@ -502,7 +504,7 @@ void main() {
           reason: '入场没有过渡就不该有过渡期临时帧源');
 
       // 走完入场延迟后再确认一次：全程无动画、无帧源
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 600));
       expect(painterColors(tester), equals(paletteA.pigments));
       expect(PlayerFrameDriver.instance.hasListeners, isFalse);
 
@@ -525,7 +527,7 @@ void main() {
       expect(PlayerFrameDriver.instance.hasListeners, isTrue,
           reason: '暂停切歌的交叉淡化需要产帧，否则颜色冻在半途');
 
-      await tester.pump(const Duration(milliseconds: 1200));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 1200));
       expect(PlayerFrameDriver.instance.hasListeners, isFalse,
           reason: '过渡收敛后必须立即解绑，不留常驻帧源');
 
@@ -563,13 +565,13 @@ void main() {
       expect(painterColors(tester), equals(paletteA.pigments),
           reason: '切歌当帧必须仍是旧配色（过渡起点），不得直接换成新色');
 
-      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 450));
       final mid = painterColors(tester);
       expect(mid, isNot(equals(paletteA.pigments)));
       expect(mid, isNot(equals(paletteB.pigments)),
           reason: '半程应是两者的混合色');
 
-      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 900));
       expect(painterColors(tester), equals(paletteB.pigments),
           reason: '过渡结束必须精确收敛到新配色');
 
@@ -632,7 +634,7 @@ void main() {
 
       await tester.pumpWidget(themed(Brightness.light));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 500));
       expect(painterColors(tester), equals(FlowingPalette.fallback.pigments));
 
       // 浅 → 深：MaterialApp 的 AnimatedTheme 先淡 200ms（brightness 在过半处
@@ -641,7 +643,7 @@ void main() {
       // 先推过主题淡入的前半段：此时 brightness 仍为 light，不该有过渡
       await tester.pump(const Duration(milliseconds: 60));
       // 推过翻色点 → didChangeDependencies 检测到 dark → 启动交叉淡化
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 300));
       expect(PlayerFrameDriver.instance.hasListeners, isTrue,
           reason: '明暗切换的淡化需要产帧');
       expect(
@@ -650,7 +652,7 @@ void main() {
         reason: '切换过程中不得直接跳成深色档',
       );
 
-      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pumpPlayerFrames(const Duration(milliseconds: 1500));
       expect(
         painterColors(tester),
         equals(buildDeepFlowingPalette(FlowingPalette.fallback).pigments),

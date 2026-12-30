@@ -1234,6 +1234,8 @@ class _PersonalFmPageState extends State<PersonalFmPage> {
     if (track != null && url != null && url.isNotEmpty) {
       image = CachedNetworkImage(
         imageUrl: url,
+        // 大封面用固定檔位：尺寸隨視窗變動時不必反覆重新解碼。
+        memCacheWidth: size <= 80 ? (size * 3).round() : 1080,
         width: size,
         height: size,
         fit: BoxFit.cover,

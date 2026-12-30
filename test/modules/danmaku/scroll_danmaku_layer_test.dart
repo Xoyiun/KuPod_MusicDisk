@@ -4,6 +4,8 @@ import 'package:kupod_musicdisk/core/danmaku/danmaku_entry.dart';
 import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
 import 'package:kupod_musicdisk/widgets/danmaku/scroll_danmaku_layer.dart';
 
+import '../../support/player_frame_pump.dart';
+
 /// 自绘滚动弹幕层的行为测试。
 ///
 /// 重点盯 AGENTS §10 的两件事：**帧率由共享节拍决定**（不另起 Ticker）、
@@ -48,8 +50,8 @@ void main() {
     expect(controller.isFlying, isTrue);
     expect(PlayerFrameDriver.instance.isRunning, isTrue);
 
-    // speed=10000px/s、容器宽 300 → 一两拍就出屏。pump 会推进共享节拍的 Timer。
-    await tester.pump(const Duration(milliseconds: 120));
+    // speed=10000px/s、容器宽 300 → 一两拍就出屏。逐帧推进共享节拍。
+    await tester.pumpPlayerFrames(const Duration(milliseconds: 120));
     expect(controller.liveCount, 0, reason: '出屏条目应被移除');
     expect(controller.isFlying, isFalse, reason: '清空后必须解绑共享节拍');
     expect(PlayerFrameDriver.instance.isRunning, isFalse);

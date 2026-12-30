@@ -57,6 +57,7 @@ void main() {
     ('VolumeNormalizationEnabled', repo.getVolumeNormalizationEnabled, repo.setVolumeNormalizationEnabled),
     ('KeepScreenOn', repo.getKeepScreenOn, repo.setKeepScreenOn),
     ('SeekBarWaveEnabled', repo.getSeekBarWaveEnabled, repo.setSeekBarWaveEnabled),
+    ('SeekBarEcoMode', repo.getSeekBarEcoMode, repo.setSeekBarEcoMode),
     ('LandscapeDetachedControls', repo.getLandscapeDetachedControls, repo.setLandscapeDetachedControls),
     ('TopBarPillCollapse', repo.getTopBarPillCollapse, repo.setTopBarPillCollapse),
     ('TopBarTabDots', repo.getTopBarTabDots, repo.setTopBarTabDots),

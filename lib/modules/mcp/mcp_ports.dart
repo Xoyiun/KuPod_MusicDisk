@@ -165,6 +165,9 @@ abstract interface class McpLibrarySource {
 
 /// 本地曲库端口（真实实现包装 LibraryProvider；测试用假源）。
 abstract interface class McpLocalLibrarySource {
+  /// 曲庫不隨啟動載入，查詢前先確保已從上次的掃描結果還原。
+  Future<void> ensureLoaded();
+
   List<Song> search(String keyword, {int limit = 10});
 
   /// 按 Song.id 精确查找（本地曲库内）。

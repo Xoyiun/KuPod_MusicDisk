@@ -25,7 +25,7 @@ import 'pear_mesh_field.dart';
 /// 显示效果对齐 myune_music_android-main 的 fluid background（4 个 pigment 场 +
 /// 域扭曲 + vignette + 抖动），但保留本仓性能架构：
 ///
-/// - 时间由共享节拍 [PlayerFrameDriver.instance] 每 2 拍推进一次（≈30fps），
+/// - 时间由共享节拍 [PlayerFrameDriver.instance] 按时间分频推进（≈30fps），
 ///   梨形拼贴快照每 4 拍（≈15.6fps）重建一次、中间拍仅推进 shader 时间；
 ///   不使用 `Ticker`、不自建 `Timer.periodic`；
 /// - shader 可用时整屏**一次** `drawRect`（单次全屏 fragment pass，原回退实现
@@ -209,64 +209,30 @@ class _FlowingBackgroundState extends State<FlowingBackground>
   /// 这里用一个稳定实例 + 手动 [_FlowingRepaintSignal.notify] 显式合成两路通知。
   final _FlowingRepaintSignal _repaint = _FlowingRepaintSignal();
 
-  /// 每 [_beatsPerAdvance] 个共享节拍拍推进一次（30fps 档）。
+  /// 累計滿這麼久才推進一次（約 30fps 檔）。
   ///
-  /// 驱动源是全局共享节拍 [PlayerFrameDriver]（16ms，名义 62.5Hz），
-  /// 每 2 拍推进一次即 ≈30fps（16ms × 2 = 32ms）。
-  ///
-  /// **为什么是拍计数器而不是「累加 dt 到阈值再清零」**：
-  /// 节拍是 16ms 网格，30fps 需要 33.3ms，在该网格上凑不出整数倍。
-  /// 沿用旧的 `_accumulatedDt >= 1/30; _accumulatedDt = 0` 写法要累积到 48ms
-  /// 才够阈值，会**静默退化成 20.8fps**——代码看上去完全正常，只是悄悄少了 1/3 帧。
-  /// 拍计数器 `++_beat` 每 2 拍恰好推进一次，不依赖定时器抖动，也不会踩这个坑。
-  static const int _beatsPerAdvance = 2;
+  /// 以減半的節拍訂閱（60Hz → 30fps），高刷螢幕再按時間分頻，避免倍增模糊／快照
+  /// 的開銷：120Hz → 30fps；90Hz 只能取 45 或 22fps，取 45 才不會看出卡頓。
+  static const double _advanceInterval = 0.022;
 
   /// 梨形拼贴快照每几个「时间推进」重建一次。
   ///
-  /// 时间推进本身是每 2 拍一次（32ms，≈31fps）；取 2 即每 4 拍（64ms，
-  /// ≈15.6fps）重建一次离屏快照（2×PictureRecorder + 2×toImageSync + 纹理
+  /// 时间推进本身约 30fps；取 2 即约 15fps重建一次离屏快照（2×PictureRecorder + 2×toImageSync + 纹理
   /// 创建/销毁）。快照内容是高斯的低频色块 + 慢速旋转拼贴，降频肉眼无感；
   /// 中间推进仍按 32ms 推进 shader uTime（形变/光效保持 ~31fps）。
   static const int _advancesPerPearSnapshot = 2;
 
-  /// 共享节拍单拍时长（秒），直接取自 [PlayerFrameDriver.step]（16ms）。
+  /// 本次推進涵蓋的真實時間（秒）：各拍實際幀間隔的累計，推進後歸零。
   ///
-  /// 用 `static final` 而非写死常量：共享节拍若调整档位（§10.2 分档表），
-  /// 这里自动跟随，不会静默失配成另一个帧率。
-  static final double _beatStepSeconds =
-      PlayerFrameDriver.step.inMicroseconds / Duration.microsecondsPerSecond;
+  /// 用實際間隔而非固定 16ms，各種刷新率下流速才一致。
+  double _advanceElapsed = 0;
 
-  /// 单次推进 `_time` 的步长（秒）= `_beatStepSeconds × _beatsPerAdvance × 0.5`。
-  ///
-  /// 0.5 是原实现的流光速度倍率（约 4 秒一个周期）。
-  /// 数值上 = 0.016 × 2 × 0.5 = **0.016**。
-  ///
-  /// 视觉速度逐项对齐原实现（单步 32ms vs 42ms，但步长同比缩小）：
-  /// 原 `0.042 × 0.5 = 0.021 / 42ms` → 0.5 秒流光/秒；
-  /// 新 `0.016 / 32ms`（16ms × 2 拍 × 0.5）→ 同样是 0.5 秒流光/秒。
-  /// shader 路径的 orbit = `time × 0.15` 直接吃这个秒数，与上游时间语义一致。
-  static final double _advanceSeconds =
-      _beatStepSeconds * _beatsPerAdvance * 0.5;
-
-  /// 调色板过渡每步推进的真实墙钟时长（= 单拍 × 每推进拍数，32ms）。
-  ///
-  /// 与 [_advanceSeconds] 同口径（固定步长而非实测 dt）：过渡是 0.9s 级的
-  /// 一次性动画，节拍抖动带来的毫秒级漂移不可见，不值得为此再开一个 Stopwatch
-  /// （何况频谱订阅会 stop/reset 本 State 那个时钟，跨启停不可靠）。
-  static final Duration _crossfadeStep = Duration(
-    microseconds:
-        (_beatStepSeconds * _beatsPerAdvance * Duration.microsecondsPerSecond)
-            .round(),
-  );
+  /// 流光速度倍率（約 0.5 秒流光／秒，與上游時間語義一致）。
+  static const double _flowSpeed = 0.5;
 
   /// 是否已挂在共享节拍上（见 [_syncDriver]）。
   bool _driverBound = false;
 
-  /// 拍计数器：每 [_beatsPerAdvance] 拍归零一次。
-  ///
-  /// 必须与订阅状态同生共死：[PlayerFrameDriver] 是「首订阅者启、末订阅者退」，
-  /// 暂停再恢复后定时器是全新的，若不复位会带着上次的余数，恢复首帧多推一帧。
-  int _beat = 0;
 
   /// App 是否退到后台/失去焦点（引擎不产帧，Timer 空转纯属唤醒浪费）。
   bool _lifecycleSuspended = false;
@@ -392,10 +358,6 @@ class _FlowingBackgroundState extends State<FlowingBackground>
   /// `_timeNotifier`（0.5 秒/秒）→ 上游真实秒的换算（与经典 `_wallClockScale` 同义）。
   static const double _pearWallClockScale = 2.0;
 
-  /// 每次时间推进（32ms）的换歌过渡进度（0.5s 过渡 = 16 次推进；快照降频不影响过渡时长）。
-  static final double _pearTransitionStep =
-      _beatStepSeconds * _beatsPerAdvance / pearArtworkTransitionSeconds;
-
   bool get _pearActive => widget.style == FlowingBackgroundStyle.pearMesh;
 
   bool get _pearTransitioning =>
@@ -452,7 +414,7 @@ class _FlowingBackgroundState extends State<FlowingBackground>
   ///   && ![_disposed]`。暂停态切歌时过渡需要产帧，最多 0.93s，收敛即解绑；
   /// - 频谱订阅：额外要求 [_playing] —— 暂停必须零订阅，与 §10 漏电规则一致。
   ///
-  /// 订阅/退订时一并复位 [_beat]：共享节拍是「首订启/末订停」，恢复后定时器全新，
+  /// 订阅/退订时一并复位 [_advanceElapsed]：共享节拍是「首订启/末订停」，恢复后定时器全新，
   /// 不复位会让恢复首帧多推一帧。
   void _syncDriver() {
     final bool visible = _tickerModeEnabled &&
@@ -469,12 +431,12 @@ class _FlowingBackgroundState extends State<FlowingBackground>
     }
     if (shouldRun == _driverBound) return;
     if (shouldRun) {
-      PlayerFrameDriver.instance.addListener(_onSharedTick);
+      PlayerFrameDriver.instance.addListener(_onSharedTick, half: true);
     } else {
       PlayerFrameDriver.instance.removeListener(_onSharedTick);
     }
     _driverBound = shouldRun;
-    _beat = 0;
+    _advanceElapsed = 0;
     _pearSnapshotAdvance = 0;
   }
 
@@ -506,7 +468,7 @@ class _FlowingBackgroundState extends State<FlowingBackground>
     PlayerFrameDriver.instance.removeListener(_onSharedTick);
     _stopSpectrumSub();
     _driverBound = false;
-    _beat = 0;
+    _advanceElapsed = 0;
     _pearSnapshotAdvance = 0;
   }
 
@@ -690,7 +652,7 @@ class _FlowingBackgroundState extends State<FlowingBackground>
     });
   }
 
-  /// 共享节拍回调：每 [_beatsPerAdvance] 拍推进一次（≈30fps）。
+  /// 共享节拍回调：累计满 [_advanceInterval] 推进一次（≈30fps）。
   ///
   /// 播放中：流光时间 + 律动包络 + 调色板过渡一起推进。
   /// 暂停中：只有调色板过渡推进（切歌淡入），流光时间**不动** —— 画面必须静止，
@@ -698,8 +660,12 @@ class _FlowingBackgroundState extends State<FlowingBackground>
   void _onSharedTick() {
     // 防御性检查：State 已销毁时跳过
     if (_disposed) return;
-    if (++_beat < _beatsPerAdvance) return;
-    _beat = 0;
+    _advanceElapsed +=
+        PlayerFrameDriver.instance.delta.inMicroseconds /
+        Duration.microsecondsPerSecond;
+    if (_advanceElapsed < _advanceInterval) return;
+    final double elapsed = _advanceElapsed;
+    _advanceElapsed = 0;
     if (_playing) {
       // 律动包络按**真实 dt** 推进（与 SpectrumBandEnvelope 同一口径：按时间、
       // 不按帧，避免节拍抖动改变上升/回落手感）。dt 由本 State 的 Stopwatch 实测。
@@ -712,17 +678,19 @@ class _FlowingBackgroundState extends State<FlowingBackground>
         // 1e-3 远低于可见差异：不逐帧制造无意义的重绘信号
         if ((next - _motion).abs() >= 1e-3) _motion = next;
       }
-      _timeNotifier.value += _advanceSeconds;
+      _timeNotifier.value += elapsed * _flowSpeed;
     }
     // 梨形网格：封面切换 0.5s 交叉淡化（暂停态切歌也会推进，复用共享节拍）
     final bool pearWasTransitioning = _pearTransitioning;
     if (pearWasTransitioning) {
-      final double next = _pearTransitionMix + _pearTransitionStep;
+      final double next = _pearTransitionMix + elapsed / pearArtworkTransitionSeconds;
       _pearTransitionMix = next >= 1.0 ? 1.0 : next;
       if (_pearTransitionMix >= 1.0) _pearPreviousUrl = null;
     }
     final bool wasAnimating = _paletteCrossfade.isAnimating;
-    final bool stillAnimating = _paletteCrossfade.advance(_crossfadeStep);
+    final bool stillAnimating = _paletteCrossfade.advance(
+      Duration(microseconds: (elapsed * Duration.microsecondsPerSecond).round()),
+    );
     if (wasAnimating) {
       // 混合快照变了（含收敛到目标的那一拍）：回退路径靠它重建基底/光斑配色
       _paletteRevision.value++;
@@ -1317,7 +1285,7 @@ class _FlowingBackgroundState extends State<FlowingBackground>
                 ),
               ),
             ),
-            // 动态层：多层光斑，每 2 拍（≈30fps）重绘一次。
+            // 动态层：多层光斑，约 30fps重绘一次。
             RepaintBoundary(
               child: CustomPaint(
                 painter: FlowingGradientPainter(

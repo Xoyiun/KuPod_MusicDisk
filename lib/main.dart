@@ -653,7 +653,7 @@ Future<void> _restoreLyricPushPref() async {
   } catch (_) {}
 }
 
-/// 恢复「全屏播放器横屏隐藏状态栏」开关到全局变量（默认开启）。
+/// 恢复「全屏播放器横屏隐藏状态栏」开关到全局变量（未设置过时为 null）。
 /// 必须在 runApp 前完成：播放器 didChangeDependencies 首次应用系统栏时同步读取该变量。
 Future<void> _restoreLandscapeImmersivePref() async {
   try {

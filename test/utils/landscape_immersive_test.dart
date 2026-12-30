@@ -30,7 +30,10 @@ void main() {
   const immersive = 'SystemUiMode.immersiveSticky';
   const edgeToEdge = 'SystemUiMode.edgeToEdge';
 
-  testWidgets('平板横竖屏都保留状态栏', (tester) async {
+  setUp(() => kLandscapeImmersiveEnabled = null);
+  tearDown(() => kLandscapeImmersiveEnabled = null);
+
+  testWidgets('平板默认横竖屏都保留状态栏', (tester) async {
     for (final size in const [Size(2560, 1600), Size(1600, 2560)]) {
       final modes = await modesFor(tester, size: size, isPad: true);
       expect(modes, isNot(contains(immersive)));
@@ -39,8 +42,23 @@ void main() {
     }
   });
 
-  testWidgets('手机横屏仍隐藏状态栏，关闭开关后保留', (tester) async {
-    addTearDown(() => kLandscapeImmersiveEnabled = true);
+  testWidgets('平板开启开关后横屏隐藏状态栏，竖屏保留', (tester) async {
+    kLandscapeImmersiveEnabled = true;
+    expect(
+      await modesFor(tester, size: const Size(2560, 1600), isPad: true),
+      [immersive],
+    );
+    expect(
+      (await modesFor(
+        tester,
+        size: const Size(1600, 2560),
+        isPad: true,
+      )).last,
+      edgeToEdge,
+    );
+  });
+
+  testWidgets('手机横屏默认隐藏状态栏，关闭开关后保留', (tester) async {
     const size = Size(2400, 1080);
     expect(await modesFor(tester, size: size, isPad: false), [immersive]);
     kLandscapeImmersiveEnabled = false;

@@ -314,6 +314,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('平板：膠囊底色是容器色，與頁面背景分得開', (tester) async {
+    _setViewport(tester, _kPadPortrait);
+    collapsed.value = false;
+    await tester.pumpWidget(host());
+    await tester.pump();
+
+    final cs = Theme.of(tester.element(find.byType(SecondaryMiniPlayer)))
+        .colorScheme;
+    final Material surface = tester.widget<Material>(
+      find
+          .descendant(
+            of: find.byType(SecondaryMiniPlayer),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(surface.color, cs.surfaceContainer);
+    expect(surface.color, isNot(cs.surface));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('毛玻璃：膠囊外形不變，底換成模糊，不透明度設定不包住模糊層', (tester) async {
     _setViewport(tester, _kPhonePortrait);
     collapsed.value = false;

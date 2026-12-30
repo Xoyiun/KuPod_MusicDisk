@@ -449,7 +449,7 @@ void main() {
       expect(boxes, hasLength(1), reason: '非壁纸档没有壁纸栈，就是一块实色');
 
       final cs = Theme.of(tester.element(baseLayer())).colorScheme;
-      expect(boxes.single.color, cs.surface);
+      expect(boxes.single.color, cs.surfaceContainer);
       expect(
         boxes.single.color,
         resolveMiniPlayerBackground(cs, useBackgroundImage: false),
@@ -520,7 +520,7 @@ void main() {
       final cs = ColorScheme.fromSeed(seedColor: const Color(0xFF6750A4));
       expect(
         resolveMiniPlayerBackground(cs, useBackgroundImage: false),
-        cs.surface,
+        cs.surfaceContainer,
       );
       expect(
         resolveMiniPlayerBackground(cs, useBackgroundImage: true),

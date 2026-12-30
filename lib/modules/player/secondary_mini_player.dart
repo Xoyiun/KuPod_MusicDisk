@@ -1656,13 +1656,10 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
       expansion,
       layerWillDraw: PlayerCoverMorphBus.instance.coverLayerWillDraw,
     );
-    // 和懸浮底欄成對浮在內容上時，用同一個 M3E 容器色。
-    final background = widget.cover != null && !useBackgroundImage
-        ? cs.surfaceContainer
-        : resolveMiniPlayerBackground(
-            cs,
-            useBackgroundImage: useBackgroundImage,
-          );
+    final background = resolveMiniPlayerBackground(
+      cs,
+      useBackgroundImage: useBackgroundImage,
+    );
     // 毛玻璃：同一個容器色改成半透明，墊在模糊之上；使用者設定的不透明度也在這裡套用。
     final bool frost = BottomChromeFrostScope.of(context);
     final double userOpacity = frost ? kSecondaryPlayerOpacity.value : 1.0;
@@ -1670,7 +1667,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
         ? resolveBottomChromeFrostTint(
             cs,
             useBackgroundImage: useBackgroundImage,
-            base: widget.cover != null ? cs.surfaceContainer : null,
+            base: cs.surfaceContainer,
           )
         : background;
     // 底色随交接淡出：alpha 按 chrome 缩放（p=0 时 chrome=1 → 与原值逐位相等）。

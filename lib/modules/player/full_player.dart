@@ -1511,7 +1511,7 @@ class _FullPlayerState extends State<_FullPlayerPage>
     super.dispose();
   }
 
-  /// 当前是否需要横屏沉浸：手机布局横屏且设置开关（横屏隐藏状态栏）开启，平板恒为 false。
+  /// 当前是否需要横屏沉浸：横屏且设置开关（横屏隐藏状态栏）开启。
   /// 车机模式下恒为 false：面板只是屏幕的一部分，不该让整个 App 的系统栏消失。
   bool _landscapeImmersiveNeeded() =>
       !widget.dockMode &&

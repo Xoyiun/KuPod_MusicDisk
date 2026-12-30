@@ -158,11 +158,6 @@ class _UserCenterPageState extends State<UserCenterPage> {
         opaque: true,
         tabId: 'user',
         scrollController: _scrollController,
-        // 本页**必须**恒显示遮罩：头像向上溢出用户卡片 18dp
-        // （`_kAvatarOverhangY`），停在顶部时那段头像顶边就在栏下 —— 遮罩不是
-        // 「没有内容可透」的纯色叠加，而是它压在状态栏图标上的衬底。跟着
-        // 滚动隐去会让头像直接顶进状态栏。
-        chrome: GlassAppBarChrome.always,
         actions: [
           // a11y: 顶栏两个图标按钮原来都没有 tooltip —— 无障碍树里两个节点
           // content-desc 全空，TalkBack 只会念「按钮」，盲人无法区分哪个是设置、
@@ -203,14 +198,9 @@ class _UserCenterPageState extends State<UserCenterPage> {
               // 内容不满屏时也允许下拉触发刷新
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
-                // 液态玻璃：CustomScrollView 不自动消费 padding，先让出顶栏高度；
-                // 头部头像向上溢出卡片 18dp，再补这一段，头像才不压到标题栏。
+                // 液态玻璃：CustomScrollView 不自动消费 padding，先让出顶栏高度。
                 SliverToBoxAdapter(
-                  child: SizedBox(
-                    height:
-                        glassTopContentInset(context) +
-                        (appBarFloats(context) ? _kAvatarOverhangY : 0),
-                  ),
+                  child: SizedBox(height: glassTopContentInset(context)),
                 ),
                 _buildUserHeader(cs, tt, kugou),
                 const SliverToBoxAdapter(child: Gap(AppSpacing.lg)),
@@ -280,7 +270,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
   Widget _buildUserAvatar(KugouProvider kugou, ColorScheme cs) {
     final avatarUrl = kugou.userInfo?.avatar;
     final userId = kugou.userid ?? 'default';
-    const double radius = 32;
+    const double radius = _kAvatarRadius;
 
     if (avatarUrl == null || avatarUrl.isEmpty) {
       return CircleAvatar(
@@ -325,157 +315,138 @@ class _UserCenterPageState extends State<UserCenterPage> {
   }
 
   // ── 用户卡片版式基准值 ──
-  // 头像：直径 64 + 3 描边 = 70，左上角外移 (-8, -18)，圆心落在卡片内 (27, 17)。
-  static const double _kAvatarRadius = 32;
-  static const double _kAvatarOverhangX = 8;
-  static const double _kAvatarOverhangY = 18;
+  static const double _kAvatarRadius = 36;
   static const double _kAvatarRing = 3;
-  /// 头像让位宽度：内容左缘 = 20 + 52 = 72，与头像右缘（62）留 10 呼吸位。
-  /// 这条线同时是 LV 文字与进度条的左对齐基准。
-  static const double _kAvatarGutter = 52;
-  static const double _kCardPadH = 20;
+  static const double _kCardPad = 20;
 
+  /// 用户卡片：上排「头像 + 昵称 / ID」，下排「累计时长 + 升级进度」。
+  /// 点头像进编辑资料，点其余区域打开账号管理。
   Widget _buildUserHeader(ColorScheme cs, TextTheme tt, KugouProvider kugou) {
     final grade = kugou.gradeInfo;
-    final ring = _kAvatarRing;
-    final overhangX = _kAvatarOverhangX;
-    final overhangY = _kAvatarOverhangY;
-    final gutter = _kAvatarGutter;
     // 头像圆心（相对卡片左上角），供光环定位
-    final haloCx = _kAvatarRadius + ring - overhangX;
-    final haloCy = _kAvatarRadius + ring - overhangY;
+    const haloCenter = _kCardPad + _kAvatarRing + _kAvatarRadius;
 
     return SliverToBoxAdapter(
       child: Padding(
-        // 顶部留出空间容纳超出卡片的头像
-        padding: EdgeInsets.fromLTRB(AppSpacing.lg, 28, AppSpacing.lg, AppSpacing.lg),
-        child: Stack(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          0,
+        ),
+        child: Material(
+          color: cs.primaryContainer,
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          child: Stack(
+            children: [
+              // 与头像同心的三道弧，向右渐弱，超出卡片的部分被裁掉
+              for (final (radius, alpha) in const [
+                (76.0, 0.10),
+                (120.0, 0.07),
+                (172.0, 0.04),
+              ])
+                _buildAvatarHalo(
+                  cs,
+                  cx: haloCenter,
+                  cy: haloCenter,
+                  radius: radius,
+                  alpha: alpha,
+                ),
+              InkWell(
+                onTap: () => _showAccountManager(context, kugou),
+                child: Padding(
+                  padding: const EdgeInsets.all(_kCardPad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildIdentityRow(cs, tt, kugou),
+                      if (grade != null) ...[
+                        const Gap(AppSpacing.lg),
+                        _buildGradeInfo(cs, tt, grade, kugou),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIdentityRow(ColorScheme cs, TextTheme tt, KugouProvider kugou) {
+    final level = kugou.gradeInfo?.pGrade;
+    return Row(
+      children: [
+        Stack(
           clipBehavior: Clip.none,
+          alignment: Alignment.bottomCenter,
           children: [
-            Material(
-              color: cs.primaryContainer,
-              clipBehavior: Clip.antiAlias,
-              // 对角加大圆角：左上让位圆形头像，右下承接昵称块，四角不等而对角自洽
-              // 四角收敛到 AppRadius 刻度：原来 32/20/20/32 两个值都超出刻度
-              // （最大 28）。对角不对称的意图保留（左上让位头像、右下承接昵称），
-              // 改用 xl(28) / lg(16) 两档。
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(AppRadius.xl),
-                topRight: Radius.circular(AppRadius.lg),
-                bottomLeft: Radius.circular(AppRadius.lg),
-                bottomRight: Radius.circular(AppRadius.xl),
+            _buildAvatarEntry(kugou, cs, _kAvatarRing),
+            if (level != null)
+              Positioned(
+                bottom: -AppSpacing.xs,
+                // 徽章只作展示，点击落到下面的头像
+                child: IgnorePointer(child: _buildLevelBadge(cs, tt, level)),
               ),
-              child: Stack(
-                children: [
-                  // 与头像同心的两道弧，被卡片裁去大半，只在左上留下扩散感
-                  _buildAvatarHalo(
-                    cs,
-                    cx: haloCx,
-                    cy: haloCy,
-                    radius: 98,
-                    alpha: 0.11,
-                  ),
-                  _buildAvatarHalo(
-                    cs,
-                    cx: haloCx,
-                    cy: haloCy,
-                    radius: 146,
-                    alpha: 0.06,
-                  ),
-                  InkWell(
-                    onTap: () => _showAccountManager(context, kugou),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        _kCardPadH,
-                        18,
-                        _kCardPadH,
-                        AppSpacing.md,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(width: gutter),
-                              Expanded(
-                                // 无等级数据时占住等级行的高度，避免卡片塌到头像里
-                                child: grade == null
-                                    ? SizedBox(height: 38)
-                                    : _buildGradeInfo(cs, tt, grade, kugou),
-                              ),
-                              Padding(
-                                // 下移至与等级数字视觉中心齐平
-                                padding: const EdgeInsets.only(top: 7),
-                                child: Icon(
-                                  Icons.chevron_right,
-                                  size: 20,
-                                  color: cs.onPrimaryContainer.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (grade != null) ...[
-                            const SizedBox(height: 14),
-                            // 进度条故意不满宽：左缘咬住等级文字，右缘咬住昵称，
-                            // 成为左上与右下两块之间的一道横向连接
-                            Padding(
-                              padding: EdgeInsets.only(left: gutter),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(99),
-                                child: M3ELinearProgressIndicator(
-                                  value: _gradeProgress(grade),
-                                  minHeight: 6,
-                                  backgroundColor: cs.onPrimaryContainer
-                                      .withValues(alpha: 0.15),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    cs.primary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                          const Gap(AppSpacing.md),
-                          Text(
-                            kugou.userInfo?.nickname ?? '用户',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tt.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              height: 1.15,
-                              color: cs.onPrimaryContainer,
-                            ),
-                          ),
-                          Text(
-                            'ID: ${kugou.userid ?? ''}',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tt.labelSmall?.copyWith(
-                              letterSpacing: 0.4,
-                              color: cs.onPrimaryContainer.withValues(
-                                alpha: 0.6,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // 头像：左上角，略微超出卡片
-            Positioned(
-              left: -overhangX,
-              top: -overhangY,
-              child: _buildAvatarEntry(kugou, cs, ring),
-            ),
           ],
+        ),
+        const Gap(AppSpacing.lg),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                kugou.userInfo?.nickname ?? '用户',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tt.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                  color: cs.onPrimaryContainer,
+                ),
+              ),
+              const Gap(AppSpacing.xs),
+              Text(
+                'ID: ${kugou.userid ?? ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tt.bodySmall?.copyWith(
+                  color: cs.onPrimaryContainer.withValues(alpha: 0.7),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Gap(AppSpacing.sm),
+        Icon(
+          Icons.chevron_right,
+          size: 24,
+          color: cs.onPrimaryContainer.withValues(alpha: 0.6),
+        ),
+      ],
+    );
+  }
+
+  /// 压在头像下缘的等级徽章；描边取卡片底色，与头像之间留出一圈间隙。
+  Widget _buildLevelBadge(ColorScheme cs, TextTheme tt, int level) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: cs.primary,
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: cs.primaryContainer, width: 2),
+      ),
+      child: Text(
+        'LV $level',
+        maxLines: 1,
+        style: tt.labelSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: cs.onPrimary,
         ),
       ),
     );
@@ -550,8 +521,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
     return next > 0 ? (cur / next).clamp(0.0, 1.0) : 0.0;
   }
 
-  /// 听歌等级信息：LV + 累计时长 + 未上报时长（≥5分钟显示）。
-  /// 三种字号共用同一条基线：层级刻意拉开，落点仍然统一。
+  /// 听歌等级信息：累计时长 + 云端同步入口 + 升级进度。
   Widget _buildGradeInfo(
     ColorScheme cs,
     TextTheme tt,
@@ -559,76 +529,96 @@ class _UserCenterPageState extends State<UserCenterPage> {
     KugouProvider kugou,
   ) {
     final sec = grade.dSec ?? grade.duration ?? 0;
-    final gradeNum = grade.pGrade ?? 0;
+    final progress = _gradeProgress(grade);
+    final muted = cs.onPrimaryContainer.withValues(alpha: 0.7);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(
-              'LV',
-              style: tt.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.6,
-                color: cs.onPrimaryContainer.withValues(alpha: 0.55),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '累計聽歌',
+                    style: tt.labelMedium?.copyWith(color: muted),
+                  ),
+                  const Gap(AppSpacing.xxs),
+                  // 窄屏 + 大字体时缩小而不是截断，时长要能看全
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _formatGradeSeconds(sec),
+                      maxLines: 1,
+                      style: tt.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const Gap(AppSpacing.xs),
-            Text(
-              '$gradeNum',
-              style: tt.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: cs.onPrimaryContainer,
-              ),
-            ),
-            const Gap(AppSpacing.md),
-            Flexible(
-              child: Text(
-                _formatGradeSeconds(sec),
-                style: tt.labelMedium?.copyWith(
-                  color: cs.onPrimaryContainer.withValues(alpha: 0.75),
+            const Gap(AppSpacing.sm),
+            // 「未上报时长」已下线 —— 它只是「本地基准 − 服务器记账」的对账差额，
+            // 既不是待发送队列也无法补报，展示它只会造成误解。
+            // 改为显式的云端同步入口：拉取服务器权威 d_sec 并抬升本地基准。
+            TextButton.icon(
+              onPressed: _syncingGrade
+                  ? null
+                  : () => _syncGradeFromCloud(kugou),
+              icon: _syncingGrade
+                  ? SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: muted,
+                      ),
+                    )
+                  : const Icon(Icons.cloud_sync_outlined, size: 16),
+              label: Text(_syncingGrade ? '同步中…' : '同步時長'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: tt.labelMedium,
+                backgroundColor: cs.onPrimaryContainer.withValues(alpha: 0.08),
+                disabledBackgroundColor: cs.onPrimaryContainer.withValues(
+                  alpha: 0.08,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                foregroundColor: cs.onPrimaryContainer,
+                disabledForegroundColor: muted,
               ),
             ),
           ],
         ),
-        // 「未上报时长」已下线 —— 它只是「本地基准 − 服务器记账」的对账差额，
-        // 既不是待发送队列也无法补报，展示它只会造成误解。
-        // 改为显式的云端同步入口：拉取服务器权威 d_sec 并抬升本地基准。
-        TextButton.icon(
-          onPressed: _syncingGrade ? null : () => _syncGradeFromCloud(kugou),
-          icon: _syncingGrade
-              ? SizedBox(
-                  width: 12,
-                  height: 12,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 1.6,
-                    color: cs.onPrimaryContainer.withValues(alpha: 0.7),
+        const Gap(AppSpacing.md),
+        Row(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: M3ELinearProgressIndicator(
+                  value: progress,
+                  minHeight: 6,
+                  backgroundColor: cs.onPrimaryContainer.withValues(
+                    alpha: 0.15,
                   ),
-                )
-              : Icon(
-                  Icons.cloud_sync_outlined,
-                  size: 14,
-                  color: cs.onPrimaryContainer.withValues(alpha: 0.8),
+                  valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
                 ),
-          label: Text(
-            _syncingGrade ? '同步中…' : '同步云端时长',
-            style: tt.labelSmall?.copyWith(
-              color: cs.onPrimaryContainer.withValues(alpha: 0.8),
+              ),
             ),
-          ),
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            visualDensity: VisualDensity.compact,
-            foregroundColor: cs.onPrimaryContainer,
-          ),
+            const Gap(AppSpacing.md),
+            Text(
+              // 向下取整：没升级前不显示 100%
+              '升級 ${(progress * 100).floor()}%',
+              style: tt.labelMedium?.copyWith(color: muted),
+            ),
+          ],
         ),
       ],
     );
@@ -636,13 +626,13 @@ class _UserCenterPageState extends State<UserCenterPage> {
 
   /// 秒数 → 可读时长，精确到分钟：X天Y小时Z分 / X小时Y分 / X分钟。
   String _formatGradeSeconds(int sec) {
-    if (sec <= 0) return '0分钟';
+    if (sec <= 0) return '0分鐘';
     final d = sec ~/ 86400;
     final h = (sec % 86400) ~/ 3600;
     final m = (sec % 3600) ~/ 60;
-    if (d > 0) return '$d天$h小时$m分';
-    if (h > 0) return '$h小时$m分';
-    return '$m分钟';
+    if (d > 0) return '$d天$h小時$m分';
+    if (h > 0) return '$h小時$m分';
+    return '$m分鐘';
   }
 
   // ==================== 多账号管理 ====================

@@ -937,6 +937,7 @@ class _RoomTile extends StatelessWidget {
           width: 56,
           height: 56,
           child: RoomCoverImage(
+            decodeWidth: 168,
             url: coverUrl,
             iconSize: 24,
             customRadius: BorderRadius.circular(12),

@@ -416,6 +416,7 @@ class _SongPickerSheetState extends State<SongPickerSheet> {
                                   width: 48,
                                   height: 48,
                                   child: RoomCoverImage(
+                                    decodeWidth: 144,
                                     url: song.artworkUri,
                                     iconSize: 24,
                                   ),

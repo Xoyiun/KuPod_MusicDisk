@@ -177,6 +177,11 @@ class AudioPlaybackService : Service() {
                     submitPlaybackState(context.applicationContext, PlaybackState.from(call))
                 "hideNotification" -> stopPlayback(context)
                 "refreshKeepalive" -> service?.syncFallbackForeground()
+                "isContinuousProgressSyncEnabled" -> {
+                    result.success(AudioPlayer.isContinuousProgressSyncEnabled(context))
+                    return true
+                }
+                "refreshProgressSync" -> AudioPlayer.onProgressSyncSettingChanged()
                 "prefetchCover" ->
                     prefetchCovers(context, call.argument<List<String>>("urls").orEmpty())
                 "updateVivoMixLists" -> updateVivoMixLists(call.arguments)
@@ -455,6 +460,20 @@ class AudioPlaybackService : Service() {
                 MediaSessionQueuePublisher.updateActiveIndex(currentIndex)
             }
             com.ryanheise.just_audio.AudioPlayer.updateVivoIslandState(loopMode, isFav)
+            VivoMixLibrary.requestLocalIfNeeded()
+        }
+
+        /// 有控制端瀏覽本地清單：請 Dart 載入曲庫。引擎還沒起來時略過，
+        /// Dart 就緒後第一次同步狀態會由 [updateVivoMixState] 補上。
+        @JvmStatic
+        fun requestLocalLibrary() {
+            val engine = staticFlutterEngine ?: return
+            Handler(Looper.getMainLooper()).post {
+                MethodChannel(
+                    engine.dartExecutor.binaryMessenger,
+                    "com.kupod.musicdisk/floating_lyric",
+                ).invokeMethod("vivoMixLocalRequested", null)
+            }
         }
 
         /// MD3Music fork v63：点歌后强制岛列表重拉一次（高亮立即跟随）。不推数据，

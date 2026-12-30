@@ -269,6 +269,7 @@ class _RoomPreviewSheetState extends State<RoomPreviewSheet> {
                 width: 84,
                 height: 84,
                 child: RoomCoverImage(
+                  decodeWidth: 252,
                   url: coverUrl,
                   iconSize: 24,
                   customRadius: BorderRadius.circular(16),

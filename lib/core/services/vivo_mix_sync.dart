@@ -25,8 +25,9 @@ import 'media_notification_service.dart';
 ///   isolate 与原生主线程都拖住；岛分页每页 50，截断不影响浏览体验；
 /// - 标题统一 [Song.displayName]（与 App 其它展示点一致，剥离 .mp3 等后缀）；
 /// - payload 带 [Song.id]：原生 media id 用稳定键寻址，不受队列插删漂移影响；
-/// - attach 时主动 [LibraryProvider.loadSavedSongs]（读缓存幂等）——否则用户
-///   不进"本地音乐"页时该树恒空。
+/// - 本地樹按需載入：有控制端（岛／手錶／車機）真的瀏覽本地清單時，原生側才
+///   回呼 [LibraryProvider.ensureSavedSongsLoaded]，載入後推送並通知對方刷新。
+///   啟動時不讀，避免解析整個曲庫佔住主執行緒。
 class VivoMixSync {
   VivoMixSync._();
 
@@ -62,11 +63,9 @@ class VivoMixSync {
     MediaNotificationService.onVivoMixPlayMode = _handleVivoMixPlayMode;
     // MD3Music fork v64：岛 ❤️ 收藏（目标态）回调。
     MediaNotificationService.onVivoMixRating = _handleVivoMixRating;
+    MediaNotificationService.onVivoMixLocalRequested = _handleLocalRequested;
     debugPrint('[VivoMixSync] attach: player=${player.hashCode} '
         'fav=${favorites.hashCode} lib=${library.hashCode}');
-    // 本地库默认懒加载（只有进"本地音乐"页才读）——主动补一次缓存读取，
-    // 让岛上的本地列表树（面板标签「下载列表」）在冷启动后也有内容。
-    unawaited(library.loadSavedSongs());
     // MD3Music fork v65：收藏树同样主动拉云端「我喜欢」整表——FavoritesProvider
     // 的 _favorites 只装 App 内点过红心的歌（云端收藏仅同步 id 集合），不主动拉
     // 就会表现为岛上"收藏列表"只有测试收藏的那几首（真机 21 首只显示 1 首）。
@@ -92,6 +91,16 @@ class VivoMixSync {
     if (MediaNotificationService.onVivoMixRating == _handleVivoMixRating) {
       MediaNotificationService.onVivoMixRating = null;
     }
+    if (MediaNotificationService.onVivoMixLocalRequested ==
+        _handleLocalRequested) {
+      MediaNotificationService.onVivoMixLocalRequested = null;
+    }
+  }
+
+  /// 控制端瀏覽了本地清單：載入後由 [LibraryProvider] 的通知觸發推送。
+  void _handleLocalRequested() {
+    final library = _library;
+    if (library != null) unawaited(library.ensureSavedSongsLoaded());
   }
 
   void _detachListeners() {
@@ -230,6 +239,8 @@ class VivoMixSync {
               .where((s) => s.id == songId)
               .firstOrNull;
         case 'local':
+          // 控制端可能還留著上次執行時的清單，這時曲庫尚未載入。
+          await library.ensureSavedSongsLoaded();
           song = library.allSongs.where((s) => s.id == songId).firstOrNull;
       }
     } else {

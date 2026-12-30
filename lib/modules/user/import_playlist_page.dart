@@ -813,6 +813,7 @@ class _ImageThumb extends StatelessWidget {
             File(file.path),
             width: 72,
             height: 72,
+            cacheWidth: 216,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => Container(
               width: 72,

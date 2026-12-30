@@ -1212,6 +1212,16 @@ public class MediaSession {
     impl.forceLegacyMetadataBroadcast();
   }
 
+  /** 播放中才重發一次 legacy 播放狀態，並同步給 shadow 會話。 */
+  public final void refreshLegacyPlaybackStateIfPlaying() {
+    impl.refreshLegacyPlaybackStateIfPlaying();
+  }
+
+  /** 「持續同步播放進度」設定改動後呼叫，立即套用。 */
+  public final void onProgressSyncSettingChanged() {
+    impl.onProgressSyncSettingChanged();
+  }
+
   /**
    * Returns the legacy {@code android.support.v4.media.session.MediaSessionCompat.Token} of the
    * {@code android.support.v4.media.session.MediaSessionCompat} created internally by this session.

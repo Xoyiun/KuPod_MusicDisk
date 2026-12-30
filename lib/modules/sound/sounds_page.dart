@@ -855,8 +855,9 @@ class _SoundsPageState extends State<SoundsPage> {
                           avatar: brand.logo == null
                               ? null
                               : CircleAvatar(
-                                  backgroundImage: CachedNetworkImageProvider(
-                                    brand.logo!,
+                                  backgroundImage: ResizeImage(
+                                    CachedNetworkImageProvider(brand.logo!),
+                                    width: 120,
                                   ),
                                 ),
                           label: Text(brand.name),
@@ -1046,6 +1047,7 @@ class _SoundIcon extends StatelessWidget {
       borderRadius: AppRadius.mdAll,
       child: CachedNetworkImage(
         imageUrl: iconUrl,
+        memCacheWidth: (size * 3).round(),
         width: size,
         height: size,
         fit: BoxFit.cover,

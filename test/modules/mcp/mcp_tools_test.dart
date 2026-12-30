@@ -426,6 +426,9 @@ class FakeLocalLibrary implements McpLocalLibrarySource {
   final List<Song> songs;
 
   @override
+  Future<void> ensureLoaded() async {}
+
+  @override
   List<Song> search(String keyword, {int limit = 10}) => songs
       .where((s) =>
           s.title.contains(keyword) || s.artist.contains(keyword))

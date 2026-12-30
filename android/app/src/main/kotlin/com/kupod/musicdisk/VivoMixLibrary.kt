@@ -107,6 +107,23 @@ object VivoMixLibrary {
     @Volatile
     var childrenChangedNotifier: ((String) -> Unit)? = null
 
+    /** 向 Dart 要求載入本地曲庫（宿主服務注入）。曲庫不隨啟動載入，有人瀏覽才讀。 */
+    @Volatile
+    var localRequester: (() -> Unit)? = null
+
+    @Volatile
+    private var localWanted = false
+
+    /**
+     * 有控制端瀏覽過本地清單、但手上還沒有內容時要求載入。
+     *
+     * 瀏覽當下 Dart 可能還沒就緒，所以 Dart 每次同步狀態時也會再呼叫一次；
+     * Dart 端已載入時不會重複讀取。
+     */
+    fun requestLocalIfNeeded() {
+        if (localWanted && snapshot.local.isEmpty()) localRequester?.invoke()
+    }
+
     /** Dart 推送到达时整体替换，并通知已订阅的岛端刷新。 */
     fun replace(currentItems: List<Item>, favoriteItems: List<Item>, localItems: List<Item>) {
         snapshot = Snapshot(currentItems, favoriteItems, localItems)
@@ -150,11 +167,11 @@ object VivoMixLibrary {
     private const val ROOT_COMPAT = "__ROOT__"
 
     private fun buildRootFolders(): List<MediaBrowserCompat.MediaItem> {
-        fun folder(id: String, title: String, count: Int): MediaBrowserCompat.MediaItem {
+        fun folder(id: String, title: String, count: Int?): MediaBrowserCompat.MediaItem {
             val desc = MediaDescriptionCompat.Builder()
                 .setMediaId(id)
                 .setTitle(title)
-                .setSubtitle("$count 首")
+                .setSubtitle(count?.let { "$it 首" })
                 .build()
             return MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_BROWSABLE)
         }
@@ -162,7 +179,8 @@ object VivoMixLibrary {
         return listOf(
             folder(PARENT_CURRENT, "目前佇列", s.current.size),
             folder(PARENT_FAVORITE, "雲端收藏", s.favorites.size),
-            folder(PARENT_LOCAL, "本地音樂", s.local.size),
+            // 還沒載入時不顯示數量，避免誤報「0 首」。
+            folder(PARENT_LOCAL, "本地音樂", s.local.size.takeIf { it > 0 }),
         )
     }
 
@@ -177,6 +195,10 @@ object VivoMixLibrary {
             parentId == ROOT_COMPAT
         ) {
             return buildRootFolders()
+        }
+        if (parentId == PARENT_LOCAL) {
+            localWanted = true
+            requestLocalIfNeeded()
         }
         val items = listOf(parentId)
         if (items == null || items.isEmpty()) return listOf(emptyItem())

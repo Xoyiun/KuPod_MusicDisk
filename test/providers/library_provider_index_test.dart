@@ -55,6 +55,29 @@ void main() {
     expect(restored.albums, hasLength(5));
   });
 
+  test('搜尋結果重複讀取不重算，關鍵字或曲庫改變才更新', () async {
+    await LocalMusicRepository().saveSongs([
+      audio('/Music/alpha.mp3', 59000),
+      audio('/Music/alphabet.mp3', 61000),
+      audio('/Music/beta.mp3', 61000),
+    ]);
+    final library = LibraryProvider();
+    addTearDown(library.dispose);
+    await library.loadSavedSongs();
+
+    library.setSearchQuery('alpha');
+    final first = library.songs;
+    expect(first, hasLength(2));
+    expect(identical(library.songs, first), isTrue);
+
+    library.setSearchQuery('beta');
+    expect(library.songs, hasLength(1));
+
+    library.setSearchQuery('alpha');
+    await library.setFilterShortAudio(true);
+    expect(library.songs, hasLength(1));
+  });
+
   test('多选仅移除索引和子目录，保留文件及相似目录，重启不回流', () async {
     final directory = await Directory('tmp').createTemp('local-index-test-');
     addTearDown(() => directory.delete(recursive: true));

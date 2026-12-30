@@ -561,6 +561,7 @@ List<McpTool> buildLocalTools({
         handler: (args) async {
           final keyword = requireString(args, 'keyword');
           final limit = optionalInt(args, 'limit', fallback: 10, min: 1, max: 30);
+          await local.ensureLoaded();
           final songs = local.search(keyword, limit: limit);
           return McpToolResult(<String, Object?>{
             'keyword': keyword,
@@ -592,6 +593,7 @@ List<McpTool> buildLocalTools({
         group: kMcpGroupDiscovery,
         handler: (args) async {
           final id = requireString(args, 'id');
+          await local.ensureLoaded();
           final song = local.findById(id);
           if (song == null) return McpToolResult.error('本地曲库中没有 id 为 $id 的歌曲');
           await control.playSong(song);

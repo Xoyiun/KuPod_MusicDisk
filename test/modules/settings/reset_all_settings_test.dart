@@ -11,6 +11,7 @@ void main() {
       'settings_default_quality': 'flac',
       'settings_crossfade_enabled': true,
       'settings_mcp_enabled': true,
+      'settings_continuous_progress_sync': false,
       'settings_windows_two_pane_enabled': false,
       'theme_mode': 'dark',
       'use_background_image': true,

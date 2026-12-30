@@ -2536,6 +2536,17 @@ class SettingsRepository {
     await prefs.setBool(_keyKeepaliveNotificationEnabled, value);
   }
 
+  // ===== 持續同步播放進度 =====
+  /// 原生 `AudioPlayer.isContinuousProgressSyncEnabled` 直接讀同一個鍵。
+  /// 只存使用者的選擇：沒有這個鍵時，由原生端依機型決定預設值。
+  static const String _keyContinuousProgressSync =
+      'settings_continuous_progress_sync';
+
+  Future<void> setContinuousProgressSync(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyContinuousProgressSync, value);
+  }
+
   // ===== 记忆播放状态 =====
   static const String _keyRestoreMemory = 'settings_restore_memory';
 

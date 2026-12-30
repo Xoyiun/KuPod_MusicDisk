@@ -205,6 +205,7 @@ const List<({String label, String category, String subpage, String aliases})>
   (label: '听歌统计记录', category: '播放', subpage: '听歌数据', aliases: '听歌统计 记录 统计 本地 听歌时长 Last.fm 计数 口径'),
   (label: '听歌数据', category: '播放', subpage: '听歌数据', aliases: '听歌数据 云同步 播放历史 上传通道 听歌统计 听歌排行'),
   (label: '划掉后台自动退出', category: '播放', subpage: '后台播放可靠性', aliases: '划掉 后台 清后台 上滑 退出 进程 三星 小米 OneUI MIUI 原生 关闭应用'),
+  (label: '持续同步播放进度', category: '播放', subpage: '后台播放可靠性', aliases: '播放进度 同步 推送 原子随身听 锁屏 车机 歌词 省电 耗电 vivo iqoo'),
   (label: '常驻保活通知', category: '播放', subpage: '后台播放可靠性', aliases: '保活 通知 后台 被杀 留存 1002'),
   (label: '暂停后自动停止保活', category: '播放', subpage: '后台播放可靠性', aliases: '暂停 保活 后台 耗电 省电 停止通知 恢复播放'),
   (label: '通知权限', category: '播放', subpage: '后台播放可靠性', aliases: '通知 权限 允许通知 通知栏 提醒 推送'),

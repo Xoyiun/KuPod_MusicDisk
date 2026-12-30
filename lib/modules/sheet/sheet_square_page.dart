@@ -586,6 +586,7 @@ class _SheetCard extends StatelessWidget {
                 height: 48,
                 child: CachedNetworkImage(
                   imageUrl: item.coverUrl!,
+                  memCacheWidth: 144,
                   fit: BoxFit.cover,
                   placeholder: (_, _) => Container(
                     color: colorScheme.surfaceContainerHighest,

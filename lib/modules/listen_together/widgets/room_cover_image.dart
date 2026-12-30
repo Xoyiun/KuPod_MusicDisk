@@ -9,6 +9,9 @@ import 'package:material_ui/material_ui.dart';
 /// - 淡入由 CachedNetworkImage 内建 fadeIn 承担。
 class RoomCoverImage extends StatelessWidget {
   final String? url;
+
+  /// 解碼寬度（實體像素），約為顯示尺寸的 3 倍，避免小縮圖解出整張原圖。
+  final int decodeWidth;
   final double iconSize;
   final Color? background;
   final Color? iconColor;
@@ -18,6 +21,7 @@ class RoomCoverImage extends StatelessWidget {
   const RoomCoverImage({
     super.key,
     required this.url,
+    required this.decodeWidth,
     this.iconSize = 20,
     this.background,
     this.iconColor,
@@ -49,6 +53,7 @@ class RoomCoverImage extends StatelessWidget {
     } else {
       child = CachedNetworkImage(
         imageUrl: u,
+        memCacheWidth: decodeWidth,
         fit: fit,
         placeholder: (_, _) => Container(
           color: background ?? cs.primaryContainer,

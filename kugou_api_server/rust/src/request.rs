@@ -329,6 +329,9 @@ fn agent() -> ureq::Agent {
     AGENT
         .get_or_init(|| {
             ureq::AgentBuilder::new()
+                // 預設每個網域只留 1 條閒置連線，並發請求後其餘的都會關掉，
+                // 下一批又要重新做 TCP/TLS 握手。
+                .max_idle_connections_per_host(8)
                 .timeout(Duration::from_secs(20))
                 .build()
         })

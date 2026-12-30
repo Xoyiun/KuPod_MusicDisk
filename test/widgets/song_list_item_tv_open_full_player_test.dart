@@ -39,11 +39,13 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 
 void main() {
   setUp(() => debugIsTvDevice = true);
   tearDown(() => debugIsTvDevice = false);
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   /// 在 FakeAsync 时区外预热桌面歌词单例。
   ///

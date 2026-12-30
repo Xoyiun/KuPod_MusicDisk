@@ -33,6 +33,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 
 Song _song({
   String? artworkUri,
@@ -115,6 +116,7 @@ const Color _seed = Color(0xFFE0457B);
 /// MD3 播放页的封面取色主题与深浅切换。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   // 进程级单例自带周期定时器：在测试体内首次创建会被判为残留 Timer
   setUpAll(() => DesktopLyricService.instance);

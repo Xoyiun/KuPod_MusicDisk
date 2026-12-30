@@ -22,6 +22,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/listen_stats_off.dart';
 
 Song _song({
   String? artworkUri,
@@ -92,6 +93,7 @@ Widget _host(PlayerProvider player, KugouProvider kugou, Widget page) =>
 /// MD3 播放页的动态流光背景接线（与 AM 页共用 [LyricPreferences] 开关）。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  disableListenStatsRecording();
 
   Future<void> runMd3(
     WidgetTester tester, {

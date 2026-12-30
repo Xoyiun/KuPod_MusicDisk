@@ -537,13 +537,14 @@ class _FavoritesPageState extends State<FavoritesPage>
 
   /// 排序按钮：点击进入该分组的自由排序模式，再次点击（✓）退出。
   ///
-  /// 退出时把该组的顺序同步到云端（`/playlist/sort`）。进入时不发请求。
+  /// 退出时把该组的顺序同步到云端（`/playlist/sort`）。进入时不发请求；
+  /// 但从另一组直接切过来等于退出那一组，要先同步它，否则它的改动会丢。
   void _toggleReorderingGroup(int group) {
-    final leaving = _reorderingGroup == group;
+    final previous = _reorderingGroup;
     setState(
-      () => _reorderingGroup = leaving ? 0 : group,
+      () => _reorderingGroup = previous == group ? 0 : group,
     );
-    if (leaving) _syncPlaylistOrderToCloud(group);
+    if (previous != 0) _syncPlaylistOrderToCloud(previous);
   }
 
   /// 把分组的当前顺序同步到云端（`/playlist/sort`）。

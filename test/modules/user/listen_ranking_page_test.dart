@@ -22,13 +22,13 @@ import 'package:kupod_musicdisk/services/kugou_api/kugou_api_client.dart';
 
 import '../../test_helpers/fake_secure_storage.dart';
 
-/// 排行页数据源 = 云端播放历史（/user/history）聚合派生：
-/// 断言渲染排名/累计次数、类型切换不重复请求、空态与未登录态。
+/// 排行页数据源 = 概念版听歌时光机（/youth/listen/rank），周榜与累计榜
+/// 各自请求：断言渲染排名/累计次数、来回切换不重复请求、空态与未登录态。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late KugouApiClient client;
-  late _HistoryApiAdapter adapter;
+  late _RankApiAdapter adapter;
   late KugouProvider kugou;
   late ListenStatsProvider stats;
   late PlayerProvider player;
@@ -39,7 +39,7 @@ void main() {
     });
     installFakeSecureStorage();
     client = KugouApiClient();
-    adapter = _HistoryApiAdapter();
+    adapter = _RankApiAdapter();
     client.dio.httpClientAdapter = adapter;
     final generation = KugouApiClient.markServerStarting();
     KugouApiClient.markServerReady(generation);
@@ -98,35 +98,37 @@ void main() {
     testWidgets('渲染排行列表（按累计次数排序）与统计入口', (tester) async {
       await pumpPage(tester);
 
-      expect(find.text('共 2 首'), findsOneWidget);
+      expect(find.text('共 2 首 · 更新于 2026-12-21'), findsOneWidget);
       expect(find.text('1'), findsOneWidget);
-      expect(find.text('12次'), findsOneWidget, reason: '累计次数来自 pc');
+      expect(find.text('12次'), findsOneWidget, reason: '累计次数来自 listen_count');
       expect(find.text('3次'), findsOneWidget);
       expect(find.byIcon(Icons.insights_outlined), findsOneWidget);
     });
 
-    testWidgets('切换「全部累计」复用同一份历史派生数据（不重复请求）', (tester) async {
+    testWidgets('切换「全部累计」只请求一次累计榜，来回切换复用已载入的榜单', (tester) async {
       await pumpPage(tester);
+      expect(adapter.requestedTypes, ['0']);
 
-      final queriesBefore = adapter.historyQueries.length;
-      expect(queriesBefore, greaterThan(0));
+      Future<void> switchTo(String label) async {
+        await tester.tap(find.text(label).first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+      }
 
-      await tester.tap(find.text('全部累计').first);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
+      await switchTo('全部累计');
+      expect(adapter.requestedTypes, ['0', '1']);
+      expect(find.text('40次'), findsOneWidget);
+      expect(find.text('12次'), findsNothing);
 
-      // 双榜同源于一次历史拉取，切换只是本地重排 → 不再发请求
-      expect(adapter.historyQueries, hasLength(queriesBefore));
+      await switchTo('最近一周');
       expect(find.text('12次'), findsOneWidget);
+      await switchTo('全部累计');
+      expect(find.text('40次'), findsOneWidget);
+      expect(adapter.requestedTypes, ['0', '1']);
     });
 
     testWidgets('云端为空：显示空态文案', (tester) async {
-      adapter.historyResponses = [
-        {
-          'status': 1,
-          'data': {'songs': <Object?>[]},
-        },
-      ];
+      adapter.rankings['0'] = [];
       await pumpPage(tester);
 
       expect(find.text('最近一周暂无听歌记录'), findsOneWidget);
@@ -135,42 +137,30 @@ void main() {
   });
 }
 
-/// /user/history 的 Dio adapter mock（实机确认结构：songs[] + 嵌套 info{}）。
-class _HistoryApiAdapter implements HttpClientAdapter {
-  final List<Map<String, String>> historyQueries = [];
-
-  /// 按调用次序弹出的响应队列（默认首先生效 [defaultResponse]）。
-  List<Map<String, dynamic>> historyResponses = [];
+/// /youth/listen/rank 的 Dio adapter mock，按 type 回对应榜单。
+class _RankApiAdapter implements HttpClientAdapter {
+  final List<String?> requestedTypes = [];
 
   static Map<String, dynamic> _item(
     String hash,
     String name,
     String artist,
-    int pc,
+    int count,
   ) =>
       {
-        'mxid': hash.hashCode & 0x7fffffff,
-        'ot': DateTime.now().millisecondsSinceEpoch ~/ 1000 - 600,
-        'pc': pc,
-        'op': 1,
-        'info': {
-          'name': name,
-          'singername': artist,
-          'hash': hash,
-          'timelen': 200000,
-        },
+        'name': name,
+        'singername': artist,
+        'hash': hash,
+        'timelen': 200000,
+        'listen_count': count,
       };
 
-  late Map<String, dynamic> defaultResponse = {
-    'status': 1,
-    'error_code': 0,
-    'data': {
-      'songs': [
-        _item('hash-a', '遥远的她', '陈奕迅', 12),
-        _item('hash-b', '心淡', '容祖儿', 3),
-      ],
-      'has_more': 0,
-    },
+  final Map<String, List<Map<String, dynamic>>> rankings = {
+    '0': [
+      _item('hash-a', '遥远的她', '陈奕迅', 12),
+      _item('hash-b', '心淡', '容祖儿', 3),
+    ],
+    '1': [_item('hash-c', '富士山下', '陈奕迅', 40)],
   };
 
   @override
@@ -179,13 +169,14 @@ class _HistoryApiAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    final path = options.uri.path;
-    if (path == '/user/history') {
-      historyQueries.add(options.uri.queryParameters);
-      if (historyResponses.isNotEmpty) {
-        return _json(historyResponses.removeAt(0));
-      }
-      return _json(defaultResponse);
+    if (options.uri.path == '/youth/listen/rank') {
+      final type = options.uri.queryParameters['type'];
+      requestedTypes.add(type);
+      return _json({
+        'status': 1,
+        'error_code': 0,
+        'data': {'data_date': 20261221, 'lists': rankings[type]},
+      });
     }
     return _json(const {});
   }

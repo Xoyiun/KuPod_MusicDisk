@@ -167,7 +167,7 @@ void main() {
       expect(seeked, isNull);
     });
 
-    testWidgets('暂停时已播放段与未播放段同色', (tester) async {
+    testWidgets('暂停时已播放段保留强调色', (tester) async {
       await tester.pumpWidget(
         _wrap(
           position: const Duration(seconds: 30),
@@ -176,12 +176,12 @@ void main() {
         ),
       );
 
-      // 绘制顺序：未播放段 → 已播放段；暂停时两段都是 inactiveColor
+      // 绘制顺序：未播放段 → 已播放段；暂停时已播放段仍是 activeColor
       expect(
         tester.renderObject(_canvas()),
         paints
           ..rrect(color: Colors.grey)
-          ..rrect(color: Colors.grey),
+          ..rrect(color: Colors.blue),
       );
     });
 
@@ -193,7 +193,7 @@ void main() {
           isPlaying: true,
         ),
       );
-      // 上色动画 220ms 跑完
+      // 等波幅展开
       await tester.pump(const Duration(milliseconds: 300));
 
       // 本用例测的是「已播段用强调色、未播段用灰色」的颜色归属，不是几何形状。
@@ -217,7 +217,7 @@ void main() {
           waveEnabled: false,
         ),
       );
-      // 上色动画 220ms 跑完（与「播放时已播放段用强调色」同一节奏）
+      // 与「播放时已播放段用强调色」等同样的时间
       await tester.pump(const Duration(milliseconds: 300));
 
       // 回退形态 = 未播段灰 rrect + 已播段强调色 rrect，

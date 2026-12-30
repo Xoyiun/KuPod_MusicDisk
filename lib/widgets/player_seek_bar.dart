@@ -37,8 +37,7 @@ final ValueNotifier<bool> kSeekBarEcoMode = ValueNotifier<bool>(false);
 /// - 已播放段末端没有手柄，只有轨道自身的圆头。
 /// - 时间常显但压暗（50%），按下/拖动时提亮到全不透明并膨胀轨道；
 ///   数字固定占 14px 一行，不会被上方内容遮挡或截断。
-/// - 已播放段**播放中才有颜色**：暂停时在 220ms 内褪成与未播放段相同的
-///   [inactiveColor]（拖动中视为「有颜色」，便于看清落点）。
+/// - 已播放段始终用 [activeColor]，暂停时也保留颜色，看得出播到哪里。
 /// - **MD3 皮肤（md3Style）播放中画正弦波**：只在播放中起伏（相位挂
 ///   [PlayerFrameDriver] 共享节拍，AGENTS.md §10），暂停/拖动时
 ///   波幅 250ms 收敛成直线；AM 皮肤全程纯细线。
@@ -101,7 +100,7 @@ class PlayerSeekBar extends StatefulWidget {
   final Duration position;
   final Duration duration;
 
-  /// 已播放段颜色（仅播放中/拖动中生效，其余时候褪成 [inactiveColor]）
+  /// 已播放段颜色（暂停时也保留）
   final Color activeColor;
 
   /// 未播放段轨道颜色
@@ -110,7 +109,7 @@ class PlayerSeekBar extends StatefulWidget {
   /// 时间数字颜色
   final Color labelColor;
 
-  /// 是否正在播放（决定已播放段是否上色、以及自驱动 ticker 是否推进）
+  /// 是否正在播放（决定是否起波、以及自驱动 ticker 是否推进）
   final bool isPlaying;
 
   /// MD3 皮肤：轨道 3px + 末端 stop indicator 圆点；AM 皮肤为 2px 纯细线。
@@ -225,9 +224,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   /// 轨道膨胀动画：0 = 常态细轨道，1 = 拖动态粗轨道
   late final AnimationController _expand;
 
-  /// 已播放段上色动画：1 = activeColor（播放中/拖动中），0 = inactiveColor
-  late final AnimationController _tint;
-
   /// 波幅系数：1 = 完整起伏，0 = 直线。暂停/拖动时 250ms 收敛成直线。
   /// 这是瞬态动画（只在状态切换的 250ms 内跑 Ticker），不违反 §10 的常驻限帧。
   late final AnimationController _waveAmp;
@@ -330,11 +326,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
       vsync: this,
       duration: const Duration(milliseconds: 180),
     );
-    _tint = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-      value: widget.isPlaying ? 1 : 0,
-    );
     _displayMs = widget.position.inMilliseconds;
     _progressBaseMs = _displayMs;
     _progressBaseAtMs = _nowMs();
@@ -372,9 +363,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
         oldWidget.isPlaying != widget.isPlaying ||
         oldWidget.duration != widget.duration) {
       _rebase();
-    }
-    if (oldWidget.isPlaying != widget.isPlaying) {
-      _syncTint();
     }
     // 起波的三个输入（播放中 / MD3 皮肤 / 波浪开关）任一变化都要重算：
     // 只在 isPlaying 变化时同步的话，播放中切开关会一直停在旧形态。
@@ -448,21 +436,11 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     _tapClock.stop();
     _unbindDriver();
     _expand.dispose();
-    _tint.dispose();
     _waveAmp.dispose();
     _wavePhase.dispose();
     _frame.dispose();
     _dragFraction.dispose();
     super.dispose();
-  }
-
-  /// 已播放段是否上色：播放中，或正在拖动（拖动会先 pause，但此时仍要看清落点）
-  void _syncTint() {
-    if (widget.isPlaying || _dragging) {
-      _tint.forward();
-    } else {
-      _tint.reverse();
-    }
   }
 
   /// 单调时钟（毫秒）：生产读共享节拍的屏幕帧时钟，进度与波浪都和刷新同步；
@@ -642,10 +620,10 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   double _fractionFromDx(double dx) =>
       _trackWidth <= 0 ? 0 : (dx / _trackWidth).clamp(0.0, 1.0);
 
-  /// 进入「调节态」：落位比例、膨胀轨道，并把褪色/波浪/自驱动三处帧来源收口。
+  /// 进入「调节态」：落位比例、膨胀轨道，并把波浪/自驱动两处帧来源收口。
   ///
   /// 触屏（[_startDrag]）与 TV 方向键（[TvSeekStepper.onBegin]）共用这一个入口：
-  /// 限帧的绑定/解绑一律经 `_syncTint` / `_syncWave` / `_syncTicker` 收口，不因为
+  /// 限帧的绑定/解绑一律经 `_syncWave` / `_syncTicker` 收口，不因为
   /// 多了一个驱动源就多出一条路径（AGENTS.md §10）。
   void _enterAdjust(double startFraction, {required bool previewing}) {
     _dragFraction.value = startFraction;
@@ -654,7 +632,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
       _previewing = previewing;
     });
     _expand.forward();
-    _syncTint();
     _syncWave();
     _syncTicker();
   }
@@ -707,14 +684,13 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     _endDrag();
   }
 
-  /// 退出按下态：轨道收细、褪色、恢复自驱动，不改展示位置。
+  /// 退出按下态：轨道收细、恢复自驱动，不改展示位置。
   void _releasePress() {
     setState(() {
       _dragging = false;
       _previewing = false;
     });
     _expand.reverse();
-    _syncTint();
     _syncWave();
     _syncTicker();
   }
@@ -812,7 +788,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
               child: AnimatedBuilder(
                 animation: Listenable.merge([
                   _expand,
-                  _tint,
                   _frame,
                   _dragFraction,
                   _waveAmp,
@@ -822,12 +797,6 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
                   final fraction = _fraction;
                   final elapsed = _durationAt(fraction);
                   final remaining = widget.duration - elapsed;
-                  final trackColor =
-                      Color.lerp(
-                        widget.inactiveColor,
-                        widget.activeColor,
-                        Curves.easeOut.transform(_tint.value),
-                      )!;
                   final totalMs = widget.duration.inMilliseconds;
                   // showRemaining：静止态右侧给总时长，按下/拖动才切成「−剩余」
                   final rightLabel =
@@ -875,7 +844,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
                             painter: _SeekBarPainter(
                               fraction: fraction,
                               expandT: Curves.easeOut.transform(_expand.value),
-                              trackColor: trackColor,
+                              trackColor: widget.activeColor,
                               inactiveColor: widget.inactiveColor,
                               climaxColor: widget.activeColor.withValues(
                                 alpha: 0.45,
@@ -1044,7 +1013,7 @@ class _SeekBarPainter extends CustomPainter {
   final double fraction;
   final double expandT;
 
-  /// 已播放段颜色（播放中为强调色，暂停时已褪成 [inactiveColor]）
+  /// 已播放段颜色（强调色，暂停时也保留）
   final Color trackColor;
   final Color inactiveColor;
   final Color climaxColor;
@@ -1194,7 +1163,7 @@ class _SeekBarPainter extends CustomPainter {
     }
 
     // 3. 已播放段：播放中沿同一条正弦曲线起伏（暂停/拖动时 amp→0 收敛为
-    //    直线）；颜色仍由 trackColor 决定（暂停时与未播放段同色）。
+    //    直线）；暂停时颜色保留。
     //    两端 14px 窗口内把波幅收拢为 0，让波形平滑接回轨道中线，
     //    与 remainStart 后的间隙衔接不出现折角。
     final activePaint = Paint()..color = trackColor;

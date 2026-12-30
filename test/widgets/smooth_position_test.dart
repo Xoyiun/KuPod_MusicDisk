@@ -156,4 +156,51 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('波浪左端固定在中線與軌道起點，不隨相位跳動', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: PlayerSeekBar(
+            position: Duration(seconds: 120),
+            duration: _total,
+            isPlaying: true,
+            md3Style: true,
+            activeColor: Colors.blue,
+            inactiveColor: Colors.grey,
+            labelColor: Colors.black,
+          ),
+        ),
+      ),
+    );
+    final painted = find
+        .descendant(
+          of: find.byType(PlayerSeekBar),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
+    final starts = <Offset>{};
+    final middles = <double>{};
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (i < 10) continue; // 等波幅展開
+      expect(
+        tester.renderObject(painted),
+        paints
+          ..something((method, args) {
+            if (method != #drawPath) return false;
+            final metric = (args.first as ui.Path).computeMetrics().first;
+            final stroke = (args[1] as Paint).strokeWidth;
+            final start = metric.getTangentForOffset(0)!.position;
+            starts.add(start);
+            expect(start.dx, stroke / 2, reason: '圓頭左緣要落在 0');
+            middles.add(metric.getTangentForOffset(100)!.position.dy);
+            return true;
+          }),
+      );
+    }
+    expect(starts, hasLength(1));
+    expect(middles.length, greaterThan(5), reason: '中段仍要起伏');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

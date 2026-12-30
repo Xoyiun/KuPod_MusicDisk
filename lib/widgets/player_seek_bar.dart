@@ -1116,6 +1116,15 @@ class _SeekBarPainter extends CustomPainter {
     // 总波幅：非 MD3 皮肤或暂停/拖动收敛后为 0（一切退回直线现状）
     final amp = md3Style ? _waveAmplitude * waveT : 0.0;
 
+    // 波形两端各用 14px 收拢到中线：左端从圆头圆心 r 起，不收拢的话会以任意
+    // 相位开头，流动时左端上下跳，像被切掉一截。
+    double waveY(double x) {
+      final edge = math.min(x - r, fx - x);
+      final taper = (edge / _taperLength).clamp(0.0, 1.0);
+      return cy +
+          amp * taper * math.sin((x / _waveLength + phase) * 2 * math.pi);
+    }
+
     // 1. 剩余段：只画播放点之后的部分
     if (remainStart < w) {
       canvas.drawRRect(
@@ -1139,10 +1148,7 @@ class _SeekBarPainter extends CustomPainter {
           final path = Path();
           bool first = true;
           for (double x = xa; x <= xb; x += 2) {
-            final waveOn = ((fx - x) / _taperLength).clamp(0.0, 1.0);
-            final y =
-                cy +
-                amp * waveOn * math.sin((x / _waveLength + phase) * 2 * math.pi);
+            final y = waveY(x);
             if (first) {
               path.moveTo(x, y);
               first = false;
@@ -1189,7 +1195,7 @@ class _SeekBarPainter extends CustomPainter {
 
     // 3. 已播放段：播放中沿同一条正弦曲线起伏（暂停/拖动时 amp→0 收敛为
     //    直线）；颜色仍由 trackColor 决定（暂停时与未播放段同色）。
-    //    末端 14px 窗口内把波幅收拢为 0，让波形平滑接回轨道中线，
+    //    两端 14px 窗口内把波幅收拢为 0，让波形平滑接回轨道中线，
     //    与 remainStart 后的间隙衔接不出现折角。
     final activePaint = Paint()..color = trackColor;
     if (amp < 0.2 || fx < trackH * 2) {
@@ -1198,19 +1204,10 @@ class _SeekBarPainter extends CustomPainter {
         activePaint,
       );
     } else {
-      final path = Path();
-      bool first = true;
-      for (double x = 0; x <= fx; x += 2) {
-        final taper = ((fx - x) / _taperLength).clamp(0.0, 1.0);
-        final y =
-            cy +
-            amp * taper * math.sin((x / _waveLength + phase) * 2 * math.pi);
-        if (first) {
-          path.moveTo(x, y);
-          first = false;
-        } else {
-          path.lineTo(x, y);
-        }
+      // 从 r 起笔，圆头左缘正好落在轨道起点，与直线形态对齐。
+      final path = Path()..moveTo(r, cy);
+      for (double x = r + 2; x <= fx; x += 2) {
+        path.lineTo(x, waveY(x));
       }
       // 採樣點每 2px 一個，末端必須補到真正的播放位置，否則會每 2px 跳一格。
       path.lineTo(fx, cy);

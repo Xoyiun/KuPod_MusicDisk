@@ -3017,6 +3017,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       }, onError: (e) {});
 
       _durationSubscription = _audioService.durationStream.listen((duration) {
+        // 重新載入同一首歌（恢復播放、更換失效的網址）時，平台會先回報沒有時長。
+        // 採用的話播放條會回到起點，載入完才跳回來；與位置閘門同進退，沿用原本的。
+        if (duration == null && _positionRewindGate.armed) return;
         final changed = duration != _duration;
         _duration = duration;
         notifyListeners();

@@ -2711,14 +2711,16 @@ class _MainLayoutState extends State<_MainLayout>
                   },
                   // 沉浸（封面流横屏）恒收起；停在二级页面（及以后）时按设置项决定
                   // （「二级页面隐藏菜单底栏」，默认隐藏）。二级判定由 ResponsiveShell
-                  // 根据路由栈及详情面板上报；侧栏不受该设置影响（设置只管竖屏底栏）。
+                  // 根据路由栈及详情面板上报。
                   hideNavigation:
                       immersive ||
                       (_secondaryPageOnTop &&
                           kHideNavBarOnSecondaryPages.value),
-                  // 側欄放在一級頁裡，由二級頁直接蓋住；電視的焦點移交以側欄在頁面
-                  // 外面為前提，仍由外層擺放並在二級頁收起。
-                  railInRootPage: !isTvDevice,
+                  // 二級頁隱藏導航：側欄放在一級頁裡，由二級頁直接蓋住；關閉時側欄
+                  // 固定在頁面外側，二級頁只佔右邊。電視的焦點移交以側欄在頁面外面
+                  // 為前提，一律由外層擺放並在二級頁收起。
+                  railInRootPage:
+                      !isTvDevice && kHideNavBarOnSecondaryPages.value,
                   hideRailNavigation:
                       immersive || (isTvDevice && _secondaryPageOnTop),
                   // 手機直向：底欄放在一級頁裡，由二級頁直接蓋住。

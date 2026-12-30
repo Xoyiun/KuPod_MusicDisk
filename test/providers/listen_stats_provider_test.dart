@@ -348,133 +348,154 @@ void main() {
           },
         };
 
-    test('loadRanking：由历史聚合派生双榜 + 缓存复用（第二次不发请求）', () async {
+    Map<String, dynamic> rankResponse(
+      List<(String, int)> songs, {
+      int dataDate = 20261221,
+    }) =>
+        {
+          'status': 1,
+          'error_code': 0,
+          'data': {
+            'data_date': dataDate,
+            'servertime': 1800000000,
+            'lists': [
+              for (final (hash, count) in songs)
+                {'hash': hash, 'filename': '歌手 - $hash', 'count': count},
+            ],
+          },
+        };
+
+    test('loadRanking：请求时光机榜单 + 缓存复用（第二次不发请求）', () async {
       final provider = ListenStatsProvider();
       addTearDown(provider.dispose);
 
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      adapter.historyResponses = [
-        {
-          'status': 1,
-          'data': {
-            'songs': [
-              historyItem('h1', name: '歌一', artist: '歌手A', pc: 5, ot: now - 3600),
-              historyItem('h2', name: '歌二', artist: '歌手B', pc: 9, ot: now - 7200),
-            ],
-          },
-        },
-      ];
+      adapter.rankResponses['0'] = rankResponse([('h2', 9), ('h1', 5)]);
       await provider.loadRanking(0);
 
-      expect(adapter.historyQueries, isNotEmpty);
-      // 全部累计按 pc 降序（歌二 9 > 歌一 5）
-      expect(provider.rankingSongs(1), hasLength(2));
-      expect(provider.rankingSongs(1).first.song.id, 'h2');
-      expect(provider.rankingSongs(1).first.playCount, 9);
-      // 两条都在一周内 → 周榜同集合
-      expect(provider.rankingSongs(0), hasLength(2));
+      expect(adapter.rankQueries.map((q) => q['type']), ['0']);
+      expect(adapter.historyQueries, isEmpty, reason: '榜单不再由历史派生');
+      expect(adapter.youthHistoryQueries, isEmpty, reason: '榜单不再由历史派生');
+      expect(provider.rankingSongs(0).map((r) => r.song.id), ['h2', 'h1']);
+      expect(provider.rankingSongs(0).map((r) => r.playCount), [9, 5]);
+      expect(provider.rankingDataDate(0), '2026-12-21');
+      expect(provider.rankingServerTimeSec(0), 1800000000);
       expect(provider.isRankingLoaded(0), isTrue);
-      expect(provider.isRankingLoaded(1), isTrue);
       expect(provider.rankingError(0), isNull);
 
-      final queriesBefore = adapter.historyQueries.length;
       await provider.loadRanking(0);
-      expect(adapter.historyQueries, hasLength(queriesBefore), reason: '缓存复用');
+      expect(adapter.rankQueries, hasLength(1), reason: '缓存复用');
+
+      adapter.rankResponses['0'] = rankResponse([('h3', 1)]);
+      await provider.loadRanking(0, force: true);
+      expect(adapter.rankQueries, hasLength(2), reason: 'force 重新请求');
+      expect(provider.rankingSongs(0).map((r) => r.song.id), ['h3'],
+          reason: '整榜替换而非追加');
     });
 
-    test('最近一周窗口过滤：7 天前的记录只进全部累计榜', () async {
+    test('周榜与累计榜各自请求、互不影响', () async {
       final provider = ListenStatsProvider();
       addTearDown(provider.dispose);
 
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      adapter.historyResponses = [
-        {
-          'status': 1,
-          'data': {
-            'songs': [
-              historyItem('w1', name: '周歌', artist: '歌手A', pc: 3, ot: now - 100),
-              historyItem(
-                'o1',
-                name: '老歌',
-                artist: '歌手B',
-                pc: 30,
-                ot: now - 9 * 24 * 3600,
-              ),
-            ],
-          },
-        },
-      ];
-      await provider.loadRanking(0);
+      adapter.rankResponses['0'] = rankResponse([('w1', 3)]);
+      adapter.rankResponses['1'] = rankResponse([('o1', 30), ('w1', 3)]);
 
-      expect(provider.rankingSongs(0), hasLength(1));
-      expect(provider.rankingSongs(0).first.song.id, 'w1');
-      expect(provider.rankingSongs(1), hasLength(2));
-      // 全部累计按次数：老歌 30 居首
-      expect(provider.rankingSongs(1).first.song.id, 'o1');
+      await provider.loadRanking(0);
+      expect(provider.rankingSongs(0).map((r) => r.song.id), ['w1']);
+      expect(provider.isRankingLoaded(1), isFalse, reason: '只加载了周榜');
+      expect(provider.rankingSongs(1), isEmpty);
+
+      await provider.loadRanking(1);
+      expect(adapter.rankQueries.map((q) => q['type']), ['0', '1']);
+      expect(provider.rankingSongs(1).map((r) => r.song.id), ['o1', 'w1']);
+      expect(provider.rankingSongs(0).map((r) => r.song.id), ['w1']);
     });
 
-    test('同曲多条目合并：pc 取最大、ot 取最新', () async {
+    test('排行业务失败：置 error 不置 loaded（区分空与失败）', () async {
       final provider = ListenStatsProvider();
       addTearDown(provider.dispose);
 
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      adapter.historyResponses = [
-        {
-          'status': 1,
-          'data': {
-            'songs': [
-              historyItem('dup', name: '重复歌', artist: '歌手A', pc: 2, ot: now - 999999),
-              historyItem('dup', name: '重复歌', artist: '歌手A', pc: 7, ot: now - 60),
-            ],
-          },
-        },
-      ];
-      await provider.loadRanking(0);
-
-      expect(provider.rankingSongs(1), hasLength(1), reason: '同 hash 合并');
-      expect(provider.rankingSongs(1).first.playCount, 7, reason: 'pc 取最大');
-      expect(provider.rankingSongs(0), hasLength(1), reason: 'ot 取最新落在一周窗口');
-    });
-
-    test('排行翻页深度：最多 3 页，游标耗尽即停', () async {
-      final provider = ListenStatsProvider();
-      addTearDown(provider.dispose);
-
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      Map<String, dynamic> page(String id, String bp) => {
-            'status': 1,
-            'data': {
-              'songs': [historyItem(id, name: '歌$id', artist: '歌手', pc: 1, ot: now - 60)],
-              if (bp.isNotEmpty) 'bp': bp,
-            },
-          };
-      // 提供 5 页，但 provider 只应取 3 页
-      adapter.historyResponses = [
-        page('p1', 'c1'),
-        page('p2', 'c2'),
-        page('p3', 'c3'),
-        page('p4', 'c4'),
-        page('p5', ''),
-      ];
-      await provider.loadRanking(0);
-
-      expect(adapter.historyQueries, hasLength(3),
-          reason: 'rankingMaxHistoryPages=3');
-      expect(provider.rankingSongs(1), hasLength(3));
-    });
-
-    test('历史业务失败：排行置 error 不置 loaded（区分空与失败）', () async {
-      final provider = ListenStatsProvider();
-      addTearDown(provider.dispose);
-
-      adapter.historyResponses = [
-        {'status': 0, 'error_code': 20010},
-      ];
+      adapter.rankResponses['0'] = {'status': 0, 'error_code': 20010};
       await provider.loadRanking(0);
 
       expect(provider.isRankingLoaded(0), isFalse);
+      expect(provider.isLoadingRanking(0), isFalse);
       expect(provider.rankingError(0), isNotNull);
       expect(provider.rankingSongs(0), isEmpty);
+
+      // 对照：成功的空榜是 loaded 且无 error；失败后可直接重试
+      adapter.rankResponses['0'] = rankResponse([]);
+      await provider.loadRanking(0);
+      expect(provider.isRankingLoaded(0), isTrue);
+      expect(provider.rankingError(0), isNull);
+      expect(provider.rankingSongs(0), isEmpty);
+    });
+
+    test('概念版增量同步：从断点续拉，同曲合并 pc 取最大、ot 取最新', () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = ListenStatsProvider();
+      addTearDown(provider.dispose);
+
+      adapter.youthHistoryResponses = [
+        {
+          'status': 1,
+          'data': {
+            'songs': [
+              historyItem('dup', name: '重复歌', artist: 'A', pc: 7, ot: 1800000000),
+              historyItem('keep', name: '旧歌', artist: 'B', pc: 1, ot: 1800000100),
+            ],
+            'bp': 'sync-1',
+            'has_more': 0,
+          },
+        },
+        {
+          'status': 1,
+          'data': {
+            'songs': [
+              historyItem('dup', name: '重复歌', artist: 'A', pc: 2, ot: 1800000200),
+            ],
+            'bp': 'sync-2',
+            'has_more': 0,
+          },
+        },
+      ];
+      await provider.loadHistory();
+      await provider.loadHistory(force: true);
+
+      expect(adapter.youthHistoryQueries.map((q) => q['bp']), [null, 'sync-1']);
+      expect(provider.historyEntries.map((e) => e.song.id), ['dup', 'keep']);
+      expect(provider.historyEntries.first.playCount, 7, reason: 'pc 取最大');
+      expect(provider.historyEntries.first.timestampSec, 1800000200,
+          reason: 'ot 取最新');
+    });
+
+    test('概念版单次同步最多 20 页，剩余页可继续加载', () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = ListenStatsProvider();
+      addTearDown(provider.dispose);
+
+      adapter.youthHistoryResponses = [
+        for (var i = 1; i <= 25; i++)
+          {
+            'status': 1,
+            'data': {
+              'songs': [
+                historyItem('p$i', name: '歌$i', artist: 'A', ot: 1800000000 + i),
+              ],
+              'bp': 'c$i',
+              'has_more': 1,
+            },
+          },
+      ];
+      await provider.loadHistory();
+
+      expect(adapter.youthHistoryQueries, hasLength(20));
+      expect(provider.historyEntries, hasLength(20));
+      expect(provider.historyHasMore, isTrue);
+
+      await provider.loadMoreHistory();
+      expect(adapter.youthHistoryQueries, hasLength(21));
+      expect(adapter.youthHistoryQueries.last['bp'], 'c20');
+      expect(provider.historyEntries, hasLength(21));
     });
 
     test('loadHistory + loadMoreHistory：bp 游标翻页拼接', () async {
@@ -612,7 +633,7 @@ void main() {
       expect(provider.historyLoaded, isFalse);
     });
 
-    test('默认读取源：走概念版 /youth/playhistory/get，带 bp 翻页', () async {
+    test('默认读取源：走概念版 /youth/playhistory/get，一次沿 bp 拉齐所有页', () async {
       SharedPreferences.setMockInitialValues({});
       final provider = ListenStatsProvider();
       addTearDown(provider.dispose);
@@ -643,18 +664,15 @@ void main() {
       await provider.loadHistory();
 
       expect(adapter.historyQueries, isEmpty, reason: '不应命中旧接口');
-      expect(adapter.youthHistoryQueries, hasLength(1));
-      expect(adapter.youthHistoryQueries.first.containsKey('bp'), isFalse);
-      expect(provider.historyEntries.map((e) => e.song.id), ['c1']);
-      expect(provider.historyHasMore, isTrue);
-      expect(provider.historyReadSourceIsConcept, isTrue);
-
-      await provider.loadMoreHistory();
-
       expect(adapter.youthHistoryQueries, hasLength(2));
+      expect(adapter.youthHistoryQueries.first.containsKey('bp'), isFalse);
       expect(adapter.youthHistoryQueries.last['bp'], 'bp-c1');
       expect(provider.historyEntries.map((e) => e.song.id), ['c2', 'c1']);
       expect(provider.historyHasMore, isFalse, reason: 'has_more=0 停止翻页');
+      expect(provider.historyReadSourceIsConcept, isTrue);
+
+      await provider.loadMoreHistory();
+      expect(adapter.youthHistoryQueries, hasLength(2), reason: '已拉齐，不再请求');
     });
 
     test('上传通道设置不影响读取源', () async {
@@ -852,19 +870,10 @@ void main() {
   });
 }
 
-/// /user/listen + /user/history 的 Dio adapter mock。
+/// /youth/listen/rank + /user/history + /youth/playhistory/get 的 Dio adapter mock。
 class _ListenApiAdapter implements HttpClientAdapter {
-  /// /user/listen 响应体（测试可改写）
-  Map<String, dynamic> listenResponse = {
-    'status': 1,
-    'error_code': 0,
-    'data': {
-      'info': [
-        {'hash': 'hash-a', 'filename': '歌手A - 歌一', 'count': 12},
-        {'hash': 'hash-b', 'songname': '歌二', 'count': 3},
-      ],
-    },
-  };
+  /// /youth/listen/rank 按 type 返回的响应体；未设置的 type 返回空榜
+  final Map<String, Map<String, dynamic>> rankResponses = {};
 
   /// /user/history 按调用次序弹出的响应队列
   List<Map<String, dynamic>> historyResponses = [];
@@ -872,7 +881,7 @@ class _ListenApiAdapter implements HttpClientAdapter {
   /// /youth/playhistory/get 按调用次序弹出的响应队列
   List<Map<String, dynamic>> youthHistoryResponses = [];
 
-  final List<Map<String, String>> listenQueries = [];
+  final List<Map<String, String>> rankQueries = [];
   final List<Map<String, String>> historyQueries = [];
   final List<Map<String, String>> youthHistoryQueries = [];
 
@@ -883,9 +892,16 @@ class _ListenApiAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final path = options.uri.path;
-    if (path == '/user/listen') {
-      listenQueries.add(options.uri.queryParameters);
-      return _json(listenResponse);
+    if (path == '/youth/listen/rank') {
+      final query = options.uri.queryParameters;
+      rankQueries.add(query);
+      return _json(
+        rankResponses[query['type']] ??
+            const {
+              'status': 1,
+              'data': {'lists': []},
+            },
+      );
     }
     if (path == '/user/history') {
       historyQueries.add(options.uri.queryParameters);

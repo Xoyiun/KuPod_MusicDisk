@@ -364,10 +364,7 @@ class AppTheme {
         // 高度不在此配置：responsive_layout 的 NavigationBar 分支按 labelBehavior
         // 显式传 height（44/64，见其 _buildCompactLayout），主题值永远被覆盖。
         backgroundColor: colorScheme.surface,
-        // 关闭原生 NavigationIndicator：胶囊由 responsive_layout 的
-        // _CapsuleBounce 自定义绘制（外观与原一致），以支持点击后胶囊
-        // 水平超出回弹动画；背景图模式下 _CapsuleBounce 隐藏胶囊。
-        indicatorColor: Colors.transparent,
+        indicatorColor: colorScheme.secondaryContainer,
         surfaceTintColor: tintColor,
         elevation: 0,
         // 底栏文字行为：由用户设置控制（始终显示 / 仅当前页 / 始终不显示）。
@@ -400,8 +397,7 @@ class AppTheme {
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: colorScheme.surface,
-        // 关闭原生 indicator：胶囊由 _CapsuleBounce 自定义绘制（同 navigationBar）
-        indicatorColor: Colors.transparent,
+        indicatorColor: colorScheme.secondaryContainer,
         elevation: 0,
         minWidth: 80,
         minExtendedWidth: 256,

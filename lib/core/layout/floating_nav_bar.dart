@@ -279,7 +279,9 @@ class _NavItemState extends State<_NavItem>
     final cs = Theme.of(context).colorScheme;
     final Widget body = AnimatedBuilder(
       animation: _t,
-      child: widget.destination.icon,
+      child: widget.selected
+          ? widget.destination.selectedIcon ?? widget.destination.icon
+          : widget.destination.icon,
       builder: (context, icon) => widget.vertical
           ? _buildVertical(cs, icon!)
           : _buildHorizontal(cs, icon!),

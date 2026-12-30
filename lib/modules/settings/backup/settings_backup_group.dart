@@ -168,6 +168,7 @@ enum SettingsBackupGroup {
     'settings_listen_stats_recording_enabled',
   }),
   backgroundPlayback('播放', '后台播放可靠性', {
+    'settings_continuous_progress_sync',
     'settings_swipe_exit_on_task_removed',
     'settings_keepalive_notification_enabled',
     'settings_idle_keepalive_stop_minutes',

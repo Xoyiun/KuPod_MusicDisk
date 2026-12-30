@@ -1269,7 +1269,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
             _actionItem(cs, Icons.bar_chart, '時光機', () {
               AdaptiveNav.openDetail(context, (_) => const ListenRankingPage());
             }),
-            _actionItem(cs, Icons.auto_awesome, '年度回顧', () {
+            _actionItem(cs, Icons.auto_awesome, '回顧', () {
               showListeningRewind(context);
             }),
             _actionItem(cs, Icons.cloud, '云盤', () {

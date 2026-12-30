@@ -32,6 +32,8 @@ class YearReportArchiveInfo {
   final int? percent;
   final int bytes;
 
+  String get percentText => percent == null ? '比例未知' : '已下载 $percent%';
+
   int get year => int.parse(id.substring(id.length - 4));
   String get account =>
       Uri.decodeComponent(id.substring(0, id.length - '_0000'.length));
@@ -115,6 +117,21 @@ class AppBackup {
       for (final MapEntry(key: id, value: size) in bytes.entries)
         await YearReportArchiveInfo.read(dir, id, bytes: size),
     ]);
+  }
+
+  /// 删除 [dir] 里的一份年报存档。
+  ///
+  /// 下载标记最先删，报告内容最后删：中途中断时仍会列出，且不会误报已存齐。
+  static Future<void> deleteReport(Directory dir, String id) async {
+    for (final entry in [
+      File('${dir.path}/$id/$_downloadedName'),
+      File('${dir.path}/$id/$_percentName'),
+      Directory('${dir.path}/$id'),
+      _replacedDir(dir, id),
+      File('${dir.path}/$id.json'),
+    ]) {
+      if (await entry.exists()) await entry.delete(recursive: true);
+    }
   }
 
   static List<YearReportArchiveInfo> _sorted(

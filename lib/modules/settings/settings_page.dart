@@ -51,6 +51,7 @@ import '../../core/services/cache/offline_cache_policy.dart';
 import '../../core/services/cache/offline_cache_store.dart';
 import '../../core/services/listen_report_service.dart';
 import 'offline_cache_songs_page.dart';
+import 'year_report_archives_page.dart';
 import '../../core/services/listen_stats_record_service.dart';
 import '../../core/services/play_history_sync_service.dart';
 import '../../core/services/lyricon_provider_service.dart';
@@ -8519,6 +8520,8 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         _buildGroupLabel('离线缓存', colorScheme),
         ..._buildOfflineCacheControls(colorScheme),
+        // search-item: 酷狗官方年报 | 年度报告 年报 官方年报 回顾 删除
+        const YearReportArchivesTile(),
         _buildGroupLabel('存储维护', colorScheme),
         // search: 缓存 清除
         ListTile(

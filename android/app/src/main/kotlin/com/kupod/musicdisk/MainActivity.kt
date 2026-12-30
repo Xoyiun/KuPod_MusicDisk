@@ -1395,7 +1395,7 @@ class MainActivity : FlutterActivity() {
         // headless 引擎（那里没有查看器界面），故只在这里注册一次。
         ImageSaverPlugin(this).register(flutterEngine)
         YearReportView.register(flutterEngine)
-        YearReportDownloads.register(flutterEngine)
+        YearReportDownloads.register(applicationContext, flutterEngine)
 
         // 注册桌面小组件 MethodChannel：Flutter 侧推送播放状态到 AppWidget
         HomeWidgetChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)

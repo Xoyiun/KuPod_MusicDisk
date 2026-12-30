@@ -134,6 +134,35 @@ void main() {
     );
   });
 
+  testWidgets('在通知上暂停：面板可以继续；停止则回到选择', (tester) async {
+    await tapReport(tester);
+    await tap(tester, 'year_report_foreground');
+    await native(tester, 'progress', {'done': 3, 'total': 12});
+    await native(tester, 'paused', {});
+    expect(find.text('已暂停，已下载 3 / 12'), findsOneWidget);
+    await tap(tester, 'year_report_resume');
+    expect(find.text('正在准备…'), findsOneWidget);
+    expect(calls, ['start', 'start']);
+
+    await native(tester, 'progress', {'done': 5, 'total': 12});
+    await native(tester, 'stopped', {});
+    expect(
+      find.byKey(const ValueKey<String>('year_report_background')),
+      findsOneWidget,
+    );
+    expect(KugouYearReportDownloader.instance.isRunning(report), isFalse);
+    expect(opened, isNull);
+  });
+
+  testWidgets('界面重建后收到进度，视为仍在下载而不重复询问', (tester) async {
+    await tester.pumpWidget(const SizedBox());
+    KugouYearReportDownloader.instance;
+    await native(tester, 'progress', {'done': 3, 'total': 12});
+    await tapReport(tester);
+    expect(opened, isTrue);
+    expect(calls, isEmpty);
+  });
+
   testWidgets('网页取不到只能重试；少数失败可以重试或直接打开', (tester) async {
     await tapReport(tester);
     await tap(tester, 'year_report_foreground');

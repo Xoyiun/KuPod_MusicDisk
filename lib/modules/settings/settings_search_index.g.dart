@@ -270,6 +270,7 @@ const List<({String label, String category, String subpage, String aliases})>
   (label: '本地数据接口', category: '本地服务与数据', subpage: '', aliases: '接口 本地服务器 api 在线音乐'),
   (label: '离线固化数据', category: '本地服务与数据', subpage: '', aliases: '离线 歌曲 管理 下载 固化'),
   (label: '临时歌曲缓存', category: '本地服务与数据', subpage: '', aliases: '离线 歌曲 管理 缓存 清理'),
+  (label: '酷狗官方年报', category: '本地服务与数据', subpage: '', aliases: '年度报告 年报 官方年报 回顾 删除'),
   (label: '清除缓存', category: '本地服务与数据', subpage: '', aliases: '缓存 清除'),
   (label: '数据迁移（修复数据混乱）', category: '本地服务与数据', subpage: '', aliases: '迁移 数据 修复'),
   (label: '本地服务与数据', category: '本地服务与数据', subpage: '', aliases: '缓存与数据 缓存 数据 本地服务 本地数据接口 数据迁移 清除缓存 端口'),

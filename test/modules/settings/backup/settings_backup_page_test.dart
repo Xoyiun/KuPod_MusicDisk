@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kupod_musicdisk/data/db/listen_stats_db.dart';
 import 'package:kupod_musicdisk/modules/settings/backup/app_backup.dart';
@@ -104,7 +105,7 @@ void main() {
       const MaterialApp(home: SettingsBackupPage.export(categories: [])),
     );
     // 真实的文件与数据库读取要在 runAsync 里推进，出现结果就停。
-    for (var i = 0; i < 100 && find.text('1 条').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 1000 && find.text('1 条').evaluate().isEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
@@ -162,7 +163,7 @@ void main() {
         home: SettingsBackupPage.import(categories: const [], backup: backup),
       ),
     );
-    for (var i = 0; i < 100 && find.text('2026 年').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 1000 && find.text('2026 年').evaluate().isEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
@@ -220,6 +221,130 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('2026 年（'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(backup.dispose);
+    PathProviderPlatform.instance = paths;
+    dir.deleteSync(recursive: true);
+  });
+
+  testWidgets('正在下载的年份不能导入，下载结束后恢复；导入时独占存档', (tester) async {
+    const channel = MethodChannel('com.kupod.musicdisk/year_report_download');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final paths = PathProviderPlatform.instance;
+    final dir = Directory.systemTemp.createTempSync('backup_page_test_');
+    PathProviderPlatform.instance = _Paths(dir.path);
+    final archive = '${dir.path}/year_reports/1_2026';
+    var active = [archive];
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return switch (call.method) {
+        'active' => active,
+        'lock' => active.isEmpty,
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const toast = MethodChannel('PonnamKarthik/fluttertoast');
+    messenger.setMockMethodCallHandler(toast, (_) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(toast, null));
+    Future<void> setActive(List<String> value) async {
+      active = value;
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          MethodCall('active', {'archivePaths': value}),
+        ),
+        (_) {},
+      );
+    }
+
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 1000 && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    }
+
+    final backup = (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      for (final path in ['source/1_2026', 'year_reports/1_2026']) {
+        File('${dir.path}/$path.json')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('{}');
+      }
+      File('${dir.path}/source/1_2026/web/a.type')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('t');
+      File('${dir.path}/source/1_2026/web/a').writeAsStringSync('a');
+      File('${dir.path}/source/1_2026/percent').writeAsStringSync('90');
+      final zip = File('${dir.path}/backup.zip');
+      await AppBackup.write(
+        target: zip,
+        prefs: await SharedPreferences.getInstance(),
+        groups: {},
+        appVersion: '1',
+        exportTime: DateTime(2026),
+        reportsDir: Directory('${dir.path}/source'),
+        reportIds: {'1_2026'},
+      );
+      return AppBackup.open(zip, staging: Directory('${dir.path}/staging'));
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsBackupPage.import(categories: const [], backup: backup),
+      ),
+    );
+    await until(() => find.text('2026 年').evaluate().isNotEmpty);
+    VoidCallback? submit() =>
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed;
+
+    expect(find.text('正在下载'), findsOneWidget);
+    await tester.tap(find.text('2026 年'));
+    await tester.pump();
+    expect(submit(), isNull);
+
+    // 下载结束：可以选，比例也更新。
+    File('$archive/percent')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('70');
+    await setActive([]);
+    await until(() => find.text('正在下载').evaluate().isEmpty);
+    expect(find.text('本机已下载 70% · 备份已下载 90%'), findsOneWidget);
+    await tester.tap(find.text('2026 年'));
+    await tester.pump();
+    expect(submit(), isNotNull);
+
+    // 确认期间又开始下载：原生端拒绝，不写入任何内容。
+    Future<void> import() async {
+      await tester.tap(find.widgetWithText(FilledButton, '导入所选内容'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('导入').last);
+    }
+
+    active = [archive];
+    await import();
+    await until(() => find.text('正在下载').evaluate().isNotEmpty);
+    expect(File('$archive/web/a').existsSync(), isFalse);
+    expect(calls, isNot(contains('unlock')));
+
+    await setActive([]);
+    await until(() => find.text('正在下载').evaluate().isEmpty);
+    await tester.pumpAndSettle();
+    expect(submit(), isNull);
+    await tester.tap(find.text('2026 年'));
+    await tester.pump();
+    await import();
+    await until(() => calls.contains('unlock'));
+    expect(File('$archive/web/a').existsSync(), isTrue);
+    expect(calls.where((c) => c == 'lock' || c == 'unlock'), [
+      'lock',
+      'lock',
+      'unlock',
+    ]);
+    await tester.pump(const Duration(seconds: 10));
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(backup.dispose);
     PathProviderPlatform.instance = paths;

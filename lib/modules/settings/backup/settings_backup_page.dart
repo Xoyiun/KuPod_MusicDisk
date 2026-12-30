@@ -22,6 +22,7 @@ import '../../../widgets/glass/glass_dialog.dart';
 import '../../../widgets/scroll_aware_app_bar.dart';
 import '../../../widgets/tv_dropdown_menu.dart';
 import '../../user/listening_rewind/kugou_year_report.dart';
+import '../../user/listening_rewind/kugou_year_report_download.dart';
 import '../settings_group_heading.dart';
 import '../settings_navigation.dart';
 import 'app_backup.dart';
@@ -113,6 +114,10 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
 
   /// 导入时用来对照的本机年报。
   Map<String, YearReportArchiveInfo> _localReports = const {};
+
+  /// 导入时正在下载的年报，不能同时写入同一份存档。
+  final _downloader = KugouYearReportDownloader.instance;
+  Set<String> _downloading = const {};
   bool _records = false;
   final Set<String> _reports = {};
 
@@ -139,10 +144,12 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
   void initState() {
     super.initState();
     if (!_resetting) unawaited(_loadRewind());
+    if (_importing) _downloader.active.addListener(_onDownloadsChanged);
   }
 
   @override
   void dispose() {
+    _downloader.active.removeListener(_onDownloadsChanged);
     unawaited(widget.backup?.dispose());
     super.dispose();
   }
@@ -151,6 +158,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     try {
       final reportsDir = await KugouYearReportStore.defaultDirectory();
       final backup = widget.backup;
+      if (backup != null) await _downloader.refreshActive();
       final local = await AppBackup.localReports(reportsDir);
       final records =
           backup?.records?.length ??
@@ -160,9 +168,12 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
         _localReports = {for (final report in local) report.id: report};
         _rewind = (records: records, reports: backup?.reports ?? local);
         _records = records > 0;
+        if (_importing) _downloading = _activeReports(reportsDir);
         _reports.addAll([
           for (final report in _rewind!.reports)
-            if (!_importing || _worthImporting(report)) report.id,
+            if (!_importing ||
+                !_downloading.contains(report.id) && _worthImporting(report))
+              report.id,
         ]);
       });
     } catch (error) {
@@ -171,16 +182,37 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     }
   }
 
+  Set<String> _activeReports(Directory reportsDir) => {
+    for (final id in _reportIds)
+      if (_downloader.active.value.contains('${reportsDir.path}/$id')) id,
+  };
+
+  /// 有年报开始或结束下载：更新能不能选，以及本机的比例。
+  Future<void> _onDownloadsChanged() async {
+    final reportsDir = await KugouYearReportStore.defaultDirectory();
+    final local = await AppBackup.localReports(reportsDir);
+    // 还没读完时，读取流程会自己取得最新状态。
+    if (!mounted || _rewind == null) return;
+    setState(() {
+      _localReports = {for (final report in local) report.id: report};
+      _downloading = _activeReports(reportsDir);
+      _reports.removeAll(_downloading);
+    });
+  }
+
   bool get _hasSelection =>
       _selected.isNotEmpty || _records || _reports.isNotEmpty;
 
   Iterable<String> get _reportIds =>
       _rewind?.reports.map((report) => report.id) ?? const [];
 
+  Set<String> get _selectableReports =>
+      _reportIds.where((id) => !_downloading.contains(id)).toSet();
+
   bool get _allSelected =>
       _selected.length == _available.length &&
       (_records || (_rewind?.records ?? 0) == 0) &&
-      _reports.length == _reportIds.length;
+      _reports.length == _selectableReports.length;
 
   void _toggleAll() {
     final select = !_allSelected;
@@ -189,7 +221,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       if (select) _selected.addAll(_available);
       _records = select && (_rewind?.records ?? 0) > 0;
       _reports.clear();
-      if (select) _reports.addAll(_reportIds);
+      if (select) _reports.addAll(_selectableReports);
     });
   }
 
@@ -302,11 +334,24 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     final backup = widget.backup!;
     final done = <String>[];
     if (_reports.isNotEmpty) {
-      final count = await backup.restoreReports(
-        await KugouYearReportStore.defaultDirectory(),
-        _reports,
-        overwrite: _reports.where(_overwrites).toSet(),
+      final reportsDir = await KugouYearReportStore.defaultDirectory();
+      final ids = {..._reports};
+      final overwrite = ids.where(_overwrites).toSet();
+      var count = 0;
+      final available = await _downloader.runExclusive(
+        [for (final id in ids) '${reportsDir.path}/$id'],
+        () async => count = await backup.restoreReports(
+          reportsDir,
+          ids,
+          overwrite: overwrite,
+        ),
       );
+      if (!available) {
+        // 还没写入任何内容，留在本页让用户重新选择。
+        await _downloader.refreshActive();
+        showToast('有年报正在下载，请等下载完成后再导入', long: true);
+        return;
+      }
       done.add(count == 0 ? '年报没有缺少的内容' : '更新 $count 份年报');
     }
     if (_records) {
@@ -450,6 +495,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       return items;
     }
     final reports = rewind.reports;
+    final selectable = _selectableReports;
     items.addAll([
       SettingsGroupHeading('回顾', first: items.isEmpty),
       _checkRow(
@@ -471,29 +517,33 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
         icon: Icons.auto_stories_outlined,
         value: _reports.isEmpty
             ? false
-            : _reports.length == reports.length
+            : _reports.length == selectable.length
             ? true
             : null,
-        onChanged: reports.isEmpty
+        onChanged: selectable.isEmpty
             ? null
             : () => setState(() {
-                final select = _reports.length != reports.length;
+                final select = _reports.length != selectable.length;
                 _reports.clear();
-                if (select) _reports.addAll(_reportIds);
+                if (select) _reports.addAll(selectable);
               }),
       ),
       for (final report in reports)
         _checkRow(
           title: _reportTitle(report),
-          action: _localReports.containsKey(report.id) && _importing
+          action: _downloading.contains(report.id)
+              ? const Text('正在下载', textAlign: TextAlign.center)
+              : _localReports.containsKey(report.id) && _importing
               ? _reportMode(report)
               : null,
           subtitle: _reportStatus(report),
           indent: true,
           value: _reports.contains(report.id),
-          onChanged: () => setState(() {
-            if (!_reports.remove(report.id)) _reports.add(report.id);
-          }),
+          onChanged: _downloading.contains(report.id)
+              ? null
+              : () => setState(() {
+                  if (!_reports.remove(report.id)) _reports.add(report.id);
+                }),
         ),
       _note(
         _importing
@@ -568,14 +618,12 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
 
   /// 导入时并列本机与备份的下载比例，导出时显示本机的比例与大小。
   String _reportStatus(YearReportArchiveInfo report) {
-    String percent(YearReportArchiveInfo info) =>
-        info.percent == null ? '比例未知' : '已下载 ${info.percent}%';
     if (!_importing) {
       final megabytes = (report.bytes / (1024 * 1024)).toStringAsFixed(1);
-      return '${percent(report)} · $megabytes MB';
+      return '${report.percentText} · $megabytes MB';
     }
     final local = _localReports[report.id];
-    return '本机${local == null ? '没有' : percent(local)} · 备份${percent(report)}';
+    return '本机${local == null ? '没有' : local.percentText} · 备份${report.percentText}';
   }
 
   Widget _note(String text) => Padding(
@@ -610,6 +658,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
         subtitle: subtitle == null ? null : Text(subtitle),
         contentPadding: EdgeInsets.only(left: left, right: AppSpacing.sm),
         dense: indent,
+        enabled: onChanged != null,
         onTap: onChanged,
       );
       return Row(

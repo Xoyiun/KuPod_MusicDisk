@@ -18,6 +18,7 @@ class KugouYearReportProgress {
     this.total = 0,
     this.finished = false,
     this.failed = 0,
+    this.paused = false,
   });
 
   final int done;
@@ -26,6 +27,9 @@ class KugouYearReportProgress {
 
   /// 没下载成功的数量；连网页都取不到时为 null。
   final int? failed;
+
+  /// 在通知上暂停了，可以继续。
+  final bool paused;
 
   int get percent {
     if (finished && failed == 0) return 100;
@@ -38,14 +42,30 @@ class KugouYearReportDownloader {
   KugouYearReportDownloader._() {
     _channel.setMethodCallHandler((call) async {
       final values = call.arguments as Map;
+      if (call.method == 'active') {
+        _active.value = _pathsOf(values['archivePaths']);
+        return;
+      }
       final path = values['archivePath'] as String;
       final progress = _progressOf(path);
       switch (call.method) {
         case 'progress':
+          // 界面重建后，原生端的下载仍在进行；已按下停止的除外。
+          if (!_stopping.contains(path)) _running.add(path);
           progress.value = KugouYearReportProgress(
             done: values['done'] as int,
             total: values['total'] as int,
           );
+        case 'paused':
+          _running.remove(path);
+          progress.value = KugouYearReportProgress(
+            done: progress.value.done,
+            total: progress.value.total,
+            paused: true,
+          );
+        case 'stopped':
+          _running.remove(path);
+          progress.value = const KugouYearReportProgress();
         case 'finished':
           _running.remove(path);
           progress.value = KugouYearReportProgress(
@@ -67,6 +87,60 @@ class KugouYearReportDownloader {
   final _progress = <String, ValueNotifier<KugouYearReportProgress>>{};
   final _running = <String>{};
 
+  /// 已要求停止、原生端还没处理；这时送达的进度是停止前的。
+  final _stopping = <String>{};
+  final _active = ValueNotifier<Set<String>>(const {});
+
+  /// 还在写入的存档路径；按下停止后，要等手上的素材写完才会移除。
+  ValueListenable<Set<String>> get active => _active;
+
+  static Set<String> _pathsOf(Object? paths) =>
+      (paths as List?)?.cast<String>().toSet() ?? const {};
+
+  /// 向原生端读取目前的 [active]，之后的变化会自动更新。
+  Future<void> refreshActive() async {
+    try {
+      _active.value = _pathsOf(await _channel.invokeMethod<Object>('active'));
+    } on MissingPluginException {
+      // 只有 Android 有年报下载。
+    }
+  }
+
+  /// 独占 [archivePaths] 执行 [action]，期间这些年报不会开始下载。
+  ///
+  /// 其中有任何一份还在写入时不执行，返回 false。存档内容会改变，
+  /// 所以之前的下载进度不再适用，一并归零，改以磁盘上的记录为准。
+  Future<bool> runExclusive(
+    Iterable<String> archivePaths,
+    Future<void> Function() action,
+  ) async {
+    final arguments = {'archivePaths': archivePaths.toList()};
+    Future<void> run() async {
+      try {
+        await action();
+      } finally {
+        for (final path in archivePaths) {
+          _progress[path]?.value = const KugouYearReportProgress();
+        }
+      }
+    }
+
+    try {
+      if (await _channel.invokeMethod<bool>('lock', arguments) != true) {
+        return false;
+      }
+    } on MissingPluginException {
+      await run();
+      return true;
+    }
+    try {
+      await run();
+    } finally {
+      await _channel.invokeMethod<void>('unlock', arguments);
+    }
+    return true;
+  }
+
   /// 已经选过下载、还没下载完。
   bool isRunning(KugouYearReportDocument report) =>
       _running.contains(report.archivePath);
@@ -80,11 +154,12 @@ class KugouYearReportDownloader {
 
   /// 开始或继续下载；已在下载时沿用原来的。
   Future<void> start(KugouYearReportDocument report) async {
+    // 先标记为下载中再归零，监听者才不会误以为已经停止。
+    _running.add(report.archivePath);
     final progress = _progressOf(report.archivePath);
-    if (progress.value.finished) {
+    if (progress.value.finished || progress.value.paused) {
       progress.value = const KugouYearReportProgress();
     }
-    _running.add(report.archivePath);
     await _channel.invokeMethod<void>('start', {
       'url': report.url,
       'dataPath': report.dataPath,
@@ -92,12 +167,15 @@ class KugouYearReportDownloader {
     });
   }
 
-  Future<void> stop(KugouYearReportDocument report) async {
-    _running.remove(report.archivePath);
-    await _channel.invokeMethod<void>('stop', {
-      'archivePath': report.archivePath,
-    });
-    _progressOf(report.archivePath).value = const KugouYearReportProgress();
+  Future<void> stop(String archivePath) async {
+    _running.remove(archivePath);
+    _stopping.add(archivePath);
+    try {
+      await _channel.invokeMethod<void>('stop', {'archivePath': archivePath});
+    } finally {
+      _stopping.remove(archivePath);
+    }
+    _progressOf(archivePath).value = const KugouYearReportProgress();
   }
 }
 
@@ -149,7 +227,9 @@ class _KugouYearReportDownloadSheetState
   @override
   void dispose() {
     _progress.removeListener(_onProgress);
-    if (_foreground && !_opening) unawaited(_downloader.stop(widget.report));
+    if (_foreground && !_opening) {
+      unawaited(_downloader.stop(widget.report.archivePath));
+    }
     super.dispose();
   }
 
@@ -157,7 +237,13 @@ class _KugouYearReportDownloadSheetState
     if (!_foreground) return;
     final progress = _progress.value;
     if (progress.finished && progress.failed == 0) return _open();
-    setState(() {});
+    setState(() {
+      // 在通知上按了停止：回到选择下载方式。
+      _foreground =
+          progress.finished ||
+          progress.paused ||
+          _downloader.isRunning(widget.report);
+    });
   }
 
   void _open() {
@@ -218,7 +304,7 @@ class _KugouYearReportDownloadSheetState
                       key: 'year_report_background',
                       icon: Icons.play_circle_outline,
                       title: '后台下载',
-                      subtitle: '直接打开，边看边下载',
+                      subtitle: '直接打开，边看边下载；进度显示在通知，可以暂停或停止',
                       onTap: _downloadBehind,
                     ),
                   ],
@@ -248,10 +334,17 @@ class _KugouYearReportDownloadSheetState
   );
 
   List<Widget> _buildProgress(ThemeData theme) {
-    final KugouYearReportProgress(:done, :total, :finished, :failed) =
-        _progress.value;
+    final KugouYearReportProgress(
+      :done,
+      :total,
+      :finished,
+      :failed,
+      :paused,
+    ) = _progress.value;
     final String status;
-    if (!finished) {
+    if (paused) {
+      status = total == 0 ? '已暂停' : '已暂停，已下载 $done / $total';
+    } else if (!finished) {
       status = total == 0 ? '正在准备…' : '已下载 $done / $total';
     } else if (failed == null) {
       status = '下载失败，请检查网络后重试';
@@ -267,7 +360,9 @@ class _KugouYearReportDownloadSheetState
       ),
       const SizedBox(height: 16),
       if (!finished) ...[
-        LinearProgressIndicator(value: total == 0 ? null : done / total),
+        LinearProgressIndicator(
+          value: total > 0 ? done / total : (paused ? 0 : null),
+        ),
         const SizedBox(height: 20),
       ],
       Row(
@@ -293,7 +388,13 @@ class _KugouYearReportDownloadSheetState
                 child: const Text('直接打开'),
               ),
             ],
-          ] else
+          ] else if (paused)
+            FilledButton.tonal(
+              key: const ValueKey<String>('year_report_resume'),
+              onPressed: _downloadHere,
+              child: const Text('继续'),
+            )
+          else
             FilledButton.tonal(
               key: const ValueKey<String>('year_report_to_background'),
               onPressed: _open,

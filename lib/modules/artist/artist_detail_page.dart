@@ -19,7 +19,9 @@ import '../../data/models/song.dart';
 import '../../providers/blacklist_provider.dart';
 import '../../providers/kugou_provider.dart';
 import '../../providers/player_provider.dart';
+import '../../providers/playlist_collection_notifier.dart';
 import '../../providers/theme_provider.dart';
+import '../../services/kugou_api/followed_artists.dart';
 import '../../services/kugou_api/kugou_api_client.dart';
 import '../../services/kugou_api/kugou_models.dart';
 import '../../widgets/glass/glass_controls.dart';
@@ -89,6 +91,12 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
   String? _error;
   bool _isFollowing = false;
   bool _isFollowLoading = false;
+
+  /// 关注状态已由关注列表或用户操作确认；确认后不再被详情接口（可能是缓存）覆盖。
+  bool _followConfirmed = false;
+
+  /// 进页时的关注状态查询。点按钮前先等它，避免对已关注的歌手重复关注。
+  Future<void>? _followStatusCheck;
   /// 「屏蔽歌手」切换进行中（防重复提交；ensureFullyLoaded + 增删两段）。
   bool _isBlacklistToggling = false;
   String? _description;
@@ -305,11 +313,14 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
   void initState() {
     super.initState();
     // 先用传入的初始关注状态（从收藏列表进入时为 true），
-    // _fetchArtistSongs 获取到详情后会用接口返回值覆盖
+    // 随后由 _loadFollowStatus 按关注列表校正
     _isFollowing = widget.initialIsFollowed;
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchArtistSongs();
+      if (KugouApiClient().isLoggedIn) {
+        _followStatusCheck = _loadFollowStatus();
+      }
       // 预加载歌手黑名单（登录后）：顶栏「屏蔽歌手」按钮的状态判定
       // 需要全量歌手黑名单；常规只有一次 500/页请求，Provider 去重并发。
       if (KugouApiClient().isLoggedIn) {
@@ -562,7 +573,9 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
         _albumCount = detail.albumCount;
         // 只有接口明确返回了关注状态字段时才覆盖初始值，
         // 否则保留从入口传入的 initialIsFollowed
-        if (detail.hasFollowStatus) {
+        if (detail.hasFollowStatus &&
+            !_followConfirmed &&
+            !_isFollowLoading) {
           _isFollowing = detail.isFollowed;
         }
       });
@@ -842,6 +855,24 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     return url.replaceFirst('http://', 'https://');
   }
 
+  /// 用关注列表确认当前是否已关注。
+  ///
+  /// 歌手详情接口不保证返回关注字段，而从搜索、播放页等入口进来时没有初始状态，
+  /// 只靠详情会让已关注的歌手显示成未关注。查询失败时保留现有状态。
+  Future<void> _loadFollowStatus() async {
+    try {
+      final result = await KugouApiClient().getAllUserFollow(noCache: true);
+      final followed = isArtistInFollowList(result, widget.artistId);
+      if (!mounted || followed == null) return;
+      setState(() {
+        _isFollowing = followed;
+        _followConfirmed = true;
+      });
+    } catch (e) {
+      debugPrint('[ArtistFollow] 查询关注状态失败: $e');
+    }
+  }
+
   /// 关注/取消关注歌手
   Future<void> _toggleFollow() async {
     if (_isFollowLoading) return;
@@ -852,18 +883,27 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
       return;
     }
 
+    // 提前取出：请求期间用户可能已返回，成功后仍要通知收藏页刷新
+    final collectionNotifier = context.read<PlaylistCollectionNotifier>();
+    final wasFollowing = _isFollowing;
     setState(() => _isFollowLoading = true);
 
-    final wasFollowing = _isFollowing;
+    await _followStatusCheck;
+    // 等待期间返回上一页不丢弃这次操作，请求照发，只是不再更新界面
+    if (mounted && _isFollowing != wasFollowing) {
+      // 真实状态已经是用户想要的结果，不必再发请求
+      setState(() => _isFollowLoading = false);
+      showToast(_isFollowing ? '已关注' : '已取消关注');
+      return;
+    }
+
     // 乐观更新：先切换 UI 状态
-    setState(() => _isFollowing = !wasFollowing);
+    if (mounted) setState(() => _isFollowing = !wasFollowing);
 
     try {
       final result = wasFollowing
           ? await api.unfollowArtist(widget.artistId)
           : await api.followArtist(widget.artistId);
-
-      if (!mounted) return;
 
       // 检查 API 返回是否成功
       // result 为 null（网络错误），或 status/error_code 表示失败时，回滚
@@ -873,6 +913,9 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
           (status != null && status != 1) ||
           (errCode != null && errCode != 0);
 
+      if (!isFailed) collectionNotifier.notifyChanged();
+      if (!mounted) return;
+
       if (isFailed) {
         // 失败，回滚
         setState(() => _isFollowing = wasFollowing);
@@ -881,6 +924,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
           long: true,
         );
       } else {
+        _followConfirmed = true;
         showToast(wasFollowing ? '已取消关注' : '已关注');
       }
     } catch (e) {

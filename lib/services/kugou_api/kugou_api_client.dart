@@ -17,6 +17,7 @@ import 'lyric_candidate.dart';
 import 'lyric_lookup_result.dart';
 import 'comment_send_result.dart';
 import 'favorite_list_paging.dart';
+import 'followed_artists.dart';
 import 'login_session_policy.dart';
 import 'playlist_track_order.dart' as track_order;
 import '../local_server_lifecycle.dart';
@@ -4820,7 +4821,7 @@ class KugouApiClient {
         pageSize: 100,
         listKeys: const ['lists', 'info', 'list', 'fans'],
         fetch: (page) => getUserFollow(page: page, pagesize: 100, noCache: noCache),
-        identity: (row) => '${row['singerid'] ?? row['singer_id'] ?? row['userid'] ?? row['id'] ?? jsonEncode(row)}',
+        identity: followRowIdentity,
       );
 
   Future<Map<String, dynamic>?> getUserFollowMessage(

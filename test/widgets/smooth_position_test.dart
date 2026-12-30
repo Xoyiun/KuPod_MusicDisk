@@ -51,6 +51,20 @@ void main() {
     s.configure(total: _total, running: false);
   });
 
+  testWidgets('每次刷新走的距離等於該幀的間隔', (tester) async {
+    final s = SmoothPosition(tolerance: _total)
+      ..report(const Duration(seconds: 30))
+      ..configure(total: _total, running: true);
+    addTearDown(s.dispose);
+    await tester.pump(const Duration(milliseconds: 8));
+    for (var i = 0; i < 10; i++) {
+      final before = s.value;
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(s.value - before, const Duration(milliseconds: 8));
+    }
+    s.configure(total: _total, running: false);
+  });
+
   testWidgets('抖動不回跳、跳轉立即對齊、拖動小幅後退也跟手', (tester) async {
     final s = playing(30000);
     await run(tester, 512);

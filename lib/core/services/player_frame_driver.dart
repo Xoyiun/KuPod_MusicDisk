@@ -35,6 +35,12 @@ class PlayerFrameDriver with WidgetsBindingObserver {
   Duration _delta = step;
   Duration? _lastFrame;
 
+  /// 螢幕幀時鐘：只在每次刷新時前進該幀的間隔，兩幀之間讀到的都一樣。
+  ///
+  /// 用它計算的位置與畫面同步，不受回呼早晚幾毫秒影響。停止產幀時不走。
+  Duration get clock => _clock;
+  Duration _clock = Duration.zero;
+
   int? _frameCallbackId;
 
   /// 等著跳過一幀的計時器；只在所有訂閱者都減半時使用。
@@ -159,8 +165,11 @@ class PlayerFrameDriver with WidgetsBindingObserver {
     _frameCallbackId = null;
     final Duration? last = _lastFrame;
     _lastFrame = timestamp;
-    if (last != null) {
+    if (last == null) {
+      _clock += step;
+    } else {
       final Duration elapsed = timestamp - last;
+      if (!elapsed.isNegative) _clock += elapsed;
       _delta = elapsed.isNegative
           ? Duration.zero
           : (elapsed > _maxDelta ? _maxDelta : elapsed);

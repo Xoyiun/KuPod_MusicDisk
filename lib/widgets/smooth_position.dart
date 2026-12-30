@@ -4,9 +4,9 @@ import 'package:flutter/widgets.dart';
 
 import '../core/services/player_frame_driver.dart';
 
-/// 播放位置的平滑推算：上報之間按真實經過時間推進，避免進度條隨上報一格一格跳。
+/// 播放位置的平滑推算：上報之間按螢幕幀時鐘推進，避免進度條隨上報一格一格跳。
 ///
-/// - 只在播放且可見時掛 [PlayerFrameDriver] 共享節拍（對齊螢幕刷新，最高 60fps），暫停即停在上報值；
+/// - 只在播放且可見時掛 [PlayerFrameDriver] 共享節拍（跟隨螢幕刷新率），暫停即停在上報值；
 /// - 上報值比畫面稍舊時（抖動、整秒取整）不回跳；差距超過 [tolerance] 視為跳轉或
 ///   切歌，立即對齊；
 /// - 上報停住時（緩衝）最多超前 [tolerance]，之後原地等上報追上。
@@ -21,18 +21,19 @@ class SmoothPosition extends ValueNotifier<Duration> {
   final Duration Function()? source;
   final Duration tolerance;
 
-  /// 測試用的毫秒時鐘；正式執行時用內部計時。
+  /// 測試用的毫秒時鐘；正式執行時用 [PlayerFrameDriver.clock]。
   final int Function()? clockMs;
-  final Stopwatch _clock = Stopwatch()..start();
 
   int _totalMs = 0;
   double _speed = 1;
   bool _running = false;
   int _reportedMs = 0;
   double _baseMs = 0;
-  int _baseAt = 0;
+  double _baseAt = 0;
 
-  int get _now => clockMs?.call() ?? _clock.elapsedMilliseconds;
+  double get _now =>
+      clockMs?.call().toDouble() ??
+      PlayerFrameDriver.instance.clock.inMicroseconds / 1000;
 
   /// 更新播放狀態，可重複呼叫。[running] = 播放中且畫面可見。
   void configure({
@@ -82,8 +83,8 @@ class SmoothPosition extends ValueNotifier<Duration> {
     _baseAt = _now;
   }
 
-  double _predict(int now) {
-    final double next = _baseMs + math.max(0, now - _baseAt) * _speed;
+  double _predict(double now) {
+    final double next = _baseMs + math.max(0.0, now - _baseAt) * _speed;
     // 已經顯示出去的位置不往回收，只是不再往前走。
     final double limit = math.max(
       _baseMs,

@@ -158,4 +158,28 @@ void main() {
       driver.removeListener(half);
     }
   });
+
+  testWidgets('幀時鐘每次刷新前進一個幀間隔，停止產幀時不走', (tester) async {
+    const frame = Duration(microseconds: 8333);
+    final driver = PlayerFrameDriver.instance;
+    void noop() {}
+    driver.addListener(noop);
+    try {
+      await tester.pump(frame);
+      for (var i = 0; i < 5; i++) {
+        final before = driver.clock;
+        await tester.pump(frame);
+        expect(driver.clock - before, frame);
+      }
+      // 長卡頓不截斷，播放位置才不會落後。
+      final before = driver.clock;
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(driver.clock - before, const Duration(milliseconds: 500));
+    } finally {
+      driver.removeListener(noop);
+    }
+    final stopped = driver.clock;
+    await tester.pump(const Duration(seconds: 1));
+    expect(driver.clock, stopped);
+  });
 }

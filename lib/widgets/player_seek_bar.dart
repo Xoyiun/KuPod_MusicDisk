@@ -250,12 +250,10 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   /// 挂起/暂停/拖动/校准/seek 时重置基准；不按名义 16ms×6 累加，避免 Timer
   /// 实测步长偏差造成系统性漂移。
   int _progressBaseMs = 0;
-  int _progressBaseAtMs = 0;
+  double _progressBaseAtMs = 0;
 
-  /// 单调秒表：波浪相位与进度推进共用，按真实流逝时间推进（掉帧/后台回来
-  /// 不会走慢；基准重置后不会把挂起期间的空档算进去）。
-  final Stopwatch _waveClock = Stopwatch()..start();
-  int _lastWaveTickMs = 0;
+  /// 波浪相位上次推进时的时刻（见 [_nowMs]）。
+  double _lastWaveTickMs = 0;
 
   /// 波形相位周期（3s 一循环），与旧波浪版节奏一致
   static const int _wavePeriodMs = 3000;
@@ -467,8 +465,11 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     }
   }
 
-  /// 单调时钟（毫秒）：生产读 [_waveClock] 的真实流逝时间；测试可注入假时钟。
-  int _nowMs() => widget.debugClockMs?.call() ?? _waveClock.elapsedMilliseconds;
+  /// 单调时钟（毫秒）：生产读共享节拍的屏幕帧时钟，进度与波浪都和刷新同步；
+  /// 测试可注入假时钟。
+  double _nowMs() =>
+      widget.debugClockMs?.call().toDouble() ??
+      PlayerFrameDriver.instance.clock.inMicroseconds / 1000;
 
   /// 只在「MD3 皮肤 + 播放中 + 未拖动 + 可见 + 前台」时起伏；其余状态把波幅
   /// 动画回 0（可见时会等压平动画结束，见 _waveAmp 的 statusListener；不可见/
@@ -506,7 +507,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     final bool need = _waveTickActive || _progressTickActive;
     if (need) {
       if (_driverBound) return;
-      final int now = _nowMs();
+      final double now = _nowMs();
       _lastWaveTickMs = now;
       _progressBaseMs = _displayMs;
       _progressBaseAtMs = now;
@@ -537,9 +538,9 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   /// - 波浪每拍按真实 dt 推进相位（只重绘画布）；
   /// - 进度每拍按真实流逝时间推进。
   void _onSharedTick() {
-    final int now = _nowMs();
+    final double now = _nowMs();
     if (_waveTickActive) {
-      final int dt = now - _lastWaveTickMs;
+      final double dt = now - _lastWaveTickMs;
       _lastWaveTickMs = now;
       if (dt > 0) {
         _wavePhase.value = (_wavePhase.value + dt / _wavePeriodMs) % 1.0;
@@ -572,9 +573,9 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   }
 
   /// 按真实 elapsed × speed 把展示位置算到 [now]；只在值变化时通知重绘。
-  void _advanceProgress(int now) {
+  void _advanceProgress(double now) {
     final int total = widget.duration.inMilliseconds;
-    final int elapsed = now - _progressBaseAtMs;
+    final double elapsed = now - _progressBaseAtMs;
     if (elapsed <= 0) return;
     int next = _progressBaseMs + (elapsed * widget.speed).round();
     if (next < 0) next = 0;
@@ -585,9 +586,9 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   }
 
   /// 倍速切换等场景：按旧倍速结算展示位置到现在，再以新基准继续。
-  void _settleProgress(int now, double speed) {
+  void _settleProgress(double now, double speed) {
     final int total = widget.duration.inMilliseconds;
-    final int elapsed = now - _progressBaseAtMs;
+    final double elapsed = now - _progressBaseAtMs;
     if (elapsed > 0) {
       int next = _progressBaseMs + (elapsed * speed).round();
       if (next < 0) next = 0;

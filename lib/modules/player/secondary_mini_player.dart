@@ -39,6 +39,7 @@ import '../../providers/player_provider.dart';
 import '../../providers/tab_config_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../widgets/smart_artwork_image.dart';
+import '../../widgets/smooth_position.dart';
 import 'full_player_route.dart';
 import 'player_cover_theme.dart';
 import 'player_bar_progress_painter.dart';
@@ -784,9 +785,6 @@ const double kCapsuleOutlineRadius = BottomChromeDimens.discDiameter / 2;
 
 // —— 悬浮播放器进度指示的几何（State 与 [PlayerRingProgressPainter] 共用）——
 
-/// 进度采样周期：AGENTS §10.2 的「进度条档」。包边周长在展开态约 470dp，
-/// 一首 4 分钟的歌每 500ms 只走约 2dp，再高的帧率视觉等价、只是多产帧。
-const Duration _kProgressInterval = Duration(milliseconds: 500);
 
 /// Pad 下悬浮播放器的**轨道最大宽度**（展开态胶囊宽）。
 ///
@@ -911,7 +909,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   double? _longPressLastLocalX;
 
   /// 浮起进度：0=贴合原位，1=已拾起（可拖拽态）。一次性过渡（拾起 forward、
-  /// 松手 reverse），不常驻；按压反馈必须跟手，故保持满帧而非挂共享 60fps 节拍
+  /// 松手 reverse），不常驻；按压反馈必须跟手，故保持满帧而非挂共享节拍
   /// （AGENTS §10.2）。震动走设置页「震动反馈 → 悬浮播放器拖拽」。
   late final AnimationController _lift;
   /// 浮起整形：上升用 easeOut（拾起即到位），回落用 easeIn（松手自然落下）。
@@ -956,7 +954,11 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
 
   /// 播放进度（0..1）。只驱动 [CustomPaint] 重绘，不走 setState（§10.4.2）。
   final ValueNotifier<double> _progress = ValueNotifier<double>(0);
-  Timer? _progressTimer;
+
+  /// 平滑推算的播放位置，驅動 [_progress]。
+  late final SmoothPosition _smoothPosition = SmoothPosition(
+    source: () => _progressPlayer?.position ?? Duration.zero,
+  )..addListener(_sampleProgress);
   /// build 算出的「该不该采样」，与挂起态一起决定定时器是否运行。
   bool _progressWanted = false;
   /// 是否绘制进度指示（开关开 + 时长已知）。与采样门分开：暂停时仍要显示当前进度。
@@ -1099,30 +1101,22 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     );
   }
 
-  /// 进度采样的唯一收口：只在「开关开 + 播放中 + 时长已知 + 卡片可见 + 前台」时
-  /// 跑 2fps 定时器，其余状态立即停表（§10.4.3 的"不可见仍在产帧"漏电点）。
-  ///
-  /// 采样值直接读 [PlayerProvider.position]（~200ms 上报一次 + 音频层真值），
-  /// 不订阅 `positionNotifier`：那条通道是 5fps，比进度指示需要的 2fps 更密，
-  /// 挂上去等于凭空多一个高频帧源（§10.4.4 只要求高频数据**不要**走全量
-  /// notifyListeners，这里连订阅都不需要）。
+  /// 進度推算的唯一收口：只在「開關開 + 播放中 + 時長已知 + 卡片可見 + 前台」時
+  /// 掛共享節拍，其餘狀態立即停下（§10.4.3 的「不可見仍在產幀」漏電點）。
   void _syncProgress() {
     final player = _progressPlayer;
-    if (player != null) _progress.value = _computeProgress(player);
-    final shouldRun =
-        _progressWanted &&
-        !_tickerModeMuted &&
-        !_appSuspended &&
-        playerExpansion.value < _kInvisibleExpansion;
-    if (shouldRun && _progressTimer == null) {
-      _progressTimer = Timer.periodic(
-        _kProgressInterval,
-        (_) => _sampleProgress(),
-      );
-    } else if (!shouldRun && _progressTimer != null) {
-      _progressTimer!.cancel();
-      _progressTimer = null;
-    }
+    if (player == null) return;
+    _smoothPosition.configure(
+      total: player.duration ?? Duration.zero,
+      speed: player.speed,
+      running:
+          _progressWanted &&
+          !_tickerModeMuted &&
+          !_appSuspended &&
+          playerExpansion.value < _kInvisibleExpansion,
+    );
+    // 位置沒變但時長變了（切歌、時長晚到）時，比例也要重算。
+    _sampleProgress();
   }
 
   /// 早退路径（无歌曲 / 车机模式）必须同时收口进度采样，否则不可见时定时器仍在产帧
@@ -1158,15 +1152,10 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
   }
 
   void _sampleProgress() {
-    final player = _progressPlayer;
-    if (player == null) return;
-    _progress.value = _computeProgress(player);
-  }
-
-  double _computeProgress(PlayerProvider player) {
-    final total = player.duration?.inMilliseconds ?? 0;
-    if (total <= 0) return 0.0;
-    return player.position.inMilliseconds.clamp(0, total) / total;
+    final total = _progressPlayer?.duration?.inMilliseconds ?? 0;
+    _progress.value = total <= 0
+        ? 0.0
+        : _smoothPosition.value.inMilliseconds.clamp(0, total) / total;
   }
 
   /// 封面+环子树的绘制隔离层。
@@ -1187,8 +1176,7 @@ class _SecondaryMiniPlayerState extends State<SecondaryMiniPlayer>
     _lift.dispose();
     _dragOffset.dispose();
     _morph.dispose();
-    _progressTimer?.cancel();
-    _progressTimer = null;
+    _smoothPosition.dispose();
     _progress.dispose();
     super.dispose();
   }

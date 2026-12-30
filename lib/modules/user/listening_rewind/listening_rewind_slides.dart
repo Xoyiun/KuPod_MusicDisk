@@ -474,7 +474,8 @@ class _RewindBackdropState extends State<_RewindBackdrop> {
   void _onTick() {
     _phase.value =
         (_phase.value +
-            PlayerFrameDriver.step.inMilliseconds / (_cycleSeconds * 1000)) %
+            PlayerFrameDriver.instance.delta.inMicroseconds /
+                (_cycleSeconds * 1000000)) %
         1.0;
   }
 

@@ -16,6 +16,7 @@ import '../../core/services/pip_service.dart';
 import '../../core/utils/app_toast.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
 import '../../widgets/glass/glass_sheet.dart';
+import '../../widgets/smooth_position.dart';
 import '../player/dlna_cast_sheet.dart';
 import 'brush_page.dart';
 
@@ -607,7 +608,7 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
   void _seekTo(double seconds) {
     final c = _controller;
     if (c == null || !_initialized || _inPip) return;
-    c.seekTo(Duration(seconds: seconds.round()));
+    c.seekTo(Duration(milliseconds: (seconds * 1000).round()));
     _scheduleHide();
   }
 
@@ -763,9 +764,19 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
               child: ValueListenableBuilder<VideoPlayerValue>(
                 valueListenable: _controller!,
-                builder: (context, v, _) {
+                builder: (context, v, _) => SmoothPositionBuilder(
+                position: v.position,
+                total: v.duration,
+                playing: v.isPlaying && !v.isBuffering,
+                speed: v.playbackSpeed,
+                builder: (context, position, jumpTo) {
+                  void seekTo(double seconds) {
+                    jumpTo(Duration(milliseconds: (seconds * 1000).round()));
+                    _seekTo(seconds);
+                  }
+
                   final durationMs = v.duration.inMilliseconds;
-                  final posMs = v.position.inMilliseconds;
+                  final posMs = position.inMilliseconds;
                   final max =
                       durationMs > 0 ? (durationMs / 1000).toDouble() : 0.0;
                   final value = posMs >= 0 && max > 0
@@ -791,7 +802,7 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
                                 value: max > 0 ? value : 0,
                                 max: max > 0 ? max : 1,
                                 onChangeStart: (_) => _hideTimer?.cancel(),
-                                onChanged: (v) => _seekTo(v),
+                                onChanged: seekTo,
                               )
                             : SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
@@ -807,18 +818,19 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
                                   value: max > 0 ? value : 0,
                                   max: max > 0 ? max : 1,
                                   onChangeStart: (_) => _hideTimer?.cancel(),
-                                  onChanged: (v) => _seekTo(v),
+                                  onChanged: seekTo,
                                 ),
                               ),
                       ),
                       Text(
-                        '${_fmt(v.position)} / ${_fmt(v.duration)}',
+                        '${_fmt(position)} / ${_fmt(v.duration)}',
                         style: const TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                       const SizedBox(width: 4),
                     ],
                   );
                 },
+                ),
               ),
             ),
           ),
@@ -833,6 +845,7 @@ class _VerticalVideoPageState extends State<_VerticalVideoPage> {
       bg = Colors.black87;
       inner = CachedNetworkImage(
         imageUrl: card.coverUrl!,
+        memCacheWidth: 1080,
         fit: BoxFit.cover,
         errorWidget: (_, _, _) => const Icon(
           Icons.music_note,

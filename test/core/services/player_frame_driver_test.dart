@@ -75,4 +75,43 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     }
   });
+
+  testWidgets('每拍在幀內回呼並給出實際間隔，卡頓時有上限', (tester) async {
+    final driver = PlayerFrameDriver.instance;
+    final deltas = <Duration>[];
+    void onTick() => deltas.add(driver.delta);
+    driver.addListener(onTick);
+    try {
+      const frame = Duration(microseconds: 8333);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(frame);
+      }
+      expect(deltas, hasLength(5), reason: '每次螢幕刷新一拍，不限 60fps');
+      expect(deltas.skip(1), everyElement(frame));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(deltas.last, const Duration(milliseconds: 50));
+    } finally {
+      driver.removeListener(onTick);
+    }
+    expect(driver.isRunning, isFalse);
+  });
+
+  test('歌詞省電模式：刷新率除以 2，最低 30fps', () {
+    double fpsAt(double hz) {
+      final half = HalfFrameRate();
+      final delta = Duration(microseconds: (1e6 / hz).round());
+      var frames = 0;
+      for (var i = 0; i < 1000; i++) {
+        if (half.advance(delta) != null) frames++;
+      }
+      return frames * hz / 1000;
+    }
+
+    expect(fpsAt(144), 72);
+    expect(fpsAt(120), 60);
+    expect(fpsAt(90), 45);
+    expect(fpsAt(60), 30);
+    expect(fpsAt(59.94), closeTo(30, 0.1));
+    expect(fpsAt(48), 48, reason: '除以 2 會低於 30fps，維持原刷新率');
+  });
 }

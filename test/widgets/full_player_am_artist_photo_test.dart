@@ -26,6 +26,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/player_frame_pump.dart';
 
 Song _song({
   String? artworkUri,
@@ -157,7 +158,7 @@ void main() {
       await tester.pumpWidget(
         _host(player, kugou, const AmStyleFullPlayer()),
       );
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pumpUntilOnlyPlayerFrames(const Duration(milliseconds: 100));
 
       expect(tester.takeException(), isNull);
       // 写真封面挂进专辑 tab（双层遮罩都在 = 渐变模糊生效）
@@ -288,11 +289,11 @@ void main() {
       await tester.pumpWidget(
         _host(player, kugou, const AmStyleFullPlayer()),
       );
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
       await tester.tap(find.byIcon(Icons.more_horiz));
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
       await tester.tap(find.text('界面设置'));
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
       Finder tile(String title) => find.ancestor(
         of: find.text(title),
         matching: find.byType(SwitchListTile),
@@ -301,14 +302,14 @@ void main() {
       expect(tester.widget<SwitchListTile>(dynamicCover).value, isTrue);
       await tester.ensureVisible(dynamicCover);
       await tester.tap(dynamicCover);
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
       expect(tester.widget<SwitchListTile>(dynamicCover).value, isFalse);
       expect(find.text('界面设置'), findsOneWidget);
       final photo = tile('歌手写真背景');
       expect(tester.widget<SwitchListTile>(photo).value, isTrue);
       await tester.ensureVisible(photo);
       await tester.tap(photo);
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
       expect(tester.widget<SwitchListTile>(photo).value, isFalse);
       expect(find.byType(AmArtistPhotoCover), findsNothing);
       expect(find.text('界面设置'), findsOneWidget);
@@ -344,7 +345,7 @@ void main() {
       await tester.pumpWidget(
         _host(player, kugou, const AmStyleFullPlayer()),
       );
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pumpUntilOnlyPlayerFrames(const Duration(milliseconds: 100));
 
       expect(tester.takeException(), isNull);
       expect(find.byType(AmArtistPhotoCover), findsNothing);
@@ -379,7 +380,7 @@ void main() {
       await tester.pumpWidget(
         _host(player, kugou, const AmStyleFullPlayer()),
       );
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pumpUntilOnlyPlayerFrames(const Duration(milliseconds: 100));
 
       expect(tester.takeException(), isNull);
       expect(find.byType(AmArtistPhotoCover), findsNothing);
@@ -414,7 +415,7 @@ void main() {
       await tester.pumpWidget(
         _host(player, kugou, const AmStyleFullPlayer()),
       );
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pumpUntilOnlyPlayerFrames(const Duration(milliseconds: 100));
 
       expect(tester.takeException(), isNull);
       // 遮罩/滤镜覆盖整页，图片内容仍只占左侧 40%；不能在 505.6dp 处裁剪。

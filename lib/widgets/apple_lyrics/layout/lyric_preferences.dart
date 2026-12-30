@@ -1462,7 +1462,7 @@ class LyricPreferences extends ChangeNotifier {
 
   /// 高刷新率设备（>90Hz）默认开启歌词省电模式。
   ///
-  /// 逐字歌词按 60fps 推进与满帧观感一致，但满帧会让 UI/Raster 线程
+  /// 逐字歌词按刷新率的一半推进与满帧观感接近，但满帧会让 UI/Raster 线程
   /// 每帧全量重绘歌词层。跟手拖动/惯性期间仍会解锁满帧
   /// （见 AppleLyricsView._syncEcoDriver），不影响手感。
   /// 取不到刷新率（测试环境、早期启动）时保持历史默认：关闭。
@@ -1688,7 +1688,7 @@ class LyricPreferences extends ChangeNotifier {
   }
 
   /// 设置歌词省电模式开关并持久化。
-  /// 开启后歌词界面锁定 60fps，用户上下滑动歌词时临时解锁帧率限制。
+  /// 开启后歌词帧率为屏幕刷新率的一半（最低 30fps），用户上下滑动歌词时临时解锁帧率限制。
   Future<void> setEcoMode(bool enabled) async {
     if (_ecoMode == enabled) return;
     _ecoMode = enabled;

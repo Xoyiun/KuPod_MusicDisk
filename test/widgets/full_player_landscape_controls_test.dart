@@ -52,6 +52,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/player_frame_pump.dart';
 
 Song _song() => Song(
   id: 'landscape-controls-target',
@@ -175,7 +176,7 @@ Future<void> _longPressArtworkIntoZen(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
   await gesture.up();
-  await tester.pumpAndSettle();
+  await tester.pumpUntilOnlyPlayerFrames();
 }
 
 /// 只取「窗口全屏」调用：同一条通道上还有 `isMaximized` /
@@ -193,7 +194,7 @@ Future<void> _secondaryClickArtwork(WidgetTester tester) async {
     buttons: kSecondaryMouseButton,
   );
   await gesture.up();
-  await tester.pumpAndSettle();
+  await tester.pumpUntilOnlyPlayerFrames();
 }
 
 /// 受控 harness：按 [viewport] 装载播放器并跑 [body]，结束后按
@@ -252,7 +253,7 @@ Future<void> _runPlayerTest(
     });
 
     await tester.pumpWidget(_host(player!, kugou, page()));
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.pumpUntilOnlyPlayerFrames(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);
     await body(player!);
     await tester.runAsync(
@@ -356,10 +357,10 @@ void main() {
           );
           // 导航条点按仍然有效：歌词 ↔ 控制
           await tester.tap(_lyricsIcon());
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(_pagerState(tester).page, 2);
           await tester.tap(_tuneIcon());
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(_pagerState(tester).page, 1);
         },
       );
@@ -379,10 +380,10 @@ void main() {
             Offset(pagerRect.center.dx, pagerRect.top + 12),
             const Offset(-640, 0),
           );
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, 2);
           await tester.tap(_tuneIcon());
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, 1);
           // 手势锁须在 pointer down 与 move 之间生效：先按住滑条让控制页
           // Listener 置锁（pager 物理换 NeverScrollableScrollPhysics），
@@ -397,7 +398,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 50));
           expect(pager.page, 1);
           await gesture.up();
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, 1);
           expect(find.byType(PlayerVolumeBar), findsOneWidget);
           // 进度条那一行同样在锁的作用域内（它也是水平拖动）
@@ -410,7 +411,7 @@ void main() {
           await seek.moveBy(const Offset(-400, 0));
           await tester.pump(const Duration(milliseconds: 50));
           await seek.up();
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, 1, reason: '拖进度条也不切页');
         },
       );
@@ -424,7 +425,7 @@ void main() {
         body: (player) async {
           final pager = _pagerState(tester);
           await tester.tap(_tuneIcon());
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, 1);
           // 手势锁不能罩住整页：否则在控制页左右滑动永远切不了页，
           // 只能靠底部导航条离开。这里从页面顶部留白起手（不碰任何滑条行）。
@@ -433,7 +434,7 @@ void main() {
             Offset(pagerRect.center.dx, pagerRect.top + 12),
             const Offset(-640, 0),
           );
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, 2, reason: '左滑：控制页 → 歌词页');
         },
       );
@@ -447,7 +448,7 @@ void main() {
         body: (player) async {
           // 先给一个非满值：要验的是"恢复**原**音量"，不是恒回 100%
           await player.setVolume(0.6);
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           // 横条不写百分数，值只从轨道长度与无障碍读数体现
           expect(find.textContaining('%'), findsNothing);
 
@@ -458,7 +459,7 @@ void main() {
               matching: find.byIcon(Icons.volume_down),
             ),
           );
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(player.volume, 0, reason: '静音走当前档的下发（这里是应用音量）');
           final offIcon = find.descendant(
             of: find.byType(PlayerVolumeBar),
@@ -471,7 +472,7 @@ void main() {
           );
 
           await tester.tap(offIcon);
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(player.volume, 0.6, reason: '再点回到静音前的那个值，而不是 100%');
           expect(
             find.byIcon(Icons.volume_off),
@@ -480,14 +481,14 @@ void main() {
           );
           // 右侧「声音大」只是量程示意，不可点：点它什么都不该发生
           await player.setVolume(0.4);
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           await tester.tap(
             find.descendant(
               of: find.byType(PlayerVolumeBar),
               matching: find.byIcon(Icons.volume_up),
             ),
           );
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(player.volume, 0.4, reason: '右侧喇叭是刻度示意，不挂动作');
         },
       );
@@ -537,7 +538,7 @@ void main() {
           expect(find.byType(PlayerVolumeBar), findsNothing);
           // 运行中切回独立页：监听器触发 _syncTabLayout，控制页签即时恢复
           kLandscapeDetachedControlsEnabled.value = true;
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(_tuneIcon(), findsOneWidget);
         },
       );
@@ -567,7 +568,7 @@ void main() {
           // unity 音量子开关的平台门控因此生效
           expect(coord.forceUnityVolume, isTrue);
           await tester.tap(_tuneIcon());
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(find.text(PlayerVolumeState.unityHintLabel), findsOneWidget);
           expect(find.text('关闭 unity 音量，恢复应用内滑块'), findsOneWidget);
           final PlayerVolumeTrackBar bar = tester.widget<PlayerVolumeTrackBar>(
@@ -584,7 +585,7 @@ void main() {
               matching: find.byIcon(Icons.volume_up),
             ),
           );
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(find.text('0%'), findsNothing, reason: '禁用态点喇叭不得下发静音');
           // 复位顺序：先关外层再切内层，避免「外层开着时切内层」触发回退提示 toast
           await tester.runAsync(() async {
@@ -617,7 +618,7 @@ void main() {
             Offset(pagerRect.center.dx, pagerRect.center.dy),
             const Offset(-640, 0),
           );
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, isNot(before), reason: '切页成功');
 
           // 再拖常驻带上的进度尺：dock 档没有 _lockSliderRowSwipe，
@@ -631,7 +632,7 @@ void main() {
           await slider.moveBy(const Offset(-300, 0));
           await tester.pump(const Duration(milliseconds: 50));
           await slider.up();
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, afterFirstSwipe, reason: '拖滑条只改音量，不抢翻页');
 
           // 拖完滑条之后，内容区仍然滑得动（锁没卡在置位状态）
@@ -639,7 +640,7 @@ void main() {
             Offset(pagerRect.center.dx, pagerRect.center.dy),
             const Offset(640, 0),
           );
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(pager.page, isNot(afterFirstSwipe));
         },
       );
@@ -730,7 +731,7 @@ void main() {
         detachedControlsEnabled: true,
         body: (player) async {
           await tester.tap(_tuneIcon());
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(find.byType(PlayerVolumeBar), findsOneWidget);
           // 两端各一支喇叭：左 = 静音开关（默认档 volume_down），右 = 量程示意
           expect(find.byIcon(Icons.volume_down), findsOneWidget);
@@ -744,7 +745,7 @@ void main() {
           await tester.pump();
           expect(percentLabels(), findsNothing, reason: '拖动期间也不写百分数');
           await slider.up();
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
         },
       );
     });
@@ -1364,12 +1365,12 @@ void main() {
 
           // 桥 → 进 Zen（与长按封面同一条路径）
           expect(PlayerZenBridge.instance.toggleZen(), isTrue);
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(kPlayerZenImmersiveActive.value, isTrue, reason: '桥已把页面切进 Zen');
 
           // 桥 → 退 Zen
           expect(PlayerZenBridge.instance.toggleZen(), isTrue);
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           expect(kPlayerZenImmersiveActive.value, isFalse, reason: '桥能退出 Zen');
           expect(_dim(tester), 1.0, reason: '退出 Zen 必须复位压暗因子');
 
@@ -1380,7 +1381,7 @@ void main() {
           // 继续跑，2 秒后把 Zen 又切回来（真机上人手按 ≥1 帧，不会触发）。
           // 故显式按住一帧再松手，走真机同一条「短按 = 取消长按」路径。
           expect(PlayerZenBridge.instance.toggleZen(), isTrue);
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           final coverPress = await tester.startGesture(
             tester.getCenter(find.byType(PlayerCoverSlot).first),
           );
@@ -1515,7 +1516,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 100));
           }
           await gesture.up();
-          await tester.pumpAndSettle();
+          await tester.pumpUntilOnlyPlayerFrames();
           // 若 _onArtworkPointerDown 没过滤次键：2000ms 长按先在按住期间进 Zen，
           // 松手再触发一次右键 → 又退出，最终是 false。
           expect(

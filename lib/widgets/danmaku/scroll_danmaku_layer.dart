@@ -25,7 +25,7 @@ const List<Color> kDanmakuRandomPalette = <Color>[
 /// pause/resume 又不可行 —— `Ticker.start()` 后首帧 `elapsed` 恒为 0
 /// （`ticker.dart:277` 的 `_startTime ??= timeStamp`），每拍只放一帧的话位移永远不前进。
 ///
-/// 本层把节拍交回调用方：飞行推进挂在共享 60fps 节拍 [PlayerFrameDriver] 上，
+/// 本层把节拍交回调用方：飞行推进挂在共享节拍 [PlayerFrameDriver] 上，
 /// 场上没有弹幕时立刻解绑（一帧都不产）。重绘走 [ValueNotifier] + `repaint`，
 /// 只脏化本层子树，不触发父级 setState（AGENTS §10.4.2）。
 class ScrollDanmakuLayer extends StatefulWidget {
@@ -314,13 +314,9 @@ class _ScrollDanmakuLayerState extends State<ScrollDanmakuLayer> {
     _bound = false;
   }
 
-  /// 每拍固定推进共享节拍的标称步长（16ms）。
-  ///
-  /// 刻意不用 `Stopwatch` 求真实 dt：装饰性滚动要的是**恒定步进**，而 `Timer.periodic`
-  /// 的实际间隔只会 ≥ 标称值，用标称值最坏只让弹幕慢半拍，肉眼无感；换来的收益是
-  /// 帧步进可被 `tester.pump(Duration)` 确定性验证（真实 dt 在假时钟下恒为 0，测不出东西）。
+  /// 每拍按共享节拍的实际帧间隔推进，各种刷新率下弹幕速度一致。
   void _onBeat() {
-    final dtSeconds = PlayerFrameDriver.step.inMicroseconds / 1000000.0;
+    final dtSeconds = PlayerFrameDriver.instance.delta.inMicroseconds / 1000000.0;
     final dx = widget.speed * dtSeconds;
     for (final item in _items) {
       item.x -= dx;

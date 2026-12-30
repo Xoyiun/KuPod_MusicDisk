@@ -29,14 +29,14 @@ import 'player_artwork_image.dart';
 ///
 /// 帧率说明：不使用 `AnimationController.repeat()`——repeat 会让控制器 Ticker
 /// 每帧 scheduleFrame，120Hz 屏上即便画面未变也保持 120fps 帧管线（与歌词省电
-/// 模式相同的坑）。共享相位由 [PlayerFrameDriver] 的 60fps 节拍步进，多个圆盘
+/// 模式相同的坑）。共享相位由 [PlayerFrameDriver] 的共享节拍步进，多个圆盘
 /// 实例（含形变重叠实例）共用同一个定时器。
 ///
 /// 性能：环形频谱柱用 [ValueNotifier] + `super(repaint:)` 驱动重绘，
 /// 旋转用 [AnimatedBuilder] 局部重建，避免每帧 setState。
 /// 两层各自包 [RepaintBoundary]：频谱与旋转每帧都重绘，隔离后可避免脏区扩散。
 ///
-/// 幅值插值由 [SpectrumBandEnvelope] 在共享 60fps 节拍上按真实 dt 推进
+/// 幅值插值由 [SpectrumBandEnvelope] 在共享节拍上按真实 dt 推进
 ///（不是数据到达时推进一次）—— 数据只有约 20fps，逐到达插值会呈现台阶感。
 ///
 /// 无数据（暂停/未播放/采集失败）时：环形柱为静止低柱，封面静止。
@@ -112,13 +112,13 @@ class _SpectrumArtworkState extends State<SpectrumArtwork>
   /// 封面旋转是否已挂到共享相位（见 [SpectrumDiscSpin]）。
   bool _rotationBound = false;
 
-  /// 频谱包络是否已挂在共享 60fps 帧驱动上。
+  /// 频谱包络是否已挂在共享帧驱动上。
   bool _bandDriverBound = false;
 
   /// 频谱幅值数组（0..1）。驱动 CustomPainter 重绘，不触发 setState。
   late final ValueNotifier<List<double>> _bandsNotifier;
 
-  /// 频谱包络：瞬时上升 + 时基指数回落，由 60fps 共享节拍推进。
+  /// 频谱包络：瞬时上升 + 时基指数回落，由 共享节拍推进。
   late SpectrumBandEnvelope _envelope;
 
   /// 测量真实帧间隔，供包络按**时间**推进（而非按调用次数）。
@@ -241,7 +241,7 @@ class _SpectrumArtworkState extends State<SpectrumArtwork>
   /// 幂等退订两个共享节拍订阅（[deactivate] / [dispose] 共用）。
   void _unbindAll() {
     if (_rotationBound) {
-      // 摘掉共享相位的消费者登记：漏了会让相位（以及它挂的 60fps 节拍）
+      // 摘掉共享相位的消费者登记：漏了会让相位（以及它挂的共享节拍）
       // 在组件销毁后永久空转 —— 本仓最典型的漏电点。
       SpectrumDiscSpin.instance.detach(this);
       _rotationBound = false;
@@ -280,7 +280,7 @@ class _SpectrumArtworkState extends State<SpectrumArtwork>
 
   /// 订阅 SpectrumService 数据流：**只登记目标值**，不做插值。
   ///
-  /// 插值交给 [_onBandTick] 在共享 60fps 节拍上按真实 dt 推进。若在此处插值，
+  /// 插值交给 [_onBandTick] 在共享节拍上按真实 dt 推进。若在此处插值，
   /// 回落会被量化成每秒约 20 个台阶（数据到达频率），而同一屏的封面旋转是 60fps，
   /// 反差会非常明显 —— 这正是本次要修的问题。
   void _subscribeSpectrum() {

@@ -23,6 +23,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/controlled_audio_service.dart';
+import '../support/player_frame_pump.dart';
 
 Song _song(int index) => Song(
   id: 'cover-switch-$index',
@@ -135,7 +136,7 @@ void main() {
       });
 
       await tester.pumpWidget(_host(player, kugou));
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
       expect(find.byType(CoverSwitchPager), findsOneWidget);
 
       // 封面内横滑一大段：应被 pager 拿走，页签不动
@@ -148,7 +149,7 @@ void main() {
         await audio.waitForPlaylistLoads(2);
         await audio.completeSourceLoad(1);
       });
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
 
       expect(player.currentIndex, 1);
       expect(playerTabIndex.value, 1);
@@ -190,13 +191,13 @@ void main() {
       });
 
       await tester.pumpWidget(_host(player, kugou));
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
 
       // 封面方盒之外（封面页左右各 16dp 的内边距里）横滑：应归 PageView，切到歌词页
       final pager = find.byType(CoverSwitchPager);
       final start = tester.getTopLeft(pager) - const Offset(8, 0);
       await tester.dragFrom(start, const Offset(-320, 0));
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
 
       expect(playerTabIndex.value, isNot(originalTab));
       expect(player.currentIndex, 0);
@@ -240,7 +241,7 @@ void main() {
       });
 
       await tester.pumpWidget(_host(player, kugou));
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
 
       // 横屏左栏的封面槽已接入同一套横向 pager（常驻封面）。
       expect(find.byType(CoverSwitchPager), findsOneWidget);
@@ -287,12 +288,12 @@ void main() {
       });
 
       await tester.pumpWidget(_host(player, kugou));
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
       expect(find.byType(CoverSwitchPager), findsOneWidget);
 
       // 在封面方盒正中横滑一大段：手势应穿过摘掉识别器的 pager 落给外层 PageView。
       await tester.drag(find.byType(CoverSwitchPager), const Offset(-320, 0));
-      await tester.pumpAndSettle();
+      await tester.pumpUntilOnlyPlayerFrames();
 
       // 没切歌（provider 没被推动，封面没换），只翻了页签。
       expect(player.currentIndex, 0);

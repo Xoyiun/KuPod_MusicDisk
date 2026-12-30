@@ -1,9 +1,9 @@
 /// 进度条共享节拍订阅的帧率约定回归测试（AGENTS.md §10）
 ///
-/// 进度（≈10Hz，每 6 拍）与波浪（60fps）共用 PlayerFrameDriver 的同一个订阅：
+/// 进度与波浪共用 PlayerFrameDriver 的同一个订阅：
 /// 1. md3Style + 播放中 → 订阅共享 60fps 节拍
 /// 2. 暂停后波幅 250ms 收敛完成 → 必须解绑（不留空转帧提交）
-/// 3. AM 皮肤播放中也订阅（只推 10Hz 进度，不起波），暂停即解绑
+/// 3. AM 皮肤播放中也订阅（只推进度，不起波），暂停即解绑
 /// 4. 回退开关只关波浪，进度仍走共享节拍；暂停后解绑
 library;
 
@@ -54,7 +54,7 @@ void main() {
     expect(
       PlayerFrameDriver.instance.hasListeners,
       isTrue,
-      reason: 'AM 皮肤不起波，但进度自驱动（≈10Hz）同样走共享节拍',
+      reason: 'AM 皮肤不起波，但进度自驱动同样走共享节拍',
     );
 
     await tester.pumpWidget(_harness(_bar(isPlaying: false, md3Style: false)));

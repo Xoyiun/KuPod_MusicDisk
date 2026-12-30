@@ -7,6 +7,7 @@ import '../../core/remote/remote_slider.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../providers/dlna_provider.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
+import '../../widgets/smooth_position.dart';
 
 /// 投屏遥控页面：从悬浮窗点击进入，提供完整的传输控制。
 class DlnaRemotePage extends StatefulWidget {
@@ -67,9 +68,6 @@ class _DlnaRemotePageState extends State<DlnaRemotePage> {
           final dlna = context.read<DlnaProvider>();
           final duration = dlna.duration;
           final totalSeconds = duration?.inSeconds ?? 0;
-          final positionSeconds = totalSeconds > 0
-              ? dlna.position.inSeconds.clamp(0, totalSeconds)
-              : 0;
 
           return Center(
             child: Padding(
@@ -133,42 +131,60 @@ class _DlnaRemotePageState extends State<DlnaRemotePage> {
                   ),
                   const SizedBox(height: 32),
                   // 进度条（设备不支持 Seek 时降级为只读进度）
-                  if (totalSeconds > 0) ...[
-                    if (dlna.canSeek)
-                      // tv: TV 构建换 RemoteSlider（原生 Slider 吞四方向键、
-                      // 焦点困死）；参数原样透传，触屏路径不变。
-                      isTvDevice
-                          ? RemoteSlider(
-                              value: positionSeconds.toDouble(),
-                              max: totalSeconds.toDouble(),
-                              onChanged: (v) {
-                                dlna.seek(Duration(seconds: v.round()));
-                              },
-                            )
-                          : Slider(
-                              value: positionSeconds.toDouble(),
-                              max: totalSeconds.toDouble(),
-                              onChanged: (v) {
-                                dlna.seek(Duration(seconds: v.round()));
-                              },
-                            )
-                    else
-                      M3ELinearProgressIndicator(
-                        value: positionSeconds / totalSeconds,
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(_fmt(dlna.position),
-                              style: theme.textTheme.bodySmall),
-                          Text(_fmt(duration!),
-                              style: theme.textTheme.bodySmall),
-                        ],
-                      ),
-                    ),
-                  ] else
+                  if (totalSeconds > 0)
+                    SmoothPositionBuilder(
+                      position: dlna.position,
+                      total: Duration(seconds: totalSeconds),
+                      playing: dlna.isPlaying,
+                      // 裝置約每 2 秒才回報一次，而且只到整秒。
+                      tolerance: const Duration(seconds: 3),
+                      builder: (context, position, jumpTo) {
+                        final positionSeconds = (position.inMilliseconds / 1000)
+                            .clamp(0.0, totalSeconds.toDouble());
+                        void seekTo(double seconds) {
+                          final target = Duration(milliseconds: (seconds * 1000).round());
+                          jumpTo(target);
+                          dlna.seek(target);
+                        }
+
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (dlna.canSeek)
+                              // tv: TV 构建换 RemoteSlider（原生 Slider 吞四方向键、
+                              // 焦点困死）；参数原样透传，触屏路径不变。
+                              isTvDevice
+                                  ? RemoteSlider(
+                                      value: positionSeconds,
+                                      max: totalSeconds.toDouble(),
+                                      onChanged: seekTo,
+                                    )
+                                  : Slider(
+                                      value: positionSeconds,
+                                      max: totalSeconds.toDouble(),
+                                      onChanged: seekTo,
+                                    )
+                            else
+                              M3ELinearProgressIndicator(
+                                value: positionSeconds / totalSeconds,
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(_fmt(position),
+                                      style: theme.textTheme.bodySmall),
+                                  Text(_fmt(duration!),
+                                      style: theme.textTheme.bodySmall),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    )
+                  else
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       child: Text(

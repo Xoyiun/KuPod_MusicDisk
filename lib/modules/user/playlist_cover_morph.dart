@@ -10,7 +10,7 @@ import 'package:flutter/rendering.dart';
 /// 按路径长度归一化各采样 64 点，逐点 lerp 得中间形态（t=0 三角、t=1 波形）。
 /// 接缝选在三角右侧顶点（三角指向右），波形同样从右端起笔，展开读感为
 /// 「轮廓向右打开、铺平成中央波动线」，中间帧无跳变/交叉。
-/// 重绘由 [phase]（共享 60fps 节拍，仅波形态驱动）与 morph/振幅隐式动画
+/// 重绘由 [phase]（共享节拍，仅波形态驱动）与 morph/振幅隐式动画
 /// 重建共同驱动，本 painter 不含 Ticker。
 ///
 /// 路径构建与采样拆为公开函数（[buildRoundedTrianglePath] /

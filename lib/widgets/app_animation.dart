@@ -223,10 +223,10 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
   static const Duration _period = Duration(milliseconds: 1000);
 
   /// 仅作「进度值容器」：其 Ticker 永不启动（见 [_onTick]），
-  /// 帧生产由共享 60fps 节拍限制（AGENTS.md §10.4.1）。
+  /// 帧生产由共享节拍驱动，跟随屏幕刷新率。
   late AnimationController _controller;
 
-  /// 是否已挂在共享 60fps 帧驱动上（见 [_syncDriver]）。
+  /// 是否已挂在共享帧驱动上（见 [_syncDriver]）。
   bool _driverBound = false;
 
   /// [TickerMode] 是否被关闭（被不透明路由覆盖 / 切走 tab）。
@@ -289,7 +289,7 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
     _syncDriver();
   }
 
-  /// 唯一收口：仅在「可见 + 前台 + 未开减弱动效」时挂共享 60fps 节拍（幂等）。
+  /// 唯一收口：仅在「可见 + 前台 + 未开减弱动效」时挂共享节拍（幂等）。
   ///
   /// 原实现用 `repeat()`：控制器 Ticker 每帧 scheduleFrame，120Hz 屏上骨架屏
   /// 会让整页保持 120fps（AGENTS.md §10.1.1 / §10.4.1）。
@@ -309,8 +309,9 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
   /// 液态玻璃开启时降频【重绘】但保持扫光总时长不变：累积到阈值才推进一次，
   /// 一次推进累计的时间，既减轻玻璃捕获层逐帧全屏重抓的压力，又不让扫光变慢。
   void _onTick() {
-    final stepMs = PlayerFrameDriver.step.inMilliseconds;
-    double advanceMs = stepMs.toDouble();
+    final double stepMs =
+        PlayerFrameDriver.instance.delta.inMicroseconds / 1000;
+    double advanceMs = stepMs;
     if (kLiquidGlassEnabledOrPending) {
       _accumulatedMs += stepMs;
       if (_accumulatedMs < _glassThrottleMs) return;

@@ -452,11 +452,12 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   // 16.67ms Timer 驱动 _onTick，帧生产被真正限制到 60fps；解锁/关闭 eco 时
   // 切回 Ticker 满帧。
 
-  /// eco 锁定时是否挂在共享 60fps 帧驱动上（真正的帧率限制驱动源）。
+  /// eco 锁定时是否挂在共享帧驱动上（真正的帧率限制驱动源）。
   ///
   /// 与封面旋转/频谱共用 [PlayerFrameDriver] 的同一节拍：两者独立起 16ms
   /// Timer 时相位错开，会让 120Hz 屏整页跑到 ~120fps（功耗翻倍）。
   bool _ecoDriverBound = false;
+  final HalfFrameRate _ecoRate = HalfFrameRate();
 
   /// Ticker 帧间隔跳变阈值（秒）。
   ///
@@ -2856,15 +2857,23 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
     if (_blurBakeQueue.isNotEmpty) _pumpBlurBakeQueue();
   }
 
-  /// eco 锁定态下由共享 60fps 帧驱动推进：以 16ms 步进推进帧时钟，调用 [_onTick]。
+  /// eco 锁定态下由共享节拍推进：节拍跟随屏幕刷新率，这里除以 2 再调用 [_onTick]。
   void _onEcoFrameTick() {
     if (!mounted) return;
     if (_isTickerRunning) {
       // Ticker 与 Timer 并存：Timer 被 _isTickerRunning 阻塞，本帧不驱动。
       return;
     }
-    // 用 _lastElapsed + 16ms 作为本帧时间：_onTick 内 dt 即 16ms，动画按真实时间推进
-    _onTick(_lastElapsed + PlayerFrameDriver.step);
+    final Duration? elapsed = _ecoRate.advance(
+      PlayerFrameDriver.instance.delta,
+      // 歌词/视口刚到位尚未定位、或刚 seek：跳过这拍会多露一帧旧画面。
+      force:
+          !_scrollController.isPositioned ||
+          (_authorityTimeMs - _lastAuthorityPosMs).abs() > _smoothPosSeekJumpMs,
+    );
+    if (elapsed == null) return;
+    // 用 _lastElapsed + 实际帧间隔作为本帧时间，动画按真实时间推进
+    _onTick(_lastElapsed + elapsed);
   }
 
   /// v3 优化：检测所有 perLine 偏移弹簧是否已收敛。

@@ -263,8 +263,8 @@ void main() {
       );
     });
 
-    testWidgets('自驱动：上报位置不变也会按共享节拍 ≈10Hz 推进', (tester) async {
-      // widget 测试的假时钟不会推进 Stopwatch，注入可控单调时钟驱动 10Hz 推进；
+    testWidgets('自驱动：上报位置不变也会按共享节拍推进', (tester) async {
+      // widget 测试的假时钟不会推进 Stopwatch，注入可控单调时钟驱动推进；
       // 共享 60fps 节拍（PlayerFrameDriver 的 16ms Timer）在 pump 期间照常触发。
       int nowMs = 0;
       await tester.pumpWidget(

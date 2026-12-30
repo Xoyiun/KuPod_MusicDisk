@@ -67,12 +67,17 @@ class _ZenFadeState extends State<ZenFade> {
       animation: _reverse,
       builder: (context, _) {
         final hidden = _reverse.value <= 0.0;
-        return SizeTransition(
-          sizeFactor: _reverse,
-          alignment: Alignment.topCenter,
-          child: Opacity(
-            opacity: (_reverse.value * dim).clamp(0.0, 1.0),
-            child: Offstage(offstage: hidden, child: widget.child),
+        // 不用 SizeTransition：它完全展開時也會裁切，貼著邊緣的播放鍵按下放大
+        // 就會被切掉一條。只切換 clipBehavior，元件樹形狀不變，子樹狀態不會重建。
+        return ClipRect(
+          clipBehavior: _reverse.value < 1.0 ? Clip.hardEdge : Clip.none,
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: _reverse.value.clamp(0.0, 1.0),
+            child: Opacity(
+              opacity: (_reverse.value * dim).clamp(0.0, 1.0),
+              child: Offstage(offstage: hidden, child: widget.child),
+            ),
           ),
         );
       },

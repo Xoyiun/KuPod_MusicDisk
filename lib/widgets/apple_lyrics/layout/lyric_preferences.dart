@@ -1277,6 +1277,13 @@ class LyricPreferences extends ChangeNotifier {
     return value;
   }
 
+  /// 存储内容被外部改动（例如还原部分设置）后重新读取。
+  Future<void> reload() {
+    _loaded = false;
+    _loadedCustomFontFamily = null;
+    return load();
+  }
+
   /// 从 SharedPreferences 加载。App 启动时调用一次。
   Future<void> load() async {
     if (_loaded) return;

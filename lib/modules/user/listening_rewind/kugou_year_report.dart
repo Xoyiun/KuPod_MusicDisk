@@ -91,7 +91,7 @@ class KugouYearReportStore {
     Future<Directory> Function()? directory,
     KugouYearReportFetcher? fetcher,
     KugouYearReportAccount? account,
-  }) : _directory = directory ?? _defaultDirectory,
+  }) : _directory = directory ?? defaultDirectory,
        _fetcher = fetcher ?? KugouApiClient().getYouthYearReport,
        _account = account ?? _currentAccount;
 
@@ -101,7 +101,7 @@ class KugouYearReportStore {
 
   /// 与播放记录库同在应用数据目录，不放缓存：清理缓存时不会被删掉。
   /// 原版网页、素材与每页图片也存在这里。
-  static Future<Directory> _defaultDirectory() async {
+  static Future<Directory> defaultDirectory() async {
     final base = await getApplicationSupportDirectory();
     return Directory('${base.path}/year_reports');
   }

@@ -27,6 +27,7 @@ import '../../widgets/player_top_bar_tab_dots.dart';
 import '../coverflow/coverflow_source.dart';
 import '../mcp/mcp_service.dart';
 import '../player/player_cover_shadow.dart';
+import 'backup/settings_backup_group.dart';
 
 /// 在布局可能因还原而销毁设置页之前，捕获需要同步的运行态。
 /// 只由 Windows 的还原入口调用，不改变其它平台的设置加载和存储方式。
@@ -56,7 +57,8 @@ class WindowsSettingsRuntime {
   final CloudUploadProvider? cloudUpload;
   final LibraryProvider? library;
 
-  Future<void> reset() async {
+  /// 还原 [groups]；null 表示全部设置。
+  Future<void> reset([Set<SettingsBackupGroup>? groups]) async {
     if (!Platform.isWindows) return;
     // 启动读取/迁移必须先完成，否则它们可能在清空后重新写回旧配置。
     await Future.wait<void>([
@@ -75,14 +77,20 @@ class WindowsSettingsRuntime {
     library?.prepareWindowsSettingsReset();
     cloudUpload?.prepareWindowsSettingsReset();
     final repo = SettingsRepository();
-    await repo.resetAllSettingsToDefaults();
+    bool selected(SettingsBackupGroup group) => groups?.contains(group) ?? true;
+    await repo.resetSettingsToDefaults(
+      (key) =>
+          groups == null || groups.contains(SettingsBackupGroup.ownerOf(key)),
+    );
     await theme.reloadWindowsSettings();
     await device?.reloadWindowsSettings();
     await car?.reloadWindowsSettings();
-    await tabs?.resetToDefault();
-    await shortcuts?.resetToDefault();
-    await LyricPreferences.instance.reset();
-    await Md3LyricPreferences.instance.reset();
+    if (selected(SettingsBackupGroup.home)) await tabs?.resetToDefault();
+    if (selected(SettingsBackupGroup.desktopShortcut)) {
+      await shortcuts?.resetToDefault();
+    }
+    await LyricPreferences.instance.reload();
+    await Md3LyricPreferences.instance.reload();
     await player?.reloadWindowsSettings();
     await mcp?.reloadWindowsSettings();
     await gridColumns?.reloadWindowsSettings();

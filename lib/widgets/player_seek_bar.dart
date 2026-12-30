@@ -34,13 +34,14 @@ final ValueNotifier<bool> kSeekBarEcoMode = ValueNotifier<bool>(false);
 /// 设计要点：
 /// - 已播放段与剩余段**不叠加**：剩余段从播放点后 4px 起画（MD3 expressive
 ///   的间隙做法）。
-/// - 已播放段末端没有手柄，只有轨道自身的圆头。
+/// - MD3 皮肤仿 Android 系统媒体控件的细轨道与波浪，播放点是一个小圆点；
+///   AM 皮肤没有圆点，只有轨道自身的圆头。
 /// - 时间常显但压暗（50%），按下/拖动时提亮到全不透明并膨胀轨道；
 ///   数字固定占 14px 一行，不会被上方内容遮挡或截断。
 /// - 已播放段始终用 [activeColor]，暂停时也保留颜色，看得出播到哪里。
 /// - **MD3 皮肤（md3Style）播放中画正弦波**：只在播放中起伏（相位挂
 ///   [PlayerFrameDriver] 共享节拍，AGENTS.md §10），暂停/拖动时
-///   波幅 250ms 收敛成直线；AM 皮肤全程纯细线。
+///   波幅 550ms 收敛成直线；AM 皮肤全程纯细线。
 ///   [waveEnabled] 为 false 时不起伏（回退开关，见 [kSeekBarWaveEnabled]）。
 /// - 位置**自驱动**：provider 的位置更新只有 ~200ms 一次（5fps），经
 ///   [positionListenable] 只用来校准内部基准，不重建整个进度条 widget；
@@ -112,7 +113,7 @@ class PlayerSeekBar extends StatefulWidget {
   /// 是否正在播放（决定是否起波、以及自驱动 ticker 是否推进）
   final bool isPlaying;
 
-  /// MD3 皮肤：轨道 3px + 末端 stop indicator 圆点；AM 皮肤为 2px 纯细线。
+  /// MD3 皮肤：波浪 + 播放点小圆点；AM 皮肤为 2px 纯细线。
   final bool md3Style;
 
   /// 波浪起伏总开关（仅 [md3Style] 为真时有意义）。
@@ -224,8 +225,8 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   /// 轨道膨胀动画：0 = 常态细轨道，1 = 拖动态粗轨道
   late final AnimationController _expand;
 
-  /// 波幅系数：1 = 完整起伏，0 = 直线。暂停/拖动时 250ms 收敛成直线。
-  /// 这是瞬态动画（只在状态切换的 250ms 内跑 Ticker），不违反 §10 的常驻限帧。
+  /// 波幅系数：1 = 完整起伏，0 = 直线。暂停/拖动时 550ms 收敛成直线。
+  /// 这是瞬态动画（只在状态切换的瞬间跑 Ticker），不违反 §10 的常驻限帧。
   late final AnimationController _waveAmp;
 
   /// 波浪相位（0~1 循环）。由 PlayerFrameDriver 共享节拍推进，
@@ -251,8 +252,8 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   /// 波浪相位上次推进时的时刻（见 [_nowMs]）。
   double _lastWaveTickMs = 0;
 
-  /// 波形相位周期（3s 一循环），与旧波浪版节奏一致
-  static const int _wavePeriodMs = 3000;
+  /// 波形相位周期：波长 20px / 每秒 16px（Android 系统媒体控件的流速）
+  static const int _wavePeriodMs = 1250;
 
   /// 自驱动帧计数：每帧 +1，驱动画布与时间数字重绘（不走 setState）
   final ValueNotifier<int> _frame = ValueNotifier(0);
@@ -331,7 +332,8 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
     _progressBaseAtMs = _nowMs();
     _waveAmp = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 800),
+      reverseDuration: const Duration(milliseconds: 550),
       value: widget.md3Style && widget.waveEnabled && widget.isPlaying
           ? 1.0
           : 0.0,
@@ -465,7 +467,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
       _waveTickActive = true;
       _waveAmp.forward();
     } else if (!widget.visible || _framesSuspended) {
-      // 看不见/挂起时 250ms 压平动画既看不到也走不完（TickerMode 静音时
+      // 看不见/挂起时压平动画既看不到也走不完（TickerMode 静音时
       // 动画永远不会 dismissed → 共享节拍会一直挂着空转）：立即停掉波浪
       // 节拍并停住压平动画；重新可见后 _syncWave 会按当时状态继续压平或起波。
       _waveTickActive = false;
@@ -993,7 +995,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   }
 }
 
-/// 轨道绘制：未播放段 → 高潮高亮（只画未播放的那截）→ 已播放段 → stop indicator
+/// 轨道绘制：未播放段 → 高潮高亮（只画未播放的那截）→ 已播放段 → 圆点
 class _SeekBarPainter extends CustomPainter {
   _SeekBarPainter({
     required this.fraction,
@@ -1023,7 +1025,7 @@ class _SeekBarPainter extends CustomPainter {
   /// 波浪相位（0~1），播放中由共享节拍连续推进
   final double phase;
 
-  /// 波幅系数（0=直线，1=完整起伏）；暂停/拖动时 250ms 内收敛到 0
+  /// 波幅系数（0=直线，1=完整起伏）；暂停/拖动时 550ms 内收敛到 0
   final double waveT;
 
   /// 是否绘制时间刻线（只在按下/拖动时随 [expandT] 淡入）
@@ -1037,13 +1039,17 @@ class _SeekBarPainter extends CustomPainter {
 
 
   /// 常态轨道高度：进度条是整个底部区里最细的元素。
-  static const double _idleMd3Height = 3;
+  static const double _idleMd3Height = 2;
   static const double _idleFlatHeight = 2;
 
   /// 拖动态轨道高度
   static const double _dragHeight = 10;
 
-  /// 已播放段与剩余段之间的间隙（MD3 expressive 的做法）
+  /// MD3 皮肤播放点的圆点半径；按下时放大，保持比膨胀后的轨道粗
+  static const double _dotRadius = 4;
+  static const double _dotDragRadius = 8;
+
+  /// AM 皮肤已播放段与剩余段之间的间隙（MD3 皮肤由圆点分隔，不留间隙）
   static const double _segmentGap = 4;
 
   /// 刻线高度：每 15 秒一道短刻线、每 60 秒一道高刻线（都不带字）
@@ -1054,10 +1060,9 @@ class _SeekBarPainter extends CustomPainter {
   static const double _tickMinorMinSpacing = 8;
 
 
-  /// 波长与波峰振幅（px）——与旧波浪版同几何，2px 振幅在 3px 轨道上
-  /// 视觉上「只体现细微差异」，不会喧宾夺主
-  static const double _waveLength = 26;
-  static const double _waveAmplitude = 2;
+  /// 波长与波峰振幅（px），取 Android 系统媒体控件的比例
+  static const double _waveLength = 20;
+  static const double _waveAmplitude = 3;
 
   /// 高潮段被播放头掠过后，尾部的消隐拖尾长度（px）
   static const double _climaxFadeLength = 40;
@@ -1077,10 +1082,16 @@ class _SeekBarPainter extends CustomPainter {
     )!;
     final r = trackH / 2;
     // 已播放段的末端：进度为 0 时也画一小段圆头，避免轨道左端空一块
-    final activeEnd = math.max((w * fraction).clamp(0.0, w), trackH);
+    // MD3 皮肤两端各让出圆点半径，圆点在头尾也不超出轨道；整条线性换算而不是
+    // 钳住，圆点才不会在开头和结尾停住不动。
+    final inset = md3Style && w > _dotRadius * 2 ? _dotRadius : 0.0;
+    double xAt(double t) => inset + (w - inset * 2) * t;
+    final activeEnd = md3Style
+        ? xAt(fraction.clamp(0.0, 1.0))
+        : math.max((w * fraction).clamp(0.0, w), trackH);
     final fx = activeEnd;
-    // 剩余段起点 = 已播放段末端 + 间隙，两段互不叠加
-    final remainStart = math.min(activeEnd + _segmentGap, w);
+    // 剩余段起点：AM 皮肤留间隙，MD3 皮肤直接接在圆点后；两段互不叠加
+    final remainStart = md3Style ? fx : math.min(fx + _segmentGap, w);
 
     // 总波幅：非 MD3 皮肤或暂停/拖动收敛后为 0（一切退回直线现状）
     final amp = md3Style ? _waveAmplitude * waveT : 0.0;
@@ -1109,14 +1120,14 @@ class _SeekBarPainter extends CustomPainter {
     //    AM 皮肤（md3Style=false）维持原「只画未播段直带」不变，作回归对照。
     final climax = climaxRange;
     if (climax != null) {
-      final xa = w * climax[0];
-      final xb = w * climax[1];
+      final xa = xAt(climax[0]);
+      final xb = xAt(climax[1]);
       final ch = math.max(trackH * 0.7, 1.5); // 与旧直带等厚：描边宽 = 2*ch
       if (xb > xa) {
         if (md3Style && amp >= 0.2) {
           final path = Path();
           bool first = true;
-          for (double x = xa; x <= xb; x += 2) {
+          for (double x = xa; x <= xb; x += 1) {
             final y = waveY(x);
             if (first) {
               path.moveTo(x, y);
@@ -1175,10 +1186,10 @@ class _SeekBarPainter extends CustomPainter {
     } else {
       // 从 r 起笔，圆头左缘正好落在轨道起点，与直线形态对齐。
       final path = Path()..moveTo(r, cy);
-      for (double x = r + 2; x <= fx; x += 2) {
+      for (double x = r + 1; x <= fx; x += 1) {
         path.lineTo(x, waveY(x));
       }
-      // 採樣點每 2px 一個，末端必須補到真正的播放位置，否則會每 2px 跳一格。
+      // 採樣點每 1px 一個，末端必須補到真正的播放位置，否則會每 1px 跳一格。
       path.lineTo(fx, cy);
       canvas.drawPath(
         path,
@@ -1206,7 +1217,7 @@ class _SeekBarPainter extends CustomPainter {
           if (ms % majorEveryMs == 0) continue;
           _paintTick(
             canvas,
-            x: w * (ms / durationMs),
+            x: xAt(ms / durationMs),
             cy: cy,
             height: _tickMinorHeight,
             paint: tickPaint,
@@ -1217,7 +1228,7 @@ class _SeekBarPainter extends CustomPainter {
       for (double ms = majorEveryMs; ms < durationMs; ms += majorEveryMs) {
         _paintTick(
           canvas,
-          x: w * (ms / durationMs),
+          x: xAt(ms / durationMs),
           cy: cy,
           height: _tickMajorHeight,
           paint: tickPaint,
@@ -1226,9 +1237,13 @@ class _SeekBarPainter extends CustomPainter {
       }
     }
 
-    // 5. MD3 stop indicator：轨道末端的小圆点，进度接近末端时隐藏
-    if (md3Style && fx < w - trackH * 3) {
-      canvas.drawCircle(Offset(w - r, cy), math.max(1.5, r), activePaint);
+    // 5. MD3 皮肤播放点的圆点，盖在两段交界处
+    if (md3Style) {
+      canvas.drawCircle(
+        Offset(fx, cy),
+        lerpDouble(_dotRadius, _dotDragRadius, expandT)!,
+        activePaint,
+      );
     }
   }
 

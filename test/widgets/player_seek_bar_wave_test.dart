@@ -2,7 +2,7 @@
 ///
 /// 进度与波浪共用 PlayerFrameDriver 的同一个订阅：
 /// 1. md3Style + 播放中 → 订阅共享 60fps 节拍
-/// 2. 暂停后波幅 250ms 收敛完成 → 必须解绑（不留空转帧提交）
+/// 2. 暂停后波幅 550ms 收敛完成 → 必须解绑（不留空转帧提交）
 /// 3. AM 皮肤播放中也订阅（只推进度，不起波），暂停即解绑
 /// 4. 回退开关只关波浪，进度仍走共享节拍；暂停后解绑
 library;
@@ -40,8 +40,8 @@ void main() {
     );
 
     await tester.pumpWidget(_harness(_bar(isPlaying: false)));
-    // 等波幅 250ms 收敛动画走完再断言解绑（§10.4：停帧条件覆盖动画收敛）
-    await tester.pump(const Duration(milliseconds: 320));
+    // 等波幅 550ms 收敛动画走完再断言解绑（§10.4：停帧条件覆盖动画收敛）
+    await tester.pump(const Duration(milliseconds: 600));
     expect(
       PlayerFrameDriver.instance.hasListeners,
       isFalse,
@@ -58,7 +58,7 @@ void main() {
     );
 
     await tester.pumpWidget(_harness(_bar(isPlaying: false, md3Style: false)));
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(PlayerFrameDriver.instance.hasListeners, isFalse);
   });
 
@@ -77,7 +77,7 @@ void main() {
     await tester.pumpWidget(
       _harness(_bar(isPlaying: false, waveEnabled: false)),
     );
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(PlayerFrameDriver.instance.hasListeners, isFalse);
   });
 
@@ -90,14 +90,14 @@ void main() {
     await tester.pumpWidget(
       _harness(_bar(isPlaying: true, waveEnabled: false)),
     );
-    // 波幅 250ms 收敛完成后波浪停拍，但进度仍在跑 → 共享订阅必须保留
-    await tester.pump(const Duration(milliseconds: 320));
+    // 波幅 550ms 收敛完成后波浪停拍，但进度仍在跑 → 共享订阅必须保留
+    await tester.pump(const Duration(milliseconds: 600));
     expect(PlayerFrameDriver.instance.hasListeners, isTrue);
 
     await tester.pumpWidget(
       _harness(_bar(isPlaying: false, waveEnabled: false)),
     );
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(PlayerFrameDriver.instance.hasListeners, isFalse);
   });
 
@@ -113,7 +113,7 @@ void main() {
     expect(PlayerFrameDriver.instance.hasListeners, isTrue);
 
     await tester.pumpWidget(_harness(_bar(isPlaying: false)));
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(PlayerFrameDriver.instance.hasListeners, isFalse);
   });
 }

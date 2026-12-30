@@ -85,8 +85,8 @@ class LyricAnimationPreset {
 
 /// 歌词动画多档预设仓库（单例 + [ChangeNotifier]）。
 ///
-/// 预设独立存储在 [storageKey]，不参与 `LyricPreferences.reset()` /
-/// 设置页「还原所有设置」，避免用户资产被一并清掉。
+/// 预设独立存储在 [storageKey]，不参与 `LyricPreferences.reset()`；
+/// 设置页还原「风格与歌词动画」或全部设置时会一并清除。
 class LyricAnimationPresetStore extends ChangeNotifier {
   LyricAnimationPresetStore._();
 

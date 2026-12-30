@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show Database, OpenDatabaseOptions, databaseFactoryFfi, sqfliteFfiInit;
+    show Database, DatabaseExecutor, OpenDatabaseOptions, databaseFactoryFfi, sqfliteFfiInit;
 
 import '../../services/kugou_api/kugou_api_client.dart';
 
@@ -182,6 +182,70 @@ class ListenStatsDb {
       <Object?>[_userId],
     );
     return (rows.first['c'] as int?) ?? 0;
+  }
+
+  /// 备份用的列；`id` 只在本机有意义，不带出。
+  static const List<String> _backupColumns = [
+    'user_id',
+    'song_id',
+    'mixsongid',
+    'title',
+    'artist',
+    'album',
+    'artwork_uri',
+    'duration_ms',
+    'played_ms',
+    'played_at',
+    'end_reason',
+    'valid',
+  ];
+
+  /// 本机全部账号的记录条数。
+  Future<int> countAll() async => _countAll(await _open());
+
+  static Future<int> _countAll(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('SELECT COUNT(*) AS c FROM play_records');
+    return rows.first['c']! as int;
+  }
+
+  /// 本机全部账号的记录，供备份使用。
+  Future<List<Map<String, Object?>>> exportRecords() async {
+    final db = await _open();
+    final rows = await db.query(
+      'play_records',
+      columns: _backupColumns,
+      orderBy: 'played_at',
+    );
+    // 查询结果是数据库插件的只读行，转成普通 Map 才能交给其他 isolate。
+    return [for (final row in rows) Map<String, Object?>.of(row)];
+  }
+
+  /// 并入备份的记录，返回新增条数。
+  ///
+  /// 同一账号在同一时刻播放的同一首歌视为同一条，重复导入不会重复计数。
+  Future<int> importRecords(List<Map<String, Object?>> records) async {
+    final db = await _open();
+    final columns = _backupColumns.join(', ');
+    final marks = List.filled(_backupColumns.length, '?').join(', ');
+    return db.transaction((txn) async {
+      final before = await _countAll(txn);
+      final batch = txn.batch();
+      for (final record in records) {
+        batch.rawInsert(
+          'INSERT INTO play_records ($columns) SELECT $marks '
+          'WHERE NOT EXISTS (SELECT 1 FROM play_records '
+          'WHERE user_id = ? AND played_at = ? AND title = ?)',
+          [
+            for (final column in _backupColumns) record[column],
+            record['user_id'],
+            record['played_at'],
+            record['title'],
+          ],
+        );
+      }
+      await batch.commit(noResult: true);
+      return await _countAll(txn) - before;
+    });
   }
 
   /// 关闭数据库句柄（幂等，已关闭时为 no-op）。

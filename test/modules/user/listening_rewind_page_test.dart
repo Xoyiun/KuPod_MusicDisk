@@ -353,6 +353,12 @@ void main() {
 
   testWidgets('官方年份打开酷狗原版年报', (tester) async {
     await createReportDir(tester);
+    File('${reportDir.path}/7_2026/downloaded')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('0');
+    File('${reportDir.path}/7_2025/percent')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('35');
     final channel = SystemChannels.platform_views;
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
@@ -363,6 +369,24 @@ void main() {
     await openSheet(tester, reportDir: reportDir);
     await tester.tap(find.text('官方').hitTestable().first);
     await tester.pumpAndSettle();
+    // 存齐的不再询问，其余显示百分比，下载中跟着更新。
+    expect(find.text('原版页面，已下载，可离线重看'), findsOneWidget);
+    expect(find.text('原版页面，已下载 35%'), findsOneWidget);
+    for (final (done, percent) in [(0, 0), (30, 30), (60, 60)]) {
+      await messenger.handlePlatformMessage(
+        'com.kupod.musicdisk/year_report_download',
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('progress', {
+            'archivePath': '${reportDir.path}/7_2025',
+            'done': done,
+            'total': 100,
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      expect(find.text('原版页面，已下载 $percent%'), findsOneWidget);
+    }
     await tester.tap(key('kugou_report_2026'));
     await tester.pump();
     final page = find.byType(KugouYearReportPage);

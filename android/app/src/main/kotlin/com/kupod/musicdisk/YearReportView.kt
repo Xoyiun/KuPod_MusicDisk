@@ -34,8 +34,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -58,15 +57,18 @@ class YearReportView(
     private val userId = params["userId"] as String
     private val dataFile = File(params["dataPath"] as String)
     private val statusBarDp = params["statusBarHeight"] as Double
-    private val pagesDir = File(params["archivePath"] as String, "pages")
-    private val archive = YearReportArchive(File(params["archivePath"] as String, "web"), ::fetch)
+    private val archivePath = params["archivePath"] as String
+    private val pagesDir = File(archivePath, "pages")
+    private val archive = YearReportArchive(File(archivePath, "web"), YearReportDownloads::fetch)
+
+    /** 取不到的网页素材；导出总结图时用来提醒画面可能不完整。 */
+    private val missing = ConcurrentHashMap.newKeySet<String>()
 
     private val channel = MethodChannel(messenger, "$VIEW_TYPE/$id")
     private val main = Handler(Looper.getMainLooper())
     private val images = Executors.newSingleThreadExecutor()
     private val container = FrameLayout(context)
     private val webView = WebView(context)
-    private var prefetching = false
 
     /** 正在进行的干净截图数；全部截完才让按钮重新出现。 */
     private var shots = 0
@@ -156,9 +158,7 @@ class YearReportView(
                     request.url.path == "/__kupod/report" -> reportResponse()
                     !YearReportArchive.isReportHost(url) -> empty(204, "No Content")
                     request.isForMainFrame -> mainPage(url)
-                    else -> archive.get(url)
-                        ?.let { response(it.contentType, it.file.inputStream()) }
-                        ?: empty(404, "Not Found")
+                    else -> resource(url)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "资源读取失败 ${request.url.host}${request.url.path}", e)
@@ -171,21 +171,27 @@ class YearReportView(
             request.url.toString().substringBefore('#') != pageUrl
 
         override fun onPageFinished(view: WebView, url: String) {
-            if (prefetching) return
-            prefetching = true
-            Thread {
-                try {
-                    archive.prefetchStatic { closed }
-                } catch (e: Exception) {
-                    Log.w(TAG, "补齐素材失败", e)
-                }
-            }.start()
+            // 网页跑起来后才看得到全部脚本；下载中的不受影响，已完成的再补一轮。
+            YearReportDownloads.start(pageUrl, dataFile.path, archivePath)
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             notify("failed", "年报页面意外关闭，请重新打开")
             return true
         }
+    }
+
+    /** 断线时重试一次，再不行就用同一张图的其他尺寸。 */
+    private fun resource(url: String): WebResourceResponse {
+        fun load() = runCatching { archive.get(url) }
+        val entry = load().recoverCatching { load().getOrThrow() }.getOrNull()
+            ?: archive.savedInOtherSize(url)
+        if (entry == null) {
+            if ("/static/media/" in url) missing += url
+            return empty(404, "Not Found")
+        }
+        missing -= url
+        return response(entry.contentType, entry.file.inputStream())
     }
 
     /** 存档保留原始页面，桥接脚本只在显示时插入。 */
@@ -219,23 +225,6 @@ class YearReportView(
     private fun empty(status: Int, reason: String) = WebResourceResponse(
         "text/plain", null, status, reason, CORS, ByteArrayInputStream(ByteArray(0)),
     )
-
-    private fun fetch(url: String): YearReportArchive.Fetched? {
-        if (closed || !YearReportArchive.isReportHost(url)) return null
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 20_000
-            connection.setRequestProperty("Referer", "https://activity.kugou.com/")
-            if (connection.responseCode != 200) return null
-            return YearReportArchive.Fetched(
-                connection.contentType ?: "application/octet-stream",
-                connection.inputStream.use { it.readBytes() },
-            )
-        } finally {
-            connection.disconnect()
-        }
-    }
 
     // ---------- 页面指令 ----------
 
@@ -290,6 +279,7 @@ class YearReportView(
                 pagesDir.mkdirs()
                 file.writeBytes(bytes)
             }.onFailure { Log.w(TAG, "总结图保存失败", it) }.isSuccess
+            if (missing.isNotEmpty()) notify("incomplete")
             notify("share", if (saved) file.path else null)
         }
     }

@@ -18,12 +18,19 @@ final ValueNotifier<bool> kPlayerZenImmersiveActive = ValueNotifier<bool>(false)
 /// 跳过覆盖，避免切歌/亮屏把横屏沉浸冲掉（与 Zen 同源问题）。参照 kCoverFlowImmersiveActive 模式。
 final ValueNotifier<bool> kPlayerLandscapeImmersiveActive = ValueNotifier<bool>(false);
 
-/// 全屏播放器「横屏自动隐藏系统栏」开关（设置 → 播放 → 横屏隐藏状态栏），默认开启。
+/// 全屏播放器「横屏自动隐藏系统栏」开关（设置 → 播放 → 横屏隐藏状态栏）。
 ///
 /// 由 main.dart 启动引导从设置恢复、由设置页开关即时同步。
-/// 平板布局（isPadLayout）下无论横竖屏都保留系统栏，此开关不生效。
+/// null = 用户未设置过，按布局取默认值：手机开启、平板关闭，
+/// 见 [landscapeImmersiveEnabledFor]。
 /// 仅影响横屏自动沉浸；Zen 模式（用户长按封面主动进入）不受此开关影响。
-bool kLandscapeImmersiveEnabled = true;
+bool? kLandscapeImmersiveEnabled;
+
+/// 「横屏隐藏状态栏」的实际取值：用户设置优先，未设置时手机开启、平板关闭。
+///
+/// [isPad] 由调用方用 `isPadLayout(context)` 求值。
+bool landscapeImmersiveEnabledFor({required bool isPad}) =>
+    kLandscapeImmersiveEnabled ?? !isPad;
 
 /// 全屏播放器宽屏（横屏/平板）「横屏控制面板独立页」开关（设置 → 播放页样式 → 顶栏与页签），默认关闭。
 ///
@@ -95,18 +102,16 @@ SystemUiOverlayStyle mainPageOverlayStyle(BuildContext context) {
 
 /// 全屏播放器当前是否应自动隐藏系统栏（非 Zen）。
 ///
-/// 仅手机布局横屏且 [kLandscapeImmersiveEnabled] 开启时为 true；
-/// 平板布局（[isPad]，由调用方用 `isPadLayout(context)` 求值）恒为 false。
+/// 横屏且 [landscapeImmersiveEnabledFor] 为 true 时需要隐藏。
 bool playerLandscapeImmersiveNeeded({required bool isPad}) {
-  if (isPad || !kLandscapeImmersiveEnabled) return false;
+  if (!landscapeImmersiveEnabledFor(isPad: isPad)) return false;
   final view = WidgetsBinding.instance.platformDispatcher.views.first;
   return view.physicalSize.width > view.physicalSize.height;
 }
 
 /// 根据当前屏幕方向启用或禁用全屏沉浸模式。
 ///
-/// - 平板布局（[isPad]）：横竖屏都按竖屏处理，系统栏常显。
-/// - 横屏（landscape）：[kLandscapeImmersiveEnabled] 开启时启用
+/// - 横屏（landscape）：[landscapeImmersiveEnabledFor] 为 true 时启用
 ///   [SystemUiMode.immersiveSticky]，隐藏状态栏和导航栏；关闭时按竖屏处理。
 /// - 竖屏（portrait）：启用 [SystemUiMode.edgeToEdge]，导航栏透明，内容延伸到导航栏后面。
 ///
@@ -119,7 +124,7 @@ void applyImmersiveForOrientation({required bool isPad}) {
     // 横屏：完全沉浸，隐藏状态栏和导航栏
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   } else {
-    // 竖屏 / 平板 / 横屏但已关闭沉浸：edgeToEdge，导航栏透明，内容延伸到导航栏后面。
+    // 竖屏 / 横屏但已关闭沉浸：edgeToEdge，导航栏透明，内容延伸到导航栏后面。
     // 先强制恢复系统栏显示：从 immersiveSticky（zen/横屏）切到 edgeToEdge 时，
     // 部分设备状态栏不会自动重新显示，必须先 manual 显式 show 再切 edgeToEdge。
     SystemChrome.setEnabledSystemUIMode(

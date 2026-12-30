@@ -353,12 +353,15 @@ Offset playerPanelContourPageOffset(PlayerPanelContour contour) {
 }
 
 /// 迷你条本体的底色。
+///
+/// 非壁紙檔與懸浮底欄同用 `surfaceContainer`：頁面背景就是 `surface`，
+/// 用同一個顏色會讓浮在上面的播放器看不出邊界。
 Color resolveMiniPlayerBackground(
   ColorScheme cs, {
   required bool useBackgroundImage,
 }) => useBackgroundImage
     ? cs.surface.withValues(alpha: 0.2)
-    : cs.surface;
+    : cs.surfaceContainer;
 
 /// 展开面板的过渡态底色层。**始终不透明**，且**不参与淡入**
 /// （淡入只作用于面板里的页面内容，见 [PlayerPanelFrame] 的结构说明）。
@@ -393,7 +396,11 @@ class PlayerPanelBaseLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    if (!useBackgroundImage) return ColoredBox(color: cs.surface);
+    if (!useBackgroundImage) {
+      return ColoredBox(
+        color: resolveMiniPlayerBackground(cs, useBackgroundImage: false),
+      );
+    }
     return Stack(
       fit: StackFit.expand,
       children: [

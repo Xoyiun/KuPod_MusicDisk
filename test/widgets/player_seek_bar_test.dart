@@ -199,12 +199,12 @@ void main() {
       // 本用例测的是「已播段用强调色、未播段用灰色」的颜色归属，不是几何形状。
       // MD3 皮肤播放中已播段改走正弦波 Path 描边（AGENTS.md §10 的
       // PlayerFrameDriver 驱动），故这里断言 path 而非 rrect：
-      // 未播段仍是灰色 rrect，已播段是强调色（strokeWidth = 常态轨道高 2px）。
+      // 未播段仍是灰色 rrect，已播段是强调色（strokeWidth = 常态轨道高 4px）。
       expect(
         tester.renderObject(_canvas()),
         paints
           ..rrect(color: Colors.grey)
-          ..path(color: Colors.blue, strokeWidth: 2),
+          ..path(color: Colors.blue, strokeWidth: 4),
       );
     });
 
@@ -221,7 +221,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // 回退形态 = 未播段灰 rrect + 已播段强调色 rrect，
-      // 与相邻的「播放时已播放段用强调色」（path + strokeWidth 2）形成对照
+      // 与相邻的「播放时已播放段用强调色」（path + strokeWidth 4）形成对照
       expect(
         tester.renderObject(_canvas()),
         paints..rrect(color: Colors.grey)..rrect(color: Colors.blue),
@@ -233,38 +233,17 @@ void main() {
       );
     });
 
-    testWidgets('圆点跟着播放位置，在头尾也不超出轨道', (tester) async {
-      Future<Rect> dotAt(int seconds) async {
-        await tester.pumpWidget(
-          _wrap(
-            position: Duration(seconds: seconds),
-            duration: const Duration(minutes: 2),
-          ),
-        );
-        late Rect dot;
-        expect(
-          tester.renderObject(_canvas()),
-          paints
-            ..something((method, args) {
-              if (method != #drawCircle) return false;
-              dot = Rect.fromCircle(
-                center: args[0] as Offset,
-                radius: args[1] as double,
-              );
-              return true;
-            }),
-        );
-        return dot;
-      }
-
-      final start = await dotAt(0);
-      final middle = await dotAt(60);
-      final end = await dotAt(120);
-      final barWidth = tester.getSize(_canvas()).width;
-      expect(start.size, const Size(8, 8));
-      expect(start.left, 0);
-      expect(middle.center.dx, closeTo(barWidth / 2, 0.01));
-      expect(end.right, closeTo(barWidth, 0.01));
+    testWidgets('播放点没有圆点或手柄', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          position: const Duration(seconds: 30),
+          duration: const Duration(minutes: 2),
+        ),
+      );
+      expect(
+        tester.renderObject(_canvas()),
+        paintsExactlyCountTimes(#drawCircle, 0),
+      );
     });
 
     testWidgets('高潮指示被已播放进度掠过后消失', (tester) async {

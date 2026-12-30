@@ -34,8 +34,8 @@ final ValueNotifier<bool> kSeekBarEcoMode = ValueNotifier<bool>(false);
 /// 设计要点：
 /// - 已播放段与剩余段**不叠加**：剩余段从播放点后 4px 起画（MD3 expressive
 ///   的间隙做法）。
-/// - MD3 皮肤仿 Android 系统媒体控件的细轨道与波浪，播放点是一个小圆点；
-///   AM 皮肤没有圆点，只有轨道自身的圆头。
+/// - MD3 皮肤播放中是 4px 粗的波浪；播放点没有手柄或圆点，
+///   只有轨道自身的圆头（AM 皮肤相同）。
 /// - 时间常显但压暗（50%），按下/拖动时提亮到全不透明并膨胀轨道；
 ///   数字固定占 14px 一行，不会被上方内容遮挡或截断。
 /// - 已播放段始终用 [activeColor]，暂停时也保留颜色，看得出播到哪里。
@@ -113,7 +113,7 @@ class PlayerSeekBar extends StatefulWidget {
   /// 是否正在播放（决定是否起波、以及自驱动 ticker 是否推进）
   final bool isPlaying;
 
-  /// MD3 皮肤：波浪 + 播放点小圆点；AM 皮肤为 2px 纯细线。
+  /// MD3 皮肤：4px 波浪；AM 皮肤为 2px 纯细线。
   final bool md3Style;
 
   /// 波浪起伏总开关（仅 [md3Style] 为真时有意义）。
@@ -252,8 +252,8 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   /// 波浪相位上次推进时的时刻（见 [_nowMs]）。
   double _lastWaveTickMs = 0;
 
-  /// 波形相位周期：波长 20px / 每秒 16px（Android 系统媒体控件的流速）
-  static const int _wavePeriodMs = 1250;
+  /// 波形相位周期：波长 40px / 每秒 16px
+  static const int _wavePeriodMs = 2500;
 
   /// 自驱动帧计数：每帧 +1，驱动画布与时间数字重绘（不走 setState）
   final ValueNotifier<int> _frame = ValueNotifier(0);
@@ -854,7 +854,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
                               md3Style: widget.md3Style,
                               climaxRange: _climaxRange,
                               phase: _wavePhase.value,
-                              waveT: Curves.easeOut.transform(_waveAmp.value),
+                              waveT: Curves.easeInOut.transform(_waveAmp.value),
                               tickMarks: widget.tickMarks,
                               durationMs: totalMs.toDouble(),
                               tickColor: widget.labelColor,
@@ -995,7 +995,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   }
 }
 
-/// 轨道绘制：未播放段 → 高潮高亮（只画未播放的那截）→ 已播放段 → 圆点
+/// 轨道绘制：未播放段 → 高潮高亮（只画未播放的那截）→ 已播放段
 class _SeekBarPainter extends CustomPainter {
   _SeekBarPainter({
     required this.fraction,
@@ -1039,17 +1039,13 @@ class _SeekBarPainter extends CustomPainter {
 
 
   /// 常态轨道高度：进度条是整个底部区里最细的元素。
-  static const double _idleMd3Height = 2;
+  static const double _idleMd3Height = 4;
   static const double _idleFlatHeight = 2;
 
   /// 拖动态轨道高度
   static const double _dragHeight = 10;
 
-  /// MD3 皮肤播放点的圆点半径；按下时放大，保持比膨胀后的轨道粗
-  static const double _dotRadius = 4;
-  static const double _dotDragRadius = 8;
-
-  /// AM 皮肤已播放段与剩余段之间的间隙（MD3 皮肤由圆点分隔，不留间隙）
+  /// 已播放段与剩余段之间的间隙
   static const double _segmentGap = 4;
 
   /// 刻线高度：每 15 秒一道短刻线、每 60 秒一道高刻线（都不带字）
@@ -1060,8 +1056,8 @@ class _SeekBarPainter extends CustomPainter {
   static const double _tickMinorMinSpacing = 8;
 
 
-  /// 波长与波峰振幅（px），取 Android 系统媒体控件的比例
-  static const double _waveLength = 20;
+  /// 波长与波峰振幅（px）
+  static const double _waveLength = 40;
   static const double _waveAmplitude = 3;
 
   /// 高潮段被播放头掠过后，尾部的消隐拖尾长度（px）
@@ -1082,27 +1078,30 @@ class _SeekBarPainter extends CustomPainter {
     )!;
     final r = trackH / 2;
     // 已播放段的末端：进度为 0 时也画一小段圆头，避免轨道左端空一块
-    // MD3 皮肤两端各让出圆点半径，圆点在头尾也不超出轨道；整条线性换算而不是
-    // 钳住，圆点才不会在开头和结尾停住不动。
-    final inset = md3Style && w > _dotRadius * 2 ? _dotRadius : 0.0;
-    double xAt(double t) => inset + (w - inset * 2) * t;
-    final activeEnd = md3Style
-        ? xAt(fraction.clamp(0.0, 1.0))
-        : math.max((w * fraction).clamp(0.0, w), trackH);
-    final fx = activeEnd;
-    // 剩余段起点：AM 皮肤留间隙，MD3 皮肤直接接在圆点后；两段互不叠加
-    final remainStart = md3Style ? fx : math.min(fx + _segmentGap, w);
+    final fx = math.max((w * fraction).clamp(0.0, w), trackH);
+    // 剩余段起点 = 已播放段末端 + 间隙，两段互不叠加
+    final remainStart = math.min(fx + _segmentGap, w);
 
     // 总波幅：非 MD3 皮肤或暂停/拖动收敛后为 0（一切退回直线现状）
     final amp = md3Style ? _waveAmplitude * waveT : 0.0;
 
-    // 波形两端各用 14px 收拢到中线：左端从圆头圆心 r 起，不收拢的话会以任意
-    // 相位开头，流动时左端上下跳，像被切掉一截。
+    // 波形两端各用 14px 收拢到中线，端点是圆头圆心：不收拢的话会以任意相位
+    // 开头，流动时左端上下跳，像被切掉一截。
+    final waveEnd = fx - r;
     double waveY(double x) {
-      final edge = math.min(x - r, fx - x);
+      final edge = math.min(x - r, waveEnd - x);
       final taper = (edge / _taperLength).clamp(0.0, 1.0);
       return cy +
           amp * taper * math.sin((x / _waveLength + phase) * 2 * math.pi);
+    }
+
+    // 每 1px 取一点，末端补到准确位置，否则会每 1px 跳一格。
+    Path wavePath(double from, double to) {
+      final path = Path()..moveTo(from, waveY(from));
+      for (double x = from + 1; x < to; x += 1) {
+        path.lineTo(x, waveY(x));
+      }
+      return path..lineTo(to, waveY(to));
     }
 
     // 1. 剩余段：只画播放点之后的部分
@@ -1113,86 +1112,55 @@ class _SeekBarPainter extends CustomPainter {
       );
     }
 
-    // 2. 高潮区间：MD3 皮肤画「同相位加粗波浪」——
-    //    已播部分沿波形起伏、随播放头掠过在尾后 40px 渐变消隐；
-    //    未播部分贴中线成粗带（波形 0 幅即现状样式）；
-    //    播放头掠过时自然从「带」过渡成「波浪」（14px 收拢窗口内插）。
-    //    AM 皮肤（md3Style=false）维持原「只画未播段直带」不变，作回归对照。
+    // 2. 高潮区间：未播部分是贴中线的粗带；已播部分（仅起波时）沿波形画一段
+    //    40px 的渐隐拖尾，浓度跟着 waveT 走。暂停/恢复时只有拖尾淡出/淡入，
+    //    不切换画法，画面不会突然变一次。
     final climax = climaxRange;
     if (climax != null) {
-      final xa = xAt(climax[0]);
-      final xb = xAt(climax[1]);
-      final ch = math.max(trackH * 0.7, 1.5); // 与旧直带等厚：描边宽 = 2*ch
-      if (xb > xa) {
-        if (md3Style && amp >= 0.2) {
-          final path = Path();
-          bool first = true;
-          for (double x = xa; x <= xb; x += 1) {
-            final y = waveY(x);
-            if (first) {
-              path.moveTo(x, y);
-              first = false;
-            } else {
-              path.lineTo(x, y);
-            }
-          }
-          // 渐变锚定播放头：头前为完整高潮色，头后 40px 内淡出；
-          // x > fx 一律钳到后一色（未播段常亮），x < fx-40 钳到透明（已掠走）
-          // 必须用 ui.Gradient：material_ui 也导出 painting.Gradient（无 linear 工厂），
-          // 不前缀会被遮蔽而报 "Member not found: 'Gradient.linear'"
-          canvas.drawPath(
-            path,
-            Paint()
-              ..shader = ui.Gradient.linear(
-                Offset(fx - _climaxFadeLength, 0),
-                Offset(fx, 0),
-                [climaxColor.withValues(alpha: 0), climaxColor],
-              )
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = ch * 2
-              ..strokeCap = StrokeCap.round
-              ..strokeJoin = StrokeJoin.round,
-          );
-        } else {
-          // 收敛回退（amp≈0，即暂停/拖动/AM 皮肤）：画回原来的直线粗带，
-          // 暂停态视觉与改动前逐像素一致
-          final left = math.max(xa, remainStart);
-          if (xb > left) {
-            canvas.drawRRect(
-              RRect.fromLTRBR(
-                left,
-                cy - ch,
-                xb,
-                cy + ch,
-                Radius.circular(ch),
-              ),
-              Paint()..color = climaxColor,
-            );
-          }
-        }
+      final xa = w * climax[0];
+      final xb = w * climax[1];
+      final ch = math.max(trackH * 0.7, 1.5);
+      final tailStart = math.max(xa, fx - _climaxFadeLength);
+      final tailEnd = math.min(xb, waveEnd);
+      if (amp > 0 && tailEnd > tailStart) {
+        // 必须用 ui.Gradient：material_ui 也导出 painting.Gradient（无 linear 工厂），
+        // 不前缀会被遮蔽而报 "Member not found: 'Gradient.linear'"
+        canvas.drawPath(
+          wavePath(tailStart, tailEnd),
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(fx - _climaxFadeLength, 0),
+              Offset(fx, 0),
+              [
+                climaxColor.withValues(alpha: 0),
+                climaxColor.withValues(alpha: climaxColor.a * waveT),
+              ],
+            )
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = ch * 2
+            ..strokeJoin = StrokeJoin.round,
+        );
+      }
+      final left = math.max(xa, remainStart);
+      if (xb > left) {
+        canvas.drawRRect(
+          RRect.fromLTRBR(left, cy - ch, xb, cy + ch, Radius.circular(ch)),
+          Paint()..color = climaxColor,
+        );
       }
     }
 
-    // 3. 已播放段：播放中沿同一条正弦曲线起伏（暂停/拖动时 amp→0 收敛为
-    //    直线）；暂停时颜色保留。
-    //    两端 14px 窗口内把波幅收拢为 0，让波形平滑接回轨道中线，
-    //    与 remainStart 后的间隙衔接不出现折角。
+    // 3. 已播放段：播放中沿正弦曲线起伏，暂停/拖动时 amp→0 收敛为直线，
+    //    颜色保留。波形的圆头与直线的圆角外缘重合，两种画法在 amp=0 处无缝衔接。
     final activePaint = Paint()..color = trackColor;
-    if (amp < 0.2 || fx < trackH * 2) {
+    if (amp <= 0 || waveEnd <= r) {
       canvas.drawRRect(
         RRect.fromLTRBR(0, cy - r, fx, cy + r, Radius.circular(r)),
         activePaint,
       );
     } else {
-      // 从 r 起笔，圆头左缘正好落在轨道起点，与直线形态对齐。
-      final path = Path()..moveTo(r, cy);
-      for (double x = r + 1; x <= fx; x += 1) {
-        path.lineTo(x, waveY(x));
-      }
-      // 採樣點每 1px 一個，末端必須補到真正的播放位置，否則會每 1px 跳一格。
-      path.lineTo(fx, cy);
       canvas.drawPath(
-        path,
+        wavePath(r, waveEnd),
         Paint()
           ..color = trackColor
           ..style = PaintingStyle.stroke
@@ -1217,7 +1185,7 @@ class _SeekBarPainter extends CustomPainter {
           if (ms % majorEveryMs == 0) continue;
           _paintTick(
             canvas,
-            x: xAt(ms / durationMs),
+            x: w * (ms / durationMs),
             cy: cy,
             height: _tickMinorHeight,
             paint: tickPaint,
@@ -1228,7 +1196,7 @@ class _SeekBarPainter extends CustomPainter {
       for (double ms = majorEveryMs; ms < durationMs; ms += majorEveryMs) {
         _paintTick(
           canvas,
-          x: xAt(ms / durationMs),
+          x: w * (ms / durationMs),
           cy: cy,
           height: _tickMajorHeight,
           paint: tickPaint,
@@ -1237,14 +1205,6 @@ class _SeekBarPainter extends CustomPainter {
       }
     }
 
-    // 5. MD3 皮肤播放点的圆点，盖在两段交界处
-    if (md3Style) {
-      canvas.drawCircle(
-        Offset(fx, cy),
-        lerpDouble(_dotRadius, _dotDragRadius, expandT)!,
-        activePaint,
-      );
-    }
   }
 
   /// 画一道以 [cy] 为中心、高 [height] 的刻线。

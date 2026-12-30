@@ -7,6 +7,10 @@
 /// 4. 回退开关只关波浪，进度仍走共享节拍；暂停后解绑
 library;
 
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kupod_musicdisk/core/services/player_frame_driver.dart';
@@ -116,4 +120,81 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(PlayerFrameDriver.instance.hasListeners, isFalse);
   });
+
+  testWidgets('暂停压平与恢复起波时，画面不会突然变一次', (tester) async {
+    tester.view.physicalSize = const Size(360, 80);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    // 播放点落在高潮区间内：已播那侧有渐隐拖尾，最容易在切换时露馅。
+    Widget app(bool playing) => _harnessKeyed(
+      key,
+      PlayerSeekBar(
+        position: const Duration(seconds: 80),
+        duration: const Duration(seconds: 200),
+        isPlaying: playing,
+        md3Style: true,
+        activeColor: Colors.blue,
+        inactiveColor: Colors.grey,
+        labelColor: Colors.black,
+        climaxStart: 70,
+        climaxEnd: 110,
+      ),
+    );
+    Uint8List? previous;
+    // 推进 [count] 帧，返回每一帧与上一帧的像素差总和。
+    Future<List<int>> diffs(int count) async {
+      final result = <int>[];
+      for (var i = 0; i < count; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final boundary =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final data = await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          image.dispose();
+          final bytes = data!.buffer.asUint8List();
+          final last = previous;
+          if (last != null) {
+            var sum = 0;
+            for (var j = 0; j < bytes.length; j++) {
+              sum += (bytes[j] - last[j]).abs();
+            }
+            result.add(sum);
+          }
+          previous = bytes;
+        });
+      }
+      return result;
+    }
+
+    await tester.pumpWidget(app(true));
+    await tester.pump(const Duration(seconds: 1));
+    final playing = (await diffs(20)).reduce((a, b) => a > b ? a : b);
+
+    await tester.pumpWidget(app(false));
+    final pausing = (await diffs(45)).where((d) => d > 0).toList();
+    expect(pausing.last, lessThan(playing * 0.5), reason: '最后一帧应平顺落定');
+    expect(pausing.every((d) => d < playing * 1.5), isTrue, reason: '$pausing');
+
+    await tester.pumpWidget(app(true));
+    final resuming = await diffs(45);
+    expect(
+      resuming.firstWhere((d) => d > 0),
+      lessThan(playing * 0.5),
+      reason: '第一帧应平顺起波',
+    );
+    expect(
+      resuming.every((d) => d < playing * 1.5),
+      isTrue,
+      reason: '$resuming',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 }
+
+Widget _harnessKeyed(GlobalKey key, PlayerSeekBar bar) => MaterialApp(
+  home: RepaintBoundary(key: key, child: Scaffold(body: bar)),
+);

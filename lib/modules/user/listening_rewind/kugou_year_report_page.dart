@@ -69,6 +69,8 @@ class _KugouYearReportPageState extends State<KugouYearReportPage> {
             await _close();
           case 'share':
             await _share(call.arguments as String?);
+          case 'incomplete':
+            showToast('部分素材没有载入，图片可能不完整');
           case 'collect':
             showToast('功能暂未实装，请使用官方应用');
           case 'failed':

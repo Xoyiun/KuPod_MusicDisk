@@ -51,6 +51,7 @@ import '../../core/services/cache/offline_cache_policy.dart';
 import '../../core/services/cache/offline_cache_store.dart';
 import '../../core/services/listen_report_service.dart';
 import 'offline_cache_songs_page.dart';
+import 'year_report_archives_page.dart';
 import '../../core/services/listen_stats_record_service.dart';
 import '../../core/services/play_history_sync_service.dart';
 import '../../core/services/lyricon_provider_service.dart';
@@ -133,6 +134,8 @@ import 'windows_settings_runtime.dart';
 import '../../core/layout/adaptive_navigator.dart' show DetailEmptyState;
 import 'home_tab_manager.dart';
 import 'mcp_agent_section.dart';
+import 'backup/settings_backup_group.dart';
+import 'backup/settings_backup_page.dart';
 import 'settings_search_index.g.dart';
 import '../update/update_page.dart';
 
@@ -286,7 +289,7 @@ class _SettingsPageState extends State<SettingsPage>
   bool _isRestarting = false;
   // 诊断日志导出进行中（关于区块显示加载态，防重复点击）
   bool _isExportingLogs = false;
-  bool _isResettingSettings = false;
+  bool _isOpeningBackup = false;
   bool _useDynamicColor = false;
   // 封面动态取色开关（与系统主题色独立、可叠加；开启时封面优先）
   bool _useCoverSeedColor = false;
@@ -8537,6 +8540,8 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         _buildGroupLabel('离线缓存', colorScheme),
         ..._buildOfflineCacheControls(colorScheme),
+        // search-item: 酷狗官方年报 | 年度报告 年报 官方年报 回顾 删除
+        const YearReportArchivesTile(),
         _buildGroupLabel('存储维护', colorScheme),
         // search: 缓存 清除
         ListTile(
@@ -8701,61 +8706,94 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
-  Future<void> _confirmResetAllSettings() async {
-    if (_isResettingSettings) return;
-    final confirmed = await showGlassConfirmDialog(
-      context: context,
-      title: '还原所有设置',
-      content:
-          '将界面、播放、音效、歌词等设置恢复为默认值。\n'
-          '保留登录状态、账号、收藏和播放记录，不删除本地文件。\n\n'
-          '还原后需重启应用，全部设置才会生效。确定还原吗？',
-      confirmText: '还原设置',
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _isResettingSettings = true);
+  void _openReset() {
+    // 还原可能改变布局并销毁本页，先取得要同步的运行态。
     final windowsRuntime = Platform.isWindows
         ? WindowsSettingsRuntime.capture(context)
         : null;
-    try {
-      // 桌面图标由系统保存，不能只删除偏好；先切回默认图标再清理设置。
-      if (!isTvDevice &&
-          Platform.isAndroid &&
-          _appIcon != AppIconService.defaultMode) {
-        await AppIconService.instance.apply(AppIconService.defaultMode);
-      }
-      if (windowsRuntime != null) {
-        // 作废重置前还在进行的快照读取，避免旧值晚到后又覆盖默认值。
-        ++_windowsSettingsLoadVersion;
-        await windowsRuntime.reset();
-        if (mounted) await _loadSettings();
-      } else {
-        await _settingsRepository.resetAllSettingsToDefaults();
-      }
-      showToast('所有设置已还原，登录状态已保留，请重启应用后使用', long: true);
-    } catch (error) {
-      showToast('还原设置失败：$error', long: true);
-    } finally {
-      if (mounted) setState(() => _isResettingSettings = false);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsBackupPage.reset(
+          categories: _categories,
+          onReset: (groups) => _resetSettings(groups, windowsRuntime),
+        ),
+      ),
+    );
+  }
+
+  /// 还原 [groups]；null 表示全部设置，包含当前平台没有显示的项目。
+  Future<void> _resetSettings(
+    Set<SettingsBackupGroup>? groups,
+    WindowsSettingsRuntime? windowsRuntime,
+  ) async {
+    // 桌面图标由系统保存，不能只删除偏好；先切回默认图标再清理设置。
+    if ((groups == null || groups.contains(SettingsBackupGroup.about)) &&
+        !isTvDevice &&
+        Platform.isAndroid &&
+        _appIcon != AppIconService.defaultMode) {
+      await AppIconService.instance.apply(AppIconService.defaultMode);
+    }
+    if (windowsRuntime != null) {
+      // 作废重置前还在进行的快照读取，避免旧值晚到后又覆盖默认值。
+      ++_windowsSettingsLoadVersion;
+      await windowsRuntime.reset(groups);
+      if (mounted) await _loadSettings();
+    } else {
+      await _settingsRepository.resetSettingsToDefaults(
+        (key) =>
+            groups == null || groups.contains(SettingsBackupGroup.ownerOf(key)),
+      );
     }
   }
 
-  Widget _buildResetSettingsTile() {
-    // search: 重置设置 恢复默认 默认值 保留登录
+  Widget _buildBackupTile({
+    required Widget title,
+    required IconData icon,
+    required VoidCallback? onTap,
+    String? subtitle,
+  }) {
     final tile = ListTile(
-      title: const Text('还原所有设置'),
-      subtitle: const Text('保留登录状态，重启后生效'),
-      leading: const Icon(Icons.settings_backup_restore),
-      enabled: !_isResettingSettings,
-      onTap: _isResettingSettings ? null : _confirmResetAllSettings,
+      title: title,
+      subtitle: subtitle == null ? null : Text(subtitle),
+      leading: Icon(icon),
+      trailing: const Icon(Icons.chevron_right, size: 18),
+      onTap: onTap,
     );
     if (!isTvDevice) return tile;
-    return DpadFocusable(
-      onSelect: () {
-        if (!_isResettingSettings) _confirmResetAllSettings();
-      },
-      child: tile,
-    );
+    return DpadFocusable(onSelect: () => onTap?.call(), child: tile);
+  }
+
+  void _openBackupExport() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SettingsBackupPage.export(categories: _categories),
+    ),
+  );
+
+  /// 先选好并检查备份文件，再进入选择内容的页面。
+  Future<void> _openBackupImport() async {
+    if (_isOpeningBackup) return;
+    setState(() => _isOpeningBackup = true);
+    try {
+      final backup = await pickAppBackup();
+      if (backup == null) return;
+      if (!mounted) {
+        await backup.dispose();
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SettingsBackupPage.import(
+            categories: _categories,
+            backup: backup,
+          ),
+        ),
+      );
+    } catch (error) {
+      debugPrint('[Backup] 打开备份失败: $error');
+      showToast('无法打开备份：$error', long: true);
+    } finally {
+      if (mounted) setState(() => _isOpeningBackup = false);
+    }
   }
 
   /// 关于 section：版本（含构建期渲染引擎）→ 帮助 → 法律与许可。
@@ -8902,7 +8940,27 @@ class _SettingsPageState extends State<SettingsPage>
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: _showClearDiagnosticLogsDialog,
         ),
-        _buildResetSettingsTile(),
+        // search-item: 导出设置与回顾 | 备份 设置 回顾 年报 播放记录 听歌记录 换机 匯出 備份 設定
+        _buildBackupTile(
+          title: const Text('导出设置与回顾'),
+          subtitle: '选择要备份的内容，存成一个文件',
+          icon: Icons.upload_file_outlined,
+          onTap: _openBackupExport,
+        ),
+        // search-item: 导入设置与回顾 | 备份 还原 恢复 设置 回顾 年报 播放记录 听歌记录 换机 匯入 還原 設定
+        _buildBackupTile(
+          title: const Text('导入设置与回顾'),
+          subtitle: _isOpeningBackup ? '正在读取备份…' : '从备份文件还原',
+          icon: Icons.settings_backup_restore_outlined,
+          onTap: _isOpeningBackup ? null : _openBackupImport,
+        ),
+        // search: 重置设置 还原所有设置 恢复默认 默认值 保留登录
+        _buildBackupTile(
+          title: const Text('还原设置'),
+          subtitle: '选择要恢复默认值的设置，保留登录状态',
+          icon: Icons.restart_alt,
+          onTap: _openReset,
+        ),
         // ③ 法律与许可：安全提示 → 协议 → 免责 → 开源许可
         _buildGroupLabel('法律与许可', colorScheme),
         // search: 安全 安全提示 登录 密码 加密 下载 渠道 恶意 正版 官网 GitHub

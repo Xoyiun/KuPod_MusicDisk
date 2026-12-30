@@ -65,6 +65,7 @@ class MainActivity : FlutterActivity() {
     private val FOLDER_PICKER_CHANNEL = "com.kupod.musicdisk/folder_picker"
     private val FONT_PICKER_CHANNEL = "com.kupod.musicdisk/font_picker"
     private val BACKGROUND_PICKER_CHANNEL = "com.kupod.musicdisk/background_picker"
+    private val BACKUP_PICKER_CHANNEL = "com.kupod.musicdisk/backup_picker"
     private val MEDIA_STORE_CHANNEL = "com.kupod.musicdisk/media_store"
     private val RECOGNITION_CHANNEL = "com.kupod.musicdisk/floating_recognition"
     private val PIP_CHANNEL = "com.kupod.musicdisk/pip"
@@ -81,6 +82,9 @@ class MainActivity : FlutterActivity() {
     // 界面与歌词字体各存一个文件，避免互相覆盖。
     private var fontPickerFileName = "app_ui_font.ttf"
     private var backgroundPickerResult: SafeReplyOnceResult? = null
+    private var backupPickerResult: SafeReplyOnceResult? = null
+    private var backupSaveResult: SafeReplyOnceResult? = null
+    private var backupSaveSource: File? = null
     // 悬浮窗识曲 channel：MediaProjection 授权结果等原生→Dart 回调
     private var recognitionChannel: MethodChannel? = null
     // MV 画中画 channel：原生→Dart 回调 onPipModeChanged
@@ -132,6 +136,8 @@ class MainActivity : FlutterActivity() {
         private const val FONT_PICKER_REQUEST_CODE = 10000
         private const val RECOGNITION_PROJECTION_REQUEST = 10001
         private const val BACKGROUND_PICKER_REQUEST_CODE = 10002
+        private const val BACKUP_PICKER_REQUEST_CODE = 10004
+        private const val BACKUP_SAVE_REQUEST_CODE = 10005
         private const val MCP_NOTIFY_PERMISSION_REQUEST = 10003
         // MCP 调用结果通知渠道 id 与自增通知 id（多条并存可分辨）。
         private const val MCP_NOTIFY_CHANNEL_ID = "mcp_calls"
@@ -1276,6 +1282,64 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // 注册备份文件选择与保存 MethodChannel
+        // 备份可能有上百 MB，由原生端以流的方式复制到缓存目录，不整份读进内存。
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            BACKUP_PICKER_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "pickBackupFile" -> {
+                    val safe = SafeReplyOnceResult(result, "backup picker")
+                    backupPickerResult = safe
+                    // 部分文件管理器不认得 zip 的 MIME，故列出全部文件，由 Dart 端检查内容。
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try {
+                        SwipeExitPolicy.markPickerStarted()
+                        startActivityForResult(intent, BACKUP_PICKER_REQUEST_CODE)
+                    } catch (error: Exception) {
+                        // 同上：无 DocumentsUI 的 ROM 会抛 ActivityNotFoundException。
+                        SwipeExitPolicy.markPickerFinished()
+                        Log.e("BackupPicker", "打开文件选择器失败: ${error.message}")
+                        backupPickerResult = null
+                        safe.error("PICKER_UNAVAILABLE", "系统文件选择器不可用: ${error.message}", null)
+                    }
+                }
+                "saveBackupFile" -> {
+                    val safe = SafeReplyOnceResult(result, "backup save")
+                    val source = File(call.argument<String>("path")!!)
+                    val fileName = call.argument<String>("fileName")!!
+                    if (call.argument<Boolean>("toDownloads") == true) {
+                        saveBackupToDownloads(source, fileName, safe)
+                        return@setMethodCallHandler
+                    }
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = BackupFileSaver.MIME_TYPE
+                        putExtra(Intent.EXTRA_TITLE, fileName)
+                    }
+                    backupSaveResult = safe
+                    backupSaveSource = source
+                    try {
+                        SwipeExitPolicy.markPickerStarted()
+                        startActivityForResult(intent, BACKUP_SAVE_REQUEST_CODE)
+                    } catch (error: Exception) {
+                        // 没有系统存档界面的 ROM：改存「下载」目录。
+                        SwipeExitPolicy.markPickerFinished()
+                        Log.w("BackupSave", "系统存档界面不可用: ${error.message}")
+                        backupSaveResult = null
+                        backupSaveSource = null
+                        saveBackupToDownloads(source, fileName, safe)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         // 注册 MediaStore 扫描器 MethodChannel
         // Android 11+ 沙箱模式下，通过 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         // 可以读取系统已索引的所有音频（含网易云/QQ 音乐/酷狗等通过 MediaStore 公开的部分）。
@@ -1331,6 +1395,7 @@ class MainActivity : FlutterActivity() {
         // headless 引擎（那里没有查看器界面），故只在这里注册一次。
         ImageSaverPlugin(this).register(flutterEngine)
         YearReportView.register(flutterEngine)
+        YearReportDownloads.register(applicationContext, flutterEngine)
 
         // 注册桌面小组件 MethodChannel：Flutter 侧推送播放状态到 AppWidget
         HomeWidgetChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -1716,7 +1781,9 @@ class MainActivity : FlutterActivity() {
         // 就会永久屏蔽「划掉后台自动退出」。
         if (requestCode == FOLDER_PICKER_REQUEST_CODE ||
             requestCode == FONT_PICKER_REQUEST_CODE ||
-            requestCode == BACKGROUND_PICKER_REQUEST_CODE
+            requestCode == BACKGROUND_PICKER_REQUEST_CODE ||
+            requestCode == BACKUP_PICKER_REQUEST_CODE ||
+            requestCode == BACKUP_SAVE_REQUEST_CODE
         ) {
             SwipeExitPolicy.markPickerFinished()
         }
@@ -1729,6 +1796,27 @@ class MainActivity : FlutterActivity() {
             // 非致命错误——记日志后让 Dart 侧按超时/失败态降级即可。
             Log.e("MainActivity", "处理 activity result 失败（request=$requestCode）", t)
         }
+    }
+
+    private fun saveBackupToDownloads(
+        source: File,
+        fileName: String,
+        reply: SafeReplyOnceResult,
+    ) = replyFromThread(reply) {
+        BackupFileSaver.saveToDownloads(this, source, fileName)
+    }
+
+    /// 在子线程写入备份，完成后回主线程回报。
+    private fun replyFromThread(reply: SafeReplyOnceResult?, work: () -> String) {
+        Thread {
+            try {
+                val saved = work()
+                runOnUiThread { reply?.success(saved) }
+            } catch (e: Exception) {
+                Log.e("BackupSave", "写入备份失败", e)
+                runOnUiThread { reply?.error("SAVE_FAILED", e.message, null) }
+            }
+        }.start()
     }
 
     private fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -1829,6 +1917,41 @@ class MainActivity : FlutterActivity() {
             } else {
                 backgroundPickerResult?.success(null)
                 backgroundPickerResult = null
+            }
+        } else if (requestCode == BACKUP_PICKER_REQUEST_CODE) {
+            val reply = backupPickerResult
+            backupPickerResult = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                reply?.success(null)
+                return
+            }
+            Thread {
+                try {
+                    val target = File(cacheDir, "backup_import.zip")
+                    val input = contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("无法读取所选文件")
+                    input.use { source ->
+                        target.outputStream().use { output -> source.copyTo(output) }
+                    }
+                    runOnUiThread { reply?.success(target.absolutePath) }
+                } catch (e: Exception) {
+                    runOnUiThread { reply?.error("COPY_FAILED", e.message, null) }
+                }
+            }.start()
+        } else if (requestCode == BACKUP_SAVE_REQUEST_CODE) {
+            val reply = backupSaveResult
+            val source = backupSaveSource
+            backupSaveResult = null
+            backupSaveSource = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null || source == null) {
+                reply?.success(null)
+                return
+            }
+            replyFromThread(reply) {
+                BackupFileSaver.saveToDocument(this, source, uri)
+                ""
             }
         } else if (requestCode == RECOGNITION_PROJECTION_REQUEST) {
             // 悬浮窗识曲：MediaProjection 授权结果 → 注入服务 + 通知 Dart

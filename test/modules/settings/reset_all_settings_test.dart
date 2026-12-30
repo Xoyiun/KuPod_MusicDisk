@@ -1,6 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kupod_musicdisk/data/repositories/settings_repository.dart';
+import 'package:kupod_musicdisk/modules/settings/backup/settings_backup_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -71,5 +72,32 @@ void main() {
     // 空设置再次还原也不删除账号或其余数据。
     await repo.resetAllSettingsToDefaults();
     expect(prefs.getKeys(), retained.keys.toSet());
+  });
+
+  test('只还原选中的组，本机文件设置随所属分类一起还原', () async {
+    SharedPreferences.setMockInitialValues({
+      'custom_text_color': 1,
+      'custom_font_path': 'font.ttf',
+      'theme_mode': 'dark',
+      'settings_mcp_port': 1234,
+      'kugou_token': 'keep',
+    });
+    FlutterSecureStorage.setMockInitialValues({
+      'settings_mcp_token_secure': 'mcp-token',
+    });
+    Future<void> reset(SettingsBackupGroup group) => SettingsRepository()
+        .resetSettingsToDefaults(
+          (key) => SettingsBackupGroup.ownerOf(key) == group,
+        );
+    final prefs = await SharedPreferences.getInstance();
+    const secure = FlutterSecureStorage();
+
+    await reset(SettingsBackupGroup.fontDisplay);
+    expect(prefs.getKeys(), {'theme_mode', 'settings_mcp_port', 'kugou_token'});
+    expect(await secure.read(key: 'settings_mcp_token_secure'), 'mcp-token');
+
+    await reset(SettingsBackupGroup.aiAgent);
+    expect(prefs.getKeys(), {'theme_mode', 'kugou_token'});
+    expect(await secure.read(key: 'settings_mcp_token_secure'), isNull);
   });
 }

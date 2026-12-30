@@ -15,76 +15,93 @@ import '../../modules/player/car_mode_layout.dart';
 import '../../services/kugou_api/kugou_api_client.dart';
 
 class SettingsRepository {
+  static const _settingKeyPrefixes = [
+    'settings_',
+    'lyric_',
+    'md3_lyric_',
+    'lyricon_',
+    'super_lyric_',
+    'eq_',
+    'viper_eq_gain_',
+    'usb_',
+  ];
+  static const _extraSettingKeys = {
+    'theme_mode',
+    'use_dynamic_color',
+    'use_cover_dynamic_color',
+    'use_am_style_player',
+    'manual_seed_color',
+    'use_oled_black',
+    'ui_display_scale',
+    'ui_scale',
+    'nav_label_behavior',
+    'rail_width_adjustment',
+    'font_source',
+    'custom_font_path',
+    'custom_text_color',
+    'use_artist_photo_background',
+    'artist_photo_interval',
+    'artist_photo_opacity',
+    'use_background_image',
+    'background_image_path',
+    'background_blur',
+    'am_player_blur',
+    'background_opacity',
+    'use_background_monet',
+    'use_text_shadow',
+    'text_shadow_blur',
+    'emphasized_typography',
+    'color_scheme_variant',
+    'grid_columns',
+    'desktop_sidebar_width',
+    'desktop_detail_ratio',
+    'comment_display_font_size',
+    'device_type',
+    'enable_32bit_output',
+    'player_volume',
+    'local_music_scan_folders',
+    'local_music_excluded_folders',
+    'local_music_filter_short_audio',
+    'local_music_scan_only_selected_folders',
+  };
+
+  /// 判断偏好键是否属于用户设置；还原与导出共用，避免两边范围不一致。
+  static bool isUserSettingKey(String key) {
+    // 签到日期是账号数据，不是设置；游客与每个账号的记录均保留。
+    if (key == 'settings_signed_days' ||
+        key.startsWith('settings_signed_days_')) {
+      return false;
+    }
+    return _extraSettingKeys.contains(key) ||
+        _settingKeyPrefixes.any((prefix) => key.startsWith(prefix));
+  }
+
   /// 只删除用户设置；不能用 prefs.clear() 或 secureStorage.deleteAll()，
   /// 否则会同时清掉账号、登录凭据、收藏与播放记录。常驻服务需重启后重读默认值。
-  Future<void> resetAllSettingsToDefaults() async {
+  Future<void> resetAllSettingsToDefaults() =>
+      resetSettingsToDefaults((_) => true);
+
+  /// 只还原 [selected] 认可的设置键；范围仍限于 [isUserSettingKey]。
+  Future<void> resetSettingsToDefaults(
+    bool Function(String key) selected,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
-    const prefixes = [
-      'settings_',
-      'lyric_',
-      'md3_lyric_',
-      'lyricon_',
-      'super_lyric_',
-      'eq_',
-      'viper_eq_gain_',
-      'usb_',
-    ];
-    const extraKeys = {
-      'theme_mode',
-      'use_dynamic_color',
-      'use_cover_dynamic_color',
-      'use_am_style_player',
-      'manual_seed_color',
-      'use_oled_black',
-      'ui_display_scale',
-      'ui_scale',
-      'nav_label_behavior',
-      'rail_width_adjustment',
-      'font_source',
-      'custom_font_path',
-      'custom_text_color',
-      'use_artist_photo_background',
-      'artist_photo_interval',
-      'artist_photo_opacity',
-      'use_background_image',
-      'background_image_path',
-      'background_blur',
-      'am_player_blur',
-      'background_opacity',
-      'use_background_monet',
-      'use_text_shadow',
-      'text_shadow_blur',
-      'emphasized_typography',
-      'color_scheme_variant',
-      'grid_columns',
-      'desktop_sidebar_width',
-      'desktop_detail_ratio',
-      'comment_display_font_size',
-      'device_type',
-      'enable_32bit_output',
-      'player_volume',
-      'local_music_scan_folders',
-      'local_music_excluded_folders',
-      'local_music_filter_short_audio',
-      'local_music_scan_only_selected_folders',
-    };
-    final keys = prefs.getKeys().where((key) {
-      // 签到日期是账号数据，不是设置；游客与每个账号的记录均保留。
-      if (key == 'settings_signed_days' ||
-          key.startsWith('settings_signed_days_')) {
-        return false;
-      }
-      return extraKeys.contains(key) ||
-          prefixes.any((prefix) => key.startsWith(prefix));
-    }).toList();
+    final keys = prefs
+        .getKeys()
+        .where((key) => isUserSettingKey(key) && selected(key))
+        .toList();
     // MCP 的访问令牌也属于可重置的配置，但不能触碰酷狗账号安全存储。
-    await _mcpSecureStorage.delete(key: _keyMcpTokenSecure);
+    if (selected(_keyMcpTokenSecure)) {
+      await _mcpSecureStorage.delete(key: _keyMcpTokenSecure);
+    }
     for (final key in keys) {
       if (!await prefs.remove(key)) {
         throw StateError('还原设置失败：$key');
       }
     }
-    artwork400OnlyEnabled.value = false;
+    if (selected(_keyReduceArtworkQualityTo400)) {
+      artwork400OnlyEnabled.value = false;
+    }
     if (Platform.isWindows) windowsSettingsResetRevision.value++;
   }
 

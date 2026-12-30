@@ -20,7 +20,7 @@ typedef ListeningArtworkBatchFetcher =
 typedef ListeningSongCoverSearcher =
     Future<String?> Function(String title, String artist);
 
-/// 按歌手名搜索真实歌手头像（替代此前误用歌曲封面）。
+/// 按歌手名搜索真实歌手头像；没有头像时返回 null。
 typedef ListeningArtistAvatarFetcher = Future<String?> Function(String name);
 
 class ListeningRewindArtworkResolver {
@@ -29,19 +29,25 @@ class ListeningRewindArtworkResolver {
     ListeningArtworkBatchFetcher? detailsFetcher,
     ListeningSongCoverSearcher? songCoverSearcher,
     ListeningArtistAvatarFetcher? artistAvatarFetcher,
+    Map<String, String>? avatarCache,
     bool Function()? onlineEnabled,
   }) : _historyLoader =
            historyLoader ?? (() => HistoryRepository().getHistory()),
        _detailsFetcher = detailsFetcher ?? _fetchOnlineDetails,
        _songCoverSearcher = songCoverSearcher ?? _searchSongCover,
        _artistAvatarFetcher = artistAvatarFetcher ?? _searchArtistAvatar,
+       _avatarCache = avatarCache ?? _sharedAvatarCache,
        _onlineEnabled = onlineEnabled ?? _defaultOnlineEnabled;
 
   final Future<List<Song>> Function() _historyLoader;
   final ListeningArtworkBatchFetcher _detailsFetcher;
   final ListeningSongCoverSearcher _songCoverSearcher;
   final ListeningArtistAvatarFetcher _artistAvatarFetcher;
+  final Map<String, String> _avatarCache;
   final bool Function() _onlineEnabled;
+
+  /// 本次运行期间查到的歌手头像，各份回顾共用；没查到的不记，下次再试。
+  static final Map<String, String> _sharedAvatarCache = {};
 
   static bool _defaultOnlineEnabled() => true;
 
@@ -181,22 +187,6 @@ class ListeningRewindArtworkResolver {
       final detail = await api.getArtistDetail(match.id);
       final detailAvatar = _nonEmpty(detail?.avatarUrl);
       if (detailAvatar != null) return detailAvatar;
-    } catch (_) {}
-    // 该歌手没有可用头像时，退回搜索其歌曲并使用其歌曲封面，避免直接缺失。
-    try {
-      final songs = await api.search(target, pagesize: 10);
-      if (songs != null) {
-        for (final song in songs.songs) {
-          final artwork = _nonEmpty(song.artworkUri);
-          if (artwork == null) continue;
-          final names = splitSongArtistNames(
-            song.artistName ?? '',
-          ).map(_normKey);
-          if (names.any((n) => n == targetKey || n.contains(targetKey))) {
-            return artwork;
-          }
-        }
-      }
     } catch (_) {}
     return null;
   }
@@ -345,28 +335,43 @@ class ListeningRewindArtworkResolver {
       } catch (_) {
         // 离线或接口失败时保留历史/已存封面。
       }
+    }
 
-      // 3) 内置搜索兜底：对所有在线歌曲（以及仍缺封面的歌曲）按歌名+歌手
-      // 搜索并严格校验匹配，使用搜索结果里的可用封面覆盖旧/失效地址。
-      final searchTargets = targets.entries
-          .where((entry) {
-            final track = entry.value;
-            final isHash =
-                track.songId != null &&
-                _hashPattern.hasMatch(track.songId!.trim());
-            return isHash || resolved[entry.key] == null;
-          })
-          .toList();
-      await _forEachLimited(searchTargets, 4, (entry) async {
+    // 3) 只搜索仍然缺图的：歌手头像与歌曲封面共用一组并发。
+    final avatars = <String, String>{};
+    if (_onlineEnabled()) {
+      final artistNames = <String>{
+        for (final artist in rewind.topArtists.take(8))
+          if (_nonEmpty(rewind.artistArtwork[artist.key]) == null) artist.key,
+      };
+      await _forEachLimited<Future<void> Function()>([
+        for (final name in artistNames)
+          () async {
+            final avatar =
+                _avatarCache[name] ??
+                _nonEmpty(
+                  await _artistAvatarFetcher(
+                    name,
+                  ).timeout(const Duration(seconds: 5)),
+                );
+            if (avatar != null) avatars[name] = _avatarCache[name] = avatar;
+          },
+        for (final entry in targets.entries)
+          if (resolved[entry.key] == null)
+            () async {
+              final cover = _nonEmpty(
+                await _songCoverSearcher(
+                  entry.value.title,
+                  entry.value.artist,
+                ).timeout(const Duration(seconds: 5)),
+              );
+              if (cover != null) resolved[entry.key] = cover;
+            },
+      ], 4, (search) async {
         try {
-          final cover = await _songCoverSearcher(
-            entry.value.title,
-            entry.value.artist,
-          ).timeout(const Duration(seconds: 5));
-          final cleaned = _nonEmpty(cover);
-          if (cleaned != null) resolved[entry.key] = cleaned;
+          await search();
         } catch (_) {
-          // 单曲搜索失败不影响其他歌曲。
+          // 单项搜索失败不影响其他图片。
         }
       });
     }
@@ -386,47 +391,20 @@ class ListeningRewindArtworkResolver {
         ),
     ];
 
-    // 4) 歌手图：通过内置歌手搜索获取真实头像，搜索不到时再回退到其歌曲封面。
-    final avatars = <String, String?>{};
-    if (_onlineEnabled()) {
-      final artistNames = <String>{
-        for (final artist in rewind.topArtists.take(8)) artist.key,
-      }.toList();
-      await _forEachLimited(artistNames, 4, (name) async {
-        try {
-          final avatar = await _artistAvatarFetcher(
-            name,
-          ).timeout(const Duration(seconds: 5));
-          final cleaned = _nonEmpty(avatar);
-          if (cleaned != null) avatars[name] = cleaned;
-        } catch (_) {
-          // 单个歌手头像失败时回退到歌曲封面。
-        }
-      });
-    }
-
+    // 4) 歌手图：酷狗给的照片 > 搜到的头像 > 其歌曲封面。
     final artistArtwork = Map<String, String?>.of(rewind.artistArtwork);
     for (final MapEntry(key: artist) in rewind.topArtists) {
-      final avatar = avatars[artist];
-      if (avatar != null) {
-        artistArtwork[artist] = avatar;
-        continue;
+      var image = _nonEmpty(artistArtwork[artist]) ?? avatars[artist];
+      if (image == null) {
+        for (final total in enrichedTracks) {
+          if (!splitSongArtistNames(total.track.artist).contains(artist)) {
+            continue;
+          }
+          image = _nonEmpty(total.track.artwork);
+          if (image != null) break;
+        }
       }
-      String? fresh;
-      for (final total in enrichedTracks) {
-        if (!splitSongArtistNames(total.track.artist).contains(artist)) continue;
-        fresh = _nonEmpty(total.track.artwork);
-        if (fresh != null) break;
-      }
-      if (fresh != null) {
-        artistArtwork[artist] = fresh;
-      } else {
-        artistArtwork.putIfAbsent(artist, () => null);
-      }
-    }
-    for (final entry in avatars.entries) {
-      final avatar = entry.value;
-      if (avatar != null) artistArtwork[entry.key] = avatar;
+      artistArtwork[artist] = image;
     }
 
     final albumArtwork = <String, String?>{};

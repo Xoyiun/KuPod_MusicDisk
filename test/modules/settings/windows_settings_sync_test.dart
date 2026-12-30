@@ -268,9 +268,14 @@ void main() {
     );
     await tester.tap(find.widgetWithText(ListTile, '关于'));
     await tester.pumpAndSettle();
-    final reset = find.widgetWithText(ListTile, '还原所有设置');
+    final reset = find.widgetWithText(ListTile, '还原设置');
     await tester.ensureVisible(reset);
+    await tester.pump();
     await tester.tap(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全选'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '还原所选设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '还原设置'));
     await tester.pumpAndSettle();

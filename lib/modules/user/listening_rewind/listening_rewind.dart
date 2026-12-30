@@ -139,6 +139,8 @@ class ListeningRewind {
 
   /// 按播放次数降序排列的艺人；次数为 0 表示未提供。
   final List<MapEntry<String, int>> topArtists;
+
+  /// 歌手照片。时光机排行不含照片，由封面补全查到头像后填入。
   final Map<String, String?> artistArtwork;
   final List<ListeningAlbumTotal> topAlbums;
 
@@ -162,7 +164,6 @@ ListeningRewind listeningRewindFromRanking(
 }) {
   final tracks = <ListeningTrackTotal>[];
   final artists = <String, int>{};
-  final artwork = <String, String?>{};
   final albums = <(String, String), ListeningAlbumTotal>{};
   var totalPlays = 0;
   for (final ranked in songs) {
@@ -190,7 +191,6 @@ ListeningRewind listeningRewindFromRanking(
     for (final name in splitSongArtistNames(artist)) {
       if (isUnknownArtist(name)) continue;
       artists[name] = (artists[name] ?? 0) + plays;
-      artwork[name] ??= song.artworkUri;
     }
     if (album.isEmpty) continue;
     final key = (album.toLowerCase(), artist.toLowerCase());
@@ -207,7 +207,6 @@ ListeningRewind listeningRewindFromRanking(
     tracks: tracks,
     topArtists: _byPlays(artists.entries, (entry) => entry.value),
     topAlbums: _byPlays(albums.values, (album) => album.plays),
-    artistArtwork: artwork,
     plays: totalPlays,
     updatedOn: updatedOn,
   );

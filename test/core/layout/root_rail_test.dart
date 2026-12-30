@@ -13,6 +13,7 @@ import 'package:kupod_musicdisk/providers/device_provider.dart';
 import 'package:kupod_musicdisk/providers/player_provider.dart';
 import 'package:kupod_musicdisk/providers/tab_config_provider.dart';
 import 'package:kupod_musicdisk/providers/theme_provider.dart';
+import 'package:kupod_musicdisk/widgets/resizable_splitter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -184,6 +185,57 @@ void main() {
       greaterThan(rectOf(tester, rail).right),
     );
     expect(rectOf(tester, find.byType(SecondaryMiniPlayer)), before);
+  });
+
+  testWidgets('並排雙欄：按返回鍵時佔位接著淡入，右欄不會空白到動畫結束', (tester) async {
+    kWindowsTwoPaneEnabled.value = true;
+    selected.value = 1;
+    await pumpApp(tester, size: const Size(1400, 900));
+    final empty = find.byType(DetailEmptyState);
+    await tester.tap(find.text('open-favorites'));
+    await tester.pumpAndSettle();
+    expect(empty, findsNothing);
+
+    final route = ModalRoute.of(tester.element(detail))!;
+    route.navigator!.pop();
+    await tester.pump();
+    await tester.pump(route.reverseTransitionDuration * 0.5);
+    expect(route.animation!.status, AnimationStatus.reverse);
+    expect(empty, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(empty, findsOneWidget);
+    expect(detail, findsNothing);
+  });
+
+  testWidgets('並排雙欄：右欄從分隔線鋪滿到螢幕右緣，分隔線仍可拖動', (tester) async {
+    kWindowsTwoPaneEnabled.value = true;
+    selected.value = 1;
+    await pumpApp(tester, size: const Size(1600, 1000));
+    await tester.tap(find.text('open-favorites'));
+    await tester.pumpAndSettle();
+    final splitter = find.byType(ResizableSplitter);
+    final line = find.descendant(
+      of: splitter,
+      matching: find.byWidgetPredicate(
+        (w) => w is Container && w.constraints?.maxWidth == 1,
+      ),
+    );
+    expect(rectOf(tester, detail).left, rectOf(tester, line).right);
+    expect(rectOf(tester, detail).right, 1600);
+    expect(
+      rectOf(tester, find.byKey(const ValueKey('page-favorites'))).right,
+      rectOf(tester, line).left,
+    );
+
+    final before = rectOf(tester, detail).left;
+    // 從右欄那一側按住也能拖。
+    await tester.dragFrom(
+      rectOf(tester, line).centerRight + const Offset(4, 0),
+      const Offset(80, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(rectOf(tester, detail).left, greaterThan(before + 40));
+    expect(rectOf(tester, detail).left, rectOf(tester, line).right);
   });
 
   testWidgets('切換 tab：側欄是同一份，選中動畫接著播', (tester) async {

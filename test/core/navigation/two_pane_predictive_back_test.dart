@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kupod_musicdisk/core/layout/adaptive_navigator.dart';
 import 'package:kupod_musicdisk/core/layout/responsive_layout.dart';
@@ -115,6 +118,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('detail-page'), findsNothing);
     expect(find.text('master-page'), findsOneWidget);
+  });
+
+  testWidgets('TwoPanePage：返回手勢中，兩欄之間不透出下層頁面', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1600, 1000);
+    addTearDown(tester.view.reset);
+    final navKey = GlobalKey<NavigatorState>();
+    final boundary = GlobalKey();
+    const below = Color(0xFFFF0000);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: MaterialApp(
+          navigatorKey: navKey,
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            pageTransitionsTheme: const PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android:
+                    AppPredictiveBackPageTransitionsBuilder(),
+              },
+            ),
+          ),
+          home: const ColoredBox(color: below),
+        ),
+      ),
+    );
+    navKey.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const TwoPanePage(child: _MasterProbe()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final route =
+        ModalRoute.of(tester.element(find.text('master-page')))!
+            as TransitionRoute<dynamic>;
+    route.handleStartBackGesture(progress: 1);
+    route.handleUpdateBackGestureProgress(progress: 0.5);
+    await tester.pump();
+    await tester.pump();
+
+    final page = tester.getRect(find.byType(DesktopTwoPane));
+    late int leaked;
+    await tester.runAsync(() async {
+      final image = await (boundary.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary)
+          .toImage();
+      final data = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      final y = page.center.dy.round();
+      leaked = 0;
+      for (var x = page.left.ceil() + 1; x < page.right.floor() - 1; x++) {
+        if (x >= image.width) break;
+        final i = (y * image.width + x) * 4;
+        if (data.getUint8(i) == 255 &&
+            data.getUint8(i + 1) == 0 &&
+            data.getUint8(i + 2) == 0) {
+          leaked++;
+        }
+      }
+      image.dispose();
+    });
+    expect(page.width, lessThan(1600), reason: '頁面應已跟手縮小');
+    expect(leaked, 0, reason: '頁面範圍內透出下層頁面的像素數');
+    route.handleCancelBackGesture();
+    await tester.pumpAndSettle();
   });
 }
 

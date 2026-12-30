@@ -69,9 +69,9 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byKey(const Key('windows-master'))).width, 544);
+      expect(tester.getSize(find.byKey(const Key('windows-master'))).width, 551.5);
       expect(tester.getSize(find.byKey(const ValueKey('responsive-detail'))).width,
-          1040);
+          1047.5, reason: '右欄從分隔線右緣開始，不留空隙');
 
       detailKey.currentState!.push(MaterialPageRoute<void>(
         builder: (_) => const Center(child: Text('保留的详情')),
@@ -96,7 +96,7 @@ void main() {
 
       kWindowsTwoPaneEnabled.value = true;
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byKey(const Key('windows-master'))).width, 544);
+      expect(tester.getSize(find.byKey(const Key('windows-master'))).width, 551.5);
       expect(tester.takeException(), isNull);
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   }
@@ -132,7 +132,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getSize(find.byKey(const Key('android-master'))).width,
-      544,
+      551.5,
       reason: '开启双栏后恢复 master 列 + 分隔条 + 详情列',
     );
     expect(find.byType(ResizableSplitter), findsOneWidget);

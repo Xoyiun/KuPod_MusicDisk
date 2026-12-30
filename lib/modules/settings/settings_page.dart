@@ -1685,7 +1685,11 @@ class _SettingsPageState extends State<SettingsPage>
           // 桌面外壳仍隐藏（左栏分类树已足够）；TV 无文本输入也隐藏。
           // 玻璃态与返回键/预览按钮同一套正圆玻璃（AppIconButton），非玻璃态
           // 回落普通 IconButton，逐像素不变。
-          if (!kDesktopModeEnabled.value && !isTvDevice && level != SettingsLevel.overview)
+          // 雙欄左側已有常駐搜尋框，不需要這個入口。
+          if (!kDesktopModeEnabled.value &&
+              !isTvDevice &&
+              !_useTwoPane &&
+              level != SettingsLevel.overview)
             AppIconButton(
               icon: const Icon(Icons.search),
               tooltip: '搜索设置',
@@ -1829,10 +1833,10 @@ class _SettingsPageState extends State<SettingsPage>
   ///
   /// 左列搜索框与单列同口径：固定（不进 `ListView`）且是**浮层**，列表从它背后
   /// 滚过，玻璃才有内容可透。过渡动画只作用于右列（左列静态）。
-  Widget _buildTwoPaneMaster(
-    ColorScheme colorScheme, {
-    required bool showSearch,
-  }) {
+  Widget _buildTwoPaneMaster(ColorScheme colorScheme) {
+    // 左欄常駐，搜尋框不隨右欄層級收放：否則返回時它突然出現，整列被往下推，
+    // 玻璃頂欄下還會有一幀疊在列表文字上。
+    final bool showSearch = !kDesktopModeEnabled.value && !isTvDevice;
     final Widget masterList = ListView(
       children: [
         if (showSearch && _searchQuery.trim().isNotEmpty)
@@ -1902,12 +1906,8 @@ class _SettingsPageState extends State<SettingsPage>
     SettingsLevel level,
     SettingsCategory? category,
   ) {
-    final bool showSearch =
-        !kDesktopModeEnabled.value &&
-        !isTvDevice &&
-        level == SettingsLevel.overview;
     return SettingsTwoPaneBody(
-      master: _buildTwoPaneMaster(colorScheme, showSearch: showSearch),
+      master: _buildTwoPaneMaster(colorScheme),
       detail: _buildTwoPaneDetail(
         colorScheme,
         level,
@@ -1924,10 +1924,6 @@ class _SettingsPageState extends State<SettingsPage>
     SettingsLevel targetLevel,
     SettingsCategory? targetCategory,
   ) {
-    final bool showSearch =
-        !kDesktopModeEnabled.value &&
-        !isTvDevice &&
-        level == SettingsLevel.overview;
     // 右栏内容本身没有底色（共用外层 Scaffold 的）：跟手层必须自带不透明
     // 底色并铺满整个右栏，否则会与下层预览的文字、开关叠在一起。
     // 用 Material 而非 ColoredBox：后者会挡住 ListTile 的水波纹。
@@ -1948,7 +1944,7 @@ class _SettingsPageState extends State<SettingsPage>
       ),
     );
     return SettingsTwoPaneBody(
-      master: _buildTwoPaneMaster(colorScheme, showSearch: showSearch),
+      master: _buildTwoPaneMaster(colorScheme),
       detailFillsPane: true,
       // 位移/缩放只在右栏内呈现，不盖到左侧分类列表（Stack 不裁切子级变换）。
       detail: ClipRect(

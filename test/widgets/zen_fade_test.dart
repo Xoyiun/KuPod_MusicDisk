@@ -140,6 +140,29 @@ void main() {
     expect(tester.getSize(find.byType(ZenFade)).height, 96);
   });
 
+  testWidgets('完全展開時不裁切，收合途中才裁切', (tester) async {
+    final controller = await _pumpChrome(tester, 0.0);
+    Clip clip() => tester
+        .widget<ClipRect>(
+          find.descendant(
+            of: find.byType(ZenFade),
+            matching: find.byType(ClipRect),
+          ),
+        )
+        .clipBehavior;
+
+    expect(clip(), Clip.none, reason: '貼著邊緣的播放鍵按下放大時不能被切掉');
+
+    controller.value = 0.5;
+    await tester.pump();
+    expect(clip(), Clip.hardEdge, reason: '收合途中內容不能溢出到歌詞或封面上');
+    expect(tester.getSize(find.byType(ZenFade)).height, 48);
+
+    controller.value = 0.0;
+    await tester.pump();
+    expect(clip(), Clip.none);
+  });
+
   // ── peek 倒计时渐隐：ZenChromeDim 的因子只压暗，不得动几何与命中树 ──
 
   testWidgets('作用域把因子乘进不透明度，但几何与命中树不受影响', (tester) async {

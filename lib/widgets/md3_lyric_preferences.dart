@@ -158,6 +158,13 @@ class Md3LyricPreferences extends ChangeNotifier {
   /// lineSpacing 作为倍数。
   double get lineHeightMultiplier => _lineSpacing;
 
+  /// 存储内容被外部改动（例如还原部分设置）后重新读取。
+  Future<void> reload() {
+    _loaded = false;
+    _loadedCustomFontFamily = null;
+    return load();
+  }
+
   /// 从 SharedPreferences 加载。App 启动时调用一次。
   Future<void> load() async {
     if (_loaded) return;

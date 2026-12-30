@@ -210,8 +210,8 @@ final ValueNotifier<double> kSecondaryPlayerOpacity = ValueNotifier<double>(1.0)
 /// `onSecondaryRouteChanged` 上报给主布局；**标题对齐不参与定级**。关闭后底栏浮在
 /// 所有页面上方，播放条悬浮在它上方。
 ///
-/// 只管竖屏底栏：横屏侧边 NavigationRail 在二级页面同样收起（同一个二级判定），
-/// 但不受本开关影响。顶层 `_MainLayout` 监听它触发重建。
+/// 侧边 NavigationRail 同样跟随：开启时由二级页盖住，关闭时固定在页面外侧
+/// （[ResponsiveScaffold.railInRootPage]）；电视恒在二级页收起。顶层 `_MainLayout` 监听它触发重建。
 final ValueNotifier<bool> kHideNavBarOnSecondaryPages =
     ValueNotifier<bool>(true);
 
@@ -419,7 +419,7 @@ class ResponsiveScaffold extends StatefulWidget {
   ///
   /// 页面层级的认定见 `responsive_shell.dart` 的 `_scheduleDepthReport`（只看路由
   /// 深度与详情面板独占，不看标题对齐；口径同 [kHideNavBarOnSecondaryPages] 的说明），
-  /// 用户侧开关见 [kHideNavBarOnSecondaryPages]（只作用于本参数，不影响横屏侧栏）。
+  /// 用户侧开关见 [kHideNavBarOnSecondaryPages]（侧栏另由 [railInRootPage] 控制）。
   final bool hideNavigation;
 
   /// 为 true 时收起**横屏侧边 NavigationRail**（及分隔线）。

@@ -123,9 +123,9 @@ void main() {
     });
   });
 
-  group('横屏侧栏不受开关影响（侧栏在一级页里，由二级页盖住）', () {
-    // 设置只管竖屏底栏。宽度 900 ≥ 600 → ResponsiveScaffold 走 rail 分支。
-    testWidgets('开关 OFF + 二级页面：rail 仍被盖住', (tester) async {
+  group('横屏侧栏跟随开关', () {
+    // 宽度 900 ≥ 600 → ResponsiveScaffold 走 rail 分支。
+    testWidgets('开关 OFF + 二级页面：rail 保持显示、二级页在它右边', (tester) async {
       final reports = <bool>[];
       kHideNavBarOnSecondaryPages.value = false;
       setRailViewport(tester);
@@ -134,8 +134,31 @@ void main() {
       await tester.tap(find.text('push'));
       await tester.pumpAndSettle();
       expect(reports.last, isTrue, reason: '二级上报与竖屏同一条链路');
-      expect(railCollapsed(tester), isTrue,
-          reason: '侧栏由二级页盖住，不受「二级页面隐藏菜单底栏」开关影响');
+      expect(railCollapsed(tester), isFalse);
+      expect(
+        tester.getRect(find.byType(_TwoPage)).left,
+        greaterThanOrEqualTo(tester.getRect(find.byType(NavigationRail)).right),
+      );
+
+      // 停在二级页时切换开关：当场盖住 / 露出，二级页不丢。
+      kHideNavBarOnSecondaryPages.value = true;
+      await tester.pumpAndSettle();
+      expect(railCollapsed(tester), isTrue);
+      expect(tester.getRect(find.byType(_TwoPage)).left, 0);
+      kHideNavBarOnSecondaryPages.value = false;
+      await tester.pumpAndSettle();
+      expect(railCollapsed(tester), isFalse);
+      expect(find.text('back'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('开关 ON + 二级页面：rail 被盖住', (tester) async {
+      kHideNavBarOnSecondaryPages.value = true;
+      setRailViewport(tester);
+      await pumpChain(tester);
+      await tester.tap(find.text('push'));
+      await tester.pumpAndSettle();
+      expect(railCollapsed(tester), isTrue);
       expect(tester.takeException(), isNull);
     });
 
@@ -185,7 +208,8 @@ Future<void> pumpChain(
 
 /// 复刻 app.dart `_MainLayout` 的组合式（**与生产逐句对照，改动 app.dart 必须同步这里**）：
 /// - `hideNavigation: _secondaryPageOnTop && kHideNavBarOnSecondaryPages.value`
-/// - `railInRootPage: true`、`hideRailNavigation: false`（非电视）
+/// - `railInRootPage: kHideNavBarOnSecondaryPages.value`、
+///   `hideRailNavigation: false`（非电视）
 /// - initState/dispose 监听 [kHideNavBarOnSecondaryPages] 触发重建
 ///   （对应 `_onHideNavBarOnSecondaryChanged`）。
 ///
@@ -242,7 +266,7 @@ class _ChainHostState extends State<_ChainHost> {
           onDestinationSelected: (_) {},
           hideNavigation:
               _secondaryPageOnTop && kHideNavBarOnSecondaryPages.value,
-          railInRootPage: true,
+          railInRootPage: kHideNavBarOnSecondaryPages.value,
           hideRailNavigation: false,
           body: ResponsiveShell(
             visibleTabs: [widget.tab],

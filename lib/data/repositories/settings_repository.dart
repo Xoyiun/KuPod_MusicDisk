@@ -2477,10 +2477,11 @@ class SettingsRepository {
     if (Platform.isWindows) windowsLiveSettingsRevision.value++;
   }
 
-  /// 全屏播放器横屏自动沉浸（隐藏状态栏/导航栏）开关，默认开启。
-  Future<bool> getLandscapeImmersiveEnabled() async {
+  /// 全屏播放器横屏自动沉浸（隐藏状态栏/导航栏）开关。
+  /// null = 未设置过，由 `landscapeImmersiveEnabledFor` 按布局取默认值。
+  Future<bool?> getLandscapeImmersiveEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyLandscapeImmersive) ?? true;
+    return prefs.getBool(_keyLandscapeImmersive);
   }
 
   Future<void> setLandscapeImmersiveEnabled(bool value) async {

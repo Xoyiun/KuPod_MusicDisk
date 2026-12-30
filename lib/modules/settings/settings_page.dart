@@ -354,8 +354,8 @@ class _SettingsPageState extends State<SettingsPage>
   // 专辑动态封面开关（主开关默认开启；移动网络子开关默认关闭）
   bool _dynamicAlbumCover = true;
   bool _dynamicAlbumCoverOnMobile = false;
-  // 全屏播放器横屏自动隐藏系统栏开关（默认开启）
-  bool _landscapeImmersiveEnabled = true;
+  // 全屏播放器横屏自动隐藏系统栏开关（null = 未设置过，手机默认开启、平板默认关闭）
+  bool? _landscapeImmersiveEnabled;
   // 宽屏（横屏/平板）播放详情页「横屏控制面板独立页」开关（默认关闭 = 常驻控制带）
   bool _landscapeDetachedControls = false;
   // 宽屏播放详情页「横屏左右对称分栏」开关（默认开启 = 左右栏 1:1；关闭 = 4:6）
@@ -7579,8 +7579,7 @@ class _SettingsPageState extends State<SettingsPage>
         // search: 横屏 沉浸 状态栏 导航栏 隐藏 全屏播放器
         AppSwitchTile(
                     title: const Text('横屏隐藏状态栏'),
-          subtitle: const Text('平板模式下始终显示状态栏'),
-          value: _landscapeImmersiveEnabled,
+          value: _landscapeImmersiveEnabled ?? !isPadLayout(context),
           onChanged: (value) {
             setState(() => _landscapeImmersiveEnabled = value);
             _settingsRepository.setLandscapeImmersiveEnabled(value);

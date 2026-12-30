@@ -21,9 +21,9 @@ import '../../test_helpers/fake_secure_storage.dart';
 /// 「我的收藏」列表排序同步到云端（`/playlist/sort`）的触发时机。
 ///
 /// 关键行为：拖拽过程中**不发请求**（拖一格发一次会把服务端打满），
-/// 只在退出编辑模式（或页面卸载）时逐组发一次；没有拖过则一次都不发。
+/// 只在退出排序模式（或切到另一组、页面卸载）时逐组发一次；没有拖过则一次都不发。
 ///
-/// 编辑模式入口：AppBar 的 ✎（原 ⋯ 弹层的手动排序入口已随改版删除）。
+/// 排序模式入口：分组标题行的 ⋯ → 「手动排序」，一次只排一组；✓ 退出。
 ///
 /// 拖动本身通过直接调用 M3E 列表的 [M3EReorderableDismissibleList.onReorder]
 /// 来驱动，而不是模拟长按拖拽手势：M3E 的重排走
@@ -91,37 +91,40 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
-  /// 进入编辑模式（分组标题行右对齐的 ✎；两组都有数据时按钮有两个）。
-  Future<void> enterEditMode(WidgetTester tester) async {
-    final button = find.byTooltip('编辑模式');
-    expect(button, findsWidgets, reason: '分组标题行应有编辑模式按钮');
+  /// 弹层是弹簧动画，要逐帧推进；加载指示器常驻，不能 pumpAndSettle。
+  Future<void> pumpFrames(WidgetTester tester) async {
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+  }
+
+  /// 点开第一个 ⋯ 弹层并选「手动排序」。正在排序的组 ⋯ 已变成 ✓，
+  /// 所以排第一组时再调用一次，进入的就是第二组。
+  Future<void> enterSortMode(WidgetTester tester) async {
+    final button = find.byTooltip('更多操作');
+    expect(button, findsWidgets, reason: '分组标题行应有 ⋯ 操作按钮');
     await tester.tap(button.first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFrames(tester);
+    await tester.tap(find.text('手动排序'));
+    await pumpFrames(tester);
     expect(
       find.byType(M3EReorderableDismissibleList),
-      findsWidgets,
-      reason: '编辑模式下分组主体应换成 M3E 可拖拽列表',
+      findsOneWidget,
+      reason: '排序模式下该组主体应换成 M3E 可拖拽列表',
     );
   }
 
-  /// 退出编辑模式（再点 ✎），触发逐组云端同步。
-  Future<void> exitEditMode(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('退出编辑模式').first);
+  /// 退出排序模式（点 ✓），触发该组云端同步。
+  Future<void> exitSortMode(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('完成排序'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
 
   /// 触发一次拖拽重排（[from] / [to] 均为 M3E 的「移除前」插入位语义）。
-  /// [listIndex] 选择第几个 M3E 列表（0=我创建，1=我收藏，仅两组都有数据时）。
-  Future<void> reorder(
-    WidgetTester tester,
-    int from,
-    int to, {
-    int listIndex = 0,
-  }) async {
+  Future<void> reorder(WidgetTester tester, int from, int to) async {
     final list = tester.widget<M3EReorderableDismissibleList>(
-      find.byType(M3EReorderableDismissibleList).at(listIndex),
+      find.byType(M3EReorderableDismissibleList),
     );
     // M3E 把「移除前」位换算成「移除后」位后再回调本页的 _reorderGroup
     // （见 _GroupSection 里 `newIndex > oldIndex ? newIndex - 1 : newIndex`）。
@@ -130,27 +133,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('进入又退出编辑模式但没拖动 → 不发 /playlist/sort', (tester) async {
+  testWidgets('进入又退出排序模式但没拖动 → 不发 /playlist/sort', (tester) async {
     await openFavorites(tester);
-    await enterEditMode(tester);
-    await exitEditMode(tester);
+    await enterSortMode(tester);
+    await exitSortMode(tester);
 
     expect(adapter.sortRequests, isEmpty, reason: '没有实际改动就不该打扰服务端');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('拖动后退出编辑模式 → 发一次 /playlist/sort，data 为 listid|type|sort', (
+  testWidgets('拖动后退出排序模式 → 发一次 /playlist/sort，data 为 listid|type|sort', (
     tester,
   ) async {
     await openFavorites(tester);
-    await enterEditMode(tester);
+    await enterSortMode(tester);
 
     await reorder(tester, 0, 2);
 
     // 拖拽过程中不得发请求
     expect(adapter.sortRequests, isEmpty, reason: '拖拽过程不发请求');
 
-    await exitEditMode(tester);
+    await exitSortMode(tester);
 
     expect(adapter.sortRequests, hasLength(1));
     final q = adapter.sortRequests.single;
@@ -169,7 +172,7 @@ void main() {
 
   testWidgets('重排后顺序确实写回（歌单二 排到 歌单一 之前）', (tester) async {
     await openFavorites(tester);
-    await enterEditMode(tester);
+    await enterSortMode(tester);
 
     final beforeY = tester.getCenter(find.text('歌单一').first).dy;
     final beforeY2 = tester.getCenter(find.text('歌单二').first).dy;
@@ -181,7 +184,7 @@ void main() {
     final afterY2 = tester.getCenter(find.text('歌单二').first).dy;
     expect(afterY2, lessThan(afterY), reason: '重排后：歌单二 应在上');
 
-    await exitEditMode(tester);
+    await exitSortMode(tester);
     // 顺序变了 → 必须同步
     expect(adapter.sortRequests, hasLength(1));
     expect(
@@ -193,11 +196,11 @@ void main() {
 
   testWidgets('无变化的重复重排也被同步（脏标记在拖拽时置位）', (tester) async {
     await openFavorites(tester);
-    await enterEditMode(tester);
+    await enterSortMode(tester);
 
     // 0 → 1 是「移除前」位，换算后等价于原地不动
     await reorder(tester, 0, 1);
-    await exitEditMode(tester);
+    await exitSortMode(tester);
 
     // 只要拖拽回调发生过就提交一次：判定「顺序是否真的变了」需要额外快照，
     // 而上游对同一顺序重复提交是幂等的，多提一次的代价远小于漏提。
@@ -206,7 +209,7 @@ void main() {
 
   testWidgets('拖动后直接卸载页面 → 仍补发一次 /playlist/sort', (tester) async {
     await openFavorites(tester);
-    await enterEditMode(tester);
+    await enterSortMode(tester);
 
     await reorder(tester, 0, 2);
     expect(adapter.sortRequests, isEmpty);
@@ -220,27 +223,26 @@ void main() {
         reason: 'dispose 时脏标记未消费，必须补发，否则云端停在旧顺序');
   });
 
-  testWidgets('两组都拖动后退出 → 各组独立发一次 /playlist/sort（type 各自编号）', (
+  testWidgets('拖完一组直接切到另一组 → 各组独立发一次 /playlist/sort（type 各自编号）', (
     tester,
   ) async {
-    // 我创建 + 我收藏 两组都有数据：编辑模式下应出现两个可拖拽列表
+    // 我创建 + 我收藏 两组都有数据
     final collectedAdapter = _FavoritesAdapter(withCollected: true);
     client.dio.httpClientAdapter = collectedAdapter;
 
     await openFavorites(tester);
-    await enterEditMode(tester);
-    expect(
-      find.byType(M3EReorderableDismissibleList),
-      findsNWidgets(2),
-      reason: '编辑模式下两组应同时可拖拽',
-    );
-
+    await enterSortMode(tester);
     await reorder(tester, 0, 2); // 我创建的歌单
-    await reorder(tester, 0, 2, listIndex: 1); // 我收藏的歌单
-
     expect(collectedAdapter.sortRequests, isEmpty, reason: '拖拽过程不发请求');
 
-    await exitEditMode(tester);
+    // 不点 ✓，直接进入「我收藏的歌单」的排序
+    await enterSortMode(tester);
+    expect(collectedAdapter.sortRequests, hasLength(1),
+        reason: '切走等于退出第一组，它的改动要先同步');
+    await reorder(tester, 0, 2); // 我收藏的歌单
+    expect(collectedAdapter.sortRequests, hasLength(1), reason: '拖拽过程不发请求');
+
+    await exitSortMode(tester);
 
     expect(collectedAdapter.sortRequests, hasLength(2),
         reason: '两个组各拖过一次 → 各发一次，互不吞并');

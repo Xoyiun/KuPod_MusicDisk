@@ -69,7 +69,6 @@ void main() {
     ('SortCollectedByLatestClick', repo.getSortCollectedByLatestClick, repo.setSortCollectedByLatestClick),
     ('IgnoreAudioFocus', repo.getIgnoreAudioFocus, repo.setIgnoreAudioFocus),
     ('ZenCoverLongPress', repo.getZenCoverLongPress, repo.setZenCoverLongPress),
-    ('LandscapeImmersiveEnabled', repo.getLandscapeImmersiveEnabled, repo.setLandscapeImmersiveEnabled),
     ('ShowQualityDowngradeToast', repo.getShowQualityDowngradeToast, repo.setShowQualityDowngradeToast),
     ('MvAudioFallbackEnabled', repo.getMvAudioFallbackEnabled, repo.setMvAudioFallbackEnabled),
     ('RestoreMemoryEnabled', repo.getRestoreMemoryEnabled, repo.setRestoreMemoryEnabled),
@@ -105,6 +104,16 @@ void main() {
       expect(prefs.getString('kugou_token'), 'keep-login');
     }, skip: !Platform.isWindows);
   }
+  test('横屏隐藏状态栏未设置时为 null，读写和重置一致', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    expect(await repo.getLandscapeImmersiveEnabled(), isNull);
+    await repo.setLandscapeImmersiveEnabled(true);
+    expect(await repo.getLandscapeImmersiveEnabled(), isTrue);
+    await repo.resetAllSettingsToDefaults();
+    expect(await repo.getLandscapeImmersiveEnabled(), isNull);
+  });
+
   test('播放页封面降低为 400 的开关默认关闭', () async {
     SharedPreferences.setMockInitialValues({});
     expect(await repo.getReduceArtworkQualityTo400Enabled(), isFalse);

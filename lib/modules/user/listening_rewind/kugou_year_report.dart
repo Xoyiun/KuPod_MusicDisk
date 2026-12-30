@@ -59,6 +59,19 @@ class KugouYearReportDocument {
   String get archivePath =>
       dataPath.substring(0, dataPath.length - '.json'.length);
 
+  /// 整份素材是否下载过一轮；内容由原生下载器写入，是没下载成功的数量。
+  bool get isDownloaded => File('$archivePath/downloaded').existsSync();
+
+  /// 已存下的素材百分比；全部存齐才是 100。
+  int get savedPercent {
+    int? read(String name) {
+      final file = File('$archivePath/$name');
+      return file.existsSync() ? int.tryParse(file.readAsStringSync()) : null;
+    }
+
+    return read('downloaded') == 0 ? 100 : (read('percent') ?? 0).clamp(0, 99);
+  }
+
   /// 看过的页面图片，按页序排列。
   Future<List<File>> pageImages() async {
     final dir = Directory('$archivePath/pages');
@@ -125,6 +138,22 @@ class KugouYearReportStore {
       account: account,
       dataPath: data.path,
     );
+  }
+
+  /// 目前账号各年份的原版页面；只列位置，不联网。
+  Future<Map<int, KugouYearReportDocument>> documents() async {
+    final account = await _account();
+    if (account == null) return const {};
+    return {
+      for (final MapEntry(key: year, value: edition)
+          in kugouYearReportEditions.entries)
+        year: KugouYearReportDocument(
+          year: year,
+          url: edition.page,
+          account: account,
+          dataPath: (await _file(account, year)).path,
+        ),
+    };
   }
 
   /// 先读存档，没有才联网并存档。

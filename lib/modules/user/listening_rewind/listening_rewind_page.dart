@@ -21,6 +21,7 @@ import '../../../widgets/player_artwork_image.dart';
 import '../../share/share_card_export.dart';
 import '../../share/share_card_visuals.dart';
 import 'kugou_year_report.dart';
+import 'kugou_year_report_download.dart';
 import 'kugou_year_report_page.dart';
 import 'listening_rewind.dart';
 import 'listening_rewind_artwork.dart';
@@ -69,6 +70,8 @@ Future<void> showListeningRewind(
     showToast('登录酷狗账号后可查看回顾');
     return;
   }
+  final documents = await reports.documents();
+  if (!context.mounted) return;
   final choice = await showGlassM3EModalSheet<_RewindChoice>(
     context: context,
     useRootNavigator: true,
@@ -76,6 +79,7 @@ Future<void> showListeningRewind(
     showDragHandle: true,
     builder: (_) => _RewindSheet(
       official: officialPages ?? supportsInAppWebView,
+      documents: documents,
       loadRanking: (type, label) => _loadRanking(stats, type, label),
       loadYear: (year) async {
         final data = await reports.load(year);
@@ -103,6 +107,8 @@ Future<void> showListeningRewind(
           showToast('暂时读取不到酷狗年度报告');
           return;
         }
+        final ready = await ensureKugouYearReportDownloaded(context, report);
+        if (!ready || !context.mounted) return;
         await Navigator.of(context, rootNavigator: true).push<void>(
           MaterialPageRoute<void>(
             fullscreenDialog: true,
@@ -136,11 +142,15 @@ Future<ListeningRewind?> _loadRanking(
 class _RewindSheet extends StatefulWidget {
   const _RewindSheet({
     required this.official,
+    required this.documents,
     required this.loadRanking,
     required this.loadYear,
   });
 
   final bool official;
+
+  /// 各年份的原版页面，用来显示下载进度。
+  final Map<int, KugouYearReportDocument> documents;
   final Future<ListeningRewind?> Function(int type, String label) loadRanking;
   final Future<ListeningRewind?> Function(int year) loadYear;
 
@@ -150,6 +160,27 @@ class _RewindSheet extends StatefulWidget {
 
 class _RewindSheetState extends State<_RewindSheet> {
   int _tab = 0;
+
+  /// 打开选单时已存下的百分比；正在下载的再跟着进度更新。
+  late final _saved = widget.documents.map(
+    (year, report) => MapEntry(year, report.savedPercent),
+  );
+  late final _live = widget.documents.map(
+    (year, report) => MapEntry(
+      year,
+      KugouYearReportDownloader.instance.progressOf(report),
+    ),
+  );
+  late final _progress = Listenable.merge(_live.values);
+
+  /// 存齐过就是 100；下载器还没算出总数时沿用存下的数字。
+  int _percentOf(int year) {
+    final saved = _saved[year] ?? 0;
+    final live = _live[year]?.value;
+    return saved == 100 || live == null || live.total == 0
+        ? saved
+        : live.percent;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -253,12 +284,17 @@ class _RewindSheetState extends State<_RewindSheet> {
                 ]),
                 group([
                   for (final year in years)
-                    item(
-                      'kugou_report_$year',
-                      Icons.album_outlined,
-                      '$year 年',
-                      '原版页面，看过一遍后可离线重看',
-                      _OfficialReport(year),
+                    ListenableBuilder(
+                      listenable: _progress,
+                      builder: (_, _) => item(
+                        'kugou_report_$year',
+                        Icons.album_outlined,
+                        '$year 年',
+                        _percentOf(year) == 100
+                            ? '原版页面，已下载，可离线重看'
+                            : '原版页面，已下载 ${_percentOf(year)}%',
+                        _OfficialReport(year),
+                      ),
                     ),
                 ]),
               ],

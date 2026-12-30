@@ -35,22 +35,14 @@ class YearReportArchiveTest {
     }
 
     @Test
-    fun `prefetch saves assets named in scripts, from report hosts only`() {
-        val base = "https://activity.kugou.com/2026/x/"
-        files["${base}static/js/index.js"] = "application/javascript" to
-            """a.p+"static/media/one.12ab.png";b="https://webvoobssdl.kugou.com/two.jpg";c="https://a.example.com/no.png""""
-        files["${base}static/media/one.12ab.png"] = "image/png" to "1"
-        files["https://webvoobssdl.kugou.com/two.jpg"] = "image/jpeg" to "2"
-        archive().get("${base}static/js/index.js")
-        archive().prefetchStatic { false }
-        online = false
-        assertEquals("1", archive().get("${base}static/media/one.12ab.png")!!.file.readText())
-        assertEquals("2", archive().get("https://webvoobssdl.kugou.com/two.jpg")!!.file.readText())
-        assertFalse(requests.any { "example.com" in it })
-
-        val before = requests.size
-        archive().prefetchStatic { true }
-        assertEquals(before, requests.size)
+    fun `an image falls back to another saved size`() {
+        files["https://imge.kugou.com/stdmusic/480/2020/x.jpg"] = "image/jpeg" to "480"
+        archive().get("https://imge.kugou.com/stdmusic/480/2020/x.jpg")
+        assertEquals(
+            "480",
+            archive().savedInOtherSize("https://imge.kugou.com/stdmusic/150/2020/x.jpg")!!.file.readText(),
+        )
+        assertNull(archive().savedInOtherSize("https://imge.kugou.com/stdmusic/150/2020/y.jpg"))
     }
 
     @Test

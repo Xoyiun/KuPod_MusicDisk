@@ -233,21 +233,42 @@ void main() {
       );
     });
 
-    testWidgets('播放点没有圆点或手柄', (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          position: const Duration(seconds: 30),
-          duration: const Duration(minutes: 2),
-        ),
-      );
-      expect(
-        tester.renderObject(_canvas()),
-        paintsExactlyCountTimes(#drawCircle, 0),
-      );
+    testWidgets('竖线跟着播放位置、头尾不超出轨道，两侧各留 4px', (tester) async {
+      Future<List<Rect>> rectsAt(int seconds) async {
+        await tester.pumpWidget(
+          _wrap(
+            position: Duration(seconds: seconds),
+            duration: const Duration(minutes: 2),
+          ),
+        );
+        final rects = <Rect>[];
+        expect(
+          tester.renderObject(_canvas()),
+          paints
+            ..everything((method, args) {
+              if (method == #drawRRect) {
+                rects.add((args.first as RRect).outerRect);
+              }
+              return true;
+            }),
+        );
+        return rects;
+      }
+
+      final start = (await rectsAt(0)).last;
+      final [remaining, played, handle] = await rectsAt(60);
+      final end = (await rectsAt(120)).last;
+      final barWidth = tester.getSize(_canvas()).width;
+      expect(handle.size, const Size(4, 20));
+      expect(handle.center.dx, closeTo(barWidth / 2, 0.01));
+      expect(handle.left - played.right, closeTo(4, 0.01));
+      expect(remaining.left - handle.right, closeTo(4, 0.01));
+      expect(start.left, 0);
+      expect(end.right, closeTo(barWidth, 0.01));
     });
 
     testWidgets('高潮指示被已播放进度掠过后消失', (tester) async {
-      // 高潮区间 30~60s，进度在区间之前 → 未播放段 + 高潮 + 已播放段 = 3 个 rrect
+      // 高潮区间 30~60s，进度在区间之前 → 未播放段 + 高潮 + 已播放段 + 竖线 = 4 个 rrect
       await tester.pumpWidget(
         _wrap(
           position: const Duration(seconds: 10),
@@ -258,10 +279,10 @@ void main() {
       );
       expect(
         tester.renderObject(_canvas()),
-        paintsExactlyCountTimes(#drawRRect, 3),
+        paintsExactlyCountTimes(#drawRRect, 4),
       );
 
-      // 进度越过高潮区间末端 → 高潮高亮整段被裁掉，只剩两段轨道
+      // 进度越过高潮区间末端 → 高潮高亮整段被裁掉，只剩两段轨道和竖线
       await tester.pumpWidget(
         _wrap(
           position: const Duration(seconds: 70),
@@ -272,7 +293,7 @@ void main() {
       );
       expect(
         tester.renderObject(_canvas()),
-        paintsExactlyCountTimes(#drawRRect, 2),
+        paintsExactlyCountTimes(#drawRRect, 3),
       );
     });
 

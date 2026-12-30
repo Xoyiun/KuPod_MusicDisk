@@ -6,7 +6,7 @@
 // 视觉上就成了「被标错的高潮区」，并随缓冲推进每秒变动。
 // 竖屏那条进度条没接这个数据源，所以只有横屏出问题。
 //
-// 这里静止态给了高潮区间，轨道上应当**只有三段**：未播段、高潮带、已播段。
+// 这里静止态给了高潮区间，应当**只有四笔**：未播段、高潮带、已播段、播放点竖线。
 // 任何一条额外的带子都会把这个数字顶上去。
 library;
 
@@ -43,14 +43,14 @@ Finder _canvas() => find.descendant(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('静止态轨道只有三段：未播段 / 高潮带 / 已播段', (tester) async {
+  testWidgets('静止态只有四笔：未播段 / 高潮带 / 已播段 / 竖线', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: Scaffold(body: _barWithClimax())),
     );
 
     expect(
       tester.renderObject(_canvas()),
-      paintsExactlyCountTimes(#drawRRect, 3),
+      paintsExactlyCountTimes(#drawRRect, 4),
       reason: '多出一条就是「看起来像高潮」的额外底带，横屏那次的成因',
     );
   });

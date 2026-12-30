@@ -127,10 +127,10 @@ void main() {
     addTearDown(tester.view.reset);
     final key = GlobalKey();
     // 播放点落在高潮区间内：已播那侧有渐隐拖尾，最容易在切换时露馅。
-    Widget app(bool playing) => _harnessKeyed(
+    Widget app(bool playing, int positionMs) => _harnessKeyed(
       key,
       PlayerSeekBar(
-        position: const Duration(seconds: 80),
+        position: Duration(milliseconds: positionMs),
         duration: const Duration(seconds: 200),
         isPlaying: playing,
         md3Style: true,
@@ -170,16 +170,17 @@ void main() {
       return result;
     }
 
-    await tester.pumpWidget(app(true));
+    await tester.pumpWidget(app(true, 80000));
     await tester.pump(const Duration(seconds: 1));
     final playing = (await diffs(20)).reduce((a, b) => a > b ? a : b);
 
-    await tester.pumpWidget(app(false));
+    // 暂停时上报的是当下位置：节拍首帧只算 16ms，再加 20 帧 × 16ms
+    await tester.pumpWidget(app(false, 80336));
     final pausing = (await diffs(45)).where((d) => d > 0).toList();
     expect(pausing.last, lessThan(playing * 0.5), reason: '最后一帧应平顺落定');
     expect(pausing.every((d) => d < playing * 1.5), isTrue, reason: '$pausing');
 
-    await tester.pumpWidget(app(true));
+    await tester.pumpWidget(app(true, 80336));
     final resuming = await diffs(45);
     expect(
       resuming.firstWhere((d) => d > 0),

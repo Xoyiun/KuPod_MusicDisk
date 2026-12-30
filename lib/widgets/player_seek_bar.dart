@@ -34,8 +34,8 @@ final ValueNotifier<bool> kSeekBarEcoMode = ValueNotifier<bool>(false);
 /// 设计要点：
 /// - 已播放段与剩余段**不叠加**：剩余段从播放点后 4px 起画（MD3 expressive
 ///   的间隙做法）。
-/// - MD3 皮肤播放中是 4px 粗的波浪；播放点没有手柄或圆点，
-///   只有轨道自身的圆头（AM 皮肤相同）。
+/// - MD3 皮肤播放中是 4px 粗的波浪，播放点是一条竖线，两侧留空（M3 滑杆样式）；
+///   AM 皮肤没有竖线，只有轨道自身的圆头。
 /// - 时间常显但压暗（50%），按下/拖动时提亮到全不透明并膨胀轨道；
 ///   数字固定占 14px 一行，不会被上方内容遮挡或截断。
 /// - 已播放段始终用 [activeColor]，暂停时也保留颜色，看得出播到哪里。
@@ -113,7 +113,7 @@ class PlayerSeekBar extends StatefulWidget {
   /// 是否正在播放（决定是否起波、以及自驱动 ticker 是否推进）
   final bool isPlaying;
 
-  /// MD3 皮肤：4px 波浪；AM 皮肤为 2px 纯细线。
+  /// MD3 皮肤：4px 波浪 + 播放点竖线；AM 皮肤为 2px 纯细线。
   final bool md3Style;
 
   /// 波浪起伏总开关（仅 [md3Style] 为真时有意义）。
@@ -995,7 +995,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar>
   }
 }
 
-/// 轨道绘制：未播放段 → 高潮高亮（只画未播放的那截）→ 已播放段
+/// 轨道绘制：未播放段 → 高潮高亮（只画未播放的那截）→ 已播放段 → 播放点竖线
 class _SeekBarPainter extends CustomPainter {
   _SeekBarPainter({
     required this.fraction,
@@ -1045,7 +1045,11 @@ class _SeekBarPainter extends CustomPainter {
   /// 拖动态轨道高度
   static const double _dragHeight = 10;
 
-  /// 已播放段与剩余段之间的间隙
+  /// MD3 皮肤播放点的竖线
+  static const double _handleWidth = 4;
+  static const double _handleHeight = 20;
+
+  /// 间隙：MD3 皮肤是竖线与两侧轨道之间，AM 皮肤是已播放段与剩余段之间
   static const double _segmentGap = 4;
 
   /// 刻线高度：每 15 秒一道短刻线、每 60 秒一道高刻线（都不带字）
@@ -1077,10 +1081,21 @@ class _SeekBarPainter extends CustomPainter {
       expandT,
     )!;
     final r = trackH / 2;
-    // 已播放段的末端：进度为 0 时也画一小段圆头，避免轨道左端空一块
-    final fx = math.max((w * fraction).clamp(0.0, w), trackH);
-    // 剩余段起点 = 已播放段末端 + 间隙，两段互不叠加
-    final remainStart = math.min(fx + _segmentGap, w);
+    // AM 皮肤进度为 0 时也画一小段圆头，避免轨道左端空一块
+    // MD3 皮肤两端各让出半条竖线，头尾都不超出轨道；整条线性换算而不是钳住，
+    // 竖线才不会在开头和结尾停住不动。
+    const halfHandle = _handleWidth / 2;
+    final inset = md3Style ? halfHandle : 0.0;
+    double xAt(double t) => inset + (w - inset * 2) * t;
+    final playX = xAt(fraction.clamp(0.0, 1.0));
+    // 已播放段末端 / 剩余段起点：MD3 皮肤在竖线两侧各留间隙
+    final fx = md3Style
+        ? math.max(playX - halfHandle - _segmentGap, 0.0)
+        : math.max(playX, trackH);
+    final remainStart = math.min(
+      md3Style ? playX + halfHandle + _segmentGap : fx + _segmentGap,
+      w,
+    );
 
     // 总波幅：非 MD3 皮肤或暂停/拖动收敛后为 0（一切退回直线现状）
     final amp = md3Style ? _waveAmplitude * waveT : 0.0;
@@ -1117,8 +1132,8 @@ class _SeekBarPainter extends CustomPainter {
     //    不切换画法，画面不会突然变一次。
     final climax = climaxRange;
     if (climax != null) {
-      final xa = w * climax[0];
-      final xb = w * climax[1];
+      final xa = xAt(climax[0]);
+      final xb = xAt(climax[1]);
       final ch = math.max(trackH * 0.7, 1.5);
       final tailStart = math.max(xa, fx - _climaxFadeLength);
       final tailEnd = math.min(xb, waveEnd);
@@ -1178,14 +1193,20 @@ class _SeekBarPainter extends CustomPainter {
       final tickPaint = Paint()
         ..strokeWidth = 1.5
         ..strokeCap = StrokeCap.butt;
+      // 落在播放点留空处的刻线不画，否则会贴着竖线多出一道
+      bool inGap(double ms) {
+        final x = xAt(ms / durationMs);
+        return x > fx - 1 && x < remainStart + 1;
+      }
+
       // 短刻线密到看不清间距就整档跳过，只留每分钟的高刻线
       final drawMinor = w * (minorEveryMs / durationMs) >= _tickMinorMinSpacing;
       if (drawMinor) {
         for (double ms = minorEveryMs; ms < durationMs; ms += minorEveryMs) {
-          if (ms % majorEveryMs == 0) continue;
+          if (ms % majorEveryMs == 0 || inGap(ms)) continue;
           _paintTick(
             canvas,
-            x: w * (ms / durationMs),
+            x: xAt(ms / durationMs),
             cy: cy,
             height: _tickMinorHeight,
             paint: tickPaint,
@@ -1194,9 +1215,10 @@ class _SeekBarPainter extends CustomPainter {
         }
       }
       for (double ms = majorEveryMs; ms < durationMs; ms += majorEveryMs) {
+        if (inGap(ms)) continue;
         _paintTick(
           canvas,
-          x: w * (ms / durationMs),
+          x: xAt(ms / durationMs),
           cy: cy,
           height: _tickMajorHeight,
           paint: tickPaint,
@@ -1205,6 +1227,21 @@ class _SeekBarPainter extends CustomPainter {
       }
     }
 
+
+    // 5. MD3 皮肤播放点的竖线；高度不超出轨道区，避免压到时间数字
+    if (md3Style) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(playX, cy),
+            width: _handleWidth,
+            height: math.min(_handleHeight, (size.height - cy) * 2),
+          ),
+          const Radius.circular(halfHandle),
+        ),
+        activePaint,
+      );
+    }
   }
 
   /// 画一道以 [cy] 为中心、高 [height] 的刻线。

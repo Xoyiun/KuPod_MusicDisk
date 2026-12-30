@@ -12,18 +12,15 @@ import '../services/kugou_api/kugou_models.dart';
 
 /// 云端听歌统计的跨页状态源。
 ///
-/// **数据源 = 云端播放历史，排行由历史条目聚合派生**。读取数据源由
-/// 设置项 `settings_play_history_read_source` 决定（独立于上传通道）：
-/// - `concept`（默认）：概念版 `/youth/playhistory/get`（与概念版上传双向同步）；
-/// - `standard`：旧版 `/user/history`。
+/// 两类数据各自独立请求，互不派生：
+/// - 排行（周榜 / 累计榜）：概念版听歌时光机 `/youth/listen/rank`，每个榜单一次请求；
+/// - 播放历史：由设置项 `settings_play_history_read_source` 决定读取源（独立于上传通道）
+///   - `concept`（默认）：概念版 `/youth/playhistory/get`（与概念版上传双向同步），
+///     一次同步会沿 bp 拉齐所有页；
+///   - `standard`：旧版 `/user/history`，逐页加载。
 ///
-/// 为什么不用 listenservice 榜单（`/user/listen`）：2026-10-11 实机核对确认
-/// 它不消费 `/playhistory/upload` 的上传 —— 周榜恒空、全量榜快照停在
-/// `data_date: 2024xxxx` 且 `listen_count` 全为 1。而同一账号的
-/// `/user/history` 有 100+ 条带完整歌曲信息（`songs[].info{}`）、`pc`
-/// 累计次数与 `ot` 播放时间的真实记录（含官方 App 的收听），故排行/统计
-/// 统一由历史派生：口径与「听歌记录云端统一」写入路径完全一致，
-/// 且天然跨设备（官方端写入的记录同样计入）。
+/// 排行不要改回旧版 `/user/listen`：2026-10-11 实机核对，它不消费
+/// `/playhistory/upload` 的上传，周榜恒空、累计榜停在 2024 年的快照。
 ///
 /// 供三处共用：播放历史页「云端历史」Tab、听歌排行页、听歌统计页。
 /// 与 KugouProvider 联动（app.dart 的 ChangeNotifierProxyProvider）：
@@ -111,8 +108,6 @@ class ListenStatsProvider extends ChangeNotifier {
       _historyEntries = entries;
       _historyNextBp = decoded['nextBp'] as String?;
       _historySyncBp = decoded['syncBp'] as String?;
-      _historyPagesFetched =
-          (decoded['pages'] is num) ? (decoded['pages'] as num).toInt() : 1;
       _historyLoaded = true;
       notifyListeners();
     } catch (_) {}
@@ -133,7 +128,6 @@ class ListenStatsProvider extends ChangeNotifier {
         ],
         'nextBp': _historyNextBp,
         'syncBp': _historySyncBp,
-        'pages': _historyPagesFetched,
       });
       await SyncCache.write(key, payload);
     } catch (_) {}
@@ -220,14 +214,6 @@ class ListenStatsProvider extends ChangeNotifier {
     _clearData();
     return true;
   }
-  /// 排行/统计聚合最多翻取的历史页数（每页 100 条，3 页 = 300 首）。
-  ///
-  /// 越深越全但越慢；300 首对个人排行/歌手聚合已足够（官方账号常见
-  /// 历史总条数在几百量级），且单页响应含完整歌曲信息、体积不小。
-  static const int rankingMaxHistoryPages = 3;
-
-  /// 最近一周窗口（秒）。
-  static const int recentWeekSeconds = 7 * 24 * 3600;
 
   final KugouApiClient _apiClient = KugouApiClient();
   final SettingsRepository _settingsRepository = SettingsRepository();
@@ -243,9 +229,6 @@ class ListenStatsProvider extends ChangeNotifier {
     0: _RankingBucket(),
     1: _RankingBucket(),
   };
-
-  /// 已成功翻取的历史页数（排行深度控制用）。
-  int _historyPagesFetched = 0;
 
   List<KugouHistoryEntry> _historyEntries = [];
   String? _historyNextBp;
@@ -345,71 +328,6 @@ class ListenStatsProvider extends ChangeNotifier {
     }
   }
 
-  /// 翻取历史页直到满足排行深度（或没有更多页/拉取出错）。
-  Future<void> _ensureHistoryPages({required bool force}) async {
-    if (force) {
-      await _doFetchHistory(force: true);
-      // force 重拉只取第一页：此后按需继续翻页
-    } else if (!_historyLoaded) {
-      await _doFetchHistory(force: false);
-    }
-    while (_historyError == null &&
-        _historyNextBp != null &&
-        _historyNextBp!.isNotEmpty &&
-        _historyPagesFetched < rankingMaxHistoryPages) {
-      await _doFetchHistory(force: false);
-    }
-  }
-
-  /// 由历史条目聚合出排行（按曲聚合：同曲取 pc 最大值与最新 ot）。
-  ///
-  /// - 全部累计（type 1）：按累计次数（pc）降序；
-  /// - 最近一周（type 0）：仅保留 ot 在 7 天窗口内的曲目，同样按 pc 降序。
-  void _rebuildRankings() {
-    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final byId = <String, ({KugouHistoryEntry entry, int pc, int ot})>{};
-    for (final e in _historyEntries) {
-      final id = e.song.id;
-      if (id.isEmpty) continue;
-      final prev = byId[id];
-      // pc = 该曲累计播放次数（服务端保持 max），缺失按 1 次计
-      final pc = e.playCount > 0 ? e.playCount : 1;
-      final ot = e.timestampSec;
-      if (prev == null) {
-        byId[id] = (entry: e, pc: pc, ot: ot);
-      } else {
-        // 同曲合并：pc 取最大（服务端保持 max），ot 取最新
-        byId[id] = (
-          entry: ot >= prev.ot ? e : prev.entry,
-          pc: pc > prev.pc ? pc : prev.pc,
-          ot: ot > prev.ot ? ot : prev.ot,
-        );
-      }
-    }
-    final all = byId.values.toList()
-      ..sort((a, b) {
-        final byPc = b.pc.compareTo(a.pc);
-        return byPc != 0 ? byPc : b.ot.compareTo(a.ot);
-      });
-    _bucketOf(1).songs
-      ..clear()
-      ..addAll(
-        all.map(
-          (r) => KugouRankedSong(song: r.entry.song, playCount: r.pc),
-        ),
-      );
-    final weekCutoff = nowSec - recentWeekSeconds;
-    _bucketOf(0).songs
-      ..clear()
-      ..addAll(
-        all
-            .where((r) => r.ot >= weekCutoff)
-            .map(
-              (r) => KugouRankedSong(song: r.entry.song, playCount: r.pc),
-            ),
-      );
-  }
-
   _RankingBucket _bucketOf(int type) => _rankings[type == 1 ? 1 : 0]!;
 
   // ---- 最近听歌历史（/user/history，bp 翻页）----
@@ -496,7 +414,6 @@ class ListenStatsProvider extends ChangeNotifier {
               if (force && !incremental) {
                 _historyEntries.clear();
                 _historyNextBp = null;
-                _historyPagesFetched = 0;
               }
               return;
             }
@@ -528,7 +445,6 @@ class ListenStatsProvider extends ChangeNotifier {
         }
         _sortHistoryByTimeDesc();
         _historySyncBp = latestSyncBp;
-        _historyPagesFetched = incremental ? _historyPagesFetched + pages : pages;
         _historyNextBp = nextBp;
         _historyLoaded = true;
         // ignore: discarded_futures
@@ -548,19 +464,16 @@ class ListenStatsProvider extends ChangeNotifier {
         if (force) {
           _historyEntries.clear();
           _historyNextBp = null;
-          _historyPagesFetched = 0;
         }
       } else {
         if (force) {
           _historyEntries.clear();
-          _historyPagesFetched = 0;
         }
         _historyEntries.addAll(snapshot.entries);
         // 云端返回顺序**不保证按时间**（2026-10-11 实机核对：100 条里 ot
         // 逆序 15 次、当天记录散落在各处；官方 App 也是客户端自行排序）。
         // 客户端统一按播放时间降序排列，保证「最近播放」视图符合直觉。
         _sortHistoryByTimeDesc();
-        _historyPagesFetched += 1;
         _historyNextBp = snapshot.nextBp;
         _historyLoaded = true;
         // 上游没给游标、游标未前进或本页为空都视为无更多页
@@ -641,7 +554,6 @@ class ListenStatsProvider extends ChangeNotifier {
     _historyEntries = [];
     _historyNextBp = null;
     _historySyncBp = null;
-    _historyPagesFetched = 0;
     _historyLoading = false;
     _historyLoaded = false;
     _historyError = null;

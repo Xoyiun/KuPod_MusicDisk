@@ -95,6 +95,7 @@ jobs:
           test/providers/player_provider_cdn_stall_position_test.dart
           test/core/services/audio_source_load_deadline_test.dart
           test/providers/kugou_provider_test.dart
+          test/providers/listen_stats_provider_test.dart
           test/services/player_provider_request_race_test.dart
 
       - name: Run local server, API, and persistence regressions

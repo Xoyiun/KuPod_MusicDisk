@@ -99,6 +99,7 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
             : null,
         body: ContentWidth(
           maxWidth: AppLayout.readableMaxWidth,
+          absoluteMax: widget.isReview ? null : kFirstRunMaxWidth,
           child: SafeArea(
             top: !frost,
             child: Padding(

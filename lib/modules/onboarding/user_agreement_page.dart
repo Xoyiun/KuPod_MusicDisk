@@ -145,6 +145,7 @@ class _UserAgreementPageState extends State<UserAgreementPage>
             : null,
         body: ContentWidth(
           maxWidth: AppLayout.readableMaxWidth,
+          absoluteMax: widget.isReview ? null : kFirstRunMaxWidth,
           child: SafeArea(
           top: !frost,
           child: Padding(

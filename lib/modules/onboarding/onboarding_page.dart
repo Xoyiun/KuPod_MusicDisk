@@ -1,10 +1,16 @@
 import 'dart:ui' show lerpDouble;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:m3e_core/m3e_core.dart';
+import 'package:material_ui/material_ui.dart'
+    hide RoundedPolygon, CornerRounding;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/build_flags.dart';
+import '../../core/glass/glass_mode.dart';
 import '../../core/layout/page_layout.dart';
+import '../../core/layout/responsive_layout.dart';
+import '../../core/platform_capabilities.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/motion_constants.dart';
@@ -29,38 +35,44 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage>
-    with TickerProviderStateMixin, CarModePanelSuppressor<OnboardingPage> {
+    with CarModePanelSuppressor<OnboardingPage> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
-  late final AnimationController _pageAnimController;
 
-  /// 播放器风格选择：false = MD3Music（默认），true = AppleMusic。
-  bool _useAmStylePlayer = false;
+  /// 播放页样式选择：false = 酷播音碟（默认），true = Apple Music。
+  /// 从当前设置起步，重看教程直接按「完成」不会改掉已选的样式。
+  late bool _useAmStylePlayer;
 
   @override
   void initState() {
     super.initState();
     // 本页不显示车机模式常驻播放器面板
     suppressCarModePanel();
-    _pageAnimController = AnimationController(
-      vsync: this,
-      duration: M3ExpressiveMotion.emphasisDuration,
-      value: 1.0, // 首页初始为完全活跃
-    );
+    _useAmStylePlayer = context.read<ThemeProvider>().useAmStylePlayer;
   }
 
   @override
   void dispose() {
     _pageController.dispose();
-    _pageAnimController.dispose();
     releaseCarModePanel();
     super.dispose();
   }
 
   void _onPageChanged(int index) {
     setState(() => _currentPage = index);
-    _pageAnimController.value = 0.0;
-    _pageAnimController.forward();
+  }
+
+  /// 第 [index] 页的活跃度（0→1），直接取自翻页位置。
+  ///
+  /// 不用独立计时的进场动画：那样会在滑到一半换页时把已经露出的内容重置成
+  /// 透明再重播，标题看起来会跳一下。
+  double _pageActiveness(int index) {
+    final hasPage = _pageController.hasClients &&
+        _pageController.position.hasContentDimensions;
+    final page = hasPage
+        ? _pageController.page ?? _currentPage.toDouble()
+        : _currentPage.toDouble();
+    return (1.0 - (page - index).abs()).clamp(0.0, 1.0);
   }
 
   void _nextPage() {
@@ -115,43 +127,15 @@ class _OnboardingPageState extends State<OnboardingPage>
       child: Scaffold(
         // 底色跟随主题：壁纸模式下与安全提示 / 用户协议页一样透出壁纸
         body: SafeArea(
-          child: isLandscape
-              ? _buildLandscapeLayout(colorScheme)
-              : _buildPortraitLayout(colorScheme),
+          child: Column(
+            children: [
+              _buildTopBar(colorScheme),
+              Expanded(child: _buildPageView(isLandscape: isLandscape)),
+              _buildBottomControls(colorScheme),
+            ],
+          ),
         ),
       ),
-    );
-  }
-
-  // ── 竖屏布局 ──────────────────────────────────────────────────────────
-
-  Widget _buildPortraitLayout(ColorScheme colorScheme) {
-    return Column(
-      children: [
-        _buildTopBar(colorScheme),
-        Expanded(
-          flex: 3,
-          child: _buildPageView(isLandscape: false),
-        ),
-        Expanded(
-          flex: 1,
-          child: _buildBottomControls(colorScheme),
-        ),
-      ],
-    );
-  }
-
-  // ── 横屏布局 ──────────────────────────────────────────────────────────
-
-  Widget _buildLandscapeLayout(ColorScheme colorScheme) {
-    return Column(
-      children: [
-        _buildTopBar(colorScheme),
-        Expanded(
-          child: _buildPageView(isLandscape: true),
-        ),
-        _buildBottomControls(colorScheme),
-      ],
     );
   }
 
@@ -173,571 +157,400 @@ class _OnboardingPageState extends State<OnboardingPage>
                   ),
             ),
           ),
-          if (_currentPage < onboardingPages.length - 1)
-            TextButton(
-              onPressed: _skip,
+          // 最后一页只隐藏、不移除：否则顶栏变矮，标题与整页内容会跳动
+          Visibility.maintain(
+            visible: _currentPage < onboardingPages.length - 1,
+            child: M3ETextButton(
+              onPressed: _currentPage < onboardingPages.length - 1
+                  ? _skip
+                  : null,
               child: const Text('跳过'),
             ),
+          ),
         ],
       ),
     );
   }
 
-  // ── PageView ──────────────────────────────────────────────────────────
+  // ── 页面内容 ──────────────────────────────────────────────────────────
 
   Widget _buildPageView({required bool isLandscape}) {
     return PageView.builder(
       controller: _pageController,
       itemCount: onboardingPages.length,
       onPageChanged: _onPageChanged,
-      itemBuilder: (context, index) {
-        final page = onboardingPages[index];
-        final animation = Tween<double>(begin: 0.0, end: 1.0).animate(
-          CurvedAnimation(
-            parent: _pageAnimController,
-            curve: M3ExpressiveMotion.expressiveEasing,
-          ),
-        );
-
-        // 播放器风格选择页：交互式特殊渲染
-        if (page.isPlayerStylePicker) {
-          return _buildPlayerStylePickerPage(page, animation, isLandscape: isLandscape);
-        }
-
-        // 播放页隐藏操作页：交互式列表渲染
-        if (page.isHiddenOpsPage) {
-          return _buildHiddenOpsPage(page, animation, isLandscape: isLandscape);
-        }
-
-        // 主题色选择页：交互式取色网格渲染
-        if (page.isColorPicker) {
-          return _buildColorPickerPage(page, animation, isLandscape: isLandscape);
-        }
-
-        if (isLandscape) {
-          return _buildLandscapePage(page, index, animation);
-        }
-        return _buildPortraitPage(page, index, animation);
-      },
-    );
-  }
-
-  Widget _buildPortraitPage(
-    OnboardingPageData page,
-    int index,
-    Animation<double> animation,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          OnboardingIllustration(pageIndex: index, animation: animation),
-          const SizedBox(height: 40),
-          _buildTitle(page.title, animation, isCenter: true),
-          const Gap(AppSpacing.lg),
-          _buildDescription(page.description, animation, isCenter: true),
-          if (page.highlights.isNotEmpty) ...[
-            const Gap(AppSpacing.xl),
-            _buildHighlights(page.highlights),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLandscapePage(
-    OnboardingPageData page,
-    int index,
-    Animation<double> animation,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxxl),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          OnboardingIllustration(pageIndex: index, animation: animation),
-          const Gap(AppSpacing.xxxl),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildTitle(page.title, animation, isCenter: false),
-                const Gap(AppSpacing.lg),
-                _buildDescription(page.description, animation, isCenter: false),
-                if (page.highlights.isNotEmpty) ...[
-                  const Gap(AppSpacing.xl),
-                  _buildHighlights(page.highlights, isCenter: false),
-                ],
-              ],
+      itemBuilder: (context, index) => AnimatedBuilder(
+        animation: _pageController,
+        builder: (context, _) => _buildPage(
+          onboardingPages[index],
+          AlwaysStoppedAnimation<double>(
+            M3ExpressiveMotion.expressiveEasing.transform(
+              _pageActiveness(index),
             ),
           ),
-        ],
+          isLandscape: isLandscape,
+        ),
       ),
     );
   }
 
-  // ── 播放页隐藏操作页（交互式列表） ──────────────────────────────────
-
-  Widget _buildHiddenOpsPage(
+  /// 每页同一套版式：竖屏文字在上、内容在下；横屏文字在左、内容在右。
+  /// 标题位置各页固定，翻页时不会忽高忽低。
+  Widget _buildPage(
     OnboardingPageData page,
     Animation<double> animation, {
     required bool isLandscape,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: isLandscape
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        _buildTitle(page.title, animation, isCenter: !isLandscape),
+        const Gap(AppSpacing.md),
+        _buildDescription(page.description, animation, isCenter: !isLandscape),
+      ],
+    );
+    final content = _buildContent(page.kind, animation);
+    final Widget fittedContent;
+    if (_isLargeScreen) {
+      // 平板 / 桌面：内容按比例放大，撑起画面而不是缩在中间
+      fittedContent = Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 440),
+          child: SizedBox.expand(child: FittedBox(child: content)),
+        ),
+      );
+    } else if (page.kind case OnboardingPageKind.gestures ||
+        OnboardingPageKind.highlights ||
+        OnboardingPageKind.backup) {
+      // 清单放不下时滚动；插画、色块与卡片则整体缩小，不会被切掉
+      fittedContent = _scrollable(content);
+    } else {
+      fittedContent = Center(
+        child: FittedBox(fit: BoxFit.scaleDown, child: content),
+      );
+    }
 
-    final ops = [
-      _HiddenOp(
-        icon: Icons.album,
-        gesture: '点击',
-        target: '歌曲封面下文字',
-        action: '跳转专辑详情',
-        color: colorScheme.primary,
-        onColor: colorScheme.onPrimary,
+    if (isLandscape) {
+      return Center(
+        child: ConstrainedBox(
+          // 超宽屏下左右两栏不会越离越远
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxxl),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _scrollable(text, alignment: Alignment.centerLeft),
+                ),
+                Gap(_isLargeScreen ? AppSpacing.xxxl : AppSpacing.xxl),
+                Expanded(child: fittedContent),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            // 平板竖屏把标题往下放，与内容靠近
+            Gap(
+              _isLargeScreen ? constraints.maxHeight * 0.12 : AppSpacing.xl,
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppLayout.readableMaxWidth,
+              ),
+              child: text,
+            ),
+            const Gap(AppSpacing.lg),
+            Expanded(child: fittedContent),
+          ],
+        ),
       ),
-      _HiddenOp(
-        icon: Icons.lyrics,
-        gesture: '长按',
-        target: '歌词图标',
-        action: '呼出悬浮窗歌词',
-        color: colorScheme.secondary,
-        onColor: colorScheme.onSecondary,
-      ),
-      _HiddenOp(
-        icon: Icons.translate,
-        gesture: '长按',
-        target: '翻译图标',
-        action: '切换罗马音和翻译',
-        color: colorScheme.primary,
-        onColor: colorScheme.onPrimary,
-      ),
-      _HiddenOp(
-        icon: Icons.volume_up,
-        gesture: '长按',
-        target: '右上角音质选项',
-        action: '调节应用内音量',
-        color: colorScheme.tertiary,
-        onColor: colorScheme.onTertiary,
-      ),
-      _HiddenOp(
-        icon: Icons.album,
-        gesture: '长按',
-        target: '专辑封面',
-        action: '进入 / 退出 Zen 沉浸模式',
-        color: colorScheme.secondary,
-        onColor: colorScheme.onSecondary,
-      ),
-      _HiddenOp(
-        icon: Icons.favorite,
-        gesture: '长按',
-        target: '收藏红心',
-        action: '查看 AI 推荐歌曲',
-        color: colorScheme.tertiary,
-        onColor: colorScheme.onTertiary,
-      ),
-    ];
+    );
+  }
 
-    Widget listWidget = FadeTransition(
-      opacity: animation,
+  /// 平板 / 桌面等长短边都宽裕的屏幕；横屏手机不算。
+  bool get _isLargeScreen =>
+      MediaQuery.sizeOf(context).shortestSide >= compactBreakpoint;
+
+  /// 放得下时居中，小屏或大字体放不下时可滚动。
+  Widget _scrollable(Widget child, {Alignment alignment = Alignment.center}) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: constraints.maxHeight,
+            minWidth: constraints.maxWidth,
+          ),
+          child: Align(alignment: alignment, child: child),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent(OnboardingPageKind kind, Animation<double> animation) {
+    final content = switch (kind) {
+      OnboardingPageKind.gestures => _buildInfoList(_gestures),
+      OnboardingPageKind.highlights => _buildInfoList(_highlights),
+      OnboardingPageKind.backup => _buildInfoList(_backup),
+      OnboardingPageKind.themeColor => _buildColorGrid(),
+      OnboardingPageKind.playerStyle => _buildStyleCards(),
+      _ => OnboardingIllustration(kind: kind, animation: animation),
+    };
+    return FadeTransition(opacity: animation, child: content);
+  }
+
+  // ── 播放页手势与特色功能 ──────────────────────────────────────────────
+
+  static const _gestures = [
+    (Icons.swipe, '左右滑动封面', '切换上一首、下一首'),
+    (Icons.album, '长按封面', '进入或退出 Zen 沉浸模式'),
+    (Icons.lyrics, '长按歌词按钮', '打开或关闭桌面歌词'),
+    (Icons.translate, '长按翻译按钮', '切换翻译和罗马音'),
+    (Icons.volume_up, '长按音质标签', '调节应用内音量'),
+    (Icons.favorite, '长按红心', '查看 AI 推荐的歌曲'),
+  ];
+
+  /// 只列当前设备用得到的功能；名称与设置项一致，用户才搜得到。
+  static final _highlights = [
+    // 电视没有触屏长按
+    if (!isTvDevice) (Icons.format_quote, '长按歌词', '选取并复制喜欢的句子'),
+    (Icons.block, '拉黑歌曲和歌手', '在播放页菜单里，拉黑后不再推荐'),
+    if (supportsPlaybackTransition)
+      (Icons.graphic_eq, '自动混音', '先开「歌曲淡入淡出」，再按节拍衔接'),
+    if (kLiquidGlassSupported) (Icons.water_drop, '液态玻璃', '换上通透的界面质感'),
+  ];
+
+  static const _backup = [
+    (Icons.auto_stories, '酷狗官方年报', '查看占用空间，不需要的可逐年删除'),
+    (Icons.upload_file, '导出设置与回顾', '自选要备份的内容，存成一个文件'),
+    (Icons.settings_backup_restore, '导入设置与回顾', '换设备或重装后，从备份文件还原'),
+    (Icons.delete_outline, '清除缓存', '清掉缓存数据，腾出存储空间'),
+  ];
+
+  /// 图标 + 标题 + 说明的 M3 分组清单。
+  Widget _buildInfoList(List<(IconData, String, String)> items) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (int i = 0; i < ops.length; i++) ...[
-            _buildHiddenOpItem(ops[i], colorScheme, i),
-            if (i < ops.length - 1)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                child: Divider(
-                  height: 1,
-                  color: colorScheme.outlineVariant
-                      .withValues(alpha: 0.5),
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
-
-    if (isLandscape) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxxl),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildTitle(page.title, animation, isCenter: false),
-                  const Gap(AppSpacing.sm),
-                  _buildDescription(
-                    page.description, animation, isCenter: false),
-                ],
-              ),
-            ),
-            const Gap(AppSpacing.xxl),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 340),
-              child: listWidget,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _buildTitle(page.title, animation, isCenter: true),
-          const Gap(AppSpacing.sm),
-          _buildDescription(page.description, animation, isCenter: true),
-          const Gap(AppSpacing.xl),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: listWidget,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHiddenOpItem(
-    _HiddenOp op,
-    ColorScheme colorScheme,
-    int index,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
-      child: Row(
-        children: [
-          // 图标圆形背景
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: op.color,
-            ),
-            child: Icon(op.icon, size: 20, color: op.onColor),
-          ),
-          const SizedBox(width: 14),
-          // 文字区
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    // 手势标签
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: AppSpacing.xxs),
-                      decoration: BoxDecoration(
-                        color: colorScheme.secondaryContainer,
-                        borderRadius: AppRadius.xsAll,
-                      ),
-                      child: Text(
-                        op.gesture,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                      ),
-                    ),
-                    const Gap(AppSpacing.sm),
-                    Flexible(
-                      child: Text(
-                        op.target,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  op.action,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: colorScheme.onSurface,
+          for (final (index, (icon, title, subtitle)) in items.indexed)
+            Padding(
+              padding: EdgeInsets.only(top: index == 0 ? 0 : AppSpacing.xxs),
+              // M3 分组清单：组首尾大圆角，组内小圆角
+              child: Material(
+                color: colorScheme.surfaceContainer,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(
+                    index == 0 ? AppRadius.lg : AppRadius.xs,
+                  ),
+                  bottom: Radius.circular(
+                    index == items.length - 1 ? AppRadius.lg : AppRadius.xs,
                   ),
                 ),
-              ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: MergeSemantics(
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 20,
+                          backgroundColor: colorScheme.secondaryContainer,
+                          foregroundColor: colorScheme.onSecondaryContainer,
+                          child: Icon(icon, size: 20),
+                        ),
+                        const Gap(AppSpacing.lg),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title, style: theme.textTheme.titleSmall),
+                              Text(
+                                subtitle,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-          // 长按手势指示
-          Icon(
-            Icons.touch_app,
-            size: 18,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-          ),
         ],
       ),
     );
   }
 
-  // ── 主题色选择页（交互式取色） ────────────────────────────────────────
+  // ── 主题色 ────────────────────────────────────────────────────────────
 
-  Widget _buildColorPickerPage(
-    OnboardingPageData page,
-    Animation<double> animation, {
-    required bool isLandscape,
-  }) {
+  Future<void> _pickColor(Color color) async {
+    AppHaptics.lightImpact(HapticCategory.control);
+    final themeProvider = context.read<ThemeProvider>();
+    // 系统 / 封面 / 壁纸取色优先于手选颜色，不关掉的话点了没有反应
+    await themeProvider.setUseDynamicColor(false);
+    await themeProvider.setUseCoverSeedColor(false);
+    await themeProvider.setUseBackgroundMonet(false);
+    await themeProvider.setManualSeedColor(color);
+  }
+
+  Widget _buildColorGrid() {
+    // 与 AppTheme.presetSeedColors 同序，供读屏使用
+    const names = ['蓝色', '紫色', '青绿色', '绿色', '黄色', '橙色', '红色', '粉色'];
     final colorScheme = Theme.of(context).colorScheme;
-    // 监听 ThemeProvider：取色结果与设置页共用同一 Provider，自动同步持久化
-    final themeProvider = context.watch<ThemeProvider>();
-    final current = themeProvider.manualSeedColor ?? AppTheme.defaultSeedColor;
+    final current = context.watch<ThemeProvider>().effectiveSeedColor;
 
-    Widget colorGrid = FadeTransition(
-      opacity: animation,
+    return ConstrainedBox(
+      // 每行 4 个
+      constraints: const BoxConstraints(maxWidth: 4 * 56 + 3 * AppSpacing.lg),
       child: Wrap(
-        spacing: 18,
-        runSpacing: 18,
-        alignment: WrapAlignment.center,
+        spacing: AppSpacing.lg,
+        runSpacing: AppSpacing.lg,
         children: [
-          for (final color in AppTheme.presetSeedColors)
-            GestureDetector(
-              onTap: () {
-                AppHaptics.lightImpact(HapticCategory.control);
-                // 写入 ThemeProvider（内部持久化 + notifyListeners），设置页「主题色」随之同步
-                themeProvider.setManualSeedColor(color);
-              },
-              child: AnimatedContainer(
-                duration: M3ExpressiveMotion.defaultDuration,
-                curve: M3ExpressiveMotion.expressiveEasing,
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color,
-                  border: Border.all(
-                    color: color.toARGB32() == current.toARGB32()
+          for (final (index, color) in AppTheme.presetSeedColors.indexed)
+            Semantics(
+              button: true,
+              selected: color == current,
+              label: names[index],
+              child: Material(
+                color: color,
+                shape: CircleBorder(
+                  side: BorderSide(
+                    color: color == current
                         ? colorScheme.onSurface
                         : colorScheme.outlineVariant,
-                    width: color.toARGB32() == current.toARGB32() ? 3 : 1,
+                    width: color == current ? 3 : 1,
                   ),
                 ),
-                child: color.toARGB32() == current.toARGB32()
-                    ? const Icon(Icons.check, color: Colors.white, size: 22)
-                    : null,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _pickColor(color),
+                  child: SizedBox.square(
+                    dimension: 56,
+                    child: color == current
+                        ? const Icon(Icons.check, color: Colors.white)
+                        : null,
+                  ),
+                ),
               ),
             ),
-        ],
-      ),
-    );
-
-    Widget hint = Opacity(
-      opacity: animation.value,
-      child: Text(
-        '点击色块立即更换主题色，与「设置 → 外观 → 主题色」同步',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-      ),
-    );
-
-    if (isLandscape) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxxl),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildTitle(page.title, animation, isCenter: false),
-                  const Gap(AppSpacing.md),
-                  _buildDescription(page.description, animation, isCenter: false),
-                  if (page.highlights.isNotEmpty) ...[
-                    const Gap(AppSpacing.lg),
-                    _buildHighlights(page.highlights, isCenter: false),
-                  ],
-                ],
-              ),
-            ),
-            const Gap(AppSpacing.xxl),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                colorGrid,
-                const Gap(AppSpacing.md),
-                SizedBox(width: 200, child: hint),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _buildTitle(page.title, animation, isCenter: true),
-          const Gap(AppSpacing.md),
-          _buildDescription(page.description, animation, isCenter: true),
-          const SizedBox(height: 28),
-          colorGrid,
-          const Gap(AppSpacing.md),
-          hint,
-          if (page.highlights.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            _buildHighlights(page.highlights),
-          ],
         ],
       ),
     );
   }
 
-  // ── 播放器风格选择页（交互式） ────────────────────────────────────────
+  // ── 播放页样式 ────────────────────────────────────────────────────────
 
-  Widget _buildPlayerStylePickerPage(
-    OnboardingPageData page,
-    Animation<double> animation, {
-    required bool isLandscape,
-  }) {
+  Widget _buildStyleCards() {
     final colorScheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: isLandscape ? 48 : 32,
-      ),
-      child: isLandscape
-          ? Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildTitle(page.title, animation, isCenter: false),
-                      const Gap(AppSpacing.md),
-                      _buildDescription(
-                        page.description, animation, isCenter: false),
-                    ],
-                  ),
-                ),
-                const Gap(AppSpacing.xxl),
-                _buildStyleCards(colorScheme, animation),
-              ],
-            )
-          : Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _buildTitle(page.title, animation, isCenter: true),
-                const Gap(AppSpacing.md),
-                _buildDescription(page.description, animation, isCenter: true),
-                const Gap(AppSpacing.xxl),
-                _buildStyleCards(colorScheme, animation),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildStyleCards(ColorScheme colorScheme, Animation<double> animation) {
-    return FadeTransition(
-      opacity: animation,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _buildStyleCard(
-            colorScheme: colorScheme,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: _buildStyleCard(
             title: '酷播音碟',
             subtitle: 'Material 3 风格',
             isSelected: !_useAmStylePlayer,
             onTap: () => setState(() => _useAmStylePlayer = false),
             preview: _Md3StylePreview(colorScheme: colorScheme),
           ),
-          const Gap(AppSpacing.lg),
-          _buildStyleCard(
-            colorScheme: colorScheme,
+        ),
+        const Gap(AppSpacing.lg),
+        Flexible(
+          child: _buildStyleCard(
             title: 'Apple Music',
-            subtitle: '模糊封面 + 逐字歌词',
+            subtitle: '模糊封面背景',
             isSelected: _useAmStylePlayer,
             onTap: () => setState(() => _useAmStylePlayer = true),
             preview: _AmStylePreview(colorScheme: colorScheme),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Widget _buildStyleCard({
-    required ColorScheme colorScheme,
     required String title,
     required String subtitle,
     required bool isSelected,
     required VoidCallback onTap,
     required Widget preview,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: M3ExpressiveMotion.defaultDuration,
-        curve: M3ExpressiveMotion.expressiveEasing,
-        width: 130,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerLow,
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: Material(
+        color: isSelected
+            ? colorScheme.secondaryContainer
+            : colorScheme.surfaceContainer,
+        shape: RoundedRectangleBorder(
           borderRadius: AppRadius.lgAll,
-          border: Border.all(
+          side: BorderSide(
             color: isSelected ? colorScheme.primary : colorScheme.outlineVariant,
-            width: isSelected ? 2.5 : 1,
+            width: isSelected ? 2 : 1,
           ),
         ),
-        child: Column(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: SizedBox(
-                height: 160,
-                width: double.infinity,
-                child: preview,
-              ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 160),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: AppRadius.smAll,
+                  child: SizedBox(
+                    height: 180,
+                    width: double.infinity,
+                    child: preview,
+                  ),
+                ),
+                const Gap(AppSpacing.md),
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall,
+                  textAlign: TextAlign.center,
+                ),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const Gap(AppSpacing.sm),
+                // 两张卡都占位，切换选择时高度不变
+                Icon(
+                  isSelected
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  size: 20,
+                  color: isSelected ? colorScheme.primary : colorScheme.outline,
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                color: isSelected
-                    ? colorScheme.primary
-                    : colorScheme.onSurface,
-              ),
-            ),
-            const Gap(AppSpacing.xxs),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 11,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (isSelected) ...[
-              const SizedBox(height: 6),
-              Icon(
-                Icons.check_circle,
-                size: 20,
-                color: colorScheme.primary,
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -757,7 +570,10 @@ class _OnboardingPageState extends State<OnboardingPage>
         ).animate(animation),
         child: Text(
           title,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+          style: (_isLargeScreen
+                  ? Theme.of(context).textTheme.headlineLarge
+                  : Theme.of(context).textTheme.headlineSmall)
+              ?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: Theme.of(context).colorScheme.onSurface,
               ),
@@ -773,38 +589,21 @@ class _OnboardingPageState extends State<OnboardingPage>
     required bool isCenter,
   }) {
     return FadeTransition(
-      opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
-        CurvedAnimation(
-          parent: _pageAnimController,
-          curve: const Interval(0.2, 1.0),
-        ),
+      opacity: CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.2, 1.0),
       ),
       child: Text(
         description,
-        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+        style: (_isLargeScreen
+                ? Theme.of(context).textTheme.titleLarge
+                : Theme.of(context).textTheme.bodyLarge)
+            ?.copyWith(
+              fontWeight: FontWeight.w400,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
         textAlign: isCenter ? TextAlign.center : TextAlign.start,
       ),
-    );
-  }
-
-  Widget _buildHighlights(List<String> highlights, {bool isCenter = true}) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      alignment: isCenter ? WrapAlignment.center : WrapAlignment.start,
-      children: highlights.map((label) {
-        return Chip(
-          label: Text(label),
-          backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-          labelStyle: TextStyle(
-            color: Theme.of(context).colorScheme.onSecondaryContainer,
-          ),
-          side: BorderSide.none,
-          visualDensity: VisualDensity.compact,
-        );
-      }).toList(),
     );
   }
 
@@ -815,6 +614,7 @@ class _OnboardingPageState extends State<OnboardingPage>
     // 宽度与边距同安全提示 / 用户协议页的底部按钮，翻到引导页时按钮不跳位
     return ContentWidth(
       maxWidth: AppLayout.readableMaxWidth,
+      absoluteMax: kFirstRunMaxWidth,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.xl,
@@ -1100,26 +900,4 @@ class _AmStylePreview extends StatelessWidget {
       ),
     );
   }
-}
-
-// ─────────────────────────────────────────────────────────────────────
-// 播放页隐藏操作数据模型
-// ─────────────────────────────────────────────────────────────────────
-
-class _HiddenOp {
-  final IconData icon;
-  final String gesture;
-  final String target;
-  final String action;
-  final Color color;
-  final Color onColor;
-
-  const _HiddenOp({
-    required this.icon,
-    required this.gesture,
-    required this.target,
-    required this.action,
-    required this.color,
-    required this.onColor,
-  });
 }

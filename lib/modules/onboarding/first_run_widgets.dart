@@ -1,12 +1,18 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:m3e_core/m3e_core.dart';
+import 'package:material_ui/material_ui.dart'
+    hide RoundedPolygon, CornerRounding;
 
 import '../../core/build_flags.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/motion_constants.dart';
 
+/// 首启各页在平板 / 桌面上的内容宽度上限，避免文字行过长。
+const double kFirstRunMaxWidth = 840;
+
 /// 首启流程（安全提示 → 用户协议 → 新手引导）共用的主按钮。
 ///
-/// 形状跟随全局主题；三处共用一份，避免各页高度 / 圆角 / 字号各写各的。
+/// 与应用内其他主按钮同用 [M3EFilledButton]，尺寸与字号取 medium（56dp）规格，
+/// 按压时有 M3 Expressive 的圆角变形。宽屏下限宽居中，不拉成长条。
 class FirstRunPrimaryButton extends StatelessWidget {
   const FirstRunPrimaryButton({
     super.key,
@@ -19,19 +25,19 @@ class FirstRunPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 56,
-      child: FilledButton(
-        // TV：主动作拿首焦点，避免首停点落在勾选框上
-        autofocus: isTvDevice,
-        onPressed: onPressed,
-        child: AnimatedSwitcher(
-          duration: M3ExpressiveMotion.defaultDuration,
-          child: Text(
-            label,
-            key: ValueKey(label),
-            style: const TextStyle(fontSize: 16),
+    return Center(
+      heightFactor: 1,
+      child: Container(
+        width: double.infinity,
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: M3EFilledButton(
+          size: M3EButtonSize.md,
+          // TV：主动作拿首焦点，避免首停点落在勾选框上
+          autofocus: isTvDevice,
+          onPressed: onPressed,
+          child: AnimatedSwitcher(
+            duration: M3ExpressiveMotion.defaultDuration,
+            child: Text(label, key: ValueKey(label)),
           ),
         ),
       ),

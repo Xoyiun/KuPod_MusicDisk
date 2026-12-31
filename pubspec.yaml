@@ -118,7 +118,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
-    - assets/images/credits/
     - assets/icon-contributions/
     - LICENSE
     - assets/web/

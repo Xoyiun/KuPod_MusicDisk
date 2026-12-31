@@ -64,7 +64,17 @@ void main() {
         .widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, title))
         .value;
 
-    expect(titles().take(5), ['播放', '播放过渡', '播放行为', '外观', '主题与质感']);
+    // 歌单与年报排在设置前面。
+    expect(titles(), [
+      '酷狗歌单',
+      '酷狗官方年报',
+      '本机播放记录',
+      '播放',
+      '播放过渡',
+      '播放行为',
+      '外观',
+      '主题与质感',
+    ]);
     expect(value('播放'), isTrue);
 
     await tester.tap(find.text('播放过渡'));

@@ -9,6 +9,7 @@ import 'package:m3e_core/m3e_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/build_flags.dart';
@@ -18,6 +19,9 @@ import '../../../core/theme/app_dimens.dart';
 import '../../../core/utils/app_toast.dart';
 import '../../../data/db/listen_stats_db.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../providers/favorites_provider.dart';
+import '../../../providers/playlist_collection_notifier.dart';
+import '../../../services/kugou_api/kugou_models.dart';
 import '../../../widgets/glass/glass_dialog.dart';
 import '../../../widgets/scroll_aware_app_bar.dart';
 import '../../../widgets/tv_dropdown_menu.dart';
@@ -26,6 +30,7 @@ import '../../user/listening_rewind/kugou_year_report_download.dart';
 import '../settings_group_heading.dart';
 import '../settings_navigation.dart';
 import 'app_backup.dart';
+import 'playlist_backup.dart';
 import 'settings_backup_group.dart';
 
 const MethodChannel _backupChannel = MethodChannel(
@@ -63,16 +68,20 @@ Future<AppBackup?> pickAppBackup() async {
 typedef SettingsResetCallback =
     Future<void> Function(Set<SettingsBackupGroup>? groups);
 
-/// 选择要导出、导入或还原的内容；设置按设置页的层级排列，回顾排在最后。
+/// 选择要导出、导入或还原的内容；歌单与回顾在前，其后按设置页的层级列出设置。
 class SettingsBackupPage extends StatefulWidget {
-  const SettingsBackupPage.export({super.key, required this.categories})
-    : backup = null,
+  const SettingsBackupPage.export({
+    super.key,
+    required this.categories,
+    this.playlistAccount,
+  }) : backup = null,
       onReset = null;
 
   const SettingsBackupPage.import({
     super.key,
     required this.categories,
     required AppBackup this.backup,
+    this.playlistAccount,
   }) : onReset = null;
 
   /// 选择要恢复默认值的设置。
@@ -80,7 +89,8 @@ class SettingsBackupPage extends StatefulWidget {
     super.key,
     required this.categories,
     required SettingsResetCallback this.onReset,
-  }) : backup = null;
+  }) : backup = null,
+       playlistAccount = null;
 
   /// 当前平台的设置分类，决定列出哪些组与先后顺序。
   final List<SettingsCategory> categories;
@@ -90,6 +100,9 @@ class SettingsBackupPage extends StatefulWidget {
 
   /// 执行还原；导出与导入时为 null。
   final SettingsResetCallback? onReset;
+
+  /// 读写歌单的账号；默认为目前登录的酷狗账号。
+  final PlaylistAccount? playlistAccount;
 
   @override
   State<SettingsBackupPage> createState() => _SettingsBackupPageState();
@@ -118,12 +131,29 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
   /// 导入时正在下载的年报，不能同时写入同一份存档。
   final _downloader = KugouYearReportDownloader.instance;
   Set<String> _downloading = const {};
+  bool _rewindFailed = false;
   bool _records = false;
   final Set<String> _reports = {};
 
   /// 选择整份覆盖的年报；其余只补上缺少的内容。
   final Set<String> _overwrite = {};
   bool _busy = false;
+
+  /// 处理歌单时的进度，显示在按钮上。
+  String? _progress;
+
+  late final PlaylistAccount _account =
+      widget.playlistAccount ?? KugouPlaylistAccount();
+
+  /// 账号里的歌单；未登录、还没读完或读取失败时为 null。
+  List<KugouPlaylistBrief>? _accountPlaylists;
+  bool _playlistsFailed = false;
+
+  /// 导入时账号里对应的歌单，与备份的顺序一致。
+  List<KugouPlaylistBrief?> _matches = const [];
+
+  /// 勾选的歌单，以列表中的位置表示。
+  final Set<int> _playlists = {};
 
   bool get _importing => widget.backup != null;
   bool get _resetting => widget.onReset != null;
@@ -143,7 +173,12 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
   @override
   void initState() {
     super.initState();
-    if (!_resetting) unawaited(_loadRewind());
+    if (!_resetting) {
+      unawaited(_loadRewind());
+      if (_hasPlaylistSection && _account.isLoggedIn) {
+        unawaited(_loadPlaylists());
+      }
+    }
     if (_importing) _downloader.active.addListener(_onDownloadsChanged);
   }
 
@@ -178,8 +213,49 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       });
     } catch (error) {
       debugPrint('[Backup] 读取回顾资料失败: $error');
+      if (mounted) setState(() => _rewindFailed = true);
       showToast('读取回顾资料失败：$error', long: true);
     }
+  }
+
+  bool get _hasPlaylistSection =>
+      !_resetting && (widget.backup?.playlists.isNotEmpty ?? true);
+
+  Future<void> _loadPlaylists() async {
+    if (_playlistsFailed) setState(() => _playlistsFailed = false);
+    try {
+      final playlists = await _account.list();
+      if (!mounted) return;
+      setState(() {
+        _accountPlaylists = playlists;
+        final archives = widget.backup?.playlists;
+        if (archives != null) {
+          _matches = matchPlaylists(_account, archives, playlists);
+        }
+        _playlists.addAll([
+          for (final i in _selectablePlaylists)
+            // 账号里的歌曲不比备份少时，不预先勾选。
+            if (archives == null ||
+                (_matches[i]?.songCount ?? -1) < archives[i].songs.length)
+              i,
+        ]);
+      });
+    } catch (error) {
+      debugPrint('[Backup] 读取歌单列表失败: $error');
+      if (mounted) setState(() => _playlistsFailed = true);
+    }
+  }
+
+  /// 已收藏的歌单不能由收藏者加歌，没有可补的内容。
+  Set<int> get _selectablePlaylists {
+    final playlists = _accountPlaylists;
+    if (playlists == null) return const {};
+    final archives = widget.backup?.playlists;
+    return {
+      for (var i = 0; i < (archives ?? playlists).length; i++)
+        if (archives == null || !archives[i].collected || _matches[i] == null)
+          i,
+    };
   }
 
   Set<String> _activeReports(Directory reportsDir) => {
@@ -201,7 +277,10 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
   }
 
   bool get _hasSelection =>
-      _selected.isNotEmpty || _records || _reports.isNotEmpty;
+      _selected.isNotEmpty ||
+      _records ||
+      _reports.isNotEmpty ||
+      _playlists.isNotEmpty;
 
   Iterable<String> get _reportIds =>
       _rewind?.reports.map((report) => report.id) ?? const [];
@@ -212,7 +291,8 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
   bool get _allSelected =>
       _selected.length == _available.length &&
       (_records || (_rewind?.records ?? 0) == 0) &&
-      _reports.length == _selectableReports.length;
+      _reports.length == _selectableReports.length &&
+      _playlists.length == _selectablePlaylists.length;
 
   void _toggleAll() {
     final select = !_allSelected;
@@ -222,6 +302,8 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       _records = select && (_rewind?.records ?? 0) > 0;
       _reports.clear();
       if (select) _reports.addAll(_selectableReports);
+      _playlists.clear();
+      if (select) _playlists.addAll(_selectablePlaylists);
     });
   }
 
@@ -245,7 +327,12 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       debugPrint('[Backup] $failure: $error');
       showToast('$failure：$error', long: true);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _progress = null;
+        });
+      }
     }
   }
 
@@ -259,6 +346,9 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
                 '还原后需重启应用，设置才会全部生效。确定还原吗？'
           : [
               if (_selected.isNotEmpty) '所选设置会恢复成备份时的状态，现在的值会被取代。',
+              if (_playlists.isNotEmpty)
+                '所选歌单会写入目前登录的酷狗账号：没有的会新建或重新收藏，'
+                    '已有的只补上缺少的歌曲。',
               if (_records) '播放记录会并入本机，已有的不会重复。',
               if (_reports.any((id) => !_overwrites(id)))
                 '年报只补上本机缺少的内容，不会覆盖或删除现有的。',
@@ -295,6 +385,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       if (location == null) return;
       target = File(location.path);
     }
+    final playlists = await _readPlaylists();
     final info = await PackageInfo.fromPlatform();
     await AppBackup.write(
       target: target,
@@ -303,6 +394,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       appVersion: '${info.version}+${info.buildNumber}',
       exportTime: now,
       recordsDb: _records ? ListenStatsDb.instance : null,
+      playlists: playlists,
       reportsDir: _reports.isEmpty
           ? null
           : await KugouYearReportStore.defaultDirectory(),
@@ -328,6 +420,77 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     } else {
       showToast('备份已保存：${target.path}', long: true);
     }
+  }
+
+  /// 读取所选歌单的歌曲。有一张读不完整就中止，不留下残缺的备份。
+  Future<List<PlaylistArchive>> _readPlaylists() async {
+    final archives = <PlaylistArchive>[];
+    for (final i in _playlists.toList()..sort()) {
+      final playlist = _accountPlaylists![i];
+      setState(
+        () => _progress = '正在读取歌单 ${archives.length + 1}/${_playlists.length}',
+      );
+      final songs = await _account.songs(context, playlist);
+      if (!mounted) throw const PlaylistBackupException('页面已关闭');
+      archives.add(
+        PlaylistArchive(
+          name: playlist.name,
+          collected: _account.isCollected(playlist),
+          isPrivate: playlist.isPri,
+          gid: _account.isCollected(playlist) ? playlistGid(playlist) : null,
+          songs: songs,
+        ),
+      );
+    }
+    return archives;
+  }
+
+  /// 还原所选歌单，返回要告诉用户的结果。单张失败不影响其他歌单。
+  Future<String> _importPlaylists() async {
+    final archives = widget.backup!.playlists;
+    final List<KugouPlaylistBrief?> matches;
+    try {
+      // 重新读取，避免重试时又建立一次。
+      matches = matchPlaylists(_account, archives, await _account.list());
+    } catch (error) {
+      debugPrint('[Backup] 读取歌单列表失败: $error');
+      return '歌单没有导入（无法读取账号里的歌单）';
+    }
+    final failed = <String>[];
+    var restored = 0;
+    var added = 0;
+    var unordered = 0;
+    for (final i in _playlists.toList()..sort()) {
+      if (!mounted) break;
+      final archive = archives[i];
+      setState(
+        () => _progress =
+            '正在导入歌单 ${restored + failed.length + 1}/${_playlists.length}',
+      );
+      try {
+        final result = await restorePlaylist(
+          context,
+          _account,
+          archive,
+          existing: matches[i],
+        );
+        restored++;
+        added += result.added;
+        if (!result.ordered) unordered++;
+      } catch (error) {
+        debugPrint('[Backup] 导入歌单失败: ${archive.name} $error');
+        failed.add('「${archive.name}」$error');
+      }
+    }
+    if (mounted) {
+      context.read<FavoritesProvider>().invalidateCloudFavoriteSongs();
+      context.read<PlaylistCollectionNotifier>().notifyChanged();
+    }
+    return [
+      '$restored 张歌单（加入 $added 首歌）',
+      if (unordered > 0) '$unordered 张未能还原歌曲顺序',
+      if (failed.isNotEmpty) '${failed.length} 张歌单失败：${failed.join('；')}',
+    ].join('、');
   }
 
   Future<void> _import() async {
@@ -373,6 +536,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       }
       done.add('设置（请重启应用后使用）');
     }
+    if (_playlists.isNotEmpty) done.add(await _importPlaylists());
     showToast('已导入：${done.join('、')}', long: true);
     if (mounted) Navigator.of(context).pop();
   }
@@ -389,8 +553,8 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     final (title, button) = _resetting
         ? ('还原设置', '还原所选设置')
         : _importing
-        ? ('导入设置与回顾', '导入所选内容')
-        : ('导出设置与回顾', '导出所选内容');
+        ? ('导入设置、歌单与回顾', '导入所选内容')
+        : ('导出设置、歌单与回顾', '导出所选内容');
     final bottom = MediaQuery.paddingOf(context).bottom;
     return PopScope(
       canPop: !_busy,
@@ -429,10 +593,14 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
                         ? null
                         : _submit,
                     child: _busy
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? _progress != null
+                              ? Text(_progress!)
+                              : const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
                         : Text(button),
                   ),
                 ),
@@ -444,18 +612,45 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     );
   }
 
-  List<Widget> _buildItems() {
-    final items = <Widget>[];
-    SettingsGroup? section;
+  List<Widget> _buildItems() => [
+    if (_hasPlaylistSection) ..._playlistItems(),
+    if (_hasRewindSection) ..._rewindItems(),
+    ..._settingItems(),
+  ];
+
+  /// 一组选项：标题、圆角相连的各行与说明。
+  List<Widget> _section(String title, List<Widget> rows, [String? note]) => [
+    // 各组已由底色分开，不需要标题上方的分隔线。
+    SettingsGroupHeading(title, first: true),
+    for (final (i, row) in rows.indexed)
+      Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          i == 0 ? 0 : AppSpacing.xxs,
+          AppSpacing.lg,
+          0,
+        ),
+        child: Material(
+          color: Theme.of(context).colorScheme.surfaceContainer,
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(i == 0 ? AppRadius.lg : AppRadius.xs),
+            bottom: Radius.circular(
+              i == rows.length - 1 ? AppRadius.lg : AppRadius.xs,
+            ),
+          ),
+          child: row,
+        ),
+      ),
+    if (note != null) _note(note),
+  ];
+
+  List<Widget> _settingItems() {
+    final sections = <SettingsGroup, List<Widget>>{};
     for (final (category, groups) in _tree) {
-      if (category.group != section) {
-        items.add(
-          SettingsGroupHeading(category.group.label, first: section == null),
-        );
-        section = category.group;
-      }
+      final rows = sections.putIfAbsent(category.group, () => []);
       final count = groups.where(_selected.contains).length;
-      items.add(
+      rows.add(
         _checkRow(
           title: category.title,
           icon: category.icon,
@@ -470,7 +665,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
       if (!category.hasSubpages) continue;
       for (final group in groups) {
         final selected = _selected.contains(group);
-        items.add(
+        rows.add(
           _checkRow(
             title: group.subpage.isEmpty ? '风格与歌词动画' : group.subpage,
             indent: true,
@@ -480,78 +675,159 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
         );
       }
     }
-    if (_tree.isNotEmpty) {
-      items.add(
+    return [
+      for (final MapEntry(key: group, value: rows) in sections.entries)
+        ..._section(group.label, rows),
+      if (_tree.isNotEmpty)
         _note(
           _resetting
               ? '字体、背景图片、本地音乐文件夹等只存在本机的设置，会随所属分类一起还原。'
               : '不包含登录状态、令牌、字体文件、背景图片和本地音乐文件夹。',
         ),
-      );
-    }
+    ];
+  }
 
+  bool get _hasRewindSection {
+    if (_resetting) return false;
+    final backup = widget.backup;
+    return backup == null ||
+        backup.reports.isNotEmpty ||
+        (backup.records?.isNotEmpty ?? false);
+  }
+
+  List<Widget> _rewindItems() {
     final rewind = _rewind;
-    if (rewind == null || (_importing && rewind.records == 0 && rewind.reports.isEmpty)) {
-      return items;
-    }
-    final reports = rewind.reports;
+    final reports = rewind?.reports ?? const <YearReportArchiveInfo>[];
     final selectable = _selectableReports;
-    items.addAll([
-      SettingsGroupHeading('回顾', first: items.isEmpty),
-      _checkRow(
-        title: '本机播放记录',
-        subtitle: rewind.records == 0 ? '没有记录' : '${rewind.records} 条',
-        icon: Icons.history,
-        value: _records,
-        onChanged: rewind.records == 0
-            ? null
-            : () => setState(() => _records = !_records),
-      ),
-      _checkRow(
-        title: '酷狗官方年报',
-        subtitle: reports.isEmpty
-            ? '没有存档'
-            : _importing
-            ? '修补只补上本机缺少的内容，覆盖会换掉本机的整份年报'
-            : '含网页与看过的页面图片',
-        icon: Icons.auto_stories_outlined,
-        value: _reports.isEmpty
-            ? false
-            : _reports.length == selectable.length
-            ? true
-            : null,
-        onChanged: selectable.isEmpty
-            ? null
-            : () => setState(() {
-                final select = _reports.length != selectable.length;
-                _reports.clear();
-                if (select) _reports.addAll(selectable);
-              }),
-      ),
-      for (final report in reports)
+    final pending = _rewindFailed ? '读取失败' : '正在读取…';
+    return _section(
+      '回顾',
+      [
         _checkRow(
-          title: _reportTitle(report),
-          action: _downloading.contains(report.id)
-              ? const Text('正在下载', textAlign: TextAlign.center)
-              : _localReports.containsKey(report.id) && _importing
-              ? _reportMode(report)
+          title: '酷狗官方年报',
+          subtitle: rewind == null
+              ? pending
+              : reports.isEmpty
+              ? '没有存档'
+              : _importing
+              ? '修补只补上本机缺少的内容，覆盖会换掉本机的整份年报'
+              : '含网页与看过的页面图片',
+          icon: Icons.auto_stories_outlined,
+          value: _reports.isEmpty
+              ? false
+              : _reports.length == selectable.length
+              ? true
               : null,
-          subtitle: _reportStatus(report),
-          indent: true,
-          value: _reports.contains(report.id),
-          onChanged: _downloading.contains(report.id)
+          onChanged: selectable.isEmpty
               ? null
               : () => setState(() {
-                  if (!_reports.remove(report.id)) _reports.add(report.id);
+                  final select = _reports.length != selectable.length;
+                  _reports.clear();
+                  if (select) _reports.addAll(selectable);
                 }),
         ),
-      _note(
-        _importing
-            ? '回顾资料按酷狗账号分开保存，登录原来的账号才看得到。'
-            : '回顾资料含有本机所有账号的编号、昵称与听歌记录，请勿随意转发备份文件。',
-      ),
-    ]);
-    return items;
+        for (final report in reports)
+          _checkRow(
+            title: _reportTitle(report),
+            action: _downloading.contains(report.id)
+                ? const Text('正在下载', textAlign: TextAlign.center)
+                : _localReports.containsKey(report.id) && _importing
+                ? _reportMode(report)
+                : null,
+            subtitle: _reportStatus(report),
+            indent: true,
+            value: _reports.contains(report.id),
+            onChanged: _downloading.contains(report.id)
+                ? null
+                : () => setState(() {
+                    if (!_reports.remove(report.id)) _reports.add(report.id);
+                  }),
+          ),
+        _checkRow(
+          title: '本机播放记录',
+          subtitle: rewind == null
+              ? pending
+              : rewind.records == 0
+              ? '没有记录'
+              : '${rewind.records} 条',
+          icon: Icons.history,
+          value: _records,
+          onChanged: (rewind?.records ?? 0) == 0
+              ? null
+              : () => setState(() => _records = !_records),
+        ),
+      ],
+      _importing
+          ? '回顾资料按酷狗账号分开保存，登录原来的账号才看得到。'
+          : '回顾资料含有本机所有账号的编号、昵称与听歌记录，请勿随意转发备份文件。',
+    );
+  }
+
+  List<Widget> _playlistItems() {
+    final loaded = _accountPlaylists != null;
+    final archives = widget.backup?.playlists;
+    final count = archives?.length ?? _accountPlaylists?.length ?? 0;
+    final selectable = _selectablePlaylists;
+    return _section(
+      '歌单',
+      [
+        _checkRow(
+          title: '酷狗歌单',
+          subtitle: !_account.isLoggedIn
+              ? '请先登录酷狗账号'
+              : _playlistsFailed
+              ? '读取失败，点按重试'
+              : !loaded
+              ? '正在读取…'
+              : count == 0
+              ? '没有歌单'
+              : '$count 张',
+          icon: Icons.queue_music,
+          value: _playlists.isEmpty
+              ? false
+              : _playlists.length == selectable.length
+              ? true
+              : null,
+          onChanged: _playlistsFailed
+              ? _loadPlaylists
+              : selectable.isEmpty
+              ? null
+              : () => setState(() {
+                  final select = _playlists.length != selectable.length;
+                  _playlists.clear();
+                  if (select) _playlists.addAll(selectable);
+                }),
+        ),
+        for (var i = 0; i < count; i++)
+          _checkRow(
+            title: archives?[i].name ?? _accountPlaylists![i].name,
+            subtitle: _playlistStatus(i),
+            indent: true,
+            value: _playlists.contains(i),
+            onChanged: !selectable.contains(i)
+                ? null
+                : () => setState(() {
+                    if (!_playlists.remove(i)) _playlists.add(i);
+                  }),
+          ),
+      ],
+      _importing
+          ? '自建歌单会新建或补上缺少的歌曲，不会删除现有的；收藏的歌单会重新收藏。'
+          : '每张歌单存成一个 CSV，解压备份后可用表格软件打开；不含音乐文件与自定义封面。',
+    );
+  }
+
+  String _playlistStatus(int i) {
+    final archive = widget.backup?.playlists[i];
+    if (archive == null) {
+      final playlist = _accountPlaylists![i];
+      return '${_account.isCollected(playlist) ? '收藏 · ' : ''}${playlist.songCount} 首';
+    }
+    final count = '备份 ${archive.songs.length} 首';
+    if (_accountPlaylists == null) return count;
+    final match = _matches[i];
+    if (archive.collected) return '$count · ${match == null ? '未收藏' : '已收藏'}';
+    return '$count · 账号${match == null ? '没有' : ' ${match.songCount} 首'}';
   }
 
   /// 两边都已存齐时没有可补的，只能覆盖。
@@ -628,10 +904,10 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
 
   Widget _note(String text) => Padding(
     padding: const EdgeInsets.fromLTRB(
-      AppSpacing.lg,
-      AppSpacing.xs,
-      AppSpacing.lg,
-      AppSpacing.md,
+      AppSpacing.xxl,
+      AppSpacing.sm,
+      AppSpacing.xxl,
+      0,
     ),
     child: Text(
       text,

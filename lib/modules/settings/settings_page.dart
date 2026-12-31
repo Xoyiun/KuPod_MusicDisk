@@ -8951,16 +8951,16 @@ class _SettingsPageState extends State<SettingsPage>
           trailing: const Icon(Icons.chevron_right, size: 18),
           onTap: _showClearDiagnosticLogsDialog,
         ),
-        // search-item: 导出设置与回顾 | 备份 设置 回顾 年报 播放记录 听歌记录 换机 匯出 備份 設定
+        // search-item: 导出设置、歌单与回顾 | 备份 设置 歌单 歌單 回顾 年报 播放记录 听歌记录 换机 匯出 備份 設定
         _buildBackupTile(
-          title: const Text('导出设置与回顾'),
+          title: const Text('导出设置、歌单与回顾'),
           subtitle: '选择要备份的内容，存成一个文件',
           icon: Icons.upload_file_outlined,
           onTap: _openBackupExport,
         ),
-        // search-item: 导入设置与回顾 | 备份 还原 恢复 设置 回顾 年报 播放记录 听歌记录 换机 匯入 還原 設定
+        // search-item: 导入设置、歌单与回顾 | 备份 还原 恢复 设置 歌单 歌單 回顾 年报 播放记录 听歌记录 换机 匯入 還原 設定
         _buildBackupTile(
-          title: const Text('导入设置与回顾'),
+          title: const Text('导入设置、歌单与回顾'),
           subtitle: _isOpeningBackup ? '正在读取备份…' : '从备份文件还原',
           icon: Icons.settings_backup_restore_outlined,
           onTap: _isOpeningBackup ? null : _openBackupImport,

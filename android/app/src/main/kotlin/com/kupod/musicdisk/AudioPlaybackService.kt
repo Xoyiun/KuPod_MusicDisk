@@ -152,8 +152,57 @@ class AudioPlaybackService : Service() {
         @Volatile
         private var instance: AudioPlaybackService? = null
 
-        /// 服务启动期间待套用的播放状态；只在主线程读写。
-        private var pendingState: PlaybackState? = null
+        /// 播放狀態與服務啟動生命週期的單一調度入口；只在主執行緒讀寫。
+        @Volatile
+        private var dispatchContext: Context? = null
+
+        private val stateDispatcher = PlaybackStateDispatcher(
+            object : PlaybackStateDispatcher.Port<PlaybackState> {
+                override fun isServiceRunning(): Boolean = instance != null
+
+                override fun notifyPlaybackRequested() {
+                    AudioPlayer.onPlaybackRequested()
+                }
+
+                override fun applyState(state: PlaybackState) {
+                    instance?.applyPlaybackState(state)
+                }
+
+                override fun startService(fallbackToForeground: Boolean): Boolean {
+                    val context = dispatchContext ?: return false
+                    val intent = Intent(context, AudioPlaybackService::class.java)
+                        .setAction(ACTION_START_PLAYBACK)
+                    if (fallbackToForeground) {
+                        intent.putExtra(EXTRA_REQUIRES_FOREGROUND, true)
+                    }
+                    return try {
+                        if (fallbackToForeground) {
+                            ContextCompat.startForegroundService(context, intent)
+                        } else {
+                            context.startService(intent)
+                        }
+                        true
+                    } catch (e: IllegalStateException) {
+                        if (fallbackToForeground) {
+                            Log.w(TAG, "playback service start rejected: $e")
+                        }
+                        false
+                    }
+                }
+
+                override fun onStartRejected(state: PlaybackState) {
+                    val context = dispatchContext ?: return
+                    injectCover(
+                        context, advanceRejectedIdentity(state),
+                        state.mediaId, state.title, state.artist,
+                        state.artUrl, state.fallbackFilePath)
+                }
+
+                override fun onStopPlayback() {
+                    // 清理工作已在 stopPlayback 中完成。
+                }
+            },
+        )
 
         /// 服务启动被拒期间，当前歌曲与它领到的代次；只在主线程读写。
         private var rejectedIdentity: Pair<String, Long>? = null
@@ -212,32 +261,8 @@ class AudioPlaybackService : Service() {
         }
 
         private fun submitPlaybackState(context: Context, state: PlaybackState) {
-            instance?.let {
-                pendingState = null
-                it.applyPlaybackState(state)
-                return
-            }
-            // 暂停不为此拉起服务；但启动途中的暂停必须覆盖掉待套用的播放态。
-            if (!state.isPlaying && pendingState == null) return
-            pendingState = state
-            val intent = Intent(context, AudioPlaybackService::class.java)
-                .setAction(ACTION_START_PLAYBACK)
-            try {
-                context.startService(intent)
-            } catch (_: IllegalStateException) {
-                // 后台不能启动普通服务，改以 1002 应急。
-                try {
-                    ContextCompat.startForegroundService(
-                        context, intent.putExtra(EXTRA_REQUIRES_FOREGROUND, true))
-                } catch (e: IllegalStateException) {
-                    Log.w(TAG, "playback service start rejected: $e")
-                    pendingState = null
-                    injectCover(
-                        context, advanceRejectedIdentity(state),
-                        state.mediaId, state.title, state.artist,
-                        state.artUrl, state.fallbackFilePath)
-                }
-            }
+            dispatchContext = context.applicationContext
+            stateDispatcher.submit(state, isPlaying = state.isPlaying)
         }
 
         /// v68：把封面源规整成媒体3 位图加载器（DefaultBitmapLoader）能解析的 URI。
@@ -288,7 +313,7 @@ class AudioPlaybackService : Service() {
             val app = context.applicationContext
             // 先断开引用：销毁期间的状态推送不再进旧实例，1002 也不会被误唤起。
             instance = null
-            pendingState = null
+            stateDispatcher.stop()
             isNowPlaying = false
             isNowPlayingUpdatedAt = SystemClock.elapsedRealtime()
             PlaybackRecovery.clear(app)
@@ -1723,8 +1748,7 @@ class AudioPlaybackService : Service() {
         }
         when (intent.action) {
             ACTION_START_PLAYBACK -> {
-                pendingState?.let { applyPlaybackState(it) }
-                pendingState = null
+                stateDispatcher.consumePending()?.let { applyPlaybackState(it) }
             }
             ACTION_MEDIA_BUTTON ->
                 handleMediaButtonCommand(intent.getStringExtra(EXTRA_MEDIA_COMMAND) ?: "play")
@@ -2924,7 +2948,6 @@ class AudioPlaybackService : Service() {
             pausedAtMs = 0L
             acquireWakeLock(this)
             PlaybackRecovery.markPlaying(this)
-            AudioPlayer.onPlaybackRequested()
         } else {
             releaseWakeLock()
             PlaybackRecovery.clear(this)

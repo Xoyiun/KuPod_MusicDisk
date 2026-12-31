@@ -9,6 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../data/db/listen_stats_db.dart';
 import '../../user/listening_rewind/kugou_year_report.dart';
+import '../../share/share_card_export.dart';
+import 'playlist_backup.dart';
+import 'playlist_csv.dart';
 import 'settings_backup_group.dart';
 
 /// 备份文件无法读取时的原因，可直接显示给用户。
@@ -73,6 +76,7 @@ const int _formatVersion = 1;
 const String _manifestName = 'manifest.json';
 const String _settingsName = 'settings.json';
 const String _recordsName = 'play_records.json';
+const String _playlistsPrefix = 'playlists/';
 const String _reportsPrefix = 'year_reports/';
 
 /// 远大于正常备份，只用来挡掉会塞满存储空间的文件。
@@ -83,12 +87,13 @@ final RegExp _reportPath = RegExp(
   r'^([A-Za-z0-9%._-]+_(\d{4}))(?:\.json|/(?:downloaded|percent)|/(?:web|pages)/[A-Za-z0-9_-][A-Za-z0-9._-]*)$',
 );
 
-/// 设置与回顾的备份：一个 zip，内含清单、设置、播放记录与官方年报存档。
+/// 设置、歌单与回顾的备份：一个 zip，内含清单、设置、歌单（每张一个 CSV）、播放记录与官方年报存档。
 class AppBackup {
   AppBackup._({
     required this.groups,
     required this.settings,
     required this.records,
+    required this.playlists,
     required this.reports,
     required this._staging,
   });
@@ -99,6 +104,9 @@ class AppBackup {
 
   /// 播放记录；备份时没有选择则为 null。
   final List<Map<String, Object?>>? records;
+
+  /// 歌单，按备份时的顺序；备份时没有选择则为空。
+  final List<PlaylistArchive> playlists;
 
   /// 官方年报存档，新的年份在前。
   final List<YearReportArchiveInfo> reports;
@@ -150,6 +158,7 @@ class AppBackup {
     required String appVersion,
     required DateTime exportTime,
     ListenStatsDb? recordsDb,
+    List<PlaylistArchive> playlists = const [],
     Directory? reportsDir,
     Set<String> reportIds = const {},
   }) async {
@@ -165,7 +174,7 @@ class AppBackup {
         for (final (path, file) in await _reportFiles(reportsDir))
           if (reportIds.contains(_idOf(path))) (path, file.path),
     ];
-    final manifest = {
+    final manifest = <String, Object?>{
       'type': _formatTag,
       'version': _formatVersion,
       'appVersion': appVersion,
@@ -176,10 +185,33 @@ class AppBackup {
           if (groups.contains(group)) group.name,
       ],
     };
+    // 编号开头，同名歌单才不会互相覆盖。
+    final csvs = [
+      for (final (i, playlist) in playlists.indexed)
+        (
+          _playlistsPrefix +
+              ShareCardExporter.safeFileName(
+                '${'${i + 1}'.padLeft(3, '0')} ${playlist.name}',
+                extension: 'csv',
+              ),
+          encodePlaylistCsv(playlist.name, playlist.songs),
+        ),
+    ];
+    manifest['playlists'] = [
+      for (final (i, playlist) in playlists.indexed)
+        {'file': csvs[i].$1, ...playlist.toJson()},
+    ];
     // 先写临时文件再改名，中途失败时不会留下看似完整的备份。
     final part = File('${target.path}.part');
     try {
-      await _pack(part.path, manifest, settings, records, reports);
+      await _pack(
+        part.path,
+        manifest,
+        settings,
+        records,
+        csvs,
+        reports,
+      );
       await part.rename(target.path);
     } finally {
       if (await part.exists()) await part.delete();
@@ -191,6 +223,7 @@ class AppBackup {
     Map<String, Object?> manifest,
     Map<String, Object?> settings,
     List<Map<String, Object?>>? records,
+    List<(String, String)> playlists,
     List<(String, String)> reports,
   ) => Isolate.run(() {
     final zip = ZipFileEncoder()..create(path);
@@ -207,6 +240,9 @@ class AppBackup {
         zip.addArchiveFile(
           ArchiveFile.string(_recordsName, jsonEncode(records)),
         );
+      }
+      for (final (name, csv) in playlists) {
+        zip.addArchiveFile(ArchiveFile.string(name, csv));
       }
       for (final (name, source) in reports) {
         zip.addFileSync(File(source), '$_reportsPrefix$name');
@@ -258,6 +294,7 @@ class AppBackup {
         },
         settings: content.settings,
         records: content.records,
+        playlists: content.playlists,
         reports: _sorted([
           for (final id in content.reports)
             await YearReportArchiveInfo.read(staging, id),
@@ -328,6 +365,15 @@ class AppBackup {
             groups: (manifest['groups'] as List).cast<String>().toList(),
             settings: _readSettings(json(_settingsName) as Map),
             records: records?.map(_readRecord).toList(),
+            playlists: [
+              for (final raw in manifest['playlists'] as List? ?? const [])
+                PlaylistArchive.fromJson(
+                  raw as Map,
+                  decodePlaylistCsv(
+                    archive.findFile(raw['file'] as String)!.readBytes()!,
+                  ),
+                ),
+            ],
             reports: reports,
           );
         } finally {
@@ -540,5 +586,6 @@ typedef _Content = ({
   List<String> groups,
   Map<String, Object> settings,
   List<Map<String, Object?>>? records,
+  List<PlaylistArchive> playlists,
   Set<String> reports,
 });

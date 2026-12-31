@@ -2,12 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/build_flags.dart';
 import '../../core/layout/page_layout.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../providers/theme_provider.dart';
 import '../../widgets/scroll_aware_app_bar.dart';
 import '../player/car_mode_panel.dart';
+import 'first_run_widgets.dart';
 
 /// 安全提示页（首启流程第一屏，位于用户协议之前）。
 ///
@@ -99,6 +99,7 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
             : null,
         body: ContentWidth(
           maxWidth: AppLayout.readableMaxWidth,
+          absoluteMax: widget.isReview ? null : kFirstRunMaxWidth,
           child: SafeArea(
             top: !frost,
             child: Padding(
@@ -127,7 +128,7 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
                     child: Text(
                       '开始使用前，请花十秒确认下面两件事。',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -234,19 +235,8 @@ class _SecurityNoticePageState extends State<SecurityNoticePage>
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              // TV：主动作拿首焦点，避免首停点落在勾选框上
-              autofocus: isTvDevice,
-              // 始终可点：按下即自动勾选并继续
-              onPressed: _onNext,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: const Text('下一步'),
-            ),
-          ),
+          // 始终可点：按下即自动勾选并继续
+          FirstRunPrimaryButton(label: '下一步', onPressed: _onNext),
         ],
       ),
     );

@@ -17,7 +17,7 @@ bool _usesWallpaper(BuildContext context) =>
 
 /// 壁纸只由 MaterialApp.builder 绘制，转场不再临时叠加局部背景。
 /// 与单栏详情路由相同：避让被覆盖的旧页面，返回结束后再显示，防止串影。
-Widget _wallpaperSafeTransition(
+Widget wallpaperSafeTransition(
   BuildContext context,
   PageRoute<dynamic> route,
   Animation<double> secondaryAnimation,
@@ -47,7 +47,7 @@ class _BgSafeFadeForwardsBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _wallpaperSafeTransition(
+  ) => wallpaperSafeTransition(
     context, route, secondaryAnimation,
     const FadeForwardsPageTransitionsBuilder().buildTransitions(
       route, context, animation, secondaryAnimation, child,
@@ -69,7 +69,7 @@ class BgSafePredictiveBackBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _wallpaperSafeTransition(
+  ) => wallpaperSafeTransition(
     context, route, secondaryAnimation,
     const AppPredictiveBackPageTransitionsBuilder().buildTransitions(
       route, context, animation, secondaryAnimation, child,

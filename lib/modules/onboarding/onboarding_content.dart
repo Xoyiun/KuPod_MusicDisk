@@ -2,86 +2,101 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/build_flags.dart';
+import '../../core/platform_capabilities.dart';
+
 /// SharedPreferences 持久化 key：标记用户是否已完成引导。
 const String kOnboardingCompletedKey = 'onboarding_completed';
 
-/// 引导页单页内容数据模型。
+/// 引导页类型：决定标题下方展示什么（插画 / 手势列表 / 取色 / 样式卡片）。
+enum OnboardingPageKind {
+  discover,
+  play,
+  gestures,
+  batch,
+  rewind,
+  musicHaptics,
+  backup,
+  highlights,
+  themeColor,
+  playerStyle,
+  ready,
+}
+
+/// 引导页单页内容。
 class OnboardingPageData {
-  final IconData icon;
+  final OnboardingPageKind kind;
   final String title;
   final String description;
-  final List<String> highlights;
-
-  /// 是否为播放器风格选择页（交互式特殊页面）。
-  final bool isPlayerStylePicker;
-
-  /// 是否为播放页隐藏操作页（交互式特殊页面）。
-  final bool isHiddenOpsPage;
-
-  /// 是否为主题色选择页（交互式特殊页面）。
-  final bool isColorPicker;
 
   const OnboardingPageData({
-    required this.icon,
+    required this.kind,
     required this.title,
     required this.description,
-    this.highlights = const [],
-    this.isPlayerStylePicker = false,
-    this.isHiddenOpsPage = false,
-    this.isColorPicker = false,
   });
 }
 
-/// 8 页引导内容静态配置。
-const List<OnboardingPageData> onboardingPages = [
-  OnboardingPageData(
-    icon: Icons.explore,
-    title: '发现你的音乐',
-    description: '在「发现」页浏览每日推荐、新歌速递，点击搜索图标即可搜索全网歌曲。',
-    highlights: ['每日推荐', '搜索发现', '新歌速递'],
+/// 引导内容：先教找歌与播放，再教手势与整理，最后选外观。
+///
+/// 文案里的入口名必须与应用内一致（「启动台」、设置分组名等），改名时同步这里。
+final List<OnboardingPageData> onboardingPages = [
+  const OnboardingPageData(
+    kind: OnboardingPageKind.discover,
+    title: '找到想听的歌',
+    description: '「发现」有每日推荐和新歌，也能直接搜索。听歌识曲、私人 FM 等更多功能都在「启动台」。',
   ),
-  OnboardingPageData(
-    icon: Icons.play_circle_fill,
-    title: '播放与歌词',
-    description: '点击任意歌曲弹出迷你播放条，点击展开全屏播放器，享受逐字歌词体验。',
-    highlights: ['全屏播放器', '逐字歌词', '桌面歌词'],
+  const OnboardingPageData(
+    kind: OnboardingPageKind.play,
+    title: '点歌播放，点播放条展开',
+    description: '点一首歌就开始播放，再点底部的播放条打开播放页。点哪句歌词，就从哪句开始听。',
   ),
-  OnboardingPageData(
-    icon: Icons.touch_app,
-    title: '播放页隐藏操作',
-    description: '播放页藏着许多快捷功能，长按图标即可解锁。',
-    isHiddenOpsPage: true,
+  // 电视用遥控器操作，这些触屏手势不适用
+  if (!isTvDevice)
+    const OnboardingPageData(
+      kind: OnboardingPageKind.gestures,
+      title: '播放页的快捷手势',
+      description: '不用打开菜单，在播放页直接操作。',
+    ),
+  const OnboardingPageData(
+    kind: OnboardingPageKind.batch,
+    title: '一次整理多首歌',
+    description: '长按自建歌单里的歌，就能多选并一起移除。',
   ),
-  OnboardingPageData(
-    icon: Icons.radio,
-    title: '私人 FM 与收藏',
-    description: '私人 FM 为你智能推荐歌曲，点击心形图标收藏喜欢的音乐和歌单。',
-    highlights: ['智能推荐', '一键收藏', '歌单管理'],
+  const OnboardingPageData(
+    kind: OnboardingPageKind.rewind,
+    title: '听歌回顾',
+    description: '登录后，在「我的」点「回顾」，重温最近七天和每一年常听的歌，还能分享成图片。',
   ),
-  OnboardingPageData(
-    icon: Icons.delete_sweep,
-    title: '长按批量管理',
-    description: '长按歌曲或歌单进入批量管理模式，勾选多个项目后一键删除或移除。',
-    highlights: ['长按触发', '多选删除', '歌单清理'],
+  if (supportsHaptics && !isTvDevice)
+    const OnboardingPageData(
+      kind: OnboardingPageKind.musicHaptics,
+      title: '音乐节奏震动',
+      description: '让设备随着鼓点一起震动。默认关闭，可在「设置 → 震动反馈」里开启，并调节强度和手感。',
+    ),
+  const OnboardingPageData(
+    kind: OnboardingPageKind.backup,
+    title: '备份与删除',
+    description: '备份在「设置 → 关于」，删除在「设置 → 本地服务与数据」。',
   ),
-  OnboardingPageData(
-    icon: Icons.palette,
-    title: '个性化你的体验',
-    description: '8 种主题色、动态取色、OLED 纯黑模式，打造属于你的视觉风格。',
-    highlights: ['Material 3 主题', '动态色', 'OLED 纯黑'],
-    isColorPicker: true,
+  const OnboardingPageData(
+    kind: OnboardingPageKind.highlights,
+    title: '还有这些特色功能',
+    description: '需要开启的功能，在设置里搜索名称就能找到。',
   ),
-  OnboardingPageData(
-    icon: Icons.style,
-    title: '选择播放器风格',
-    description: '挑选你喜欢的播放器界面，随时可在设置中切换。',
-    isPlayerStylePicker: true,
+  const OnboardingPageData(
+    kind: OnboardingPageKind.themeColor,
+    title: '选一个主题色',
+    description: '点一下立即生效，之后可在设置里更改。',
   ),
-  OnboardingPageData(
-    icon: Icons.rocket_launch,
-    title: '开始你的音乐之旅',
-    description: '一切准备就绪，随时可在设置页的「关于」分区重新查看本教程。',
-    highlights: [],
+  const OnboardingPageData(
+    kind: OnboardingPageKind.playerStyle,
+    title: '选择播放页样式',
+    description: '挑一个喜欢的，之后可在设置里更改。',
+  ),
+  const OnboardingPageData(
+    kind: OnboardingPageKind.ready,
+    title: '准备好了',
+    description: '在「我的」登录酷狗账号，就能同步歌单和收藏。想重看教程，可到「设置 → 关于」。',
   ),
 ];
 
@@ -89,70 +104,69 @@ const List<OnboardingPageData> onboardingPages = [
 // 插画组件
 // ─────────────────────────────────────────────────────────────────────
 
-/// 引导页插画组件：根据 [pageIndex] 和 [animation]（0→1 活跃度）绘制不同插画。
+/// 引导页插画：根据 [kind] 和 [animation]（0→1 活跃度）绘制。
 ///
 /// 所有颜色取自 [ColorScheme]，确保浅色/深色/OLED/动态色模式下均正确显示。
-/// 使用 [RepaintBoundary] 包裹以隔离重绘区域。
+/// 插画只是装饰，读屏跳过。
 class OnboardingIllustration extends StatelessWidget {
-  final int pageIndex;
+  final OnboardingPageKind kind;
   final Animation<double> animation;
 
   const OnboardingIllustration({
     super.key,
-    required this.pageIndex,
+    required this.kind,
     required this.animation,
   });
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return RepaintBoundary(
-      child: SizedBox(
-        width: 260,
-        height: 260,
-        child: AnimatedBuilder(
-          animation: animation,
-          builder: (context, _) {
-            switch (pageIndex) {
-              case 0:
-                return _DiscoverIllustration(
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: 260,
+          height: 260,
+          child: AnimatedBuilder(
+            animation: animation,
+            builder: (context, _) {
+              final progress = animation.value;
+              return switch (kind) {
+                OnboardingPageKind.discover => _DiscoverIllustration(
                   colorScheme: colorScheme,
-                  progress: animation.value,
-                );
-              case 1:
-                return _PlayLyricsIllustration(
+                  progress: progress,
+                ),
+                OnboardingPageKind.play => _PlayLyricsIllustration(
                   colorScheme: colorScheme,
-                  progress: animation.value,
-                );
-              // case 2 是播放页隐藏操作页，不使用插画（交互式列表）
-              case 3:
-                return _FmFavoritesIllustration(
+                  progress: progress,
+                ),
+                OnboardingPageKind.batch => _BatchSelectIllustration(
                   colorScheme: colorScheme,
-                  progress: animation.value,
-                );
-              case 4:
-                return _LongPressDeleteIllustration(
+                  progress: progress,
+                ),
+                OnboardingPageKind.rewind => _RewindIllustration(
                   colorScheme: colorScheme,
-                  progress: animation.value,
-                );
-              // case 5 是主题色选择页，不使用插画（交互式取色网格）
-              // case 6 是播放器风格选择页，不使用插画（交互式卡片）
-              case 7:
-                return _GetStartedIllustration(
+                  progress: progress,
+                ),
+                OnboardingPageKind.musicHaptics => _MusicHapticsIllustration(
                   colorScheme: colorScheme,
-                  progress: animation.value,
-                );
-              default:
-                return const SizedBox.shrink();
-            }
-          },
+                  progress: progress,
+                ),
+                OnboardingPageKind.ready => _GetStartedIllustration(
+                  colorScheme: colorScheme,
+                  progress: progress,
+                ),
+                // 其余页面使用可操作的内容，不画插画
+                _ => const SizedBox.shrink(),
+              };
+            },
+          ),
         ),
       ),
     );
   }
 }
 
-// ── Page 0: 发现音乐 ──────────────────────────────────────────────────
+// ── 发现音乐 ──────────────────────────────────────────────────
 
 class _DiscoverIllustration extends StatelessWidget {
   final ColorScheme colorScheme;
@@ -236,7 +250,186 @@ class _DiscoverIllustration extends StatelessWidget {
   }
 }
 
-// ── Page 1: 播放与歌词 ────────────────────────────────────────────────
+// ── 听歌回顾 ──────────────────────────────────────────────────────────
+
+/// 回顾故事页示意：顶部分段进度、大封面，下方是常听排行。
+class _RewindIllustration extends StatelessWidget {
+  final ColorScheme colorScheme;
+  final double progress;
+
+  const _RewindIllustration({
+    required this.colorScheme,
+    required this.progress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        // 后面两张卡片随进度展开，表示有好几页
+        for (final side in const [-1, 1])
+          Transform.translate(
+            offset: Offset(side * 52 * progress, 6),
+            child: Transform.rotate(
+              angle: side * 0.12 * progress,
+              child: _card(colorScheme.secondaryContainer),
+            ),
+          ),
+        _card(colorScheme.primaryContainer, child: _buildStory()),
+      ],
+    );
+  }
+
+  Widget _card(Color color, {Widget? child}) => Container(
+    width: 140,
+    height: 216,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: colorScheme.surface, width: 2),
+    ),
+    child: child,
+  );
+
+  Widget _bar(double? width, double height, Color color) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(height / 2),
+    ),
+  );
+
+  Widget _buildStory() {
+    final ink = colorScheme.onPrimaryContainer;
+    return Column(
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < 4; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(
+                child: _bar(null, 3, ink.withValues(alpha: i < 2 ? 1 : 0.3)),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 14),
+        Container(
+          width: 76,
+          height: 76,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: colorScheme.primary,
+          ),
+          child: Icon(
+            Icons.auto_awesome,
+            size: 36,
+            color: colorScheme.onPrimary,
+          ),
+        ),
+        const Spacer(),
+        for (final (index, width) in const [78.0, 58.0, 40.0].indexed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 16,
+                  child: Text(
+                    '${index + 1}',
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                ),
+                _bar(
+                  width * progress,
+                  8,
+                  index == 0 ? colorScheme.primary : ink.withValues(alpha: 0.5),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ── 音乐节奏震动 ──────────────────────────────────────────────────────
+
+/// 手机随鼓点震动示意：机身里是节拍柱，两侧是震动波纹。
+class _MusicHapticsIllustration extends StatelessWidget {
+  final ColorScheme colorScheme;
+  final double progress;
+
+  const _MusicHapticsIllustration({
+    required this.colorScheme,
+    required this.progress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const beats = [36.0, 72.0, 48.0, 92.0, 56.0];
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _wave(56, 0.4),
+        const SizedBox(width: 10),
+        _wave(96, 1),
+        const SizedBox(width: 14),
+        Container(
+          width: 120,
+          height: 212,
+          decoration: BoxDecoration(
+            color: colorScheme.primaryContainer,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colorScheme.primary, width: 3),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final (index, height) in beats.indexed)
+                Container(
+                  width: 10,
+                  height: 10 + (height - 10) * progress,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    // 最高的一拍是鼓点
+                    color: index == 3
+                        ? colorScheme.primary
+                        : colorScheme.onPrimaryContainer.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+        _wave(96, 1),
+        const SizedBox(width: 10),
+        _wave(56, 0.4),
+      ],
+    );
+  }
+
+  Widget _wave(double height, double alpha) => Container(
+    width: 6,
+    height: height * progress,
+    decoration: BoxDecoration(
+      color: colorScheme.primary.withValues(alpha: alpha),
+      borderRadius: BorderRadius.circular(3),
+    ),
+  );
+}
+
+// ── 播放与歌词 ────────────────────────────────────────────────
 
 class _PlayLyricsIllustration extends StatelessWidget {
   final ColorScheme colorScheme;
@@ -318,6 +511,7 @@ class _PlayLyricsIllustration extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
@@ -364,123 +558,13 @@ class _PlayLyricsIllustration extends StatelessWidget {
   }
 }
 
-// ── Page 3: 私人FM与收藏 ─────────────────────────────────────────────
+// ── 批量整理 ─────────────────────────────────────────────
 
-class _FmFavoritesIllustration extends StatelessWidget {
+class _BatchSelectIllustration extends StatelessWidget {
   final ColorScheme colorScheme;
   final double progress;
 
-  const _FmFavoritesIllustration({
-    required this.colorScheme,
-    required this.progress,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        // 中心圆 + FM 图标
-        Transform.scale(
-          scale: 0.7 + progress * 0.3,
-          child: Container(
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: colorScheme.primaryContainer,
-            ),
-            child: Icon(
-              Icons.radio,
-              size: 56,
-              color: colorScheme.onPrimaryContainer,
-            ),
-          ),
-        ),
-        // 左上角心形
-        Positioned(
-          left: 40,
-          top: 50,
-          child: Transform.scale(
-            scale: 0.3 + progress * 0.7,
-            child: Opacity(
-              opacity: progress,
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colorScheme.primary,
-                ),
-                child: Icon(
-                  Icons.favorite,
-                  size: 24,
-                  color: colorScheme.onPrimary,
-                ),
-              ),
-            ),
-          ),
-        ),
-        // 右下角心形
-        Positioned(
-          right: 40,
-          bottom: 50,
-          child: Transform.scale(
-            scale: 0.3 + progress * 0.7,
-            child: Opacity(
-              opacity: progress,
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colorScheme.tertiary,
-                ),
-                child: Icon(
-                  Icons.favorite,
-                  size: 20,
-                  color: colorScheme.onTertiary,
-                ),
-              ),
-            ),
-          ),
-        ),
-        // 装饰：音波线条
-        ..._buildSoundWaves(),
-      ],
-    );
-  }
-
-  List<Widget> _buildSoundWaves() {
-    return List.generate(5, (i) {
-      final delay = i * 0.1;
-      final itemProgress = ((progress - delay) / (1 - delay)).clamp(0.0, 1.0);
-      final isLeft = i < 2;
-      final offset = (i + 1) * 18.0;
-      return Positioned(
-        left: isLeft ? 30 - offset : null,
-        right: !isLeft ? 30 - offset : null,
-        top: 130 - (i % 2) * 10,
-        child: Opacity(
-          opacity: itemProgress * 0.5,
-          child: Icon(
-            Icons.graphic_eq,
-            size: 24,
-            color: colorScheme.primary,
-          ),
-        ),
-      );
-    });
-  }
-}
-
-// ── Page 4: 长按批量管理 ─────────────────────────────────────────────
-
-class _LongPressDeleteIllustration extends StatelessWidget {
-  final ColorScheme colorScheme;
-  final double progress;
-
-  const _LongPressDeleteIllustration({
+  const _BatchSelectIllustration({
     required this.colorScheme,
     required this.progress,
   });
@@ -530,7 +614,7 @@ class _LongPressDeleteIllustration extends StatelessWidget {
         // 手指触摸指示（长按手势）
         Positioned(
           right: 30,
-          top: 70,
+          top: 108,
           child: Transform.scale(
             scale: 0.3 + progress * 0.7,
             child: Opacity(
@@ -579,7 +663,7 @@ class _LongPressDeleteIllustration extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '删除 (1)',
+                      '移除 (1)',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -685,7 +769,7 @@ class _LongPressDeleteIllustration extends StatelessWidget {
   }
 }
 
-// ── Page 7: 开始使用 ─────────────────────────────────────────────────
+// ── 开始使用 ─────────────────────────────────────────────────
 
 class _GetStartedIllustration extends StatelessWidget {
   final ColorScheme colorScheme;

@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/layout/page_layout.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/motion_constants.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../main.dart' show requestPermissions;
 import '../../providers/theme_provider.dart';
+import 'first_run_widgets.dart';
 import 'onboarding_content.dart';
 import '../player/car_mode_panel.dart';
 
@@ -111,7 +113,7 @@ class _OnboardingPageState extends State<OnboardingPage>
         // 首次启动模式：拦截返回键，不退出应用
       },
       child: Scaffold(
-        backgroundColor: colorScheme.surface,
+        // 底色跟随主题：壁纸模式下与安全提示 / 用户协议页一样透出壁纸
         body: SafeArea(
           child: isLandscape
               ? _buildLandscapeLayout(colorScheme)
@@ -810,36 +812,27 @@ class _OnboardingPageState extends State<OnboardingPage>
 
   Widget _buildBottomControls(ColorScheme colorScheme) {
     final isLastPage = _currentPage == onboardingPages.length - 1;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl, vertical: AppSpacing.lg),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _buildPageIndicator(colorScheme),
-          const Gap(AppSpacing.xxl),
-          SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: FilledButton(
+    // 宽度与边距同安全提示 / 用户协议页的底部按钮，翻到引导页时按钮不跳位
+    return ContentWidth(
+      maxWidth: AppLayout.readableMaxWidth,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl,
+          vertical: AppSpacing.lg,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            _buildPageIndicator(colorScheme),
+            const Gap(AppSpacing.xxl),
+            FirstRunPrimaryButton(
+              label: isLastPage
+                  ? (widget.isReview ? '完成' : '开始使用')
+                  : '下一步',
               onPressed: isLastPage ? _completeOnboarding : _nextPage,
-              style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.lgAll,
-                ),
-              ),
-              child: AnimatedSwitcher(
-                duration: M3ExpressiveMotion.defaultDuration,
-                child: Text(
-                  isLastPage
-                      ? (widget.isReview ? '完成' : '开始使用')
-                      : '下一步',
-                  key: ValueKey(isLastPage),
-                  style: const TextStyle(fontSize: 16),
-                ),
-              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

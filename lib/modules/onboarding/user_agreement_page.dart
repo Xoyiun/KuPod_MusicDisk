@@ -1,4 +1,3 @@
-import '../../core/build_flags.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/layout/page_layout.dart';
 import '../../main.dart' show requestPermissions;
@@ -10,6 +9,7 @@ import 'package:kupod_musicdisk/providers/theme_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../player/car_mode_panel.dart';
+import 'first_run_widgets.dart';
 
 /// 用户协议页（首次启动展示）。
 ///
@@ -169,7 +169,8 @@ class _UserAgreementPageState extends State<UserAgreementPage>
                 const SizedBox(height: 8),
                 Text(
                   '请在使用本应用前仔细阅读以下用户协议。',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -300,20 +301,10 @@ class _UserAgreementPageState extends State<UserAgreementPage>
                             ),
                           ),
                           const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton(
-                              // TV：主动作拿首焦点，避免首停点落在勾选框上
-                              autofocus: isTvDevice,
-                              // 始终可点：按下即自动勾选并同意协议
-                              onPressed: _onAgree,
-                              style: FilledButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14,
-                                  ),
-                              ),
-                              child: const Text('下一步'),
-                            ),
+                          // 始终可点：按下即自动勾选并同意协议
+                          FirstRunPrimaryButton(
+                            label: '下一步',
+                            onPressed: _onAgree,
                           ),
                         ],
                       ),

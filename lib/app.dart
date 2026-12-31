@@ -57,7 +57,6 @@ import 'core/services/startup_auto_play.dart';
 import 'core/services/windows_fullscreen.dart';
 import 'core/services/windows_taskbar_sync.dart';
 import 'core/theme/app_theme_builder.dart';
-import 'core/theme/motion_constants.dart';
 import 'core/utils/artwork_color_extractor.dart';
 import 'core/utils/app_toast.dart';
 import 'core/widgets/app_background.dart';
@@ -118,6 +117,7 @@ import 'modules/library/library_page.dart';
 import 'modules/launchpad/launchpad_page.dart';
 import 'modules/login/login_page.dart';
 import 'widgets/app_animation.dart';
+import 'modules/onboarding/first_run_widgets.dart';
 import 'modules/onboarding/onboarding_page.dart';
 import 'modules/onboarding/security_notice_page.dart';
 import 'modules/onboarding/user_agreement_page.dart';
@@ -1037,19 +1037,17 @@ class _AppViewState extends State<_AppView> {
       },
       onGenerateRoute: (settings) {
         if (settings.name == '/onboarding') {
-          return PageRouteBuilder(
-            pageBuilder: (_, _, _) => const OnboardingPage(),
-            transitionsBuilder: (_, animation, _, child) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-            transitionDuration: M3ExpressiveMotion.emphasisDuration,
+          return FirstRunPageRoute(
+            settings: settings,
+            builder: (_) => const OnboardingPage(),
           );
         }
         if (settings.name == '/security_notice') {
           // 首启第一屏：安全提示。点「下一步」→ 用户协议（未同意过）或直接进
           // 引导/主页；pushReplacement 保证返回键不会退回本页。
-          return PageRouteBuilder(
-            pageBuilder: (_, _, _) => SecurityNoticePage(
+          return FirstRunPageRoute(
+            settings: settings,
+            builder: (_) => SecurityNoticePage(
               isFirstLaunch: true,
               onAgreed: () {
                 appNavigatorKey.currentState?.pushReplacementNamed(
@@ -1059,16 +1057,13 @@ class _AppViewState extends State<_AppView> {
                 );
               },
             ),
-            transitionsBuilder: (_, animation, _, child) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-            transitionDuration: M3ExpressiveMotion.emphasisDuration,
           );
         }
         if (settings.name == '/user_agreement') {
           // 协议页：首次启动时点击"下一步" → 推送新手引导；已同意过则跳过引导直达主页
-          return PageRouteBuilder(
-            pageBuilder: (_, _, _) => UserAgreementPage(
+          return FirstRunPageRoute(
+            settings: settings,
+            builder: (_) => UserAgreementPage(
               isFirstLaunch: true,
               onAgreed: () {
                 // 用 pushReplacement 替换协议页，next 路由由 isFirstLaunch 决定
@@ -1078,14 +1073,13 @@ class _AppViewState extends State<_AppView> {
                 );
               },
             ),
-            transitionsBuilder: (_, animation, _, child) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-            transitionDuration: M3ExpressiveMotion.emphasisDuration,
           );
         }
         if (settings.name == '/') {
-          return MaterialPageRoute<void>(builder: (_) => const _MainLayout());
+          return HomePageRoute<void>(
+            settings: settings,
+            builder: (_) => const _MainLayout(),
+          );
         }
         if (settings.name == '/playlist') {
           final playlist = settings.arguments as Playlist;

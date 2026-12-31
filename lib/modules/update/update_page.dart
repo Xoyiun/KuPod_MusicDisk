@@ -645,9 +645,10 @@ class _UpdatePageState extends State<UpdatePage> {
   }
 }
 
-/// 進度條與按鈕二合一元件：
-/// - `progress == 1.0`：完整實心主色按鈕（下載 / 安裝）
-/// - `0.0 <= progress < 1.0`：以主色由左至右填充背景，雙色裁切文字確保任意進度下都清晰可讀。
+/// 進度條與按鈕二合一元件：沿用 [M3EFilledButton] 的尺寸、字級、圓角與點擊區，
+/// 與下載前後的按鈕規格一致，只替換背景層。
+///
+/// 以主色由左至右填充背景，標籤同步裁切反白，確保任意進度下都清晰可讀。
 class _ProgressActionButton extends StatelessWidget {
   const _ProgressActionButton({
     required this.label,
@@ -657,97 +658,83 @@ class _ProgressActionButton extends StatelessWidget {
 
   final String label;
   final double progress;
-  final VoidCallback? onPressed;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
-    final clamped = progress.clamp(0.0, 1.0);
-    final enabled = onPressed != null;
 
-    final fillColor = enabled
-        ? scheme.primary
-        : scheme.onSurface.withValues(alpha: 0.12);
-    final onFillColor = enabled
-        ? scheme.onPrimary
-        : scheme.onSurface.withValues(alpha: 0.38);
-    final trackColor = scheme.surfaceContainerHighest;
-    final onTrackColor = scheme.onSurface;
-
-    final textStyle = theme.textTheme.labelLarge?.copyWith(
-      fontWeight: FontWeight.w600,
-    );
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: Material(
-        color: trackColor,
-        child: Stack(
-          children: [
-            SizedBox(
-              height: 48,
-              width: double.infinity,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // 未填充底層文字
-                      Text(
-                        label,
-                        style: textStyle?.copyWith(color: onTrackColor),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      // 進度填充層（裁切同位置的反白文字）
-                      Positioned.fill(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween<double>(end: clamped),
-                            duration: const Duration(milliseconds: 160),
-                            curve: Curves.easeOut,
-                            builder: (context, value, child) {
-                              return ClipRect(
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  widthFactor: value,
-                                  child: SizedBox(
-                                    width: constraints.maxWidth,
-                                    height: constraints.maxHeight,
-                                    child: ColoredBox(
-                                      color: fillColor,
-                                      child: Center(child: child),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                            child: Text(
-                              label,
-                              style: textStyle?.copyWith(color: onFillColor),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+    return M3EFilledButton.tonal(
+      onPressed: onPressed,
+      decoration: M3EButtonDecoration(
+        backgroundBuilder: (context, states, child) {
+          final content = child ?? const SizedBox.shrink();
+          return TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: progress.clamp(0.0, 1.0)),
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            // 用 Ink 把填充畫在按鈕的 Material 上，水波紋才會疊在填充之上。
+            // Material 不裁切 Ink，因此沿用其當下外形（含按壓時的圓角變形）。
+            builder: (context, value, _) => Ink(
+              decoration: ShapeDecoration(
+                shape:
+                    context
+                        .findAncestorWidgetOfExactType<Material>()
+                        ?.shape ??
+                    const StadiumBorder(),
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [scheme.primary, scheme.secondaryContainer],
+                  stops: [value, value],
+                ),
+              ),
+              child: Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  // 兩份標籤各自裁切到填充／未填充區，避免邊緣疊色
+                  ClipRect(
+                    clipper: _ProgressClipper(value, filled: false),
+                    child: content,
+                  ),
+                  Positioned.fill(
+                    child: ExcludeSemantics(
+                      child: ClipRect(
+                        clipper: _ProgressClipper(value, filled: true),
+                        child: DefaultTextStyle.merge(
+                          style: TextStyle(color: scheme.onPrimary),
+                          child: content,
                         ),
                       ),
-                    ],
-                  );
-                },
+                    ),
+                  ),
+                ],
               ),
             ),
-            // 水波紋放在最上層，避免被進度填充色蓋住
-            Positioned.fill(
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(onTap: onPressed),
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
+      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
+}
+
+/// 只保留已填充（左側 [progress] 比例）或未填充的區域。
+class _ProgressClipper extends CustomClipper<Rect> {
+  const _ProgressClipper(this.progress, {required this.filled});
+
+  final double progress;
+  final bool filled;
+
+  @override
+  Rect getClip(Size size) {
+    final edge = size.width * progress;
+    return filled
+        ? Rect.fromLTRB(0, 0, edge, size.height)
+        : Rect.fromLTRB(edge, 0, size.width, size.height);
+  }
+
+  @override
+  bool shouldReclip(_ProgressClipper oldClipper) =>
+      oldClipper.progress != progress || oldClipper.filled != filled;
 }

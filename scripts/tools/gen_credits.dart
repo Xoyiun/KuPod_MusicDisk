@@ -1,13 +1,16 @@
-// 產生鳴謝頁的靜態資料：從 GitHub 抓公開名字與頭像，寫進倉庫一起打包。
-// App 執行時不連網；名單或頭像要更新時，改下面的名單後重跑並提交結果：
+// 產生鳴謝頁的靜態名單：從 GitHub 抓公開名字與頭像網址，寫進倉庫一起打包。
+// 頭像由 App 在捲到時才下載；名單要更新時，改下面的名單後重跑並提交結果：
 //   dart run scripts/tools/gen_credits.dart
 import 'dart:convert';
 import 'dart:io';
 
-/// 上游倉庫，固定排第一；底下的人與順序照 GitHub 的貢獻者名單。
-const _upstream = (path: 'zzyoxml/md3Music', note: '本應用衍生自此專案 · AGPL-3.0');
+/// 本專案與上游，依此順序固定排最前；底下的人與順序照各自的 GitHub 貢獻者名單。
+const List<({String path, String note})> _projects = [
+  (path: 'Xoyiun/KuPod_MusicDisk', note: '本專案 · AGPL-3.0'),
+  (path: 'zzyoxml/md3Music', note: '本應用衍生自此專案 · AGPL-3.0'),
+];
 
-/// 參考的開源倉庫，與 README「致谢」同步；底下只列擁有者。
+/// 參考的開源倉庫，與 README「致谢」同步；底下同樣列出全部貢獻者。
 /// 這裡的順序不影響頁面，產生時會按倉庫名首字母排。
 const List<({String path, String note})> _references = [
   (path: 'hoowhoami/EchoMusic', note: 'UI 設計與架構參考'),
@@ -40,28 +43,64 @@ const List<({String path, String note})> _references = [
   (path: 'rukamori/ArchiveTune', note: '播控面板啟動回退參考'),
 ];
 
-const _avatarDir = 'assets/images/credits';
 const _output = 'lib/modules/settings/credits_data.g.dart';
 
-typedef _Person = ({
-  String login,
-  String name,
-  String url,
-  String file,
-  List<int> bytes,
-});
+/// GitHub API 回傳的使用者物件；未連結帳號的提交者只有 name，沒有 login。
+typedef _User = Map<String, dynamic>;
 
-Future<(List<int>, ContentType?)> _get(HttpClient client, Uri uri) async {
+typedef _Person = ({String? login, String name, String? url, String? avatar});
+
+Future<Object?> _get(HttpClient client, Uri uri) async {
   final response = await (await client.getUrl(uri)).close();
   final bytes = [await for (final chunk in response) ...chunk];
   if (response.statusCode != 200) {
     throw HttpException('HTTP ${response.statusCode}', uri: uri);
   }
-  return (bytes, response.headers.contentType);
+  return jsonDecode(utf8.decode(bytes));
 }
 
-Future<_Person> _fetch(HttpClient client, String login) async {
-  final (body, _) = await _get(
+/// GitHub 貢獻者名單，順序即 GitHub 的順序（依提交數）。
+/// 沒連結帳號的提交者也列入；同一人用多個帳號或 email 視為多個身分，不合併。
+Future<List<_User>> _contributors(HttpClient client, String repo) async {
+  final users = <_User>[];
+  for (var page = 1; ; page++) {
+    final body = await _get(
+      client,
+      Uri.https('api.github.com', '/repos/$repo/contributors', {
+        'anon': '1',
+        'per_page': '100',
+        'page': '$page',
+      }),
+    );
+    final batch = (body as List).cast<Map<String, dynamic>>();
+    users.addAll(batch);
+    if (batch.length < 100) break;
+  }
+  // 名單依提交數排，組織等沒有提交紀錄的擁有者不在其中，補在最後。
+  final owner = repo.split('/').first;
+  final listed = users.any(
+    (user) => (user['login'] as String?)?.toLowerCase() == owner.toLowerCase(),
+  );
+  return [...users, if (!listed) await _owner(client, owner)];
+}
+
+/// 從公開頭像網址的轉址取得擁有者資料，不占用 API 次數。
+Future<_User> _owner(HttpClient client, String login) async {
+  final uri = Uri.https('github.com', '/$login.png');
+  final response = await (await client.getUrl(uri)).close();
+  await response.drain<void>();
+  if (response.statusCode != 200 || response.redirects.isEmpty) {
+    throw HttpException('找不到 $login 的頭像', uri: uri);
+  }
+  return {
+    'login': login,
+    'html_url': 'https://github.com/$login',
+    'avatar_url': '${response.redirects.last.location}',
+  };
+}
+
+Future<String?> _displayName(HttpClient client, String login) async {
+  final user = await _get(
     client,
     Uri(
       scheme: 'https',
@@ -69,50 +108,31 @@ Future<_Person> _fetch(HttpClient client, String login) async {
       pathSegments: ['users', login],
     ),
   );
-  final user = jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
-  final avatar = Uri.parse(user['avatar_url'] as String);
-  final (bytes, type) = await _get(
-    client,
-    avatar.replace(queryParameters: {...avatar.queryParameters, 's': '128'}),
-  );
-  final extension = switch (type?.subType) {
-    'png' => 'png',
-    'jpeg' => 'jpg',
-    'gif' => 'gif',
-    'webp' => 'webp',
-    final other => throw FormatException('$login 的頭像格式不支援：$other'),
-  };
-  final canonical = user['login'] as String;
-  final name = (user['name'] as String?)?.trim() ?? '';
-  return (
-    login: canonical,
-    name: name.isEmpty ? canonical : name,
-    // 機器人的主頁不在 /<login>，一律用 GitHub 給的網址。
-    url: user['html_url'] as String,
-    file:
-        '${canonical.toLowerCase().replaceAll(RegExp(r'[^a-z0-9-]'), '_')}'
-        '.$extension',
-    bytes: bytes,
-  );
+  return (user as _User)['name'] as String?;
 }
 
-/// GitHub 貢獻者名單，順序即 GitHub 的順序（依提交數）。
-Future<List<String>> _contributors(HttpClient client, String repo) async {
-  final (body, _) = await _get(
-    client,
-    Uri.https('api.github.com', '/repos/$repo/contributors', {
-      'per_page': '100',
-    }),
+_Person _person(_User user, Map<String, String?> names) {
+  final login = user['login'] as String?;
+  if (login == null) {
+    return (login: null, name: user['name'] as String, url: null, avatar: null);
+  }
+  final avatar = Uri.parse(user['avatar_url'] as String);
+  final name = names[login]?.trim() ?? '';
+  return (
+    login: login,
+    name: name.isEmpty ? login : name,
+    // 機器人的主頁不在 /<login>，一律用 GitHub 給的網址。
+    url: user['html_url'] as String,
+    // 顯示 40dp，96 像素足夠。
+    avatar:
+        '${avatar.replace(queryParameters: {...avatar.queryParameters, 's': '96'})}',
   );
-  return [
-    for (final user in jsonDecode(utf8.decode(body)) as List)
-      (user as Map<String, dynamic>)['login'] as String,
-  ];
 }
 
 String _repoName(String path) => path.split('/').last.toLowerCase();
 
-String _quote(String value) {
+String _quote(String? value) {
+  if (value == null) return 'null';
   final escaped = value
       .replaceAll(r'\', r'\\')
       .replaceAll("'", r"\'")
@@ -122,46 +142,51 @@ String _quote(String value) {
 }
 
 Future<void> main() async {
-  final client = HttpClient()..userAgent = 'dart';
+  final client = HttpClient()
+    ..userAgent = 'dart'
+    ..maxConnectionsPerHost = 8;
   final references = [..._references]
     ..sort((a, b) => _repoName(a.path).compareTo(_repoName(b.path)));
   // 全部抓齊才動檔案，中途失敗不會留下半套資料。
-  final List<({String path, String note, List<String> people})> repos;
-  final Map<String, _Person> people;
+  final List<({String path, String note, List<_Person> people})> repos;
   try {
+    final sources = [..._projects, ...references];
+    final lists = await Future.wait([
+      for (final repo in sources) _contributors(client, repo.path),
+    ]);
+    // 顯示名稱要逐人查詢，未登入的 GitHub API 每小時只有 60 次，
+    // 所以只查本專案與上游的人，其餘用帳號名。
+    final logins = {
+      for (final list in lists.take(_projects.length))
+        for (final user in list) ?(user['login'] as String?),
+    }.toList();
+    final names = Map.fromIterables(
+      logins,
+      await Future.wait([
+        for (final login in logins) _displayName(client, login),
+      ]),
+    );
     repos = [
-      (
-        path: _upstream.path,
-        note: _upstream.note,
-        people: await _contributors(client, _upstream.path),
-      ),
-      for (final repo in references)
+      for (final (index, repo) in sources.indexed)
         (
           path: repo.path,
           note: repo.note,
-          people: [repo.path.split('/').first],
+          people: [for (final user in lists[index]) _person(user, names)],
         ),
     ];
-    final logins = {for (final repo in repos) ...repo.people}.toList();
-    final fetched = await Future.wait([
-      for (final login in logins) _fetch(client, login),
-    ]);
-    people = Map.fromIterables(logins, fetched);
   } finally {
     client.close(force: true);
   }
 
-  final directory = Directory(_avatarDir)..createSync(recursive: true);
-  final keep = {for (final person in people.values) person.file};
-  for (final file in directory.listSync().whereType<File>()) {
-    if (!keep.contains(file.uri.pathSegments.last)) file.deleteSync();
-  }
   final out = StringBuffer()
     ..writeln('// GENERATED FILE — 請勿手改。')
     ..writeln('// 重新產生：dart run scripts/tools/gen_credits.dart')
     ..writeln()
+    ..writeln('/// login、url、avatar 為 null 表示提交者沒有連結 GitHub 帳號。')
     ..writeln('typedef CreditPerson =')
-    ..writeln('    ({String login, String name, String url, String avatar});')
+    ..writeln(
+      '    ({String? login, String name, String? url, String? avatar});',
+    )
     ..writeln('typedef CreditRepo =')
     ..writeln('    ({String path, String note, List<CreditPerson> people});')
     ..writeln()
@@ -172,15 +197,13 @@ Future<void> main() async {
       ..writeln('    path: ${_quote(repo.path)},')
       ..writeln('    note: ${_quote(repo.note)},')
       ..writeln('    people: [');
-    for (final login in repo.people) {
-      final person = people[login]!;
-      File('$_avatarDir/${person.file}').writeAsBytesSync(person.bytes);
+    for (final person in repo.people) {
       out
         ..writeln('      (')
         ..writeln('        login: ${_quote(person.login)},')
         ..writeln('        name: ${_quote(person.name)},')
         ..writeln('        url: ${_quote(person.url)},')
-        ..writeln("        avatar: '$_avatarDir/${person.file}',")
+        ..writeln('        avatar: ${_quote(person.avatar)},')
         ..writeln('      ),');
     }
     out
@@ -189,5 +212,10 @@ Future<void> main() async {
   }
   out.writeln('];');
   File(_output).writeAsStringSync(out.toString());
-  stdout.writeln('已寫入 ${repos.length} 個倉庫、${keep.length} 個人');
+  final entries = repos.expand((repo) => repo.people);
+  stdout.writeln(
+    '已寫入 ${repos.length} 個倉庫、'
+    '${entries.map((person) => person.login).nonNulls.toSet().length} 個帳號、'
+    '${entries.where((person) => person.login == null).length} 筆未連結帳號',
+  );
 }

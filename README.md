@@ -454,6 +454,7 @@ A: 该开关仅在魅族 Flyme 机型上出现（由设备能力探测决定）�
 
 <p align="center">
   <a href="https://github.com/zzyoxml"><img src="https://avatars.githubusercontent.com/u/137420502?v=4&s=80" width="80" height="80" alt="zzyoxml" title="zzyoxml" /></a>
+  <a href="https://github.com/Xoyiun"><img src="https://avatars.githubusercontent.com/u/130911603?v=4&s=80" width="80" height="80" alt="Xoyiun" title="Xoyiun" /></a>
   <a href="https://github.com/Little-White3110"><img src="https://avatars.githubusercontent.com/u/53994162?v=4&s=80" width="80" height="80" alt="Little-White3110" title="Little-White3110" /></a>
   <a href="https://github.com/Saul-Soul"><img src="https://avatars.githubusercontent.com/u/155223948?v=4&s=80" width="80" height="80" alt="Saul-Soul" title="Saul-Soul" /></a>
   <a href="https://github.com/LyonHyrik"><img src="https://avatars.githubusercontent.com/u/309263464?v=4&s=80" width="80" height="80" alt="LyonHyrik" title="LyonHyrik" /></a>
